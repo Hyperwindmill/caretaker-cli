@@ -1,5 +1,17 @@
 # caretaker-vscode
 
+## 0.41.0
+
+### Minor Changes
+
+- 7e87323: Projects: share team settings through `.caretaker/project.json` in the repository. Registering a project imports bootstrap/teardown commands, Docker image, run budget and phase gates from the file; an opt-in "Keep in sync" checkbox writes them back on save, and the edit form offers Reimport when the file has changed. A new Import button fills Repository URL from the directory's `origin` (SSH converted to HTTPS, credentials stripped).
+
+### Patch Changes
+
+- Updated dependencies [7e87323]
+  - @hyperwindmill/caretaker-cli@0.41.0
+  - webview-ui@0.41.0
+
 ## 0.40.0
 
 ### Patch Changes
