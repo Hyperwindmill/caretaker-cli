@@ -14,9 +14,12 @@
 //     not an agent capability. It is hidden from the pickers (Tool.hidden),
 //     so there is no user-chosen off state to contradict; the user-visible
 //     switch is MemoryConfig itself.
-//   - MCP tools: when the agent references MCP servers, their tools/list
-//     output is fetched via the adapter and appended (names already
-//     namespaced as `mcp__<id>__<toolName>`).
+//   - MCP server tools: when the agent mounts MCP servers, their tools/list
+//     output is fetched via the adapter (names namespaced as
+//     `mcp__<id>__<toolName>`) and kept only when allowedTools names the tool
+//     or its server wildcard `mcp__<id>__*` — the same tri-state policy as
+//     every other tool. Agents saved before per-tool MCP policy are read with
+//     the wildcard added (normalizeMcpPolicy in loadAgents).
 //
 // Every other builtin — including `list_agents` and `invoke_agent` — is
 // gated by the user's `allowedTools` selection. The agents UI exposes
@@ -33,6 +36,7 @@ import type { ToolRegistry } from './registry.js';
 import type { Tool } from './types.js';
 import { mcpToolsForServers } from '../../mcp/adapter.js';
 import { loadConfig } from '../../store/json.js';
+import { mcpToolAllowed } from '../../agents/mcp_policy.js';
 
 const SKILL_TOOL_NAMES = ['list_skills', 'read_skill'] as const;
 const COMMAND_TOOL_NAMES = ['list_commands', 'invoke_command'] as const;
@@ -51,6 +55,7 @@ function autoInclude(tools: Tool[], registry: ToolRegistry, names: readonly stri
 export async function resolveAgentTools(
   agent: AgentConfig,
   registry: ToolRegistry,
+  listMcp: (serverIds: string[]) => Promise<Tool[]> = mcpToolsForServers,
 ): Promise<Tool[]> {
   const tools = registry.filtered(agent.allowedTools);
 
@@ -83,8 +88,8 @@ export async function resolveAgentTools(
 
   const mcpIds = agent.mcpServers ?? [];
   if (mcpIds.length > 0) {
-    const mcp = await mcpToolsForServers(mcpIds);
-    tools.push(...mcp);
+    const mcp = await listMcp(mcpIds);
+    tools.push(...mcp.filter((t) => mcpToolAllowed(t.name, agent.allowedTools)));
   }
 
   return tools;

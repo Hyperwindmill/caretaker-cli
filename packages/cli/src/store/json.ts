@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AgentConfig, CaretakerConfig, McpServersFile, PluginsFile } from '../types.js';
 import { encrypt, isEncrypted } from '../lib/encryption.js';
+import { normalizeMcpPolicy } from '../agents/mcp_policy.js';
 
 // Re-exported through the package's `./store` entry point so every surface that
 // persists config (web server, VSCode extension) enforces the same rule on
@@ -221,7 +222,8 @@ export async function verifyApiToken(token: string): Promise<boolean> {
 }
 
 export async function loadAgents(): Promise<AgentConfig[]> {
-  return readJsonOrDefault(agentsPath(), []);
+  const agents = await readJsonOrDefault<AgentConfig[]>(agentsPath(), []);
+  return agents.map(normalizeMcpPolicy);
 }
 
 export async function saveAgents(a: AgentConfig[]): Promise<void> {

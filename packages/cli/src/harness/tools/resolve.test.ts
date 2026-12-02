@@ -168,3 +168,27 @@ test('resolveAgentTools: memory_read is auto-included when MemoryConfig is prese
   const opted = await resolveAgentTools(agent({ allowedTools: ['mcp__memory__*'] }), r);
   assert.deepEqual(opted.map((t) => t.name), ['mcp__memory__memory_read']);
 });
+
+test('resolveAgentTools: MCP server tools follow allowedTools, by name or server wildcard', async () => {
+  const id = '0b12b0d0-7c15-4177-8544-9960a72ca8cc';
+  const r = new ToolRegistry();
+  const listMcp = async (ids: string[]) =>
+    ids.includes(id) ? [fakeTool(`mcp__${id}__a`), fakeTool(`mcp__${id}__b`)] : [];
+
+  const none = await resolveAgentTools(agent({ mcpServers: [id], allowedTools: [] }), r, listMcp);
+  assert.deepEqual(none.map((t) => t.name), []);
+
+  const one = await resolveAgentTools(
+    agent({ mcpServers: [id], allowedTools: [`mcp__${id}__a`] }),
+    r,
+    listMcp,
+  );
+  assert.deepEqual(one.map((t) => t.name), [`mcp__${id}__a`]);
+
+  const all = await resolveAgentTools(
+    agent({ mcpServers: [id], allowedTools: [`mcp__${id}__*`] }),
+    r,
+    listMcp,
+  );
+  assert.deepEqual(all.map((t) => t.name), [`mcp__${id}__a`, `mcp__${id}__b`]);
+});

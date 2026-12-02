@@ -104,7 +104,9 @@ describe('syncManagedAgents', () => {
       ...before,
       provider: 'anthropic',
       model: 'claude-opus-4-7',
-      allowedTools: ['read_file', 'bash'],
+      // The server has a tool entry of its own: a mounted server without one is
+      // read as "all tools" (normalizeMcpPolicy), which is not what is tested here.
+      allowedTools: ['read_file', 'bash', 'mcp__some-mcp__x'],
       plugins: ['some-plugin'],
       mcpServers: ['some-mcp'],
       workingDir: '/tmp',
@@ -123,7 +125,7 @@ describe('syncManagedAgents', () => {
     assert.equal(after.name, 'p/x', 'name rewritten from manifest');
     // User edits preserved across sync.
     assert.equal(after.model, 'claude-opus-4-7');
-    assert.deepEqual(after.allowedTools, ['read_file', 'bash']);
+    assert.deepEqual(after.allowedTools, ['read_file', 'bash', 'mcp__some-mcp__x']);
     assert.deepEqual(after.plugins, ['some-plugin']);
     assert.deepEqual(after.mcpServers, ['some-mcp']);
     assert.equal(after.workingDir, '/tmp');
