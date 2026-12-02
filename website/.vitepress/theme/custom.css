@@ -14,3 +14,24 @@
   --vp-c-brand-3: oklch(0.55 0.22 250);
   --vp-c-brand-soft: oklch(0.66 0.18 248 / 0.16);
 }
+
+/* Landing: screenshots below the feature grid, centred and framed. */
+.home-shots {
+  max-width: 1152px;
+  margin: 48px auto 0;
+  padding: 0 24px;
+}
+.home-shots h2 {
+  margin-top: 48px;
+  font-size: 24px;
+  font-weight: 600;
+}
+.home-shots p {
+  color: var(--vp-c-text-2);
+}
+.home-shots img {
+  margin-top: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
