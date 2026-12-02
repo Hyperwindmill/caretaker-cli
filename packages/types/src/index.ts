@@ -150,6 +150,13 @@ export type ProjectConfig = {
    */
   bootstrapCommands?: string[] | null;
   /**
+   * Shell commands run once, in order, right before a task worktree is removed
+   * (DONE, manual discard, task deletion) — the counterpart of bootstrapCommands,
+   * e.g. dropping per-worktree databases. A failing command never blocks: the
+   * others still run, the failure is recorded on the task, the worktree goes.
+   */
+  teardownCommands?: string[] | null;
+  /**
    * Wall-clock budget (seconds) for a single heartbeat invocation, enforced as
    * an abort for every provider. Tasks inherit it. Unset = default (120s native,
    * 900s for claude-code).

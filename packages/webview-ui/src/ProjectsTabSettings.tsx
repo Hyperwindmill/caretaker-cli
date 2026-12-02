@@ -33,6 +33,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
   const [reviewEnabled, setReviewEnabled] = useState<boolean | null>(null);
   const [sddEnabled, setSddEnabled] = useState<boolean | null>(null);
   const [bootstrapText, setBootstrapText] = useState('');
+  const [teardownText, setTeardownText] = useState('');
   const [maxRunSecondsText, setMaxRunSecondsText] = useState('');
   const [dockerImage, setDockerImage] = useState('');
   const [repositoryUrl, setRepositoryUrl] = useState('');
@@ -56,6 +57,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
     setReviewEnabled(proj.reviewEnabled !== undefined ? proj.reviewEnabled : null);
     setSddEnabled(proj.sddEnabled !== undefined ? proj.sddEnabled : null);
     setBootstrapText((proj.bootstrapCommands || []).join('\n'));
+    setTeardownText((proj.teardownCommands || []).join('\n'));
     setMaxRunSecondsText(proj.maxRunSeconds ? String(proj.maxRunSeconds) : '');
     setDockerImage(proj.dockerImage || '');
     setRepositoryUrl(proj.repositoryUrl || '');
@@ -78,6 +80,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
     setReviewEnabled(null);
     setSddEnabled(null);
     setBootstrapText('');
+    setTeardownText('');
     setMaxRunSecondsText('');
     setDockerImage('');
     setRepositoryUrl('');
@@ -121,6 +124,11 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
       .map((c) => c.trim())
       .filter(Boolean);
 
+    const teardownCommands = teardownText
+      .split('\n')
+      .map((c) => c.trim())
+      .filter(Boolean);
+
     const parsedMaxRun = parseInt(maxRunSecondsText.trim(), 10);
     const maxRunSeconds = Number.isFinite(parsedMaxRun) && parsedMaxRun > 0 ? parsedMaxRun : null;
 
@@ -147,6 +155,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
         reviewEnabled,
         sddEnabled,
         bootstrapCommands,
+        teardownCommands,
         maxRunSeconds,
         dockerImage: trimmedDocker || null,
         repositoryUrl: trimmedRepoUrl || null,
@@ -168,6 +177,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
           reviewEnabled,
           sddEnabled,
           bootstrapCommands,
+          teardownCommands,
           maxRunSeconds,
           dockerImage: trimmedDocker || null,
           repositoryUrl: trimmedRepoUrl || null,
@@ -433,6 +443,26 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               branch — e.g. a package manager that drops a local store or cache in the repo (pnpm's
               <code>.pnpm-store/</code> under a bind-mounted Docker worktree is a common one). Make sure
               build/dependency artifacts are gitignored so they don't bloat the task branch.
+            </p>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="project-teardown">Teardown Commands (one per line)</label>
+            <textarea
+              id="project-teardown"
+              value={teardownText}
+              onChange={(e) => setTeardownText(e.target.value)}
+              placeholder={'sh dev/worktree-env.sh --drop'}
+              rows={3}
+              style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}
+            />
+            <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+              Run once, in order, right before a task worktree is removed — task done, manual discard,
+              task deletion — to release what bootstrap set up (databases, containers, ports). Same rules
+              as bootstrap: one line = one separate shell in the same directory. Unlike bootstrap, a
+              failing command never blocks: the other lines still run, the failure is noted on the task
+              and the worktree is removed anyway. Each line has a 5-minute timeout. Make them safe to
+              run twice.
             </p>
           </div>
 

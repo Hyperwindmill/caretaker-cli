@@ -370,7 +370,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   app.post('/api/projects', async (c) => {
     try {
       const body = await c.req.json();
-      const { name, description, workingDir, agentId, plannerAgentId, reviewerAgentId, planningEnabled, reviewEnabled, sddEnabled, bootstrapCommands, maxRunSeconds, dockerImage, repositoryUrl, repositoryToken } = body;
+      const { name, description, workingDir, agentId, plannerAgentId, reviewerAgentId, planningEnabled, reviewEnabled, sddEnabled, bootstrapCommands, teardownCommands, maxRunSeconds, dockerImage, repositoryUrl, repositoryToken } = body;
       const repoUrl = typeof repositoryUrl === 'string' ? repositoryUrl.trim() : '';
       const repoUrlError = validateRepositoryUrl(repoUrl);
       if (repoUrlError) {
@@ -400,6 +400,9 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
         sddEnabled: typeof sddEnabled === 'boolean' ? sddEnabled : null,
         bootstrapCommands: Array.isArray(bootstrapCommands)
           ? bootstrapCommands.map((c: unknown) => String(c).trim()).filter(Boolean)
+          : null,
+        teardownCommands: Array.isArray(teardownCommands)
+          ? teardownCommands.map((c: unknown) => String(c).trim()).filter(Boolean)
           : null,
         maxRunSeconds: typeof maxRunSeconds === 'number' && maxRunSeconds > 0 ? maxRunSeconds : null,
         dockerImage: typeof dockerImage === 'string' && dockerImage.trim() ? dockerImage.trim() : null,
