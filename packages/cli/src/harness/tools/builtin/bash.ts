@@ -9,6 +9,32 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  *  separate global cap on tool results; this keeps memory bounded inside
  *  the bash tool itself for very chatty commands. */
 const MAX_OUTPUT_BYTES = 50_000;
+/** After SIGTERM to the process group, how long a member may take to exit
+ *  before the group gets SIGKILL. */
+const KILL_GRACE_MS = 2_000;
+
+/** Process groups of host commands still running, killed when caretaker exits:
+ *  a detached group no longer receives the terminal's Ctrl-C. */
+const liveGroups = new Set<number>();
+let exitHookInstalled = false;
+
+function killGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal); // negative pid = the whole process group
+  } catch {
+    // Group already gone.
+  }
+}
+
+function trackGroup(pid: number): void {
+  if (!exitHookInstalled) {
+    exitHookInstalled = true;
+    process.on('exit', () => {
+      for (const g of liveGroups) killGroup(g, 'SIGKILL');
+    });
+  }
+  liveGroups.add(pid);
+}
 
 /**
  * Build the environment for bash subprocesses. Delegates to the shared
@@ -73,7 +99,15 @@ export const bashTool: Tool = {
               cwd: ctx.workingDir,
               stdio: ['ignore', 'pipe', 'pipe'],
               env: bashEnv(),
+              // Own process group, so timeout/abort reach whatever the command
+              // started — a grandchild holding the pipes would otherwise keep
+              // the call open long after the shell died.
+              detached: true,
             });
+      // ponytail: Windows and `docker exec` keep the single-process kill; the
+      // in-container process dies with the task container.
+      const groupPid = !ctx.dockerContainer && !isWindows ? child.pid : undefined;
+      if (groupPid) trackGroup(groupPid);
 
       const decoder = new StringDecoder('utf8');
       let out = '';
@@ -97,26 +131,52 @@ export const bashTool: Tool = {
       child.stderr?.on('data', append);
 
       let killReason: 'timeout' | 'abort' | null = null;
-      const timer = setTimeout(() => {
-        killReason = 'timeout';
-        child.kill('SIGTERM');
-      }, timeout);
-
-      const onAbort = () => {
-        killReason = 'abort';
-        child.kill('SIGTERM');
+      const releasePipes = () => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
       };
+      const stop = (reason: 'timeout' | 'abort') => {
+        if (killReason) return;
+        killReason = reason;
+        // The shell already exited and something else holds the pipes (a
+        // background job, or a process that left our group): 'exit' is past.
+        if (child.exitCode !== null || child.signalCode !== null) releasePipes();
+        if (!groupPid) {
+          child.kill('SIGTERM');
+          return;
+        }
+        killGroup(groupPid, 'SIGTERM');
+        setTimeout(() => {
+          killGroup(groupPid, 'SIGKILL');
+          liveGroups.delete(groupPid);
+        }, KILL_GRACE_MS).unref();
+      };
+      const timer = setTimeout(() => stop('timeout'), timeout);
+      const onAbort = () => stop('abort');
       ctx.signal.addEventListener('abort', onAbort, { once: true });
 
-      child.on('error', (err) => {
+      let settled = false;
+      const settle = (content: string) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         ctx.signal.removeEventListener('abort', onAbort);
-        resolve({ content: `Error: failed to spawn shell: ${err.message}` });
+        resolve({ content });
+      };
+
+      child.on('error', (err) => {
+        if (groupPid) liveGroups.delete(groupPid);
+        settle(`Error: failed to spawn shell: ${err.message}`);
+      });
+
+      // Once we killed the command, its exit is the end of the call: whoever
+      // still holds our pipes must not keep it open ('close' waits for them).
+      child.on('exit', () => {
+        if (killReason) releasePipes();
       });
 
       child.on('close', (code, signal) => {
-        clearTimeout(timer);
-        ctx.signal.removeEventListener('abort', onAbort);
+        if (groupPid && !killReason) liveGroups.delete(groupPid);
         const flushed = decoder.end();
         if (flushed && !truncated) {
           const room = MAX_OUTPUT_BYTES - out.length;
@@ -131,7 +191,7 @@ export const bashTool: Tool = {
                 ? `[exit signal: ${signal}]`
                 : `[exit ${code}]`;
         const tail = truncated ? `\n[...output truncated at ${MAX_OUTPUT_BYTES} bytes]` : '';
-        resolve({ content: `${status}\n${out}${tail}` });
+        settle(`${status}\n${out}${tail}`);
       });
     });
   },

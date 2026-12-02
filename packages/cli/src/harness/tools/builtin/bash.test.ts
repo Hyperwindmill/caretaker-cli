@@ -89,3 +89,54 @@ test('bash redirects into docker exec when ctx.dockerContainer is set', async ()
   assert.doesNotMatch(res.content, /docker-redirect-marker/);
 });
 
+
+// A grandchild that keeps the pipes open (`sleep … | tail`) must not hold the
+// tool call: the timeout/abort ends the whole process group and the call
+// returns at once (issue #4). The odd sleep durations make the processes
+// findable with pgrep, so the test also proves nothing was left behind.
+const posixOnly = { skip: process.platform === 'win32' };
+
+async function stillRunning(pattern: string): Promise<boolean> {
+  // `[s]leep` keeps the probe's own shell (whose command line holds the
+  // pattern) from matching itself.
+  const out = await bashTool.execute({ command: `pgrep -f '[${pattern[0]}]${pattern.slice(1)}' || true` }, ctx());
+  return /^\[exit 0\]\n\d+/.test(out.content);
+}
+
+test('bash: timeout ends a grandchild holding the pipes', posixOnly, async () => {
+  const t0 = Date.now();
+  const out = await bashTool.execute({ command: 'sleep 7.31 | tail -1', timeoutMs: 200 }, ctx());
+  assert.match(out.content, /\[killed after 200ms timeout\]/);
+  assert.ok(Date.now() - t0 < 3000, `returned after ${Date.now() - t0} ms`);
+  assert.equal(await stillRunning('sleep 7.31'), false);
+});
+
+test('bash: abort ends a grandchild holding the pipes', posixOnly, async () => {
+  const ac = new AbortController();
+  const t0 = Date.now();
+  const p = bashTool.execute({ command: 'sleep 7.37 | tail -1' }, ctx(ac.signal));
+  setTimeout(() => ac.abort(), 100);
+  const out = await p;
+  assert.match(out.content, /\[aborted\]/);
+  assert.ok(Date.now() - t0 < 3000, `returned after ${Date.now() - t0} ms`);
+  assert.equal(await stillRunning('sleep 7.37'), false);
+});
+
+test('bash: a grandchild ignoring SIGTERM is killed after the grace period', posixOnly, async () => {
+  const out = await bashTool.execute(
+    { command: `bash -c 'trap "" TERM; sleep 7.43' | tail -1`, timeoutMs: 200 },
+    ctx(),
+  );
+  assert.match(out.content, /\[killed after 200ms timeout\]/);
+  await new Promise((r) => setTimeout(r, 3000));
+  assert.equal(await stillRunning('sleep 7.43'), false);
+});
+
+// `setsid` is util-linux: not on macOS.
+test('bash: timeout returns when a process outside the group holds the pipes', { skip: process.platform !== 'linux' }, async () => {
+  // setsid moves the sleep out of our process group; the shell exits at once.
+  const t0 = Date.now();
+  const out = await bashTool.execute({ command: 'setsid sleep 7.51 &', timeoutMs: 300 }, ctx());
+  assert.match(out.content, /\[killed after 300ms timeout\]/);
+  assert.ok(Date.now() - t0 < 3000, `returned after ${Date.now() - t0} ms`);
+});

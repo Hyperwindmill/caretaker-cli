@@ -397,7 +397,7 @@ Every stored secret in `webview-ui` except the voice keys goes through the share
 ### Tool sandbox
 
 
-`packages/cli/src/harness/tools/sandbox.ts` rejects paths outside the agent's working directory and refuses to follow symlinks out. `write` enforces read-before-write. `edit`/`multiedit` rely on exact `oldString` match as an implicit invariant. `delete` removes a file or an empty directory only — never recursive, never the working dir itself — so an agent without `bash` can clean up without one call wiping a tree. `move` renames a file or directory and never overwrites an existing destination. This is convenience, not a security boundary.
+`packages/cli/src/harness/tools/sandbox.ts` rejects paths outside the agent's working directory and refuses to follow symlinks out. `write` enforces read-before-write. `edit`/`multiedit` rely on exact `oldString` match as an implicit invariant. `delete` removes a file or an empty directory only — never recursive, never the working dir itself — so an agent without `bash` can clean up without one call wiping a tree. `move` renames a file or directory and never overwrites an existing destination. `bash` runs each host command in its own process group (`detached`): timeout and abort SIGTERM the whole group (SIGKILL after 2 s), and once the command is stopped the call settles even if some process still holds its pipes — otherwise a grandchild left behind (`… | tail`, a test runner) kept the tool call, and the task cycle, open indefinitely; groups still alive are killed on process `exit`. Windows and `docker exec` keep the single-process kill. This is convenience, not a security boundary.
 
 ## Conventions
 
