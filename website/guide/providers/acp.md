@@ -1,3 +1,27 @@
 # ACP agents
 
-This page is being written.
+The [Agent Client Protocol](https://agentclientprotocol.com) (ACP) lets caretaker drive a complete coding agent, such as Claude, Codex, Gemini CLI or goose, as a provider. caretaker starts the agent's server process and talks to it over stdio. The agent keeps its own tools, its own loop and its own login. caretaker supplies the conversation, the project context, the permission prompts and, for autonomous tasks, the task tools.
+
+![Adding an ACP provider from the registry](/screenshots/provider-acp.png)
+
+## Add one
+
+**Settings → Providers → Add Provider**, type **External agent (ACP)**, then pick the agent from the list, which comes from the official ACP registry:
+
+- **npx / uvx presets** (Claude Agent, Codex, …) fill in the command and arguments. They work as they are, with Node 18 or newer.
+- **Binary agents** (Google Antigravity, Cursor, goose, …) get an **Install** button that downloads the release, checks its checksum and installs it under `~/.caretaker/acp/`. On Linux, `.zip` releases need `unzip`.
+- **Custom (manual command)** runs any ACP agent that is not in the registry, including a local development build.
+
+On an agent that uses an ACP provider you can set a **session mode** to pin one of the modes the agent offers, for example `acceptEdits`.
+
+## Logging in
+
+Credentials belong to the agent, never to caretaker. When the agent says it needs a login, an interactive chat starts the agent's own default method (for Antigravity, a Google sign-in page in your browser) and retries once it is done. Scheduled and autonomous runs never start a login: run one interactive chat with that agent first, or log in with the agent's own CLI.
+
+## Permissions
+
+An ACP agent asks before it does something it considers sensitive. In a chat, every such request becomes a confirmation card (**Run once**, **Always (this session)**, **Reject**). caretaker's own tool picker does not apply, because the agent's tools are its own. Unattended runs (scheduler, autonomous tasks) answer the requests automatically, and the planning phase of a task automatically refuses anything that would modify files or run commands.
+
+## In autonomous tasks
+
+ACP agents can be developer, planner or reviewer of a task. When a task runs in a Docker container, caretaker refuses the agent's own command execution and gives it a `run_command` tool bound to the container instead. This works only with agents that ask permission before running commands, which is why an agent that runs commands without asking is not suitable for Docker-isolated tasks.
