@@ -6,7 +6,9 @@ Turn it on in **Settings → Desktop**: pick the assistant agent and the shortcu
 
 ## Linux on Wayland
 
-Under Wayland (recent GNOME, for example) applications cannot register global shortcuts. Bind this command to a key in your desktop environment instead (GNOME: Settings → Keyboard → Custom Shortcuts):
+Under Wayland the shortcut goes through the desktop's global-shortcuts portal: the first time the app registers it, your desktop asks you to confirm the key or pick another one (GNOME shows its own dialog). The key you confirm there is the one that works, and you can change it later in the desktop's keyboard settings.
+
+If your desktop offers no such portal, or you dismissed the dialog, bind this command to a key yourself (GNOME: Settings → Keyboard → Custom Shortcuts):
 
 ```bash
 caretaker-desktop --assistant

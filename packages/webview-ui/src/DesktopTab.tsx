@@ -109,8 +109,9 @@ export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
                 onChange={(e) => setShortcut(e.target.value)}
               />
               <small>
-                An Electron accelerator. On Linux under Wayland the global shortcut does not fire:
-                bind this command to a keyboard shortcut in your desktop environment instead —{' '}
+                An Electron accelerator. On Linux under Wayland your desktop asks you to confirm
+                the key the first time; if it does not, bind this command to a key in your desktop
+                environment instead —{' '}
                 <code>caretaker-desktop --assistant</code>
               </small>
             </div>

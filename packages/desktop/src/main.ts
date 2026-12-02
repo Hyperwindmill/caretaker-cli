@@ -286,8 +286,10 @@ if (!gotTheLock) {
 
   /** (Re)register the global shortcut from caretaker.json. One accelerator is
    *  ever registered, so unregisterAll is exact. A bad accelerator logs and
-   *  moves on — it must never stop the app. Under Wayland the X11 grab never
-   *  fires; the `--assistant` launch is the path there. */
+   *  moves on — it must never stop the app. Under Wayland Electron goes
+   *  through the GlobalShortcuts portal and the desktop asks the user to
+   *  confirm the key; where there is no portal, the `--assistant` launch is
+   *  the fallback. */
   let registeredShortcut = "";
   function registerAssistantShortcut() {
     const cfg = readAssistantConfig(DATA_DIR);
@@ -311,7 +313,8 @@ if (!gotTheLock) {
       mainWindow.focus();
     }
     // A desktop-environment keybinding launching `<app> --assistant` lands
-    // here (the Wayland path: the DE launch carries the activation token).
+    // here (the fallback where no shortcuts portal is available: the DE launch
+    // carries the activation token).
     if (hasAssistantFlag(argv)) activateAssistant();
   });
 
