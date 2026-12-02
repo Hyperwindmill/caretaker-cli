@@ -46,3 +46,33 @@ test('deleteTask removes cycle sessions and tolerates missing files', async () =
   await db.deleteTask('p-2');
   await assert.rejects(sessions.readSession('a', meta.id));
 });
+
+test('releaseInterruptedTasks frees locks and aborts running cycles left by a stop (issue #5)', async () => {
+  const base = {
+    projectId: 'p', title: 't', objective: 'o', status: 'active', checklist: [],
+    noProgressCount: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+  } as any;
+  await db.saveTask({ ...base, id: 'p-10', seq: 10, lockedAt: '2026-01-01T00:00:00.000Z' });
+  await db.saveTask({ ...base, id: 'p-11', seq: 11, lockedAt: null });
+  const running = await db.addTaskMessage({
+    taskId: 'p-10', role: 'assistant', messageType: 'cycle', content: '',
+    sessionId: 's10', sessionAgentId: 'a', cycleRole: 'developer', cycleOutcome: 'running',
+  });
+  const closed = await db.addTaskMessage({
+    taskId: 'p-11', role: 'assistant', messageType: 'cycle', content: '',
+    sessionId: 's11', sessionAgentId: 'a', cycleRole: 'developer', cycleOutcome: 'handoff',
+  });
+
+  assert.deepEqual(await db.releaseInterruptedTasks(), ['p-10']);
+
+  const t10 = await db.getTaskById('p-10');
+  assert.equal(t10!.lockedAt, null);
+  assert.equal(t10!.updatedAt, base.updatedAt, 'keeps its place in the heartbeat queue');
+  const msgs = (await db.runQuery(`SELECT * FROM task_messages`)) as TaskMessage[];
+  assert.equal(msgs.find((m) => m.id === running.id)!.cycleOutcome, 'aborted');
+  assert.equal(msgs.find((m) => m.id === closed.id)!.cycleOutcome, 'handoff');
+  assert.ok(msgs.some((m) => m.taskId === 'p-10' && m.messageType === 'system'));
+  assert.ok(!msgs.some((m) => m.taskId === 'p-11' && m.messageType === 'system'));
+
+  assert.deepEqual(await db.releaseInterruptedTasks(), [], 'nothing left on a second boot');
+});

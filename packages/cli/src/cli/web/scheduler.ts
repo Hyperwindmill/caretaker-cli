@@ -7,6 +7,7 @@ import { executeTriageRun } from './scheduler/email_triage.js';
 import { activeServiceRun, newRunId } from './scheduler/service_runs.js';
 import { runTaskHeartbeatTick } from './scheduler/task_strategy.js';
 import { runMemorySweepTick } from './scheduler/memory_sweep.js';
+import { releaseInterruptedTasks } from '../../store/db.js';
 
 // Re-exported for backwards compatibility with existing consumers (server.ts, tests).
 export {
@@ -89,9 +90,17 @@ export function startBackgroundScheduler(): void {
   if (schedulerIntervalRef) return;
 
   console.log('[scheduler] Starting in-process background scheduler daemon...');
+  // A stop mid-cycle left its task locked and its cycle `running`: release
+  // them before the first tick, or the heartbeat never picks the task again.
+  const recovered = releaseInterruptedTasks().then(
+    (ids) => {
+      if (ids.length) console.log(`[scheduler] Released tasks interrupted by the last stop: ${ids.join(', ')}`);
+    },
+    (err) => console.error('[scheduler] Releasing interrupted tasks failed:', err),
+  );
   // Check matching jobs every 15 seconds to ensure exact minute matching + telegram ticks
   schedulerIntervalRef = setInterval(() => {
-    void runSchedulerTick();
+    void recovered.then(runSchedulerTick);
   }, 15000);
 }
 

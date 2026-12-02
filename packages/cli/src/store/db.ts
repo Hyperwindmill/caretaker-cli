@@ -301,6 +301,37 @@ export async function setCycleOutcome(messageId: number, outcome: CycleOutcome):
   await runQuery(`UPDATE task_messages SET cycleOutcome = '${outcome}' WHERE id = ${messageId}`);
 }
 
+/** Called once when the scheduler boots, when no cycle can be running in this
+ *  process: a set `lockedAt` or a `running` cycle is what a stop mid-cycle
+ *  (crash, shutdown, kill) left behind, and the heartbeat skips locked tasks
+ *  forever. Releases them, keeping `updatedAt` so the task keeps its queue
+ *  place, and records one `system` message per task. Returns the task ids.
+ *  ponytail: assumes one web server per CARETAKER_HOME (the scheduler's own
+ *  limit); a second server booting would release the first one's live locks. */
+export async function releaseInterruptedTasks(): Promise<string[]> {
+  const released = new Set<string>();
+  const tasks = (await runQuery(`SELECT * FROM tasks`)) as Task[];
+  for (const t of tasks) {
+    if (!t.lockedAt) continue;
+    await saveTask({ ...t, lockedAt: null });
+    released.add(t.id);
+  }
+  const cycles = (await runQuery(`SELECT * FROM task_messages WHERE cycleOutcome = 'running'`)) as TaskMessage[];
+  for (const m of cycles) {
+    await setCycleOutcome(m.id, 'aborted');
+    released.add(m.taskId);
+  }
+  for (const taskId of released) {
+    await addTaskMessage({
+      taskId,
+      role: 'assistant',
+      messageType: 'system',
+      content: 'Caretaker stopped while a cycle was running: the cycle is marked aborted and the task was released on restart.',
+    });
+  }
+  return [...released];
+}
+
 /** Delete the chat session behind every `cycle` message of a task. A missing
  *  file or agent directory is not an error: the session may already be gone. */
 export async function deleteTaskSessions(taskId: string): Promise<void> {

@@ -35,6 +35,8 @@ Teams can keep the shareable part of these settings in the repository: see [Shar
 
 Tasks can also be archived (hidden and never scheduled) or deleted for good.
 
+If caretaker stops while a cycle is running (shutdown, crash, killed process), the next start marks that cycle aborted, notes it on the task and releases the task, which then resumes from its last handoff.
+
 ## Three roles
 
 Each task can use three agents, set per project and overridable per task. A role left unset falls back to the developer, so a single agent works too.
