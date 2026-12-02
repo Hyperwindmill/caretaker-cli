@@ -1,3 +1,77 @@
 # Projects & tasks
 
-This page is being written.
+Beyond chat, caretaker can work on its own. You register a **project** (a folder, usually a git repository), write a **task** with an objective and a checklist, and activate it. The scheduler then advances the task one cycle at a time, in the background, until it is done, blocked or paused. Each cycle is an agent run with a time budget that reads the task's history, does a piece of work and leaves a handoff note for the next cycle.
+
+::: tip Needs the web server
+Tasks only advance while `caretaker-cli web` or the desktop app is running. See [Surfaces](../introduction/surfaces).
+:::
+
+![A task with its checklist, plan, handoff and review](/screenshots/task.png)
+
+## Projects
+
+Register projects in **Settings → Projects**. A project has a working directory, a default agent and optional settings that its tasks inherit:
+
+- **Planner** and **reviewer** agents (see roles below)
+- **Planning phase**, **review at done** and **SDD mode** switches
+- **Bootstrap** and **teardown commands**, a **max run seconds** budget per cycle, a **Docker image** (see [Docker isolation](./docker))
+- a **repository URL**, to let caretaker clone and sync the repository itself (see below)
+
+![The project form](/screenshots/project-form.png)
+
+Teams can keep the shareable part of these settings in the repository: see [Shared project file](./project-file).
+
+## The life of a task
+
+| Status | Meaning |
+|---|---|
+| `draft` | Written, not started. |
+| `planning` | The planner explores the code read-only and submits a plan. |
+| `active` | The developer works through the checklist, one cycle at a time. |
+| `reviewing` | An independent reviewer checks the branch before it can finish. |
+| `paused` | Stopped by you; a running cycle is aborted at once. |
+| `blocked` | Waiting for you, with the reason shown on the task. |
+| `done` | Finished. For git projects, the branch stays for you to merge. |
+
+Tasks can also be archived (hidden and never scheduled) or deleted for good.
+
+## Three roles
+
+Each task can use three agents, set per project and overridable per task. A role left unset falls back to the developer, so a single agent works too.
+
+- **Planner.** New tasks start in a planning phase (on by default). The planner can read but not write or run commands, and must hand in an explicit plan with `task_submit_plan`. The plan lands in the task thread and every developer cycle sees it. With **SDD mode** (off by default) the planner may also write markdown documents (specs, plans) that follow your project's conventions.
+- **Developer.** Works the checklist, leaves a handoff note at the end of each cycle, and calls `task_complete` when the objective is met.
+- **Reviewer.** See the review gate below.
+
+## Git worktrees
+
+When the project is a git repository, each task gets its own **worktree on its own branch** (`caretaker/task-<id>-<slug>`). The agent never touches your working copy: every cycle's progress is committed on the task branch, and when the task is done the worktree is removed while the branch stays. Nothing an autonomous agent does reaches your main branch unless you merge it.
+
+**Bootstrap commands** run once, right after the worktree is created and before the first cycle, for example `pnpm install`. Each line is a separate shell started in the worktree, so a `cd` on one line does not carry to the next; chain dependent steps with `&&` on one line. A failing command blocks the task with its output.
+
+**Teardown commands** run once, right before the worktree is removed (task done, discarded or deleted), to release what bootstrap created, such as a per-worktree database. Same rules, except that a failure never blocks: every line runs, failures are noted on the task, and the worktree goes anyway. Each line has a 5-minute timeout, and lines should be safe to run twice.
+
+Everything the agent writes that is not covered by `.gitignore` gets committed on the task branch, so keep build and dependency caches ignored.
+
+Projects that are not git repositories run in place and finish directly, without a review.
+
+## The review gate
+
+With **review at done** on (the default), `task_complete` on a git task does not finish it. The task moves to `reviewing`, and on the next tick the reviewer agent inspects the branch with a fresh context. It sees the objective, the round number and your own messages on the task, which take priority over its generic checklist.
+
+- **Pass**: the task is done, the worktree removed, the branch kept.
+- **Changes requested**: the task goes back to `active` with the review in its thread, and the developer addresses it.
+- After the **third** round that still asks for changes, the task is **blocked** instead of finished, so nothing reaches `done` without passing review. Each unblock grants one more developer attempt and one more review.
+- A review that cannot run at all (provider error, time budget exceeded) blocks the task as well.
+
+## Following a task
+
+The task thread is a timeline. Each cycle (planner, developer or review) is a card. Click it to open the cycle as a chat: live while it runs, with its text, thinking and tool calls, then a closing recap. You can write in the task composer at any time. Your messages are read at the next cycle, and the reviewer treats them as binding instructions.
+
+## Remote-backed projects
+
+Set a **repository URL** (`https://…`, optionally with an access token) and caretaker clones the repository itself, into the working directory or into a managed folder under `~/.caretaker/repos/`. It pulls before each new task worktree and pushes task branches back after every cycle. Before a worktree is removed, the push must succeed: if it fails, the task is blocked and the worktree kept so you can fix the remote and unblock. The token is stored encrypted and handed to git through an inline credential helper, never on the command line or in `.git/config`. The Projects screen has a **Clone now / Sync now** button with live progress.
+
+## Tools agents use
+
+Agents drive the task system through the `mcp__task__*` tools: `task_create`, `task_get_state`, `task_update_checklist_item`, `task_add_message`, `task_complete`, `task_block`, `task_yield`, `task_submit_plan` and others (see [Built-in tools](../reference/built-in-tools)). The same tools are available to other programs through `caretaker-cli mcp` ([Use from Claude Code](../integrations/claude-code-mcp)) and the [REST API](../integrations/api).
