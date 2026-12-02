@@ -10,7 +10,13 @@ import { fetchOpenAiStyleModels } from '../harness/models.js';
 import { tools as toolRegistry } from '../harness/tools/instance.js';
 import type { Tool } from '../harness/tools/index.js';
 import { listPlugins as listDiscoveredPlugins } from '../plugins/source_manager.js';
-import { listMcpServers } from '../mcp/server_manager.js';
+import { listMcpServers, listMcpServerTools } from '../mcp/server_manager.js';
+import {
+  exclusiveServerEntries,
+  isEntryOf,
+  mountedServers,
+  mcpWildcard,
+} from '../agents/mcp_policy.js';
 import type { McpServerConfig, PluginRecord } from '../types.js';
 import { deleteSession, listForAgent, type SessionListEntry } from '../session/store.js';
 import type { SessionMetaRecord } from '../session/types.js';
@@ -427,6 +433,7 @@ type FormStep =
   | 'tools'
   | 'plugins'
   | 'mcpServers'
+  | 'mcpTools'
   | 'workingDir'
   | 'maxTurns'
   | 'permissionMode'
@@ -487,7 +494,9 @@ function stepSequence(
     // acp agents own their tools/permissions; acpMode is the last step.
     seq.push('mcpServers', 'workingDir', 'acpMode');
   } else {
-    seq.push('tools', 'plugins', 'mcpServers', 'workingDir', 'maxTurns');
+    // Native agents pick MCP server tools per tool (mcpTools); mounted
+    // servers are derived from that choice on save.
+    seq.push('tools', 'plugins', 'mcpTools', 'workingDir', 'maxTurns');
   }
   return seq;
 }
@@ -532,7 +541,9 @@ function AgentForm({
       wildcards.add(`${ns[0]}*`);
       return false;
     });
-    for (const t of tools) if (t.endsWith('*') && t.startsWith('mcp__')) wildcards.add(t);
+    // Builtin namespaces only: an MCP server wildcard (`mcp__<uuid>__*`) is
+    // already in `rest`.
+    for (const t of tools) if (/^mcp__[a-z]+__\*$/.test(t)) wildcards.add(t);
     return [...rest, ...wildcards];
   };
 
@@ -546,6 +557,10 @@ function AgentForm({
   const [discoveredPlugins, setDiscoveredPlugins] = useState<PluginRecord[]>([]);
   const [activeMcp, setActiveMcp] = useState<string[]>(initial?.mcpServers ?? []);
   const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([]);
+  // Native agents: picker rows for every enabled server's wildcard and tools,
+  // listed live when the mcpTools step opens (null until then).
+  const [mcpToolRows, setMcpToolRows] = useState<Tool[] | null>(null);
+  const enabledServers = mcpServers.filter((s) => s.enabled);
   const [workingDir, setWorkingDir] = useState(initial?.workingDir ?? '');
   const [maxTurns, setMaxTurns] = useState(String(initial?.maxTurns ?? 30));
   const [error, setError] = useState<string | null>(null);
@@ -558,6 +573,35 @@ function AgentForm({
   useInput((_input, key) => {
     if (key.escape) onCancel();
   });
+
+  useEffect(() => {
+    if (step !== 'mcpTools' || mcpToolRows !== null) return;
+    const row = (name: string, description: string): Tool => ({
+      name,
+      description,
+      parameters: { type: 'object', properties: {} },
+      execute: async () => ({ content: '' }),
+    });
+    void (async () => {
+      const rows: Tool[] = [];
+      for (const s of enabledServers) {
+        try {
+          const tools = await listMcpServerTools(s.id);
+          rows.push(row(mcpWildcard(s.id), `All tools — ${s.name}`));
+          for (const t of tools) rows.push(row(`mcp__${s.id}__${t.name}`, t.description ?? s.name));
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          rows.push(row(mcpWildcard(s.id), `All tools — ${s.name} (could not list tools: ${msg})`));
+          // Entries already configured stay listed so they can be switched off.
+          for (const e of allowedTools) {
+            if (isEntryOf(e, s.id) && e !== mcpWildcard(s.id)) rows.push(row(e, s.name));
+          }
+        }
+      }
+      setMcpToolRows(rows);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, mcpToolRows]);
 
   // Step sequence computed as a filtered array (rather than scattering
   // provider-type conditionals across every transition): external runners skip
@@ -577,17 +621,37 @@ function AgentForm({
     const pm = permissionModeOverride ?? permissionMode;
     const sm = strictMcpOverride ?? strictMcp;
     const am = acpModeOverride ?? acpMode;
+    // Native: mounted servers follow the tool picker. External runners keep
+    // the server list they picked and drop the entries of unmounted servers.
+    const unmounted = mcpServers.map((s) => s.id).filter((id) => !activeMcp.includes(id));
+    const dropUnmounted = (list: string[]) =>
+      list.filter((e) => !unmounted.some((id) => isEntryOf(e, id)));
+    const toolFields = isExternalRunner
+      ? {
+          allowedTools: dropUnmounted(allowedTools),
+          confirmTools: dropUnmounted(confirmTools),
+          mcpServers: activeMcp,
+        }
+      : {
+          allowedTools,
+          confirmTools,
+          mcpServers: mountedServers(
+            allowedTools,
+            enabledServers.map((s) => s.id),
+            activeMcp,
+          ),
+        };
     const a: AgentConfig = {
       id: initial?.id ?? randomUUID(),
       name: name.trim(),
       systemPrompt: systemPrompt.trim(),
       provider,
       model: model.trim(),
-      allowedTools,
+      allowedTools: toolFields.allowedTools,
       maxTurns: n,
-      ...(confirmTools.length > 0 ? { confirmTools } : {}),
+      ...(toolFields.confirmTools.length > 0 ? { confirmTools: toolFields.confirmTools } : {}),
       ...(activePlugins.length > 0 ? { plugins: activePlugins } : {}),
-      ...(activeMcp.length > 0 ? { mcpServers: activeMcp } : {}),
+      ...(toolFields.mcpServers.length > 0 ? { mcpServers: toolFields.mcpServers } : {}),
       ...(workingDir.trim() ? { workingDir: workingDir.trim() } : {}),
       ...(isClaudeCode && pm ? { permissionMode: pm } : {}),
       ...(isClaudeCode && sm ? { strictMcp: true } : {}),
@@ -619,6 +683,9 @@ function AgentForm({
     } else if (step === 'mcpServers') {
       setError(null);
       setStep(nextAfter('mcpServers'));
+    } else if (step === 'mcpTools') {
+      setError(null);
+      setStep(nextAfter('mcpTools'));
     } else if (step === 'workingDir') {
       const v = workingDir.trim();
       if (v && !isAbsolute(v))
@@ -768,27 +835,68 @@ function AgentForm({
         </Box>
       )}
 
-      <Box flexDirection="column">
-        <Text>mcp:</Text>
-        {step === 'mcpServers' ? (
-          <McpPicker
-            servers={mcpServers}
-            value={activeMcp}
-            onChange={setActiveMcp}
-            onSubmit={advance}
-          />
-        ) : ['name', 'provider', 'model', 'systemPrompt', 'tools', 'plugins'].includes(step) ? (
-          <Text dimColor> (pending)</Text>
-        ) : (
-          <Text>
-            {`  ${
-              activeMcp.length === 0
-                ? '(none)'
-                : activeMcp.map((id) => mcpServers.find((s) => s.id === id)?.name ?? id).join(', ')
-            }`}
-          </Text>
-        )}
-      </Box>
+      {!isExternalRunner && (
+        <Box flexDirection="column">
+          <Text>mcp tools:</Text>
+          {step === 'mcpTools' ? (
+            mcpToolRows === null ? (
+              <Text dimColor> (listing MCP server tools…)</Text>
+            ) : (
+              <ToolPicker
+                tools={mcpToolRows}
+                allowed={allowedTools}
+                confirm={confirmTools}
+                onChange={(a, c) => {
+                  const next = exclusiveServerEntries(allowedTools, a);
+                  setAllowedTools(next);
+                  setConfirmTools(c.filter((x) => next.includes(x)));
+                }}
+                onSubmit={advance}
+              />
+            )
+          ) : ['name', 'provider', 'model', 'systemPrompt', 'tools', 'plugins'].includes(step) ? (
+            <Text dimColor> (pending)</Text>
+          ) : (
+            <Text>
+              {`  ${
+                mountedServers(
+                  allowedTools,
+                  enabledServers.map((s) => s.id),
+                  activeMcp,
+                )
+                  .map((id) => mcpServers.find((s) => s.id === id)?.name ?? id)
+                  .join(', ') || '(none)'
+              }`}
+            </Text>
+          )}
+        </Box>
+      )}
+
+      {isExternalRunner && (
+        <Box flexDirection="column">
+          <Text>mcp:</Text>
+          {step === 'mcpServers' ? (
+            <McpPicker
+              servers={mcpServers}
+              value={activeMcp}
+              onChange={setActiveMcp}
+              onSubmit={advance}
+            />
+          ) : ['name', 'provider', 'model', 'systemPrompt', 'tools', 'plugins'].includes(step) ? (
+            <Text dimColor> (pending)</Text>
+          ) : (
+            <Text>
+              {`  ${
+                activeMcp.length === 0
+                  ? '(none)'
+                  : activeMcp
+                      .map((id) => mcpServers.find((s) => s.id === id)?.name ?? id)
+                      .join(', ')
+              }`}
+            </Text>
+          )}
+        </Box>
+      )}
 
       <Box>
         <Text>workDir: </Text>
@@ -903,12 +1011,7 @@ function AgentForm({
               onChange={setAcpMode}
               onSubmit={(val) => {
                 const n = Number.parseInt(maxTurns.trim(), 10);
-                finalize(
-                  Number.isFinite(n) && n >= 0 ? n : 30,
-                  undefined,
-                  undefined,
-                  val,
-                );
+                finalize(Number.isFinite(n) && n >= 0 ? n : 30, undefined, undefined, val);
               }}
               placeholder="optional — e.g. acceptEdits | bypassPermissions"
             />

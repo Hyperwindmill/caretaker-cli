@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  exclusiveServerEntries,
+  mountedServers,
   mcpServerOf,
   mcpToolAllowed,
   mcpWildcard,
@@ -78,4 +80,22 @@ test('normalizeMcpPolicy is idempotent for ids that are not UUIDs', () => {
   assert.deepEqual(once.allowedTools, ['mcp__some-mcp__*']);
   assert.deepEqual(normalizeMcpPolicy(once).allowedTools, ['mcp__some-mcp__*']);
   assert.equal(mcpToolAllowed('mcp__some-mcp__x', once.allowedTools), true);
+});
+
+test('exclusiveServerEntries: the newest choice wins between a wildcard and its tools', () => {
+  const prev = [`mcp__${A}__x`, `mcp__${A}__y`, 'read_file'];
+  assert.deepEqual(
+    exclusiveServerEntries(prev, [...prev, `mcp__${A}__*`]),
+    ['read_file', `mcp__${A}__*`],
+  );
+  const wild = ['read_file', `mcp__${A}__*`];
+  assert.deepEqual(exclusiveServerEntries(wild, [...wild, `mcp__${A}__z`]), ['read_file', `mcp__${A}__z`]);
+  assert.deepEqual(exclusiveServerEntries(wild, wild), wild);
+});
+
+test('mountedServers: shown servers with an entry, plus ids the picker did not show', () => {
+  assert.deepEqual(
+    mountedServers([`mcp__${A}__x`, 'read_file'], [A, B], [B, 'hidden-id']),
+    [A, 'hidden-id'],
+  );
 });

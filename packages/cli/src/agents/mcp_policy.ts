@@ -67,3 +67,42 @@ export function withoutServerEntries(
     return id === null || keep(id);
   });
 }
+
+const isWildcardEntry = (e: string) => e.startsWith('mcp__') && e.endsWith('__*');
+
+/**
+ * Keeps a server's wildcard and its individual tool entries exclusive after a
+ * picker edit (`prev` → `next`): a wildcard just switched on drops that
+ * server's individual entries; an individual entry just switched on drops its
+ * server's wildcard. Used by the TUI picker, whose rows cannot be disabled.
+ */
+export function exclusiveServerEntries(prev: readonly string[], next: readonly string[]): string[] {
+  const before = new Set(prev);
+  const added = next.filter((e) => !before.has(e));
+  let out = [...next];
+  for (const w of added.filter(isWildcardEntry)) {
+    const prefix = w.slice(0, -1);
+    out = out.filter((e) => e === w || !e.startsWith(prefix));
+  }
+  for (const e of added.filter((x) => !isWildcardEntry(x))) {
+    out = out.filter((w) => !(isWildcardEntry(w) && e.startsWith(w.slice(0, -1))));
+  }
+  return out;
+}
+
+/**
+ * The servers a native agent mounts after a picker save: every shown server
+ * with at least one entry in `allowedTools`, plus the previously mounted ids
+ * the picker did not show (disabled or unknown servers pass through).
+ */
+export function mountedServers(
+  allowedTools: readonly string[],
+  shownIds: readonly string[],
+  previouslyMounted: readonly string[],
+): string[] {
+  const shown = new Set(shownIds);
+  return [
+    ...shownIds.filter((id) => allowedTools.some((e) => isEntryOf(e, id))),
+    ...previouslyMounted.filter((id) => !shown.has(id)),
+  ];
+}
