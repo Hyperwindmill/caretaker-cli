@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm, stat, chmod, mkdir, symlink } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, stat, chmod, mkdir, symlink, readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -23,6 +23,7 @@ const {
   discardWorktree,
   agentDirIn,
   runBootstrap,
+  runTeardown,
   pushBranch,
   gitAuthArgs,
   gitAuthEnv,
@@ -60,6 +61,79 @@ test('runBootstrap runs commands in order and stops at the first failure', async
   await assert.rejects(() => stat(join(dir, 'never.txt')));
 
   await rm(dir, { recursive: true, force: true });
+});
+
+test('runTeardown runs all entries in order in cwd, no failures on success', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ct-teardown-'));
+
+  const failures = await runTeardown(dir, [
+    'echo a >> log.txt',
+    'pwd > where.txt',
+    'echo b >> log.txt',
+  ]);
+
+  assert.deepEqual(failures, []);
+  assert.equal((await readFile(join(dir, 'log.txt'), 'utf8')), 'a\nb\n');
+  // cwd is the passed dir (macOS resolves /var → /private/var, so compare realpaths).
+  assert.equal((await readFile(join(dir, 'where.txt'), 'utf8')).trim(), await realpath(dir));
+
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('runTeardown: a failing entry does not stop the rest, and is collected', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ct-teardown-'));
+
+  const failures = await runTeardown(dir, [
+    'echo 1 >> log.txt',
+    'echo boom >&2; exit 3',
+    'echo 2 >> log.txt',
+  ]);
+
+  // The remaining entry still ran.
+  assert.equal((await readFile(join(dir, 'log.txt'), 'utf8')), '1\n2\n');
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].command, 'echo boom >&2; exit 3');
+  assert.equal(failures[0].exitCode, 3);
+  assert.ok(failures[0].output.includes('boom'), `output should contain boom: ${failures[0].output}`);
+
+  await rm(dir, { recursive: true, force: true });
+});
+
+test(
+  'runTeardown kills a hung entry (and its grandchildren) at the timeout and continues',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ct-teardown-'));
+
+    const start = Date.now();
+    const failures = await runTeardown(
+      dir,
+      // The nested `sh -c` makes `sleep` a grandchild holding the pipes: only
+      // a process-group kill + destroying our pipe ends lets this settle fast.
+      ['sh -c "sleep 30"', 'echo after > after.txt'],
+      undefined,
+      300,
+    );
+    const elapsed = Date.now() - start;
+
+    assert.ok(elapsed < 5000, `timed-out entry should settle fast, took ${elapsed}ms`);
+    assert.equal(failures.length, 1);
+    assert.equal(failures[0].exitCode, null);
+    assert.ok(failures[0].output.includes('[timed out after 0s]'));
+    // The rest of the list still ran after the hung entry.
+    assert.ok((await stat(join(dir, 'after.txt'))).isFile());
+
+    await rm(dir, { recursive: true, force: true });
+  },
+);
+
+test('runTeardown never throws on a bad cwd (spawn error becomes a failure)', async () => {
+  const bad = join(tmpdir(), 'ct-teardown-no-such-dir');
+  const failures = await runTeardown(bad, ['echo hi']);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].exitCode, 1);
+
+  await rm(bad, { recursive: true, force: true });
 });
 
 test('isGitRepo true inside a repo, false outside', async () => {

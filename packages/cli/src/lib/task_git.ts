@@ -1,4 +1,4 @@
-import { execFile, exec as execCb } from 'node:child_process';
+import { execFile, exec as execCb, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { rm, mkdir, readdir, rename, realpath } from 'node:fs/promises';
 import { join, relative, dirname, basename } from 'node:path';
@@ -382,8 +382,120 @@ export async function runBootstrap(
   }
 }
 
-async function hasGitIdentity(cwd: string): Promise<boolean> {
-  try {
+export interface TeardownFailure {
+  command: string;
+  /** null = killed by the per-entry timeout. */
+  exitCode: number | null;
+  /** Last TEARDOWN_OUTPUT_CHARS of combined stdout+stderr. */
+  output: string;
+}
+
+// ponytail: fixed 5-min per-entry timeout; make it configurable if a real project needs longer.
+export const TEARDOWN_TIMEOUT_MS = 5 * 60 * 1000;
+const TEARDOWN_OUTPUT_CHARS = 2000;
+
+/** Run one host teardown entry in its own process group, bound by timeout.
+ *  Settles on 'exit' (not 'close') so a grandchild holding the pipes cannot
+ *  delay the result; on timeout the whole group is killed and our pipe ends
+ *  destroyed, so a hung entry can never stall the scheduler. */
+async function runShellEntry(
+  cmd: string,
+  cwd: string,
+  timeoutMs: number,
+): Promise<{ exitCode: number | null; output: string }> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let output = '';
+    let child: ReturnType<typeof spawn>;
+    if (process.platform === 'win32') {
+      child = spawn(cmd, {
+        cwd,
+        env: commandEnv(),
+        shell: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } else {
+      child = spawn('/bin/sh', ['-c', cmd], {
+        cwd,
+        env: commandEnv(),
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true, // own process group, so the group kill below reaches grandchildren
+      });
+    }
+    const tail = () => output.slice(-TEARDOWN_OUTPUT_CHARS);
+    const keep = (chunk: Buffer) => {
+      // Keep only the last TEARDOWN_OUTPUT_CHARS * 2 while accumulating, so a
+      // chatty command cannot grow memory unbounded over its lifetime.
+      output = (output + chunk.toString()).slice(-TEARDOWN_OUTPUT_CHARS * 2);
+    };
+    child.stdout?.on('data', keep);
+    child.stderr?.on('data', keep);
+
+    const settle = (result: { exitCode: number | null; output: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => {
+      try {
+        if (process.platform === 'win32') child.kill('SIGKILL');
+        else process.kill(-child.pid!, 'SIGKILL'); // negative pid = the whole group
+      } catch {
+        // Already dead / not a group leader: best effort only.
+        child.kill('SIGKILL');
+      }
+      // Our ends of the pipes must not wait for whoever still holds them.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      settle({
+        exitCode: null,
+        output: tail() + `\n[timed out after ${Math.round(timeoutMs / 1000)}s]`,
+      });
+    }, timeoutMs);
+
+    child.on('error', (err) => {
+      // Spawn failure (bad cwd, missing shell): record and move on.
+      settle({ exitCode: 1, output: String(err.message) });
+    });
+    child.on('exit', (code) => {
+      // 'exit', not 'close': settle as soon as the shell is gone, even if a
+      // grandchild still holds the stdout/stderr pipes open.
+      settle({ exitCode: code ?? 1, output: tail() });
+    });
+  });
+}
+
+/** Run every teardown entry in order; never throws, never stops early. */
+export async function runTeardown(
+  cwd: string,
+  commands: string[],
+  dockerContainer?: string,
+  timeoutMs = TEARDOWN_TIMEOUT_MS,
+): Promise<TeardownFailure[]> {
+  const failures: TeardownFailure[] = [];
+  for (const command of commands) {
+    const cmd = command.trim();
+    if (!cmd) continue;
+    if (dockerContainer) {
+      // The docker exec client is killed by the timeout; the in-container
+      // process dies with the container, which removal takes right after.
+      const { exitCode, output } = await execInContainer(dockerContainer, cwd, cmd, timeoutMs);
+      if (exitCode !== 0) {
+        failures.push({ command: cmd, exitCode, output: output.slice(-TEARDOWN_OUTPUT_CHARS).trim() });
+      }
+      continue;
+    }
+    const { exitCode, output } = await runShellEntry(cmd, cwd, timeoutMs);
+    if (exitCode !== 0) {
+      failures.push({ command: cmd, exitCode, output: output.trim() });
+    }
+  }
+  return failures;
+}
+
+async function hasGitIdentity(cwd: string): Promise<boolean> {  try {
     const [name, email] = await Promise.all([
       git(cwd, ['config', 'user.name']),
       git(cwd, ['config', 'user.email']),
@@ -432,10 +544,15 @@ export async function discardWorktree(
   worktreePath: string,
   title: string,
   push?: { branch: string; url: string; token?: string | null },
+  /** Called after the push and before the worktree is removed (e.g. releaseTaskEnv:
+   *  teardownCommands + container removal). A failed push never reaches it, so an
+   *  aborted discard keeps the worktree's resources with the worktree. */
+  beforeRemove?: () => Promise<void>,
 ): Promise<void> {
   await commitWip(worktreePath, title);
   // Push BEFORE removal: a failed push aborts the discard so unpushed work
   // never loses its worktree. Callers surface the error to the user/agent.
   if (push) await pushBranch(worktreePath, push.branch, push);
+  if (beforeRemove) await beforeRemove();
   await finalizeDone(worktreePath);
 }
