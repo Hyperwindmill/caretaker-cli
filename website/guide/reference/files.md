@@ -1,3 +1,32 @@
 # Files under ~/.caretaker
 
-This page is being written.
+All of caretaker's state lives in one folder: `~/.caretaker/`, or the folder named by `CARETAKER_HOME`. Every file is readable. Configuration is written atomically (temporary file, then rename), so an interrupted write never leaves a half-written file.
+
+| Path | Contents |
+|---|---|
+| `caretaker.json` | Providers, projects, services, voice, memory and desktop settings. |
+| `agents.json` | Your agents. |
+| `plugins.json`, `mcp.json` | Plugin sources and MCP servers. |
+| `api.json` | API port and token hashes. |
+| `orchestrator.json`, `orchestrator-ledger.json` | Remote orchestration settings and its message log. |
+| `ui-state.json` | Small UI preferences, such as the last open project. |
+| `encryption.key` | The key that encrypts stored secrets. Readable by you only. **Losing it makes the stored secrets unreadable.** |
+| `sessions/<agent>/` | One JSONL file per conversation. |
+| `attachments/` | Files attached to conversations. |
+| `store/` | The project and task database, plus memories. |
+| `scheduler-logs/` | One log per service run. |
+| `worktrees/` | Git worktrees of running tasks. |
+| `repos/` | Repositories caretaker cloned for remote-backed projects. |
+| `plugin-cache/` | Cloned plugin sources. |
+| `acp/` | ACP agent binaries installed from the registry. |
+| `voice/` | Built-in voice runtime and models. |
+| `cache/` | Downloaded lists such as the ACP registry. |
+| `AGENTS.md` | Optional: rules added to every agent's prompt, in every project. |
+
+## What is safe to delete
+
+- `cache/`, `voice/`, `acp/` and `plugin-cache/` are downloads. Deleting them costs a new download.
+- A session file deletes that conversation.
+- Secrets in the JSON files are encrypted, so copying the folder to another machine needs `encryption.key` too.
+
+Use `CARETAKER_HOME=/some/folder` for a fully separate environment, for example to try something without touching your setup.
