@@ -140,6 +140,20 @@ Because the container runs as **your host user** (not root — so files it write
 "teardownCommands": ["sh dev/worktree-env.sh --drop"],
 ```
 
+**Share project settings with your team: `.caretaker/project.json`.** A repository can carry the team-shareable part of its caretaker settings in `.caretaker/project.json`: `bootstrapCommands`, `teardownCommands`, `dockerImage`, `maxRunSeconds`, `planningEnabled`, `reviewEnabled`, `sddEnabled`. Agents, paths, the repository URL and tokens are personal or secret and never go in it.
+
+```json
+{
+  "bootstrapCommands": ["pnpm install"],
+  "teardownCommands": ["sh dev/worktree-env.sh --drop"],
+  "dockerImage": "./docker/Dockerfile",
+  "maxRunSeconds": 600,
+  "reviewEnabled": true
+}
+```
+
+When you register a project whose directory contains the file, the form fills those fields from it. Nothing runs until you save, so you can review the commands first. To write your changes back, tick **Keep .caretaker/project.json in sync**: every save of that project rewrites the file, and committing it is up to you. With the box unticked, your changes stay local and never touch your colleagues' file. When the file in the repo no longer matches the project, the edit form says so and offers **Reimport**. Next to Repository URL, **Import** fills the field from the directory's `origin` remote, converting an SSH remote to HTTPS and dropping any credentials in the URL. Import and sync need a local directory, so they are not available for a managed clone.
+
 **Drive it from outside, too.** The same `mcp__task__*` tools are exposed to any external MCP client over stdio by `caretaker-cli mcp` — so a Claude Code session editing your repo can inspect and steer these tasks/projects symmetrically with the in-harness agents, instead of hand-editing the folder DB:
 
 The easiest way to wire this into your own Claude Code is `caretaker-cli config claude`: it checks that the `claude` CLI is installed, then registers the server in your user-scope Claude Code config (idempotent — a no-op if it's already there). Or do it by hand:

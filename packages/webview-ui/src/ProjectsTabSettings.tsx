@@ -1,15 +1,22 @@
-import { useState } from 'react';
-import type { CaretakerConfig, AgentConfig, ProjectConfig } from 'caretaker-types';
+import { useEffect, useRef, useState } from 'react';
+import type { CaretakerConfig, AgentConfig, ProjectConfig, ProjectInspect } from 'caretaker-types';
 import type { ViewToHost } from './bridge.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, FolderIcon, EditIcon, DeleteIcon } from './icons.js';
-import { validateRepositoryUrl } from './project_form_utils.js';
+import {
+  formToProjectFile,
+  projectFileToForm,
+  validateRepositoryUrl,
+  type ProjectFileFormFields,
+} from './project_form_utils.js';
 import { ProjectRepoSync } from './ProjectRepoSync.js';
 import { mergedSecret } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
 
 // UX copy only — authoritative validation is host-side (lib/project_slug.ts).
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
+const ABSOLUTE_PATH_RE = /^(\/|[A-Za-z]:[\\/])/;
+const PROJECT_FILE = '.caretaker/project.json';
 
 interface ProjectsTabSettingsProps {
   config: CaretakerConfig;
@@ -39,9 +46,31 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
   const [repositoryUrl, setRepositoryUrl] = useState('');
   const [repositoryToken, setRepositoryToken] = useState('');
   const [removeRepoToken, setRemoveRepoToken] = useState(false);
+  const [syncProjectFile, setSyncProjectFile] = useState(false);
+  const [inspect, setInspect] = useState<ProjectInspect | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  // The directory whose project file was auto-imported on create, so a later
+  // inspect of the same directory does not overwrite the user's edits.
+  const importedDirRef = useRef<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const projects = config.projects || [];
+
+  const applyFileFields = (f: ProjectFileFormFields) => {
+    setBootstrapText(f.bootstrapText);
+    setTeardownText(f.teardownText);
+    setDockerImage(f.dockerImage);
+    setMaxRunSecondsText(f.maxRunSecondsText);
+    setPlanningEnabled(f.planningEnabled);
+    setReviewEnabled(f.reviewEnabled);
+    setSddEnabled(f.sddEnabled);
+  };
+
+  const resetFileState = () => {
+    setInspect(null);
+    setImportNotice(null);
+    importedDirRef.current = null;
+  };
 
   const startEdit = (proj: ProjectConfig) => {
     setEditingProject(proj);
@@ -63,6 +92,8 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
     setRepositoryUrl(proj.repositoryUrl || '');
     setRepositoryToken('');
     setRemoveRepoToken(false);
+    setSyncProjectFile(proj.syncProjectFile === true);
+    resetFileState();
     setErrorMsg(null);
   };
 
@@ -86,16 +117,60 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
     setRepositoryUrl('');
     setRepositoryToken('');
     setRemoveRepoToken(false);
+    setSyncProjectFile(false);
+    resetFileState();
     setErrorMsg(null);
   };
 
   const cancelForm = () => {
     setIsCreating(false);
     setEditingProject(null);
+    resetFileState();
     setErrorMsg(null);
   };
 
-  const validateAndSave = () => {
+  const showForm = isCreating || editingProject !== null;
+  const editingId = editingProject?.id;
+
+  // Inspect the directory once the field settles: its `origin` feeds the
+  // Import button, its project file is imported on create and compared on edit.
+  useEffect(() => {
+    const dir = workingDir.trim();
+    if (!showForm || !ABSOLUTE_PATH_RE.test(dir)) {
+      setInspect(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const query = `dir=${encodeURIComponent(dir)}${editingId ? `&projectId=${encodeURIComponent(editingId)}` : ''}`;
+        const res = await fetch(`/api/projects/inspect?${query}`);
+        if (!res.ok || cancelled) return;
+        const result = (await res.json()) as ProjectInspect;
+        if (cancelled) return;
+        setInspect(result);
+        if (!editingId && result.projectFile && importedDirRef.current !== dir) {
+          importedDirRef.current = dir;
+          applyFileFields(projectFileToForm(result.projectFile));
+          setImportNotice(`Imported from ${PROJECT_FILE} — review before saving.`);
+        }
+      } catch {
+        // Inspect is a convenience: without it the form works as before.
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [workingDir, showForm, editingId]);
+
+  const reimport = () => {
+    if (!inspect?.projectFile) return;
+    applyFileFields(projectFileToForm(inspect.projectFile));
+    setImportNotice(`Reimported from ${PROJECT_FILE} — save to apply.`);
+  };
+
+  const validateAndSave = async () => {
     const trimmedName = name.trim();
     const trimmedDesc = description.trim();
     const trimmedDir = workingDir.trim();
@@ -160,6 +235,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
         dockerImage: trimmedDocker || null,
         repositoryUrl: trimmedRepoUrl || null,
         repositoryToken: trimmedRepoUrl && repositoryToken.trim() ? repositoryToken.trim() : null,
+        syncProjectFile: !!trimmedDir && syncProjectFile,
       };
       updatedProjects.push(newProj);
     } else if (editingProject) {
@@ -184,6 +260,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
           repositoryToken: trimmedRepoUrl
             ? (mergedSecret(editingProject.repositoryToken, repositoryToken, removeRepoToken) ?? null)
             : null,
+          syncProjectFile: !!trimmedDir && syncProjectFile,
         };
       }
     }
@@ -196,8 +273,37 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
       },
     });
 
+    if (trimmedDir && syncProjectFile) {
+      const settings = formToProjectFile({
+        bootstrapText,
+        teardownText,
+        dockerImage,
+        maxRunSecondsText,
+        planningEnabled,
+        reviewEnabled,
+        sddEnabled,
+      });
+      let failure: string | null = null;
+      try {
+        const res = await fetch('/api/projects/project-file', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dir: trimmedDir, settings }),
+        });
+        if (!res.ok) failure = ((await res.json().catch(() => ({}))) as { error?: string }).error || `HTTP ${res.status}`;
+      } catch (err) {
+        failure = String(err);
+      }
+      if (failure) {
+        // The config is already saved; keep the form open so a retry is one click.
+        setErrorMsg(`Project saved, but writing ${PROJECT_FILE} failed: ${failure}`);
+        return;
+      }
+    }
+
     setIsCreating(false);
     setEditingProject(null);
+    resetFileState();
     setErrorMsg(null);
   };
 
@@ -214,8 +320,6 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
     }
     postMessage({ type: 'getSettingsData' });
   };
-
-  const showForm = isCreating || editingProject !== null;
 
   return (
     <div className="tab-pane projects-tab-settings">
@@ -286,17 +390,45 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               value={workingDir}
               onChange={setWorkingDir}
             />
+            {importNotice && (
+              <p style={{ fontSize: '11px', opacity: 0.8, margin: '6px 0 0 0' }}>{importNotice}</p>
+            )}
+            {!importNotice && inspect?.projectFileError && (
+              <p style={{ fontSize: '11px', opacity: 0.8, margin: '6px 0 0 0' }}>
+                <WarningIcon size={12} /> {PROJECT_FILE} not imported: {inspect.projectFileError}
+              </p>
+            )}
+            {!importNotice && editingProject && inspect?.differs && (
+              <p style={{ fontSize: '11px', opacity: 0.8, margin: '6px 0 0 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span>{PROJECT_FILE} in the repo differs from this project.</span>
+                <button type="button" className="btn btn--secondary btn--xs" onClick={reimport}>
+                  Reimport
+                </button>
+              </p>
+            )}
           </div>
 
           <div className="form-group">
             <label htmlFor="project-repo-url">Repository URL (optional)</label>
-            <input
-              id="project-repo-url"
-              type="text"
-              placeholder="https://github.com/org/repo.git"
-              value={repositoryUrl}
-              onChange={(e) => setRepositoryUrl(e.target.value)}
-            />
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                id="project-repo-url"
+                type="text"
+                placeholder="https://github.com/org/repo.git"
+                value={repositoryUrl}
+                onChange={(e) => setRepositoryUrl(e.target.value)}
+                style={{ flex: 1 }}
+              />
+              <button
+                type="button"
+                className="btn btn--secondary btn--xs"
+                disabled={!inspect?.remote}
+                title={inspect?.remote ? `Use ${inspect.remote}` : 'No git remote "origin" found in the directory above'}
+                onClick={() => inspect?.remote && setRepositoryUrl(inspect.remote)}
+              >
+                Import
+              </button>
+            </div>
             <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
               Remote-backed project: caretaker clones this HTTPS repository itself (into the
               directory above, or a managed folder under <code>~/.caretaker/repos/</code> when the
@@ -499,6 +631,28 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               The container runs as your user, so put the package manager <em>in the image</em> (e.g. <code>corepack enable pnpm</code>) — <code>npm i -g</code> fails as non-root. Docker must be installed on the scheduler host.
             </p>
           </div>
+
+          {workingDir.trim() && (
+            <div className="form-group">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  id="project-sync-file"
+                  type="checkbox"
+                  checked={syncProjectFile}
+                  onChange={(e) => setSyncProjectFile(e.target.checked)}
+                  style={{ width: 'auto', cursor: 'pointer' }}
+                />
+                <label htmlFor="project-sync-file" style={{ cursor: 'pointer', fontWeight: 600, fontSize: '12px' }}>
+                  Keep {PROJECT_FILE} in sync
+                </label>
+              </div>
+              <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+                On save, write this project's shared settings (bootstrap, teardown, Docker image, budget,
+                planning/review/SDD) to <code>{PROJECT_FILE}</code> in the directory above, for your team to
+                commit. Agents, paths and tokens are never written. Leave it off to keep your changes local.
+              </p>
+            </div>
+          )}
           </div>
 
           <div className="form-actions">
