@@ -65,8 +65,11 @@ truth for the shared fields).
   `git@host:path` and `ssh://git@host/path` become `https://host/path`, userinfo in an
   https URL is stripped, anything else is returned as-is (the form's existing validation
   then speaks). Takes a directory, not a project id, because a project being created has none.
-- `POST /api/projects/:id/project-file` → writes the file from the stored project's shared
-  fields; 404 unknown project, 400 when the project has no `workingDir` (managed clone).
+- `POST /api/projects/project-file` body `{ dir, settings }` → writes the file. The settings
+  travel in the body instead of being read from the stored project because the form saves
+  the config over the WebSocket with no ack, and a read could race that save. 400 when `dir`
+  is not an absolute path to an existing directory or the settings are invalid. The form
+  never calls it for a managed clone (no `workingDir`).
 
 **Form** (`ProjectsTabSettings.tsx`):
 - Create: when the working directory field settles on a path, call inspect; if a file is

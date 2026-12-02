@@ -10,7 +10,8 @@ import { createApp } from './server.js';
 import { addTaskMessage } from '../../store/db.js';
 import { createTask, getTaskById, runQuery } from '../../store/db.js';import { saveConfig } from '../../store/json.js';
 import { ensureWorktree } from '../../lib/task_git.js';
-import { mkdtemp, rm, writeFile, readFile, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile, stat } from 'node:fs/promises';
+import { PROJECT_FILE_REL, serializeProjectFile } from '../../lib/project_file.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -224,6 +225,109 @@ describe('POST /api/tasks/:id/discard-worktree and DELETE /api/tasks/:id run tea
     } finally {
       await rm(f.repo, { recursive: true, force: true });
       await rm(f.markerDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('project file routes', () => {
+  const app = createApp({ webPort: 0, host: '127.0.0.1' });
+  const inspect = async (query: string) => {
+    const res = await app.request(`/api/projects/inspect${query}`);
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  const writeFileRoute = (body: unknown) =>
+    app.request('/api/projects/project-file', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const putFile = async (dir: string, text: string) => {
+    await mkdir(join(dir, '.caretaker'), { recursive: true });
+    await writeFile(join(dir, PROJECT_FILE_REL), text);
+  };
+
+  test('inspect on a missing directory answers 200 with nothing found', async () => {
+    const r = await inspect(`?dir=${encodeURIComponent(join(tmpdir(), 'ct-nope-' + Date.now()))}`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { remote: null, projectFile: null });
+  });
+
+  test('inspect rejects a relative or missing dir', async () => {
+    assert.equal((await inspect('?dir=relative/path')).status, 400);
+    assert.equal((await inspect('')).status, 400);
+  });
+
+  test('inspect returns the normalised origin and the parsed file', async () => {
+    const repo = await mkdtemp(join(tmpdir(), 'ct-inspect-'));
+    try {
+      await g(repo, ['init', '-q']);
+      await g(repo, ['remote', 'add', 'origin', 'git@github.com:org/repo.git']);
+      await putFile(repo, '{"bootstrapCommands":["pnpm i"],"reviewEnabled":false}');
+      const r = await inspect(`?dir=${encodeURIComponent(repo)}`);
+      assert.equal(r.status, 200);
+      assert.equal(r.body.remote, 'https://github.com/org/repo.git');
+      assert.deepEqual(r.body.projectFile, { bootstrapCommands: ['pnpm i'], reviewEnabled: false });
+      assert.equal(r.body.differs, undefined);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
+  test('inspect reports an invalid file instead of importing it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ct-inspect-'));
+    try {
+      await putFile(dir, '{');
+      const r = await inspect(`?dir=${encodeURIComponent(dir)}`);
+      assert.equal(r.status, 200);
+      assert.equal(r.body.projectFile, null);
+      assert.match(r.body.projectFileError, /JSON/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('inspect with projectId says whether the file differs from the stored project', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ct-inspect-'));
+    try {
+      await saveConfig({
+        projects: [
+          { id: 'pf', name: 'pf', description: '', workingDir: dir, agentId: 'a', active: true, bootstrapCommands: ['pnpm i'] },
+        ],
+      } as any);
+      await putFile(dir, '{"bootstrapCommands":["pnpm i"]}');
+      assert.equal((await inspect(`?dir=${encodeURIComponent(dir)}&projectId=pf`)).body.differs, false);
+      await putFile(dir, '{"bootstrapCommands":["npm ci"]}');
+      assert.equal((await inspect(`?dir=${encodeURIComponent(dir)}&projectId=pf`)).body.differs, true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('POST project-file writes the serialised file', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ct-pfwrite-'));
+    try {
+      const settings = { bootstrapCommands: ['pnpm i'], maxRunSeconds: 600, sddEnabled: false };
+      const res = await writeFileRoute({ dir, settings });
+      assert.equal(res.status, 200);
+      assert.equal(await readFile(join(dir, PROJECT_FILE_REL), 'utf8'), serializeProjectFile(settings));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('POST project-file refuses invalid settings and non-directories, writing nothing', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ct-pfwrite-'));
+    try {
+      const bad = await writeFileRoute({ dir, settings: { maxRunSeconds: -1 } });
+      assert.equal(bad.status, 400);
+      assert.match(((await bad.json()) as any).error, /maxRunSeconds/);
+      await assert.rejects(() => stat(join(dir, PROJECT_FILE_REL)));
+      const file = join(dir, 'a-file');
+      await writeFile(file, 'x');
+      assert.equal((await writeFileRoute({ dir: file, settings: {} })).status, 400);
+      assert.equal((await writeFileRoute({ dir: 'relative', settings: {} })).status, 400);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });

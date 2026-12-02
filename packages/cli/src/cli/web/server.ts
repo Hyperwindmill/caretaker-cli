@@ -16,6 +16,8 @@ import { getDb, Task, getTaskById, saveTask, createTask, addTaskMessage, deleteT
 import { discardWorktree, syncProjectRepo, projectRepoStatus, managedRepoDir } from '../../lib/task_git.js';
 import { releaseTaskEnv } from './scheduler/task_teardown.js';
 import { validateRepositoryUrl } from '../../lib/repo_url.js';
+import { parseProjectFile, projectFileFromConfig, readOriginRemote, readProjectFile, sameProjectFile, writeProjectFile } from '../../lib/project_file.js';
+import type { ProjectFileSettings, ProjectInspect } from 'caretaker-types';
 import { validateProjectSlug, validateProjectIds } from '../../lib/project_slug.js';
 import { runningTasks, abortRunningTask, syncingProjects } from './scheduler/locks.js';
 import { registerTaskBridge, setTaskBridgeUrl } from './mcp_bridge.js';
@@ -482,6 +484,57 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (!project.repositoryUrl?.trim()) return c.json({ error: 'project has no repository URL' }, 400);
     if (syncingProjects.has(id)) return c.json({ state: 'syncing' });
     return c.json(await projectRepoStatus(project));
+  });
+
+  // What a project directory offers the project form: `origin` (normalised to
+  // https) and `.caretaker/project.json`. Takes a directory, not an id, because
+  // a project being created has none. GUI-internal: not in openapi.ts.
+  app.get('/api/projects/inspect', async (c) => {
+    const dir = c.req.query('dir') || '';
+    if (!path.isAbsolute(dir)) return c.json({ error: 'dir must be an absolute path' }, 400);
+    const result: ProjectInspect = { remote: await readOriginRemote(dir), projectFile: null };
+    try {
+      result.projectFile = await readProjectFile(dir);
+    } catch (err) {
+      result.projectFileError = err instanceof Error ? err.message : String(err);
+    }
+    const projectId = c.req.query('projectId');
+    if (projectId && result.projectFile) {
+      const project = ((await loadConfig()).projects || []).find((p) => p.id === projectId);
+      if (project) result.differs = !sameProjectFile(result.projectFile, projectFileFromConfig(project));
+    }
+    return c.json(result);
+  });
+
+  // Writes `.caretaker/project.json`. The settings come in the body rather than
+  // from the stored project: the form saves the config over the WebSocket with
+  // no ack, so a read of the stored project could race that save.
+  app.post('/api/projects/project-file', async (c) => {
+    let body: { dir?: unknown; settings?: unknown };
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'invalid JSON body' }, 400);
+    }
+    const dir = typeof body.dir === 'string' ? body.dir : '';
+    if (!path.isAbsolute(dir)) return c.json({ error: 'dir must be an absolute path' }, 400);
+    try {
+      if (!(await fs.promises.stat(dir)).isDirectory()) throw new Error();
+    } catch {
+      return c.json({ error: 'dir is not an existing directory' }, 400);
+    }
+    let settings: ProjectFileSettings;
+    try {
+      settings = parseProjectFile(JSON.stringify(body.settings ?? {}));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+    try {
+      await writeProjectFile(dir, settings);
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    }
   });
 
   // Tasks REST endpoints
