@@ -164,7 +164,7 @@ export function ToolPolicyPicker({
     <div className="tool-policy">
       <div className="tool-policy__bar">
         <input
-          type="search"
+          type="text"
           className="tool-policy__filter"
           placeholder="Filter tools"
           value={query}
