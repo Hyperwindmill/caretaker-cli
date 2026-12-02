@@ -479,11 +479,18 @@ export async function runTeardown(
     const cmd = command.trim();
     if (!cmd) continue;
     if (dockerContainer) {
-      // The docker exec client is killed by the timeout; the in-container
-      // process dies with the container, which removal takes right after.
+      // The docker exec client is killed by the timeout (exitCode null — no
+      // child exit exists to report); the in-container process dies with the
+      // container, which removal takes right after. Same timeout marker as
+      // the host path, so the failure reads identically either way.
       const { exitCode, output } = await execInContainer(dockerContainer, cwd, cmd, timeoutMs);
       if (exitCode !== 0) {
-        failures.push({ command: cmd, exitCode, output: output.slice(-TEARDOWN_OUTPUT_CHARS).trim() });
+        const marker = exitCode === null ? `\n[timed out after ${Math.round(timeoutMs / 1000)}s]` : '';
+        failures.push({
+          command: cmd,
+          exitCode,
+          output: (output.slice(-TEARDOWN_OUTPUT_CHARS) + marker).trim(),
+        });
       }
       continue;
     }
@@ -495,7 +502,8 @@ export async function runTeardown(
   return failures;
 }
 
-async function hasGitIdentity(cwd: string): Promise<boolean> {  try {
+async function hasGitIdentity(cwd: string): Promise<boolean> {
+  try {
     const [name, email] = await Promise.all([
       git(cwd, ['config', 'user.name']),
       git(cwd, ['config', 'user.email']),

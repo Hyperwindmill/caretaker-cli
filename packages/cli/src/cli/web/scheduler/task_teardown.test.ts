@@ -16,7 +16,7 @@ process.env.CARETAKER_HOME = CT_HOME;
 const { createTask, getTaskById, saveTask, runQuery } = await import('../../../store/db.js');
 const { saveConfig } = await import('../../../store/json.js');
 const { ensureWorktree, finalizeDone } = await import('../../../lib/task_git.js');
-const { releaseTaskEnv, finalizeTaskWorktree } = await import('./task_teardown.js');
+const { releaseTaskEnv, finalizeTaskWorktree, setTeardownDepsForTest } = await import('./task_teardown.js');
 
 async function makeRepo(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'ct-repo-'));
@@ -172,6 +172,115 @@ test('releaseTaskEnv with a missing project dir still runs teardown (cwd fallbac
     const marker = await readFile(f.marker, 'utf8');
     assert.ok(marker.includes('run'), `teardown should still run: ${marker}`);
   } finally {
+    await cleanup(f);
+  }
+});
+
+// --- Docker paths -------------------------------------------------------
+// Stubbed via setTeardownDepsForTest — no real daemon. The commands never
+// actually execute (runTeardown is stubbed too), because the point is WHERE
+// they are asked to run: revived container vs. skipped.
+
+/** Stub the docker layer; returns the calls each function saw. */
+function stubDocker(state: 'running' | 'stopped' | 'absent', opts: { startFails?: boolean } = {}) {
+  const calls = { state: [] as string[], start: [] as string[], run: [] as any[], remove: [] as string[] };
+  setTeardownDepsForTest({
+    containerState: async (name) => {
+      calls.state.push(name);
+      return state;
+    },
+    startContainer: async (name) => {
+      calls.start.push(name);
+      if (opts.startFails) throw new Error('docker start boom');
+    },
+    runTeardown: async (cwd: string, commands: string[], container?: string) => {
+      calls.run.push({ cwd, commands, container });
+      return [];
+    },
+    removeContainer: async (name) => {
+      calls.remove.push(name);
+    },
+  });
+  return calls;
+}
+
+test('releaseTaskEnv revives a stopped container before running teardown', async () => {
+  const f = await makeFixture('stopped');
+  try {
+    const task = (await getTaskById(`${f.projectId}-1`))!;
+    task.dockerContainer = 'caretaker-task-x';
+    await saveTask(task);
+    const project = { id: f.projectId, workingDir: f.repo, teardownCommands: MARKER_COMMANDS(f.marker) } as any;
+    const calls = stubDocker('stopped');
+
+    await releaseTaskEnv(task, project);
+
+    // Asked the state, started the stopped container, ran IN it, removed it.
+    assert.deepEqual(calls.state, ['caretaker-task-x']);
+    assert.deepEqual(calls.start, ['caretaker-task-x']);
+    assert.equal(calls.run.length, 1);
+    assert.equal(calls.run[0].container, 'caretaker-task-x');
+    assert.deepEqual(calls.remove, ['caretaker-task-x']);
+    // Cleared on the in-memory task — callers save.
+    assert.equal(task.dockerContainer, null);
+    // No system message: nothing failed, nothing skipped.
+    const msgs = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as any[];
+    assert.equal(msgs.filter((m) => m.messageType === 'system').length, 0);
+  } finally {
+    setTeardownDepsForTest(null);
+    await cleanup(f);
+  }
+});
+
+test('releaseTaskEnv reports a skip (not N exec failures) when the container is gone', async () => {
+  const f = await makeFixture('absent');
+  try {
+    const task = (await getTaskById(`${f.projectId}-1`))!;
+    task.dockerContainer = 'caretaker-task-y';
+    await saveTask(task);
+    const project = { id: f.projectId, workingDir: f.repo, teardownCommands: MARKER_COMMANDS(f.marker) } as any;
+    const calls = stubDocker('absent');
+
+    await releaseTaskEnv(task, project);
+
+    // No start attempt (nothing to start), no entries run host-side.
+    assert.deepEqual(calls.start, []);
+    assert.equal(calls.run.length, 0);
+    // The skip is a system message naming the container.
+    const msgs = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as any[];
+    const sys = msgs.find((m) => m.messageType === 'system');
+    assert.ok(sys, 'expected a system message');
+    assert.ok(sys.content.includes('Teardown skipped'), sys.content);
+    assert.ok(sys.content.includes('caretaker-task-y'), sys.content);
+    // The container field is cleared even though it was already gone.
+    assert.equal(task.dockerContainer, null);
+  } finally {
+    setTeardownDepsForTest(null);
+    await cleanup(f);
+  }
+});
+
+test('releaseTaskEnv skips (does not run host-side) when docker start fails', async () => {
+  const f = await makeFixture('startfail');
+  try {
+    const task = (await getTaskById(`${f.projectId}-1`))!;
+    task.dockerContainer = 'caretaker-task-z';
+    await saveTask(task);
+    const project = { id: f.projectId, workingDir: f.repo, teardownCommands: MARKER_COMMANDS(f.marker) } as any;
+    const calls = stubDocker('stopped', { startFails: true });
+
+    await releaseTaskEnv(task, project);
+
+    // Tried to start, failed → skip message, entries NOT run host-side.
+    assert.deepEqual(calls.start, ['caretaker-task-z']);
+    assert.equal(calls.run.length, 0);
+    await assert.rejects(() => stat(f.marker)); // nothing ran on the host
+    const msgs = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as any[];
+    const sys = msgs.find((m) => m.messageType === 'system');
+    assert.ok(sys, 'expected a system message');
+    assert.ok(sys.content.includes('stopped and could not be started'), sys.content);
+  } finally {
+    setTeardownDepsForTest(null);
     await cleanup(f);
   }
 });

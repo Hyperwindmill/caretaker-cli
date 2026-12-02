@@ -94,14 +94,17 @@ export async function containerHasGit(name: string): Promise<boolean> {
 }
 
 /** Run one command in the container. Never throws on a non-zero exit — returns
- *  the code + combined output, mirroring the bash tool's contract. */
+ *  the code + combined output, mirroring the bash tool's contract. `exitCode`
+ *  is null when the exec client died to a signal instead of exiting — in
+ *  practice the timeout, the only kill path this module's callers use — so
+ *  callers can say "timed out" rather than misreporting an exit code. */
 export async function execInContainer(
   name: string,
   cwd: string,
   cmd: string,
   timeoutMs: number,
   signal?: AbortSignal,
-): Promise<{ exitCode: number; output: string }> {
+): Promise<{ exitCode: number | null; output: string }> {
   try {
     const { stdout, stderr } = await exec('docker', containerExecArgs(name, cwd, cmd), {
       env: commandEnv(),
@@ -111,10 +114,32 @@ export async function execInContainer(
     });
     return { exitCode: 0, output: stdout + stderr };
   } catch (err) {
-    const e = err as { code?: number; stdout?: string; stderr?: string; message?: string };
-    const code = typeof e.code === 'number' ? e.code : 1;
+    const e = err as {
+      code?: number | null;
+      stdout?: string;
+      stderr?: string;
+      message?: string;
+      killed?: boolean;
+      signal?: string | null;
+    };
+    // `killed`/`signal`: the execFile client died to a signal, so there is no
+    // child exit code to report. That means its timeout — except the stdio
+    // maxBuffer kill, which is a normal "command failed" with a huge output.
+    // Distinguish by the message so a timeout is never misreported and a
+    // chatty command is never called a timeout.
+    const timedOut = (e.killed || Boolean(e.signal)) && !String(e.message ?? '').includes('maxBuffer');
+    const code = timedOut ? null : typeof e.code === 'number' ? e.code : 1;
     return { exitCode: code, output: (e.stdout ?? '') + (e.stderr ?? '') + (e.message ?? '') };
   }
+}
+
+/** Start a stopped container. The keep-alive is `sleep infinity` (see
+ *  containerRunArgs), so a plain start revives it with its mounts intact —
+ *  enough for `docker exec` (ensureContainer-style re-creation is not: it
+ *  needs the image + mount roots, which a caller about to delete the worktree
+ *  must not be reconstructing). Throws on failure; callers set the policy. */
+export async function startContainer(name: string): Promise<void> {
+  await exec('docker', ['start', name], { env: commandEnv() });
 }
 
 export async function removeContainer(name: string): Promise<void> {

@@ -136,6 +136,33 @@ test('runTeardown never throws on a bad cwd (spawn error becomes a failure)', as
   await rm(bad, { recursive: true, force: true });
 });
 
+test(
+  'runTeardown in a container reports a hung entry as "timed out", not an exit code',
+  { skip: process.platform === 'win32' },
+  async () => {
+    // A PATH-shim `docker` that hangs past the timeout: execFile's timeout
+    // SIGTERMs the client, the same shape as a real hung `docker exec`, and
+    // no real daemon is involved. Before the fix this reported exit 1.
+    const bin = await mkdtemp(join(tmpdir(), 'ct-teardown-bin-'));
+    const shim = join(bin, 'docker');
+    await writeFile(shim, '#!/bin/sh\nexec sleep 30\n');
+    await chmod(shim, 0o755);
+    const dir = await mkdtemp(join(tmpdir(), 'ct-teardown-'));
+    const prevPath = process.env.PATH;
+    process.env.PATH = `${bin}:${prevPath}`;
+    try {
+      const failures = await runTeardown(dir, ['echo boom'], 'caretaker-task-sham', 300);
+      assert.equal(failures.length, 1);
+      assert.equal(failures[0].exitCode, null, 'a timeout has no exit code to report');
+      assert.ok(failures[0].output.includes('[timed out after 0s]'), failures[0].output);
+    } finally {
+      process.env.PATH = prevPath!;
+      await rm(bin, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
 test('isGitRepo true inside a repo, false outside', async () => {
   const repo = await makeRepo();
   const plain = await mkdtemp(join(tmpdir(), 'ct-plain-'));
