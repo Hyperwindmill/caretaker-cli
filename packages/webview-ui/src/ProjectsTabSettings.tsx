@@ -136,10 +136,10 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
   // Import button, its project file is imported on create and compared on edit.
   useEffect(() => {
     const dir = workingDir.trim();
-    if (!showForm || !ABSOLUTE_PATH_RE.test(dir)) {
-      setInspect(null);
-      return;
-    }
+    // Drop the previous directory's result at once: Import or Reimport must
+    // never act on a directory the field no longer names.
+    setInspect(null);
+    if (!showForm || !ABSOLUTE_PATH_RE.test(dir)) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
@@ -210,6 +210,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
     const trimmedDocker = dockerImage.trim();
 
     const updatedProjects = [...projects];
+    let createdProject: ProjectConfig | null = null;
 
     if (isCreating) {
       const slug = slugText.trim();
@@ -238,6 +239,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
         syncProjectFile: !!trimmedDir && syncProjectFile,
       };
       updatedProjects.push(newProj);
+      createdProject = newProj;
     } else if (editingProject) {
       const idx = updatedProjects.findIndex((p) => p.id === editingProject.id);
       if (idx !== -1) {
@@ -273,7 +275,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
       },
     });
 
-    if (trimmedDir && syncProjectFile) {
+    if (trimmedDir && syncProjectFile && inspect?.isRepo) {
       const settings = formToProjectFile({
         bootstrapText,
         teardownText,
@@ -295,7 +297,13 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
         failure = String(err);
       }
       if (failure) {
-        // The config is already saved; keep the form open so a retry is one click.
+        // The config is already saved; keep the form open so a retry is one
+        // click — as an edit, since the project now exists and a second
+        // create would fail the slug uniqueness check.
+        if (createdProject) {
+          setIsCreating(false);
+          setEditingProject(createdProject);
+        }
         setErrorMsg(`Project saved, but writing ${PROJECT_FILE} failed: ${failure}`);
         return;
       }
@@ -433,7 +441,8 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               Remote-backed project: caretaker clones this HTTPS repository itself (into the
               directory above, or a managed folder under <code>~/.caretaker/repos/</code> when the
               directory is left empty), pulls right before each task starts, and pushes task
-              branches back to the remote. SSH URLs are not supported.
+              branches back to the remote. SSH URLs are not supported. When the directory is already
+              a clone, caretaker points its <code>origin</code> at this URL (an SSH origin becomes HTTPS).
             </p>
           </div>
 
@@ -632,7 +641,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
             </p>
           </div>
 
-          {workingDir.trim() && (
+          {workingDir.trim() && inspect?.isRepo && (
             <div className="form-group">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <input

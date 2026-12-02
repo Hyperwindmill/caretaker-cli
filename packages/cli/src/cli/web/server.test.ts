@@ -249,7 +249,7 @@ describe('project file routes', () => {
   test('inspect on a missing directory answers 200 with nothing found', async () => {
     const r = await inspect(`?dir=${encodeURIComponent(join(tmpdir(), 'ct-nope-' + Date.now()))}`);
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { remote: null, projectFile: null });
+    assert.deepEqual(r.body, { remote: null, projectFile: null, isRepo: false });
   });
 
   test('inspect rejects a relative or missing dir', async () => {
@@ -268,6 +268,7 @@ describe('project file routes', () => {
       assert.equal(r.body.remote, 'https://github.com/org/repo.git');
       assert.deepEqual(r.body.projectFile, { bootstrapCommands: ['pnpm i'], reviewEnabled: false });
       assert.equal(r.body.differs, undefined);
+      assert.equal(r.body.isRepo, true);
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
@@ -306,6 +307,7 @@ describe('project file routes', () => {
   test('POST project-file writes the serialised file', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ct-pfwrite-'));
     try {
+      await g(dir, ['init', '-q']);
       const settings = { bootstrapCommands: ['pnpm i'], maxRunSeconds: 600, sddEnabled: false };
       const res = await writeFileRoute({ dir, settings });
       assert.equal(res.status, 200);
@@ -315,9 +317,24 @@ describe('project file routes', () => {
     }
   });
 
+  test('POST project-file refuses a directory that is not a git repository', async () => {
+    // An empty folder chosen as a remote-backed clone target must stay empty:
+    // writing into it would make the clone refuse the directory.
+    const dir = await mkdtemp(join(tmpdir(), 'ct-pfwrite-'));
+    try {
+      const res = await writeFileRoute({ dir, settings: { bootstrapCommands: ['x'] } });
+      assert.equal(res.status, 400);
+      assert.match(((await res.json()) as any).error, /git/);
+      await assert.rejects(() => stat(join(dir, '.caretaker')));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test('POST project-file refuses invalid settings and non-directories, writing nothing', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ct-pfwrite-'));
     try {
+      await g(dir, ['init', '-q']);
       const bad = await writeFileRoute({ dir, settings: { maxRunSeconds: -1 } });
       assert.equal(bad.status, 400);
       assert.match(((await bad.json()) as any).error, /maxRunSeconds/);

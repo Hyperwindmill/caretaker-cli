@@ -206,6 +206,8 @@ export type ProjectInspect = {
   remote: string | null;
   projectFile: ProjectFileSettings | null;
   projectFileError?: string;
+  /** Inside a git work tree: the project file can only be written there. */
+  isRepo: boolean;
   /** Present only when a stored project was named and a file was read. */
   differs?: boolean;
 };

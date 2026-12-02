@@ -89,9 +89,14 @@ export function projectFileFromConfig(p: ProjectConfig): ProjectFileSettings {
   });
 }
 
-export function serializeProjectFile(s: ProjectFileSettings): string {
+/** Known keys in fixed order, then `keep`'s keys this version does not know
+ *  (written by a newer caretaker), so a sync never deletes them. */
+export function serializeProjectFile(s: ProjectFileSettings, keep: Record<string, unknown> = {}): string {
   const ordered: Record<string, unknown> = {};
   for (const key of KEY_ORDER) if (s[key] !== undefined) ordered[key] = s[key];
+  for (const [key, value] of Object.entries(keep)) {
+    if (!(KEY_ORDER as readonly string[]).includes(key)) ordered[key] = value;
+  }
   return JSON.stringify(ordered, null, 2) + '\n';
 }
 
@@ -107,23 +112,15 @@ export function sameProjectFile(a: ProjectFileSettings, b: ProjectFileSettings):
  */
 export function normalizeRemote(url: string): string {
   const u = url.trim();
-  const scp = /^[^@/\s]+@([^:/\s]+):(.+)$/.exec(u);
+  const scp = !u.includes('://') && /^[^@/\s]+@([^:/\s]+):(.+)$/.exec(u);
   if (scp) return `https://${scp[1]}/${scp[2].replace(/^\/+/, '')}`;
-  try {
-    if (u.startsWith('ssh://')) {
-      const parsed = new URL(u);
-      return `https://${parsed.hostname}${parsed.pathname}`;
-    }
-    if (u.startsWith('https://')) {
-      const parsed = new URL(u);
-      parsed.username = '';
-      parsed.password = '';
-      return parsed.toString();
-    }
-  } catch {
-    // Unparseable: hand it back, the form's validation speaks.
-  }
-  return u;
+  // String surgery, not `new URL`: credentials must go for every scheme, in
+  // any case, even when the URL does not parse.
+  const m = /^([a-z][a-z0-9+.-]*):\/\/(?:[^/@]*@)?(.*)$/i.exec(u);
+  if (!m) return u;
+  const scheme = m[1].toLowerCase();
+  if (scheme === 'ssh') return `https://${m[2].replace(/^([^/:]+):\d+/, '$1')}`;
+  return `${scheme}://${m[2]}`;
 }
 
 /** null when the file (or the directory) does not exist; throws on invalid content. */
@@ -140,8 +137,15 @@ export async function readProjectFile(dir: string): Promise<ProjectFileSettings 
 }
 
 export async function writeProjectFile(dir: string, s: ProjectFileSettings): Promise<void> {
+  let keep: Record<string, unknown> = {};
+  try {
+    const raw = JSON.parse(await readFile(join(dir, PROJECT_FILE_REL), 'utf8'));
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) keep = raw;
+  } catch {
+    // Missing or unreadable: nothing to keep, the file is written fresh.
+  }
   await mkdir(join(dir, '.caretaker'), { recursive: true });
-  await atomicWriteFile(join(dir, PROJECT_FILE_REL), serializeProjectFile(s));
+  await atomicWriteFile(join(dir, PROJECT_FILE_REL), serializeProjectFile(s, keep));
 }
 
 /** `origin` of the repo at `dir`, normalised; null on any failure (no repo, no origin, no dir). */

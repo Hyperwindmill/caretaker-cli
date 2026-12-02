@@ -13,7 +13,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 
 import * as harness from '../../harness/index.js';
 import { getDb, Task, getTaskById, saveTask, createTask, addTaskMessage, deleteTask, deleteTaskSessions, runQuery, tryNormalizeChecklistStatus, buildChecklist } from '../../store/db.js';
-import { discardWorktree, syncProjectRepo, projectRepoStatus, managedRepoDir } from '../../lib/task_git.js';
+import { discardWorktree, syncProjectRepo, projectRepoStatus, managedRepoDir, isGitRepo } from '../../lib/task_git.js';
 import { releaseTaskEnv } from './scheduler/task_teardown.js';
 import { validateRepositoryUrl } from '../../lib/repo_url.js';
 import { parseProjectFile, projectFileFromConfig, readOriginRemote, readProjectFile, sameProjectFile, writeProjectFile } from '../../lib/project_file.js';
@@ -492,7 +492,11 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   app.get('/api/projects/inspect', async (c) => {
     const dir = c.req.query('dir') || '';
     if (!path.isAbsolute(dir)) return c.json({ error: 'dir must be an absolute path' }, 400);
-    const result: ProjectInspect = { remote: await readOriginRemote(dir), projectFile: null };
+    const result: ProjectInspect = {
+      remote: await readOriginRemote(dir),
+      projectFile: null,
+      isRepo: await isGitRepo(dir),
+    };
     try {
       result.projectFile = await readProjectFile(dir);
     } catch (err) {
@@ -522,6 +526,12 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       if (!(await fs.promises.stat(dir)).isDirectory()) throw new Error();
     } catch {
       return c.json({ error: 'dir is not an existing directory' }, 400);
+    }
+    // The file exists to be committed. Writing into a non-repo — notably the
+    // empty folder a remote-backed project is about to be cloned into — would
+    // make syncProjectRepo refuse the directory.
+    if (!(await isGitRepo(dir))) {
+      return c.json({ error: 'dir is not a git repository: the project file is meant to be committed' }, 400);
     }
     let settings: ProjectFileSettings;
     try {

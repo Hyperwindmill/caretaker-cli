@@ -38,6 +38,13 @@ test('normalizeRemote turns ssh into https, strips credentials, leaves the rest'
   assert.equal(normalizeRemote('/srv/mirror.git'), '/srv/mirror.git');
 });
 
+test('normalizeRemote strips credentials whatever the scheme case or parseability', () => {
+  assert.equal(normalizeRemote('http://user:ghp_tok@github.com/o/r.git'), 'http://github.com/o/r.git');
+  assert.equal(normalizeRemote('HTTPS://user:tok@github.com/o/r.git'), 'https://github.com/o/r.git');
+  assert.equal(normalizeRemote('https://user:tok@ho st/x'), 'https://ho st/x');
+  assert.equal(normalizeRemote('https://host/path@v2/x'), 'https://host/path@v2/x');
+});
+
 test('parseProjectFile keeps known keys, ignores unknown, trims and drops blanks', () => {
   assert.deepEqual(
     parseProjectFile('{"bootstrapCommands":[" pnpm i ",""],"reviewEnabled":false,"future":1,"dockerImage":"  "}'),
@@ -90,6 +97,15 @@ test('write then read round-trips and creates .caretaker/', async () => {
   await writeProjectFile(dir, s);
   assert.equal(await readFile(join(dir, PROJECT_FILE_REL), 'utf8'), serializeProjectFile(s));
   assert.deepEqual(await readProjectFile(dir), s);
+});
+
+test('writeProjectFile keeps keys it does not know from the existing file', async () => {
+  const dir = await tempDir();
+  await mkdir(join(dir, '.caretaker'));
+  await writeFile(join(dir, PROJECT_FILE_REL), '{"future":{"x":1},"bootstrapCommands":["old"]}');
+  await writeProjectFile(dir, { bootstrapCommands: ['new'] });
+  const raw = JSON.parse(await readFile(join(dir, PROJECT_FILE_REL), 'utf8'));
+  assert.deepEqual(raw, { bootstrapCommands: ['new'], future: { x: 1 } });
 });
 
 test('readProjectFile returns null when missing, throws when invalid', async () => {
