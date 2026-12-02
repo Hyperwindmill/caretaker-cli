@@ -14,7 +14,7 @@ import {
   saveMcpServers,
   withMcpServersLock,
 } from '../store/json.js';
-import { closeClient } from './client.js';
+import { closeClient, getClient } from './client.js';
 import { readOAuthBlobSafe } from './oauth_store.js';
 import type { McpServerConfig, McpServerSpec, McpTransport, PluginRecord } from '../types.js';
 
@@ -155,6 +155,21 @@ export async function deleteMcpServer(id: string): Promise<boolean> {
     await pruneAgentMcpRefs([id]);
   }
   return deleted;
+}
+
+/** The tools a configured MCP server exposes right now, with their remote
+ *  (unprefixed) names — what a tool picker lists. Connects through the
+ *  shared client pool; throws when the server is unknown, disabled or
+ *  unreachable. */
+export async function listMcpServerTools(
+  serverId: string,
+): Promise<{ name: string; description?: string }[]> {
+  const client = await getClient(serverId);
+  const listed = await client.listTools();
+  return (listed.tools ?? []).map((t) => ({
+    name: t.name,
+    ...(t.description ? { description: t.description } : {}),
+  }));
 }
 
 export async function listMcpServers(): Promise<McpServerConfig[]> {

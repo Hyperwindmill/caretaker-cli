@@ -39,6 +39,7 @@ import {
   deleteMcpServer,
   patchMcpServer,
   listMcpServers,
+  listMcpServerTools,
   authenticateMcpServer,
   revokeMcpAuth,
   readOAuthBlob,
@@ -168,12 +169,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         loadPlugins(),
         loadMcpServers(),
       ]);
-      // Hidden tools (memory_read) are harness infrastructure, auto-included
-      // by resolveAgentTools behind their own gate — never a picker choice.
-      const availableTools = harness.tools
-        .list()
-        .filter((t) => !t.hidden)
-        .map((t) => t.name);
+      const availableTools = harness.pickerToolNames(harness.tools.list());
       const enrichedServers = mcpServersFile.servers.map((server) => {
         let hasMcpTokens = false;
         try {
@@ -549,6 +545,19 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           this.post(webview, {
             type: 'modelsFetched',
             result: { ok: false, error: String(err) },
+          });
+        }
+        return;
+      case 'fetchMcpServerTools':
+        try {
+          const tools = await listMcpServerTools(msg.serverId);
+          this.post(webview, { type: 'mcpServerToolsFetched', serverId: msg.serverId, tools });
+        } catch (err) {
+          this.post(webview, {
+            type: 'mcpServerToolsFetched',
+            serverId: msg.serverId,
+            tools: [],
+            error: err instanceof Error ? err.message : String(err),
           });
         }
         return;

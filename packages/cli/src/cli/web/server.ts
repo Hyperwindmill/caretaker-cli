@@ -39,7 +39,13 @@ import {
   patchSource,
   refreshSource,
 } from '../../plugins/source_manager.js';
-import { createMcpServer, deleteMcpServer, patchMcpServer, readOAuthBlob } from '../../mcp/server_manager.js';
+import {
+  createMcpServer,
+  deleteMcpServer,
+  listMcpServerTools,
+  patchMcpServer,
+  readOAuthBlob,
+} from '../../mcp/server_manager.js';
 import { authenticateMcpServer, revokeMcpAuth } from '../../mcp/oauth.js';
 
 import {
@@ -1172,23 +1178,7 @@ export async function startServer(
           loadPlugins(),
           loadMcpServers(),
         ]);
-        // Collapse every builtin `mcp__<ns>__` namespace (task, email, …) into a
-        // single wildcard entry: the picker offers the namespace, so a namespace
-        // gaining a tool needs no config change. resolveAgentTools expands it.
-        // Hidden tools (memory_read) are harness infrastructure, auto-included
-        // by resolveAgentTools behind their own gate — never a picker choice.
-        const toolNames = harness.tools
-          .list()
-          .filter((t) => !t.hidden)
-          .map((t) => t.name);
-        const namespaces = [
-          ...new Set(
-            toolNames.map((name) => /^mcp__[a-z]+__/.exec(name)?.[0]).filter((p): p is string => !!p),
-          ),
-        ];
-        const availableTools = toolNames
-          .filter((name) => !namespaces.some((p) => name.startsWith(p)))
-          .concat(namespaces.map((p) => `${p}*`));
+        const availableTools = harness.pickerToolNames(harness.tools.list());
         const enrichedServers = mcpServersFile.servers.map((server) => {
           let hasMcpTokens = false;
           try {
@@ -1513,6 +1503,19 @@ export async function startServer(
               post({
                 type: 'modelsFetched',
                 result: { ok: false, error: String(err) },
+              });
+            }
+            return;
+          case 'fetchMcpServerTools':
+            try {
+              const tools = await listMcpServerTools(msg.serverId);
+              post({ type: 'mcpServerToolsFetched', serverId: msg.serverId, tools });
+            } catch (err) {
+              post({
+                type: 'mcpServerToolsFetched',
+                serverId: msg.serverId,
+                tools: [],
+                error: err instanceof Error ? err.message : String(err),
               });
             }
             return;

@@ -27,3 +27,11 @@ test('runService and watchServiceRun parse; a path-like run id is rejected', () 
   assert.deepEqual(parseViewToHost({ type: 'watchServiceRun', runId: 'run_ab12' }), { type: 'watchServiceRun', runId: 'run_ab12' });
   assert.equal(parseViewToHost({ type: 'watchServiceRun', runId: '../x' }), null);
 });
+
+test('parseViewToHost: fetchMcpServerTools needs a serverId', () => {
+  assert.deepEqual(parseViewToHost({ type: 'fetchMcpServerTools', serverId: 'x' }), {
+    type: 'fetchMcpServerTools',
+    serverId: 'x',
+  });
+  assert.equal(parseViewToHost({ type: 'fetchMcpServerTools' }), null);
+});

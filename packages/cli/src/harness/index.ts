@@ -9,7 +9,13 @@ export { refreshAgentRuntime } from './agent_refresh.js';
 export type { AgentRefresh } from './agent_refresh.js';
 export type { RunOptions, RunCallbacks, RunResult, ConfirmDecision } from './loop.js';
 
-export { resolveAgentTools, ToolRegistry, registerBuiltins, toOpenAiTool } from './tools/index.js';
+export {
+  resolveAgentTools,
+  pickerToolNames,
+  ToolRegistry,
+  registerBuiltins,
+  toOpenAiTool,
+} from './tools/index.js';
 export type {
   Tool,
   ToolContext,

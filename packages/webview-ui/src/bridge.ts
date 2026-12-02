@@ -155,6 +155,13 @@ export type HostToView =
     }
   | { type: 'modelsFetched'; result: ModelsResult }
   | { type: 'acpRegistryFetched'; result: AcpRegistryResult }
+  /** `tools` carry the server's own (unprefixed) names; empty with `error` on failure. */
+  | {
+      type: 'mcpServerToolsFetched';
+      serverId: string;
+      tools: { name: string; description?: string }[];
+      error?: string;
+    }
   | { type: 'acpInstallProgress'; agentId: string; line: string }
   | {
       type: 'acpInstallResult';
@@ -197,6 +204,8 @@ export type ViewToHost =
   | { type: 'deleteMcpServer'; serverId: string }
   | { type: 'fetchModels'; endpoint: string; apiKey?: string }
   | { type: 'fetchAcpRegistry' }
+  /** List one configured MCP server's tools for the agent tool picker. */
+  | { type: 'fetchMcpServerTools'; serverId: string }
   | { type: 'installAcpAgent'; agentId: string }
   | { type: 'fetchVoiceModels'; endpoint: string; apiKey?: string; target?: 'stt' | 'tts' }
   | { type: 'getTaskRuns'; taskId: string }
@@ -283,6 +292,8 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
         : null;
     case 'fetchAcpRegistry':
       return { type };
+    case 'fetchMcpServerTools':
+      return typeof value.serverId === 'string' ? { type, serverId: value.serverId } : null;
     case 'installAcpAgent':
       return typeof value.agentId === 'string' ? { type, agentId: value.agentId } : null;
     case 'fetchVoiceModels':
