@@ -99,3 +99,8 @@ test('mountedServers: shown servers with an entry, plus ids the picker did not s
     [A, 'hidden-id'],
   );
 });
+
+test('normalizeMcpPolicy tolerates an agent saved without allowedTools', () => {
+  const broken = { ...agent({ mcpServers: [A] }), allowedTools: undefined } as unknown as AgentConfig;
+  assert.deepEqual(normalizeMcpPolicy(broken).allowedTools, [`mcp__${A}__*`]);
+});

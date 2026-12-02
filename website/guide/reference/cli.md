@@ -13,7 +13,7 @@ Run an agent once, without a UI.
 | Option | Meaning |
 |---|---|
 | `-a, --agent <name>` | Agent to run. Optional when exactly one agent exists. |
-| `-t, --tools <list>` | Comma-separated tool names, replacing the agent's allowed tools for this run. |
+| `-t, --tools <list>` | Comma-separated tool names, replacing the agent's allowed tools for this run. The agent's [MCP server](../extending/mcp) tools are kept, unless the list names MCP server tools itself (`mcp__<server id>__<tool>` or `mcp__<server id>__*`). |
 | `-o, --output <format>` | `plain` (streamed text, default) or `json` (one final object). |
 
 ## `web`

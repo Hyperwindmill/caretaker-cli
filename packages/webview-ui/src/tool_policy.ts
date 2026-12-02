@@ -36,19 +36,25 @@ function clearUnder(state: PolicyState, wildcard: string): PolicyState {
 export function stateFromAgent(
   allowedTools: readonly string[],
   confirmTools: readonly string[],
-  builtinTools: readonly string[],
 ): PolicyState {
-  // Individual entries of a builtin namespace (from older saves) read as the namespace.
-  const namespaces = builtinTools.filter(isWildcard);
-  const keyFor = (e: string) => namespaces.find((w) => e.startsWith(w.slice(0, -1))) ?? e;
-  const asked = new Set(confirmTools.map(keyFor));
+  // Individual entries of a builtin namespace (`mcp__email__email_read`, from
+  // older saves or hand edits) stay individual: reading them as the namespace
+  // would show more than the agent has and widen the grant on the next save.
+  // The picker renders them as their own cells (extraBuiltinKeys).
+  const asked = new Set(confirmTools);
   let state: PolicyState = {};
-  for (const entry of allowedTools) {
-    const key = keyFor(entry);
-    state[key] = asked.has(key) ? 'ask' : 'allow';
-  }
+  for (const key of allowedTools) state[key] = asked.has(key) ? 'ask' : 'allow';
   for (const w of Object.keys(state).filter(isWildcard)) state = clearUnder(state, w);
   return state;
+}
+
+/** State keys under a builtin namespace that are not picker entries themselves
+ *  (individual picks such as `mcp__email__email_read`): rendered and saved as is. */
+export function extraBuiltinKeys(state: PolicyState, builtinTools: readonly string[]): string[] {
+  const prefixes = builtinTools.filter(isWildcard).map((w) => w.slice(0, -1));
+  return Object.keys(state).filter(
+    (k) => !builtinTools.includes(k) && prefixes.some((p) => k.startsWith(p)),
+  );
 }
 
 export function setMode(state: PolicyState, key: string, mode: Mode): PolicyState {
@@ -83,9 +89,10 @@ export function toAgentFields(
     return id !== null && !shown.has(id);
   };
 
+  const extras = new Set(extraBuiltinKeys(state, builtinTools));
   const on = Object.entries(state).filter(([k, m]) => {
     if (m === 'off') return false;
-    if (builtinTools.includes(k)) return true;
+    if (builtinTools.includes(k) || extras.has(k)) return true;
     const id = serverOf(k);
     return id !== null && shown.has(id);
   });

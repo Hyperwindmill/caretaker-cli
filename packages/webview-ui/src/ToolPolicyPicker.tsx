@@ -6,7 +6,14 @@
 
 import { useEffect, useState } from 'react';
 import { ChevronDownIcon, ChevronRightIcon } from './icons.js';
-import { bulkSet, serverPrefix, setMode, type Mode, type PolicyState } from './tool_policy.js';
+import {
+  bulkSet,
+  extraBuiltinKeys,
+  serverPrefix,
+  setMode,
+  type Mode,
+  type PolicyState,
+} from './tool_policy.js';
 
 export interface ServerToolsState {
   tools?: { name: string; description?: string }[];
@@ -86,9 +93,15 @@ export function ToolPolicyPicker({
   const matches = (label: string) => !q || label.toLowerCase().includes(q);
   const modeOf = (key: string): Mode => state[key] ?? 'off';
 
-  const builtinCells: Cell[] = builtinTools
+  // Individual picks under a builtin namespace (e.g. only mcp__email__email_read)
+  // keep their own cells, fixed at open so switching one off does not make it vanish.
+  const [extraKeys] = useState(() => extraBuiltinKeys(state, builtinTools));
+  const builtinCells: Cell[] = [...builtinTools, ...extraKeys]
     .filter(matches)
-    .map((t) => ({ key: t, label: t, title: t, disabled: false }));
+    .map((t) => {
+      const ns = builtinTools.find((w) => w.endsWith('__*') && t !== w && t.startsWith(w.slice(0, -1)));
+      return { key: t, label: t, title: t, disabled: ns !== undefined && modeOf(ns) !== 'off' };
+    });
 
   const serverGroups = servers.map((s) => {
         const prefix = serverPrefix(s.id);

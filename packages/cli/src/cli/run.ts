@@ -9,6 +9,7 @@ import { run } from '../harness/loop.js';
 import { tools as toolRegistry } from '../harness/tools/instance.js';
 import { resolveAgentTools } from '../harness/tools/index.js';
 import type { AgentConfig } from '../types.js';
+import { isEntryOf, mcpServerOf } from '../agents/mcp_policy.js';
 
 export type OutputFormat = 'plain' | 'json';
 
@@ -46,6 +47,20 @@ export function parseToolsOverride(raw: string | undefined): string[] | null {
     .filter((s) => s.length > 0);
 }
 
+/**
+ * `--tools` replaces the agent's builtin tools. Its MCP server tool entries
+ * are kept unless the override names server entries itself: before per-tool
+ * MCP policy a mounted server granted its tools regardless of `--tools`, and
+ * scripts written then must keep working.
+ */
+export function applyToolsOverride(agent: AgentConfig, override: string[] | null): AgentConfig {
+  if (override === null) return agent;
+  const isServerEntry = (e: string) =>
+    mcpServerOf(e) !== null || (agent.mcpServers ?? []).some((id) => isEntryOf(e, id));
+  const serverPart = override.some(isServerEntry) ? [] : agent.allowedTools.filter(isServerEntry);
+  return { ...agent, allowedTools: [...override, ...serverPart] };
+}
+
 export async function runCommand(prompt: string, opts: RunOptions): Promise<number> {
   if (!prompt) {
     process.stderr.write('error: prompt is required\n');
@@ -75,9 +90,7 @@ export async function runCommand(prompt: string, opts: RunOptions): Promise<numb
     return 1;
   }
 
-  const toolsOverride = parseToolsOverride(opts.tools);
-  const effective: AgentConfig =
-    toolsOverride === null ? agent : { ...agent, allowedTools: toolsOverride };
+  const effective = applyToolsOverride(agent, parseToolsOverride(opts.tools));
 
   if (output === 'plain') {
     process.stdout.write(

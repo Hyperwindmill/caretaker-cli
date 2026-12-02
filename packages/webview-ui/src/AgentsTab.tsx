@@ -110,7 +110,7 @@ export function AgentsTab({
     setStrictMcp(false);
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
-    setPolicy(stateFromAgent(availableTools.filter(t => t === 'read_file' || t === 'grep_search'), [], availableTools));
+    setPolicy(stateFromAgent(availableTools.filter(t => t === 'read_file' || t === 'grep_search'), []));
     setSelectedPlugins({});
     setSelectedMcpServers({});
     setModelsResult(null);
@@ -130,7 +130,7 @@ export function AgentsTab({
     setAcpMode(agent.acpMode ?? '');
     setStrictMcp(agent.strictMcp ?? false);
 
-    setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? [], availableTools));
+    setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? []));
 
     const initialPlugins: Record<string, boolean> = {};
     pluginsFile.plugins.forEach(p => {

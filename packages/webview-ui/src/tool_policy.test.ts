@@ -13,22 +13,32 @@ const A = '0b12b0d0-7c15-4177-8544-9960a72ca8cc';
 const B = 'bfa8ce11-84ba-4b17-8415-66105b602b32';
 const BUILTIN = ['read_file', 'bash', 'mcp__task__*'];
 
-test('stateFromAgent: allow, ask, and legacy builtin-namespace entries', () => {
+test('stateFromAgent: allow and ask; individual builtin-namespace entries stay individual', () => {
   const s = stateFromAgent(
-    ['read_file', 'bash', 'mcp__task__task_create', `mcp__${A}__x`],
+    ['read_file', 'bash', 'mcp__email__email_read', `mcp__${A}__x`],
     ['bash', `mcp__${A}__x`],
-    BUILTIN,
   );
   assert.deepEqual(s, {
     read_file: 'allow',
     bash: 'ask',
-    'mcp__task__*': 'allow',
+    mcp__email__email_read: 'allow',
     [`mcp__${A}__x`]: 'ask',
   });
 });
 
+test('an individual builtin-namespace pick is saved as is, never widened to the namespace', () => {
+  const builtin = [...BUILTIN, 'mcp__email__*'];
+  const state = stateFromAgent(['mcp__email__email_read'], []);
+  const out = toAgentFields(state, {
+    builtinTools: builtin,
+    displayedServers: [],
+    previous: { allowedTools: ['mcp__email__email_read'], confirmTools: [], mcpServers: [] },
+  });
+  assert.deepEqual(out.allowedTools, ['mcp__email__email_read']);
+});
+
 test('wildcard wins over individual entries', () => {
-  const s = stateFromAgent([`mcp__${A}__*`, `mcp__${A}__x`], [`mcp__${A}__x`], BUILTIN);
+  const s = stateFromAgent([`mcp__${A}__*`, `mcp__${A}__x`], [`mcp__${A}__x`]);
   assert.deepEqual(s, { [`mcp__${A}__*`]: 'allow' });
 });
 
@@ -87,7 +97,7 @@ test('toAgentFields: a server the picker does not show passes through unchanged'
 
 test('fetch error keeps per-tool entries', () => {
   // The server's tool list never arrived; its entries live in state anyway.
-  const state = stateFromAgent([`mcp__${A}__x`], [], BUILTIN);
+  const state = stateFromAgent([`mcp__${A}__x`], []);
   const out = toAgentFields(state, {
     builtinTools: BUILTIN,
     displayedServers: [A],

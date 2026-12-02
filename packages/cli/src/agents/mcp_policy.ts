@@ -51,10 +51,13 @@ export function normalizeMcpPolicy(agent: AgentConfig): AgentConfig {
   // Matched by prefix, not by mcpServerOf: a mounted id that is not a UUID
   // (hand-written config, tests) must still be recognised once its wildcard
   // was added, or every read-modify-write would append it again.
-  const entries = [...agent.allowedTools, ...(agent.confirmTools ?? [])];
+  // `?? []`: one hand-edited agent without allowedTools must not make
+  // loadAgents throw for every agent on every surface.
+  const allowed = agent.allowedTools ?? [];
+  const entries = [...allowed, ...(agent.confirmTools ?? [])];
   const missing = servers.filter((id) => !entries.some((e) => isEntryOf(e, id)));
   if (missing.length === 0) return agent;
-  return { ...agent, allowedTools: [...agent.allowedTools, ...missing.map(mcpWildcard)] };
+  return { ...agent, allowedTools: [...allowed, ...missing.map(mcpWildcard)] };
 }
 
 /** Drops the server entries whose server id fails `keep`; every other entry stays. */

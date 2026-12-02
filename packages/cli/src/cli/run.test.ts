@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectAgent, parseToolsOverride } from './run.js';
+import { selectAgent, parseToolsOverride, applyToolsOverride } from './run.js';
 import type { AgentConfig } from '../types.js';
 
 function agent(name: string): AgentConfig {
@@ -54,4 +54,21 @@ test('parseToolsOverride: empty string → empty list (means "no tools")', () =>
 
 test('parseToolsOverride: trailing comma + empty entries dropped', () => {
   assert.deepEqual(parseToolsOverride('a,b,,'), ['a', 'b']);
+});
+
+test('applyToolsOverride: --tools replaces the builtins and keeps the agent MCP server entries', () => {
+  const id = '0b12b0d0-7c15-4177-8544-9960a72ca8cc';
+  const base = {
+    id: 'a', name: 'a', systemPrompt: '', provider: 'p', model: 'm', maxTurns: 30,
+    allowedTools: ['bash', `mcp__${id}__*`],
+    confirmTools: ['bash'],
+    mcpServers: [id],
+  };
+  assert.deepEqual(applyToolsOverride(base, ['read_file']).allowedTools, ['read_file', `mcp__${id}__*`]);
+  // Naming a server entry in --tools takes over the MCP part too.
+  assert.deepEqual(applyToolsOverride(base, ['read_file', `mcp__${id}__x`]).allowedTools, [
+    'read_file',
+    `mcp__${id}__x`,
+  ]);
+  assert.equal(applyToolsOverride(base, null), base);
 });
