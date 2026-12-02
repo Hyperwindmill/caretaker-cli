@@ -10,13 +10,15 @@ caretaker is built around having several agents that mean different things to yo
 
 A new agent has **no tools**. You opt in one by one in the tool picker, where every tool has three states:
 
-- off
+- **Off**
 - **Allow**: the agent may call it
-- **Allow + Ask first**: every call stops for your confirmation
+- **Ask**: the agent may call it, but every call stops for your confirmation
 
-When an agent calls an *ask first* tool, a confirmation card offers **Run once**, **Always (this session)** or **Reject**. "Always" lasts for the session only, so a restart restores caution. A confirmation that fails counts as a reject.
+The picker shows the built-in tools and, below them, one group per [MCP server](../extending/mcp), whose tools follow the same three states. A filter and the *Set visible* buttons change many tools at once.
 
-There is no implicit shell and no implicit file write. One exception to the per-tool choice: an [MCP server](../extending/mcp) ticked on an agent grants all of its tools at once, without confirmation cards. The only tool every agent always gets is `get_agent_context`, a read-only look at the agent's own token usage. Two more groups appear on their own, only when they have something to do: the skill and command tools when the agent has an active plugin, and the memory reader when memory is configured.
+When an agent calls an *Ask* tool, a confirmation card offers **Run once**, **Always (this session)** or **Reject**. "Always" lasts for the session only, so a restart restores caution. A confirmation that fails counts as a reject.
+
+There is no implicit shell and no implicit file write. The only tool every agent always gets is `get_agent_context`, a read-only look at the agent's own token usage. Two more groups appear on their own, only when they have something to do: the skill and command tools when the agent has an active plugin, and the memory reader when memory is configured.
 
 ## The caretaker prelude
 
