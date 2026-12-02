@@ -8,7 +8,7 @@ The [Agent Client Protocol](https://agentclientprotocol.com) (ACP) lets caretake
 
 **Settings → Providers → Add Provider**, type **External agent (ACP)**, then pick the agent from the list, which comes from the official ACP registry:
 
-- **npx / uvx presets** (Claude Agent, Codex, …) fill in the command and arguments. They work as they are, with Node 18 or newer.
+- **npx / uvx presets** (Claude Agent, Codex, …) fill in the command and arguments. They work as they are, given Node 18 or newer for npx presets, or `uv` for uvx ones.
 - **Binary agents** (Google Antigravity, Cursor, goose, …) get an **Install** button that downloads the release, checks its checksum and installs it under `~/.caretaker/acp/`. On Linux, `.zip` releases need `unzip`.
 - **Custom (manual command)** runs any ACP agent that is not in the registry, including a local development build.
 
@@ -20,7 +20,7 @@ Credentials belong to the agent, never to caretaker. When the agent says it need
 
 ## Permissions
 
-An ACP agent asks before it does something it considers sensitive. In a chat, every such request becomes a confirmation card (**Run once**, **Always (this session)**, **Reject**). caretaker's own tool picker does not apply, because the agent's tools are its own. Unattended runs (scheduler, autonomous tasks) answer the requests automatically, and the planning phase of a task automatically refuses anything that would modify files or run commands.
+An ACP agent asks before it does something it considers sensitive. In a chat, every such request becomes a confirmation card (**Run once**, **Always (this session)**, **Reject**). caretaker's own tool picker does not apply, because the agent's tools are its own. Unattended runs (scheduler, autonomous tasks) answer the requests automatically, and the planning phase of a task automatically refuses anything that would modify files or run commands (with [SDD mode](../autonomous/projects-and-tasks#three-roles), edits to markdown files are allowed).
 
 ## In autonomous tasks
 

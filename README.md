@@ -49,7 +49,7 @@ Requires Node ≥ 22.12. Electron desktop and VSCode sidebar builds are attached
 
 **Staying up to date.** When a newer release is published, the web GUI and the desktop app show a banner at the top with a **Download** button (the release page) and **Dismiss** (hides it until the next release). If a `caretaker-cli` on your `PATH` is older than the release, the banner also offers **Update CLI**, which runs `npm i -g @hyperwindmill/caretaker-cli@latest` for you (`pnpm add -g …` when you installed it with pnpm), and **Copy command**. With a system-wide Node that command may need admin rights; the banner then shows the error and you run it yourself. Restart open `caretaker-cli` sessions afterwards. The TUI prints one line under the logo instead. The check asks GitHub at most every 6 hours; set `"updateCheck": false` in `~/.caretaker/caretaker.json` to turn it off.
 
-On first run: pick **Providers → New**, paste your base URL and key, save. Then **Agents → New**, choose a model, name the agent, set a working directory, pick your tools, write a system prompt, and start chatting.
+On first run: pick **Providers → + Add Provider**, paste your base URL and key, save. Then **Agents → + Add Agent**, choose a model, name the agent, set a working directory, pick your tools, write a system prompt, and start chatting.
 
 
 ## From source (development)
@@ -74,7 +74,7 @@ Package manager: **pnpm** (≥10). The repo is a pnpm workspaces monorepo; `npm 
 
 ## Layout
 
-pnpm workspaces monorepo, five packages:
+pnpm workspaces monorepo, five packages plus the documentation site (`website/`):
 
 ```
 packages/cli/                the Caretaker CLI/TUI, headless `run`, and the Hono web server.

@@ -11,11 +11,11 @@ Voice is not available in the VSCode sidebar (the webview blocks the microphone)
 
 ## Choosing the engines
 
-Open **Settings → Voice**. Three presets fill the form for you; nothing is saved until you press **Save**:
+Open **Settings → Voice**. Presets fill the form for you; nothing is saved until you press **Save**:
 
-- **Use built-in voice (recommended)**: both transcription and synthesis run inside caretaker, with no container and no account.
-- **Use local defaults**: a local [Speaches](https://github.com/speaches-ai/speaches) server on `http://127.0.0.1:8969/v1` for both.
-- **Use Microsoft Edge voices**: natural Neural voices for synthesis through a local [openai-edge-tts](https://github.com/travisvn/openai-edge-tts) container, next to a transcription server.
+- **Use built-in voice (recommended)**: both transcription and synthesis run inside caretaker, with no container and no account. Shown only where the built-in runtime can load.
+- **Use local defaults**: a local [Speaches](https://github.com/speaches-ai/speaches) server on `http://127.0.0.1:8969/v1` for transcription, with the built-in engine for synthesis. Where the built-in runtime cannot load, Speaches does both.
+- **Use Microsoft Edge voices**: natural Neural voices for synthesis through a local [openai-edge-tts](https://github.com/travisvn/openai-edge-tts) container, next to a transcription server. The container runs locally, but it sends the text to be spoken to Microsoft's online service, so every spoken reply leaves your machine.
 
 Any OpenAI-compatible speech endpoint works too: set it and its key by hand. Keys are stored encrypted and never reach the browser: the web server proxies every request.
 

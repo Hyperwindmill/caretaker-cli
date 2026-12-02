@@ -7,4 +7,4 @@ Turn on `list_agents` and `invoke_agent` for an agent (they are ordinary tools i
 
 Nesting stops at depth 5. Confirmation cards still apply inside sub-agents, so you stay in control of every tool call that asks first.
 
-When the caller has moved its chat into a project (with `set_workspace`), a named sub-agent works in that project too.
+When the caller has moved its chat into a project (with `set_workspace`), an anonymous sub-agent works in that project too, and so does a named one that has no working directory of its own. A named agent with its own working directory keeps working there.

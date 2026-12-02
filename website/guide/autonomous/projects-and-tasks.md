@@ -70,7 +70,7 @@ The task thread is a timeline. Each cycle (planner, developer or review) is a ca
 
 ## Remote-backed projects
 
-Set a **repository URL** (`https://…`, optionally with an access token) and caretaker clones the repository itself, into the working directory or into a managed folder under `~/.caretaker/repos/`. It pulls before each new task worktree and pushes task branches back after every cycle. Before a worktree is removed, the push must succeed: if it fails, the task is blocked and the worktree kept so you can fix the remote and unblock. The token is stored encrypted and handed to git through an inline credential helper, never on the command line or in `.git/config`. The Projects screen has a **Clone now / Sync now** button with live progress.
+Set a **repository URL** (`https://…`, optionally with an access token) and caretaker clones the repository itself, into the working directory or into a managed folder under `~/.caretaker/repos/`. It pulls before each new task worktree and pushes task branches back after every cycle. Before a worktree is removed, the push must succeed. At the end of a task, a failed push blocks it and keeps the worktree so you can fix the remote and unblock; a manual discard just reports the error and keeps the worktree. The token is stored encrypted and handed to git through an inline credential helper, never on the command line or in `.git/config`. The project in **Settings → Projects** has a **Clone now / Sync now** button with live progress.
 
 ## Tools agents use
 

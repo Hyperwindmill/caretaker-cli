@@ -16,7 +16,7 @@ A new agent has **no tools**. You opt in one by one in the tool picker, where ev
 
 When an agent calls an *ask first* tool, a confirmation card offers **Run once**, **Always (this session)** or **Reject**. "Always" lasts for the session only, so a restart restores caution. A confirmation that fails counts as a reject.
 
-There is no implicit shell and no implicit file write. The only tool every agent always gets is `get_agent_context`, a read-only look at the agent's own token usage. Two more groups appear on their own, only when they have something to do: the skill and command tools when the agent has an active plugin, and the memory reader when memory is configured.
+There is no implicit shell and no implicit file write. One exception to the per-tool choice: an [MCP server](../extending/mcp) ticked on an agent grants all of its tools at once, without confirmation cards. The only tool every agent always gets is `get_agent_context`, a read-only look at the agent's own token usage. Two more groups appear on their own, only when they have something to do: the skill and command tools when the agent has an active plugin, and the memory reader when memory is configured.
 
 ## The caretaker prelude
 
@@ -26,10 +26,11 @@ The full system prompt is assembled on every turn, always in the same order:
 
 1. the caretaker prelude
 2. your agent's own system prompt
-3. active plugin skills
-4. project context: `AGENTS.md` and its common alternatives, found by walking up from the agent's working directory, plus `~/.caretaker/AGENTS.md` for rules that apply everywhere. `@<file>` references are resolved once.
-5. a runtime-info block: the agent's name, model, provider and working directory
-6. relevant memories, when memory is configured
+3. project context: `AGENTS.md` and its common alternatives, found by walking up from the agent's working directory, plus `~/.caretaker/AGENTS.md` for rules that apply everywhere. `@<file>` references are resolved once.
+4. a runtime-info block: the agent's name, model, provider and working directory
+5. relevant memories, when memory is configured
+
+Plugin skills are not part of it: the agent loads them on demand (see [Plugins](../extending/plugins)).
 
 Files are capped at 100 KB each and 250 KB in total.
 

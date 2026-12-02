@@ -8,6 +8,9 @@ on:
     paths:
       - 'website/**'
       - '.github/workflows/pages.yml'
+      # Dependency or override changes can break the site build.
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
   workflow_dispatch:
 
 permissions:

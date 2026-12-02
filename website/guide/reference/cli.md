@@ -51,5 +51,6 @@ Run an in-memory demo orchestrator for trying [remote orchestration](../integrat
 | Variable | Meaning |
 |---|---|
 | `CARETAKER_HOME` | Folder for all of caretaker's state, default `~/.caretaker`. |
+| `ENCRYPTION_KEY` | A 64-character hex key that encrypts stored secrets, used instead of the `encryption.key` file. |
 
 The desktop app accepts `--assistant` to open the [desktop assistant](../voice-desktop/desktop-assistant).

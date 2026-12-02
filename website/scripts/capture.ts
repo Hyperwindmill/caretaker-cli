@@ -10,7 +10,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
@@ -42,10 +42,13 @@ async function waitForServer(url: string, timeoutMs = 60_000): Promise<void> {
 
 function startServer(home: string, port: number): ChildProcess {
   // Own process group, so the whole pnpm → tsx → node chain dies together.
+  // stderr is inherited so a server that fails to boot says why instead of
+  // surfacing as a 60 s timeout.
+  // ponytail: POSIX only (process groups); the script is run by hand on Linux/macOS.
   return spawn('pnpm', ['-F', '@hyperwindmill/caretaker-cli', 'dev', 'web', '--port', String(port)], {
     cwd: repo,
     env: { ...process.env, CARETAKER_HOME: home },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'inherit'],
     detached: true,
   });
 }
@@ -101,15 +104,32 @@ const shots: Record<string, (page: Page) => Promise<void>> = {
 
 async function main(): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), 'ct-shots-'));
-  process.env.CARETAKER_HOME = home;
-  const { seed } = await import('./seed.ts');
-  await seed(home);
-
-  const port = await freePort();
-  const server = startServer(home, port);
-  const base = `http://127.0.0.1:${port}`;
-  const browser = await chromium.launch();
+  let server: ChildProcess | undefined;
+  let browser: Browser | undefined;
+  // Everything that can fail sits inside the try, so the detached server
+  // group and the temp home never outlive the script — Ctrl+C included.
+  const cleanup = async () => {
+    await browser?.close().catch(() => {});
+    if (server?.pid) {
+      try {
+        process.kill(-server.pid, 'SIGTERM');
+      } catch {
+        // already gone
+      }
+      server = undefined;
+    }
+    await rm(home, { recursive: true, force: true });
+  };
+  process.once('SIGINT', () => void cleanup().then(() => process.exit(130)));
   try {
+    process.env.CARETAKER_HOME = home;
+    const { seed } = await import('./seed.ts');
+    await seed(home);
+
+    const port = await freePort();
+    server = startServer(home, port);
+    const base = `http://127.0.0.1:${port}`;
+    browser = await chromium.launch();
     await waitForServer(`${base}/api/projects`);
     await mkdir(outDir, { recursive: true });
     const context = await browser.newContext({
@@ -129,9 +149,7 @@ async function main(): Promise<void> {
       console.log(`✓ ${name}.png`);
     }
   } finally {
-    await browser.close();
-    if (server.pid) process.kill(-server.pid, 'SIGTERM');
-    await rm(home, { recursive: true, force: true });
+    await cleanup();
   }
 }
 
