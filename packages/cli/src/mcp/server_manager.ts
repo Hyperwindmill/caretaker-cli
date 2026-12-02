@@ -3,6 +3,7 @@
 // at create/patch time (encrypted blobs are passed through unchanged), so a
 // hand-edited mcp.json with a raw token gets cleaned up on the next save.
 
+import { isEntryOf } from '../agents/mcp_policy.js';
 import { randomUUID } from 'node:crypto';
 import { encrypt, isEncrypted } from '../lib/encryption.js';
 import {
@@ -37,14 +38,18 @@ export async function pruneAgentMcpRefs(removedIds: readonly string[]): Promise<
   const removed = new Set(removedIds);
   const agents = await loadAgents();
   let touched = 0;
+  // A removed server's tool entries (`mcp__<id>__…`) go with it, so the
+  // pickers never show a policy for a server that no longer exists.
+  const isRemovedEntry = (e: string) => [...removed].some((id) => isEntryOf(e, id));
   for (const agent of agents) {
     const refs = agent.mcpServers;
     if (!refs || refs.length === 0) continue;
     const next = refs.filter((id) => !removed.has(id));
-    if (next.length !== refs.length) {
-      agent.mcpServers = next;
-      touched++;
-    }
+    if (next.length === refs.length) continue;
+    agent.mcpServers = next;
+    agent.allowedTools = agent.allowedTools.filter((e) => !isRemovedEntry(e));
+    if (agent.confirmTools) agent.confirmTools = agent.confirmTools.filter((e) => !isRemovedEntry(e));
+    touched++;
   }
   if (touched > 0) await saveAgents(agents);
   return touched;

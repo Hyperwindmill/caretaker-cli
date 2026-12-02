@@ -101,6 +101,39 @@ describe('effectiveAgent (inheritance)', () => {
     assert.deepEqual(eff.confirmTools, ['bash']);
   });
 
+  describe('MCP server entries travel with their servers', () => {
+    const A = '0b12b0d0-7c15-4177-8544-9960a72ca8cc';
+    const B = 'bfa8ce11-84ba-4b17-8415-66105b602b32';
+
+    it('a child with its own builtins and no servers inherits the caller servers with their entries', () => {
+      const caller = agent({ allowedTools: ['bash', `mcp__${A}__*`], mcpServers: [A] });
+      const child = agent({ allowedTools: ['read_file'] });
+      const eff = effectiveAgent(child, caller);
+      assert.deepEqual(eff.allowedTools, ['read_file', `mcp__${A}__*`]);
+      assert.deepEqual(eff.mcpServers, [A]);
+    });
+
+    it('a child with only server entries still inherits the caller builtins', () => {
+      const caller = agent({ allowedTools: ['bash', `mcp__${A}__*`], mcpServers: [A] });
+      const child = agent({ allowedTools: [`mcp__${B}__*`], mcpServers: [B] });
+      const eff = effectiveAgent(child, caller);
+      assert.deepEqual(eff.allowedTools, ['bash', `mcp__${B}__*`]);
+      assert.deepEqual(eff.mcpServers, [B]);
+    });
+
+    it('confirmTools splits the same way', () => {
+      const caller = agent({
+        allowedTools: ['bash', `mcp__${A}__x`],
+        confirmTools: ['bash', `mcp__${A}__x`],
+        mcpServers: [A],
+      });
+      const child = agent({ allowedTools: ['read_file'], confirmTools: ['read_file'] });
+      assert.deepEqual(effectiveAgent(child, caller).confirmTools, ['read_file', `mcp__${A}__x`]);
+      const serverChild = agent({ allowedTools: [`mcp__${B}__y`], confirmTools: [`mcp__${B}__y`], mcpServers: [B] });
+      assert.deepEqual(effectiveAgent(serverChild, caller).confirmTools, ['bash', `mcp__${B}__y`]);
+    });
+  });
+
   it("never inherits systemPrompt — that's the point of dispatch", () => {
     const caller = agent({ systemPrompt: 'I am the parent.' });
     const invoked = agent({ systemPrompt: 'I am the child.' });

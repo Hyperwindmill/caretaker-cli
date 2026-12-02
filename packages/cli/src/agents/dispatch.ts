@@ -11,6 +11,7 @@ import { tools as registry } from '../harness/tools/instance.js';
 import { loadConfig } from '../store/json.js';
 import type { Tool, ToolContext } from '../harness/tools/types.js';
 import type { AgentConfig } from '../types.js';
+import { isEntryOf, mcpServerOf } from './mcp_policy.js';
 
 const MAX_DISPATCH_DEPTH = 5;
 
@@ -27,12 +28,33 @@ export function effectiveAgent(invoked: AgentConfig, caller: AgentConfig | undef
   if (!caller) return invoked;
   const inheritArr = <T>(child: T[] | undefined, parent: T[] | undefined): T[] | undefined =>
     child !== undefined && child.length > 0 ? child : parent;
+  // MCP server tool entries (`mcp__<id>__…`) travel with the servers they
+  // belong to: the child's builtin tools inherit as before (when it has none
+  // of its own), while its server entries come from whichever agent its
+  // mcpServers come from. Inheriting the arrays whole would drop the
+  // caller's server entries from a child with its own builtins, and make a
+  // child holding only server entries stop inheriting the caller's builtins.
+  const serverSource = (invoked.mcpServers ?? []).length > 0 ? invoked : caller;
+  const isServerEntry = (e: string, a: AgentConfig) =>
+    mcpServerOf(e) !== null || (a.mcpServers ?? []).some((id) => isEntryOf(e, id));
+  const split = (list: readonly string[] | undefined, a: AgentConfig) => ({
+    builtin: (list ?? []).filter((e) => !isServerEntry(e, a)),
+    server: (list ?? []).filter((e) => isServerEntry(e, a)),
+  });
+  const merge = (child: string[] | undefined, parent: string[] | undefined) => {
+    const c = split(child, invoked);
+    const p = split(parent, caller);
+    const s = serverSource === invoked ? c.server : p.server;
+    const builtin = c.builtin.length > 0 ? c.builtin : p.builtin;
+    const out = [...builtin, ...s];
+    return out.length > 0 ? out : undefined;
+  };
   return {
     ...invoked,
     provider: invoked.provider || caller.provider,
     model: invoked.model || caller.model,
-    allowedTools: invoked.allowedTools.length > 0 ? invoked.allowedTools : caller.allowedTools,
-    confirmTools: inheritArr(invoked.confirmTools, caller.confirmTools),
+    allowedTools: merge(invoked.allowedTools, caller.allowedTools) ?? [],
+    confirmTools: merge(invoked.confirmTools, caller.confirmTools) ?? invoked.confirmTools,
     plugins: inheritArr(invoked.plugins, caller.plugins),
     mcpServers: inheritArr(invoked.mcpServers, caller.mcpServers),
     workingDir: invoked.workingDir || caller.workingDir,

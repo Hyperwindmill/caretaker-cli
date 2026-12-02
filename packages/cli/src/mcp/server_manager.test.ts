@@ -274,6 +274,23 @@ describe('syncManagedMcpServers', () => {
       assert.deepEqual(after.find((a) => a.name === 'c')!.mcpServers, [kept]);
     });
 
+    it('pruneAgentMcpRefs also drops the removed servers tool entries', async () => {
+      const gone = randomUUID();
+      const kept = randomUUID();
+      await store.saveAgents([
+        {
+          ...agentRecord('a', [gone, kept]),
+          allowedTools: ['read_file', `mcp__${gone}__*`, `mcp__${kept}__x`],
+          confirmTools: [`mcp__${gone}__*`],
+        },
+      ]);
+      assert.equal(await server_manager.pruneAgentMcpRefs([gone]), 1);
+      const [a] = await store.loadAgents();
+      assert.deepEqual(a.mcpServers, [kept]);
+      assert.deepEqual(a.allowedTools, ['read_file', `mcp__${kept}__x`]);
+      assert.deepEqual(a.confirmTools, []);
+    });
+
     it('pruneAgentMcpRefs is a no-op when nothing matches', async () => {
       await store.saveAgents([agentRecord('a', ['x'])]);
       const touched = await server_manager.pruneAgentMcpRefs(['y', 'z']);
