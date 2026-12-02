@@ -10,5 +10,5 @@
   "privatePackages": { "version": true, "tag": false },
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": []
+  "ignore": ["website"]
 }

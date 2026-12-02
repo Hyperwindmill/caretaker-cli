@@ -23,3 +23,6 @@ dist-electron
 release
 # Playwright MCP scratch (page snapshots, console logs) from driving the local web GUI
 .playwright-mcp
+
+# VitePress site build cache (dist/ is already ignored above)
+website/.vitepress/cache
