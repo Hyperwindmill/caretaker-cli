@@ -1,5 +1,11 @@
 # webview-ui
 
+## 0.42.0
+
+### Patch Changes
+
+- 2eb1185: Settings → Desktop: the shortcut hint no longer claims the global shortcut cannot work under Wayland. The desktop asks to confirm the key through its shortcuts portal; `caretaker-desktop --assistant` stays as the fallback.
+
 ## 0.41.0
 
 ### Minor Changes
