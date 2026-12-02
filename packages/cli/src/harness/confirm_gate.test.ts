@@ -32,3 +32,16 @@ test("acp: 'always' suppresses future asks for that name only", () => {
   gate.remember('Edit', 'once');
   assert.equal(gate.needsAsk('Edit'), true);
 });
+
+test('native: a namespace wildcard in confirmTools asks for every tool it covers', () => {
+  const gate = new ConfirmGateState('openai', ['mcp__task__*']);
+  assert.equal(gate.needsAsk('mcp__task__task_create'), true);
+  assert.equal(gate.needsAsk('read_file'), false);
+});
+
+test("native: 'always' under a wildcard stops asking for that tool only", () => {
+  const gate = new ConfirmGateState('openai', ['mcp__task__*']);
+  gate.remember('mcp__task__task_create', 'always');
+  assert.equal(gate.needsAsk('mcp__task__task_create'), false);
+  assert.equal(gate.needsAsk('mcp__task__task_delete'), true);
+});
