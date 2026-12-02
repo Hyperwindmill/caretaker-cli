@@ -182,6 +182,32 @@ export type ProjectConfig = {
    * Encrypted at rest by saveConfig (encrypt() blob, see lib/encryption.ts).
    */
   repositoryToken?: string | null;
+  /** Rewrite `<workingDir>/.caretaker/project.json` when this project is saved from the GUI. */
+  syncProjectFile?: boolean | null;
+};
+
+/**
+ * Team-shareable project settings carried by `<dir>/.caretaker/project.json`.
+ * Personal or secret fields (agents, workingDir, repositoryUrl, token) never go in it.
+ */
+export type ProjectFileSettings = {
+  bootstrapCommands?: string[];
+  teardownCommands?: string[];
+  dockerImage?: string;
+  maxRunSeconds?: number;
+  planningEnabled?: boolean;
+  reviewEnabled?: boolean;
+  sddEnabled?: boolean;
+};
+
+/** `GET /api/projects/inspect` response: what a project directory offers the form. */
+export type ProjectInspect = {
+  /** `origin`, normalised to https; null when not a repo or no origin. */
+  remote: string | null;
+  projectFile: ProjectFileSettings | null;
+  projectFileError?: string;
+  /** Present only when a stored project was named and a file was read. */
+  differs?: boolean;
 };
 
 /** Voice mode configuration. One OpenAI-compatible base URL and key serve both
