@@ -1,5 +1,11 @@
 # webview-ui
 
+## 0.40.0
+
+### Minor Changes
+
+- ee66dc9: Projects can define `teardownCommands`, run once before a task worktree is removed (task done, discard, deletion) to release what `bootstrapCommands` set up. Failures are noted on the task and never block the removal.
+
 ## 0.39.1
 
 No changes in this release.

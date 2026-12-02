@@ -1,5 +1,16 @@
 # caretaker-desktop
 
+## 0.40.0
+
+### Patch Changes
+
+- Updated dependencies [ee66dc9]
+- Updated dependencies [66abdb5]
+- Updated dependencies [7b1cfe0]
+- Updated dependencies [d7fda18]
+  - @hyperwindmill/caretaker-cli@0.40.0
+  - webview-ui@0.40.0
+
 ## 0.39.1
 
 ### Patch Changes

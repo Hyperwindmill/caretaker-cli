@@ -1,5 +1,17 @@
 # caretaker-cli
 
+## 0.40.0
+
+### Minor Changes
+
+- ee66dc9: Projects can define `teardownCommands`, run once before a task worktree is removed (task done, discard, deletion) to release what `bootstrapCommands` set up. Failures are noted on the task and never block the removal.
+- 66abdb5: Every path that removes a task worktree now runs the project's `teardownCommands` first, exactly once, in order: task DONE (heartbeat and review finalize), manual discard (endpoint and MCP tool), and task deletion. Teardown failures are recorded as a system message on the task and never block the removal. On discard, teardown and container removal moved after the gating push, so an aborted discard keeps the resources with the worktree.
+- 7b1cfe0: `runTeardown` runs a project's `teardownCommands` in order, in the task container when there is one, never throwing and never stopping at a failure. Host entries run in their own process group with a 5-minute per-entry timeout; on timeout the whole group is killed, so a hung command cannot stall the scheduler. `discardWorktree` gains a `beforeRemove` hook used by the removal paths to run teardown after the push, before the worktree goes.
+
+### Patch Changes
+
+- d7fda18: Teardown now revives a stopped task container before running `teardownCommands` (discard and delete are exactly the paths where the container is no longer ensured by a tick), records a clear skip message when the container is gone or cannot be started instead of failing every entry with a confusing exec error, and reports an in-container timeout as "timed out" rather than a bogus exit code.
+
 ## 0.39.1
 
 ### Patch Changes
