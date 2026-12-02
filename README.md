@@ -133,6 +133,13 @@ Because the container runs as **your host user** (not root — so files it write
 
 **`bootstrapCommands` is a list, not a script.** Each entry is run as a *separate* shell invocation at the worktree root (in the container when Docker is active) — shell state does **not** carry across entries, so a `cd` on one entry has no effect on the next; that entry, and every one after it, still runs from the worktree root. Chain dependent steps inside a single entry with `&&` (e.g. `"cd include/libraries && php ../../composer.phar install"`), not as separate list items. The list stops at the first non-zero exit and the task is blocked with the failed command and its output.
 
+**`teardownCommands` undoes what bootstrap set up.** Run once, in order, right before the worktree is removed — task done, manual discard, task deletion — so per-worktree resources (databases, containers, ports) don't pile up. Same rules as bootstrap: each entry is a *separate* shell invocation in the same directory (in the container when Docker is active, before the container is removed). Unlike bootstrap it **never blocks**: every entry runs even if an earlier one failed, each failure (command, exit code or timeout, output tail) is noted as a message on the task, and the worktree is removed anyway — a teardown that could block would leave worktrees behind, which is the problem it exists to solve. Each entry has a 5-minute timeout. Make entries idempotent: teardown may run on a worktree whose bootstrap failed half-way, and may run again if a removal is retried after a later step failed. Example, next to a matching bootstrap:
+
+```jsonc
+"bootstrapCommands": ["sh dev/worktree-env.sh"],
+"teardownCommands": ["sh dev/worktree-env.sh --drop"],
+```
+
 **Drive it from outside, too.** The same `mcp__task__*` tools are exposed to any external MCP client over stdio by `caretaker-cli mcp` — so a Claude Code session editing your repo can inspect and steer these tasks/projects symmetrically with the in-harness agents, instead of hand-editing the folder DB:
 
 The easiest way to wire this into your own Claude Code is `caretaker-cli config claude`: it checks that the `claude` CLI is installed, then registers the server in your user-scope Claude Code config (idempotent — a no-op if it's already there). Or do it by hand:
@@ -285,7 +292,7 @@ Configure it in **Settings → Orchestration**: set an `https://` endpoint (or `
 - **Ask me before applying changes (`approve`, default):** `GET` requests run immediately; `POST`, `PUT`, `PATCH`, and `DELETE` wait in the **Waiting for approval** inbox until you click **Approve** or **Reject** (`403`).
 - **Apply automatically (`auto`):** every documented project/task route runs on arrival.
 
-> **Trust statement:** In `auto` policy the orchestrator token grants the orchestrator the full project/task surface: it can create a project with `bootstrapCommands` and activate a task, which is code execution on your machine. The `approve` policy is the user-side brake.
+> **Trust statement:** In `auto` policy the orchestrator token grants the orchestrator the full project/task surface: it can create a project with `bootstrapCommands` (and `teardownCommands`) and activate a task, which is code execution on your machine. The `approve` policy is the user-side brake.
 
 Try it locally with the built-in demo orchestrator:
 
