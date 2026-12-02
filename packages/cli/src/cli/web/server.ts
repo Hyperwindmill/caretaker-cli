@@ -14,7 +14,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import * as harness from '../../harness/index.js';
 import { getDb, Task, getTaskById, saveTask, createTask, addTaskMessage, deleteTask, deleteTaskSessions, runQuery, tryNormalizeChecklistStatus, buildChecklist } from '../../store/db.js';
 import { discardWorktree, syncProjectRepo, projectRepoStatus, managedRepoDir } from '../../lib/task_git.js';
-import { removeContainer } from '../../lib/docker.js';
+import { releaseTaskEnv } from './scheduler/task_teardown.js';
 import { validateRepositoryUrl } from '../../lib/repo_url.js';
 import { validateProjectSlug, validateProjectIds } from '../../lib/project_slug.js';
 import { runningTasks, abortRunningTask, syncingProjects } from './scheduler/locks.js';
@@ -645,12 +645,6 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       return c.json({ ok: false, error: 'Task is currently running. Wait for it to finish or pause it first.' }, 409);
     }
 
-    if (task.dockerContainer) {
-      await removeContainer(task.dockerContainer);
-      task.dockerContainer = null;
-      task.updatedAt = new Date().toISOString();
-      await saveTask(task);
-    }
     const config = await loadConfig();
     const project = (config.projects || []).find((p) => p.id === task.projectId);
     const repoUrl = project?.repositoryUrl?.trim();
@@ -661,9 +655,15 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
         repoUrl && task.branch
           ? { branch: task.branch, url: repoUrl, token: project?.repositoryToken }
           : undefined,
+        // Teardown + container removal run after the push, before the worktree
+        // goes: an aborted discard keeps the resources with the worktree.
+        () => releaseTaskEnv(task, project),
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      // The hook may have cleared dockerContainer before the failure — persist
+      // whatever state the task is now in.
+      await saveTask(task);
       return c.json({ ok: false, error: `Discard aborted — worktree kept. ${message}` }, 500);
     }
     task.worktreePath = null;
@@ -727,23 +727,22 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       return c.json({ ok: false, error: 'Task is currently running. Wait for it to finish or pause it first.' }, 409);
     }
 
-    // Clean up any active worktree before deleting the task record.
-    if (task.dockerContainer) {
-      try {
-        await removeContainer(task.dockerContainer);
-      } catch {
-        // Best-effort
-      }
-    }
+    // Release the task's environment before deleting its record: teardown
+    // commands (project teardownCommands) then container removal. The message
+    // a teardown failure would write is deleted with the task below, so the
+    // console log is the record there.
+    const config = await loadConfig();
+    const project = (config.projects || []).find((p) => p.id === task.projectId);
+    await releaseTaskEnv(task, project);
     if (task.worktreePath) {
-      const config = await loadConfig();
-      const project = (config.projects || []).find((p) => p.id === task.projectId);
       const repoUrl = project?.repositoryUrl?.trim();
       const push =
         repoUrl && task.branch
           ? { branch: task.branch, url: repoUrl, token: project?.repositoryToken }
           : undefined;
       try {
+        // No beforeRemove hook here: teardown already ran above, so the
+        // retry-without-push below cannot run it twice.
         await discardWorktree(task.worktreePath, task.title, push);
       } catch {
         // The user is deleting the task, so a failed push must not block it —

@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import path from 'node:path';
-
+import path, { join } from 'node:path';
 const tempHome = mkdtempSync(path.join(tmpdir(), 'ct-server-'));
 process.env.CARETAKER_HOME = tempHome;
 
@@ -9,6 +8,14 @@ import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from './server.js';
 import { addTaskMessage } from '../../store/db.js';
+import { createTask, getTaskById, runQuery } from '../../store/db.js';import { saveConfig } from '../../store/json.js';
+import { ensureWorktree } from '../../lib/task_git.js';
+import { mkdtemp, rm, writeFile, readFile, stat } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const exec = promisify(execFile);
+const g = (cwd: string, args: string[]) => exec('git', args, { cwd });
 
 after(() => {
   rmSync(tempHome, { recursive: true, force: true });
@@ -92,6 +99,131 @@ describe('GET /api/projects/:id/tasks paging', () => {
   test('malformed after or limit is a 400', async () => {
     for (const q of ['?after=abc', '?after=-1', '?limit=0', '?limit=501']) {
       assert.equal((await list(q)).status, 400, q);
+    }
+  });
+});
+
+describe('POST /api/tasks/:id/discard-worktree and DELETE /api/tasks/:id run teardownCommands', () => {
+  const app = createApp({ webPort: 0, host: '127.0.0.1' });
+  const post = (url: string, body?: unknown) =>
+    app.request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const del = (url: string) => app.request(url, { method: 'DELETE' });
+
+  async function makeFixture(name: string, extraProject: Record<string, unknown> = {}) {
+    const repo = await mkdtemp(join(tmpdir(), 'ct-td-repo-'));
+    await g(repo, ['init', '-q', '-b', 'main']);
+    await g(repo, ['config', 'user.email', 'test@example.com']);
+    await g(repo, ['config', 'user.name', 'Test']);
+    await writeFile(join(repo, 'README.md'), '# repo\n');
+    await g(repo, ['add', '-A']);
+    await g(repo, ['commit', '-q', '-m', 'init']);
+    const markerDir = await mkdtemp(join(tmpdir(), 'ct-td-marker-'));
+    const marker = join(markerDir, 'teardown.log');
+    const projectId = `td${name}`;
+    await saveConfig({
+      port: 17777,
+      providers: [],
+      projects: [
+        {
+          id: projectId,
+          name: 'P',
+          description: '',
+          workingDir: repo,
+          agentId: 'a',
+          active: true,
+          teardownCommands: [`echo run >> ${marker}`, 'exit 7', `pwd >> ${marker}`],
+          ...extraProject,
+        },
+      ],
+    });
+    const { branch, worktreePath } = await ensureWorktree(repo, `${projectId}-1`, 'Tear the Down!');
+    await createTask({
+      projectId,
+      title: 'Tear the Down!',
+      objective: 'o',
+      checklist: [],
+      status: 'active',
+      blockedReason: null,
+      noProgressCount: 0,
+      maxNoProgress: 5,
+      lockedAt: null,
+      worktreePath,
+      branch,
+    });
+    return { repo, markerDir, marker, worktreePath, branch, projectId, taskId: `${projectId}-1` };
+  }
+
+  const branchExists = async (repo: string, branch: string) => {
+    try {
+      await g(repo, ['rev-parse', '--verify', `refs/heads/${branch}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  /** Marker: exactly one `run` line then the worktree pwd — proves once, in
+   *  order, in the right cwd. */
+  const assertMarker = async (marker: string, worktreePath: string) => {
+    const content = await readFile(marker, 'utf8');
+    const lines = content.split('\n').filter(Boolean);
+    assert.equal(lines.filter((l) => l === 'run').length, 1, content);
+    assert.equal(lines.length, 2, content);
+    assert.ok(lines[1].startsWith(worktreePath), content);
+  };
+
+  test('discard: teardown runs once in order, worktree removed, branch kept, failure noted', async () => {
+    const f = await makeFixture('disc');
+    try {
+      const res = await post(`/api/tasks/${f.taskId}/discard-worktree`);
+      assert.equal(res.status, 200);
+      await assertMarker(f.marker, f.worktreePath);
+      await assert.rejects(() => stat(f.worktreePath));
+      assert.ok(await branchExists(f.repo, f.branch));
+      const task = await getTaskById(f.taskId);
+      assert.equal(task!.worktreePath, null);
+      const msgs = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${f.taskId}'`)) as any[];
+      const sys = msgs.find((m) => m.messageType === 'system');
+      assert.ok(sys, 'expected a system message');
+      assert.ok(sys.content.includes('exit 7'), sys.content);
+    } finally {
+      await rm(f.repo, { recursive: true, force: true });
+      await rm(f.markerDir, { recursive: true, force: true });
+    }
+  });
+
+  test('discard aborted by a failed push runs no teardown and keeps the worktree', async () => {
+    // repositoryUrl points at a non-existent local path: the gating push fails,
+    // the discard aborts before the beforeRemove hook, the worktree survives.
+    const f = await makeFixture('pushfail', { repositoryUrl: join(tmpdir(), 'nope.git') });
+    try {
+      const res = await post(`/api/tasks/${f.taskId}/discard-worktree`);
+      assert.equal(res.status, 500);
+      assert.ok((await res.text()).includes('Discard aborted'));
+      await assert.rejects(() => stat(f.marker), 'teardown must not run when the push fails');
+      await stat(f.worktreePath); // still there
+      assert.ok(await branchExists(f.repo, f.branch));
+    } finally {
+      await rm(f.repo, { recursive: true, force: true });
+      await rm(f.markerDir, { recursive: true, force: true });
+    }
+  });
+
+  test('delete: teardown runs exactly once (push failure cannot double-run it), worktree removed', async () => {
+    // repositoryUrl points at a non-existent path: the first discardWorktree
+    // (with push) fails and the endpoint retries without push — teardown must
+    // have run exactly once, before either attempt, and never again.
+    const f = await makeFixture('del', { repositoryUrl: join(tmpdir(), 'nope.git') });
+    try {
+      const res = await del(`/api/tasks/${f.taskId}`);
+      assert.equal(res.status, 200);
+      await assertMarker(f.marker, f.worktreePath);
+      await assert.rejects(() => stat(f.worktreePath));
+      assert.ok(await branchExists(f.repo, f.branch));
+      assert.equal(await getTaskById(f.taskId), null);
+    } finally {
+      await rm(f.repo, { recursive: true, force: true });
+      await rm(f.markerDir, { recursive: true, force: true });
     }
   });
 });

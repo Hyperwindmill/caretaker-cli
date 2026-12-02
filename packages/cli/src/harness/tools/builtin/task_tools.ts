@@ -3,7 +3,7 @@ import { getDb, ChecklistItem, Project, Task, TaskMessage, getTaskById, saveTask
 import { loadConfig, loadAgents } from '../../../store/json.js';
 import type { Tool, ToolResult } from '../types.js';
 import { discardWorktree, projectWorkingDir } from '../../../lib/task_git.js';
-import { removeContainer } from '../../../lib/docker.js';
+import { releaseTaskEnv } from '../../../cli/web/scheduler/task_teardown.js';
 import { runningTasks } from '../../../cli/web/scheduler/locks.js';
 import { resolveReviewEnabled, resolvePlanningEnabled, activationStatus } from '../../../cli/web/scheduler/task_roles.js';
 import { filterHandoffMessages } from '../../../cli/web/scheduler/task_cycle.js';
@@ -692,10 +692,6 @@ export const taskDiscardWorktreeTool: Tool = {
       return err(`Task ${taskId} is currently running (locked). Wait for it to finish or pause it first.`);
     }
 
-    if (task.dockerContainer) {
-      await removeContainer(task.dockerContainer);
-      task.dockerContainer = null;
-    }
     const config = await loadConfig();
     const project = (config.projects || []).find((p) => p.id === task.projectId);
     const repoUrl = project?.repositoryUrl?.trim();
@@ -706,8 +702,13 @@ export const taskDiscardWorktreeTool: Tool = {
         repoUrl && task.branch
           ? { branch: task.branch, url: repoUrl, token: project?.repositoryToken }
           : undefined,
+        // Teardown + container removal after the push, before the worktree goes:
+        // an aborted discard keeps the resources with the worktree.
+        () => releaseTaskEnv(task, project),
       );
     } catch (e) {
+      // The hook may have cleared dockerContainer before the failure — persist it.
+      await saveTask(task);
       return err(`Discard aborted — worktree kept: ${e instanceof Error ? e.message : String(e)}`);
     }
     task.worktreePath = null;
@@ -811,23 +812,22 @@ export const taskDeleteTool: Tool = {
       return err(`Task ${taskId} is currently running (locked). Wait for it to finish or pause it first.`);
     }
 
-    // Clean up any active worktree before deleting the task record.
-    if (task.dockerContainer) {
-      try {
-        await removeContainer(task.dockerContainer);
-      } catch {
-        // Best-effort
-      }
-    }
+    // Release the task's environment before deleting its record: teardown
+    // commands (project teardownCommands), then container removal. A failure
+    // message would be deleted with the task right after, so the console log
+    // is the record there.
+    const config = await loadConfig();
+    const project = (config.projects || []).find((p) => p.id === task.projectId);
+    await releaseTaskEnv(task, project);
     if (task.worktreePath) {
-      const config = await loadConfig();
-      const project = (config.projects || []).find((p) => p.id === task.projectId);
       const repoUrl = project?.repositoryUrl?.trim();
       const push =
         repoUrl && task.branch
           ? { branch: task.branch, url: repoUrl, token: project?.repositoryToken }
           : undefined;
       try {
+        // No beforeRemove hook here: teardown already ran above, so the
+        // retry-without-push below cannot run it twice.
         await discardWorktree(task.worktreePath, task.title, push);
       } catch {
         // A failed push must not strand the worktree on disk with no task row

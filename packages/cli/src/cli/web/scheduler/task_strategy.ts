@@ -3,8 +3,9 @@ import * as harness from '../../../harness/index.js';
 import { loadAgents, loadConfig } from '../../../store/json.js';
 import { getDb, Task, Project, TaskMessage, getTaskById, saveTask, addTaskMessage, runQuery } from '../../../store/db.js';
 import { runningTasks, runningTaskControllers, syncingProjects } from './locks.js';
-import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, finalizeDone, runBootstrap, gitCommonDir, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
+import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
 import { runDoneReview, ownerNotes, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
+import { finalizeTaskWorktree } from './task_teardown.js';
 import { openCycle, filterHandoffMessages, resolveCycleOutcome, type CycleRecorder, type CycleRole } from './task_cycle.js';
 import type { AgentConfig, ProviderConfig, ProjectConfig } from '../../../types.js';
 import type { Tool } from '../../../harness/tools/types.js';
@@ -22,7 +23,7 @@ import {
   TaskRole,
 } from './task_roles.js';
 import { resolve as resolvePath, dirname } from 'node:path';
-import { ensureContainer, removeContainer, containerName, dockerDevAllowlist, containerHasGit, isDockerfilePath, buildImage, containerRunning } from '../../../lib/docker.js';
+import { ensureContainer, containerName, dockerDevAllowlist, containerHasGit, isDockerfilePath, buildImage, containerRunning } from '../../../lib/docker.js';
 
 function buildPrompt(
   systemPrompt: string,
@@ -569,12 +570,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
         }
         if (gitTask.status === 'done') {
           if (!(await pushOrBlock(gitTask, project))) return;
-          if (gitTask.dockerContainer) {
-            await removeContainer(gitTask.dockerContainer);
-            gitTask.dockerContainer = null;
-          }
-          await finalizeDone(gitTask.worktreePath);
-          gitTask.worktreePath = null;
+          await finalizeTaskWorktree(gitTask, project);
           gitTask.updatedAt = new Date().toISOString();
           await saveTask(gitTask);
           console.log(`[task_heartbeat] Task #${gitTask.id} done (review gate off): worktree removed, branch ${gitTask.branch} kept`);
@@ -658,13 +654,8 @@ async function runReviewCycle(opts: {
     const current = await getTaskById(task.id);
     if (!current || current.status !== 'reviewing') return;
     if (!(await pushOrBlock(current, project))) return;
-    if (current.dockerContainer) {
-      await removeContainer(current.dockerContainer);
-      current.dockerContainer = null;
-    }
-    await finalizeDone(current.worktreePath!);
+    await finalizeTaskWorktree(current, project);
     current.status = 'done';
-    current.worktreePath = null;
     current.updatedAt = new Date().toISOString();
     await saveTask(current);
     console.log(`[task_heartbeat] Task #${task.id} review gate disabled: finalized as done, branch ${current.branch} kept`);
@@ -783,13 +774,8 @@ async function runReviewCycle(opts: {
     console.log(`[task_heartbeat] Task #${task.id} blocked: review rounds exhausted (round ${round}).`);
   } else {
     if (!(await pushOrBlock(current, project))) return;
-    if (current.dockerContainer) {
-      await removeContainer(current.dockerContainer);
-      current.dockerContainer = null;
-    }
-    await finalizeDone(current.worktreePath!);
+    await finalizeTaskWorktree(current, project);
     current.status = 'done';
-    current.worktreePath = null;
     current.updatedAt = new Date().toISOString();
     await saveTask(current);
     console.log(`[task_heartbeat] Task #${task.id} done: worktree removed, branch ${current.branch} kept`);
