@@ -5,8 +5,8 @@
 // Server ids are UUIDs, which is what tells a server entry apart from a
 // builtin namespace such as `mcp__task__*` (lowercase letters only).
 //
-// The webview keeps a copy of the uuid regex (packages/webview-ui/src/tool_policy.ts):
-// it cannot import this package. Keep the two in step.
+// The webview picker's twin is packages/webview-ui/src/tool_policy.ts (it
+// matches server entries by prefix against known ids, so no regex copy).
 
 import type { AgentConfig } from '../types.js';
 

@@ -2553,6 +2553,177 @@ body.vscode-light .settings-panel__tab-btn--active {
   cursor: pointer;
 }
 
+/* Agent tool picker (ToolPolicyPicker): a grid of cells, each with the tool
+   name and its Off / Allow / Ask control side by side. No inner scroll — the
+   form body is the only scroller. */
+.tool-policy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tool-policy__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-policy__filter {
+  flex: 1;
+  min-width: min(160px, 100%);
+}
+
+.tool-policy__bulk-label {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tool-policy__bulk {
+  padding: 3px 10px;
+  font-size: 11px;
+}
+
+.tool-policy__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vscode-descriptionForeground);
+}
+
+button.tool-policy__group--server {
+  width: 100%;
+  padding: 4px 0;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--glass-border);
+  text-align: left;
+  cursor: pointer;
+  color: var(--vscode-descriptionForeground);
+}
+
+button.tool-policy__group--server:hover {
+  color: var(--vscode-foreground);
+}
+
+.tool-policy__count {
+  margin-left: auto;
+  font-weight: 400;
+  text-transform: none;
+  color: var(--accent-cyan);
+}
+
+.tool-policy__note {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tool-policy__note--error {
+  color: var(--vscode-errorForeground, oklch(0.7 0.18 25));
+}
+
+.tool-policy__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 4px;
+}
+
+.tool-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: oklch(0 0 0 / 0.12);
+  transition: var(--transition-fast);
+}
+
+.tool-cell:hover {
+  border-color: var(--primary-blue);
+  background: oklch(1 0 0 / 0.06);
+}
+
+.tool-cell--all {
+  border-style: dashed;
+}
+
+.tool-cell--disabled {
+  opacity: 0.45;
+}
+
+.tool-cell__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tool-cell--on .tool-cell__name {
+  color: var(--vscode-foreground);
+}
+
+.tool-cell--all .tool-cell__name {
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+
+.tri-seg {
+  display: flex;
+  flex-shrink: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+}
+
+.tri-seg__btn {
+  padding: 2px 7px;
+  border: none;
+  background: transparent;
+  font-size: 10px;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+
+.tri-seg__btn + .tri-seg__btn {
+  border-left: 1px solid var(--glass-border);
+}
+
+.tri-seg__btn:hover:not(:disabled) {
+  color: var(--vscode-foreground);
+  background: oklch(1 0 0 / 0.08);
+}
+
+.tri-seg__btn:disabled {
+  cursor: default;
+}
+
+.tri-seg__btn--off {
+  background: oklch(1 0 0 / 0.1);
+  color: var(--vscode-foreground);
+}
+
+.tri-seg__btn--allow {
+  background: var(--primary-blue);
+  color: var(--vscode-button-foreground, #fff);
+}
+
+.tri-seg__btn--ask {
+  background: var(--vscode-inputValidation-warningBorder, #e5a50a);
+  color: #1a1a1a;
+}
+
 /* Horizontal chips lists for plugins / mcp toggling */
 .chips-list {
   display: flex;

@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { CaretakerConfig, AgentConfig, PluginsFile, McpServerConfig } from 'caretaker-types';
-import type { ViewToHost, ModelsResult } from './bridge.js';
+import type { ViewToHost, HostToView, ModelsResult } from './bridge.js';
+import { ToolPolicyPicker, type ServerToolsState } from './ToolPolicyPicker.js';
+import { externalRunnerFields, stateFromAgent, toAgentFields, type PolicyState } from './tool_policy.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 
@@ -39,15 +41,38 @@ export function AgentsTab({
   const [acpMode, setAcpMode] = useState('');
   const [strictMcp, setStrictMcp] = useState(false);
 
-  // Selected tool states: record toolName -> true/false
-  const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>({});
-  const [confirmTools, setConfirmTools] = useState<Record<string, boolean>>({});
+  // Native agents' tool policy (builtins + MCP server tools), see tool_policy.ts.
+  const [policy, setPolicy] = useState<PolicyState>({});
+  // serverId -> its tool list as last fetched from the host (shared across edits).
+  const [serverTools, setServerTools] = useState<Record<string, ServerToolsState>>({});
 
   // Selected plugins: record pluginName -> true/false
   const [selectedPlugins, setSelectedPlugins] = useState<Record<string, boolean>>({});
 
-  // Selected MCP servers: record serverId -> true/false
+  // External-runner agents only: mounted MCP servers, serverId -> true/false.
+  // Native agents derive mcpServers from the tool policy on save.
   const [selectedMcpServers, setSelectedMcpServers] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    function handle(event: MessageEvent<unknown>): void {
+      const msg = event.data as HostToView;
+      if (!msg || typeof msg !== 'object' || msg.type !== 'mcpServerToolsFetched') return;
+      setServerTools((prev) => ({
+        ...prev,
+        [msg.serverId]: msg.error ? { error: msg.error } : { tools: msg.tools },
+      }));
+    }
+    window.addEventListener('message', handle);
+    return () => window.removeEventListener('message', handle);
+  }, []);
+
+  const fetchServerTools = useCallback(
+    (serverId: string) => {
+      setServerTools((prev) => ({ ...prev, [serverId]: { loading: true } }));
+      postMessage({ type: 'fetchMcpServerTools', serverId });
+    },
+    [postMessage],
+  );
 
   const [fetchingModels, setFetchingModels] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -58,6 +83,7 @@ export function AgentsTab({
   // External runners (claude-code, acp) own their tools/loop: the native
   // pickers and model listing don't apply and are hidden (UI/runtime parity).
   const isExternalRunner = isClaudeCode || isAcp;
+  const enabledServers = mcpServersFile.servers.filter(s => s.enabled);
 
   // When model fetch returns, stop loading
   useEffect(() => {
@@ -84,12 +110,7 @@ export function AgentsTab({
     setStrictMcp(false);
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
-    const initialTools: Record<string, boolean> = {};
-    availableTools.forEach(t => {
-      initialTools[t] = t === 'read_file' || t === 'grep_search';
-    });
-    setSelectedTools(initialTools);
-    setConfirmTools({});
+    setPolicy(stateFromAgent(availableTools.filter(t => t === 'read_file' || t === 'grep_search'), [], availableTools));
     setSelectedPlugins({});
     setSelectedMcpServers({});
     setModelsResult(null);
@@ -109,22 +130,7 @@ export function AgentsTab({
     setAcpMode(agent.acpMode ?? '');
     setStrictMcp(agent.strictMcp ?? false);
 
-    const initialTools: Record<string, boolean> = {};
-    const initialConfirm: Record<string, boolean> = {};
-    availableTools.forEach(t => {
-      // A namespace entry (`mcp__task__*`, `mcp__email__*`, …) is checked when the
-      // agent has either the wildcard or any individual tool of that namespace.
-      const ns = /^(mcp__[a-z]+__)\*$/.exec(t);
-      if (ns) {
-        initialTools[t] = agent.allowedTools.includes(t) || agent.allowedTools.some(x => x.startsWith(ns[1]));
-        initialConfirm[t] = agent.confirmTools?.includes(t) || agent.confirmTools?.some(x => x.startsWith(ns[1])) || false;
-      } else {
-        initialTools[t] = agent.allowedTools.includes(t);
-        initialConfirm[t] = agent.confirmTools?.includes(t) || false;
-      }
-    });
-    setSelectedTools(initialTools);
-    setConfirmTools(initialConfirm);
+    setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? [], availableTools));
 
     const initialPlugins: Record<string, boolean> = {};
     pluginsFile.plugins.forEach(p => {
@@ -207,18 +213,30 @@ export function AgentsTab({
     // acp) ignore these at runtime (they use the agent's own tool/permission system) — for an
     // existing agent being edited, preserve its previously stored values verbatim instead of
     // wiping them from the (hidden) picker state; a brand-new one just gets empty arrays.
-    const allowedToolsList = isExternalRunner
-      ? editingAgent?.allowedTools ?? []
-      : Object.keys(selectedTools).filter(t => selectedTools[t]);
-    const confirmToolsList = isExternalRunner
-      ? editingAgent?.confirmTools ?? []
-      : Object.keys(confirmTools).filter(t => selectedTools[t] && confirmTools[t]);
+    const previous = {
+      allowedTools: editingAgent?.allowedTools ?? [],
+      confirmTools: editingAgent?.confirmTools ?? [],
+      mcpServers: editingAgent?.mcpServers ?? [],
+    };
+    let toolFields: { allowedTools: string[]; confirmTools: string[]; mcpServers: string[] };
+    if (isExternalRunner) {
+      // External runners pick servers from the checkbox list; their tool lists
+      // are kept verbatim minus the entries of servers they no longer mount.
+      const mcpServers = Object.keys(selectedMcpServers).filter(s => selectedMcpServers[s]);
+      toolFields = {
+        ...externalRunnerFields(previous, mcpServers, mcpServersFile.servers.map(s => s.id)),
+        mcpServers,
+      };
+    } else {
+      toolFields = toAgentFields(policy, {
+        builtinTools: availableTools,
+        displayedServers: enabledServers.map(s => s.id),
+        previous,
+      });
+    }
     const pluginsList = isExternalRunner
       ? editingAgent?.plugins ?? []
       : Object.keys(selectedPlugins).filter(p => selectedPlugins[p]);
-
-    // MCP servers stay user-editable regardless of provider type.
-    const mcpServersList = Object.keys(selectedMcpServers).filter(s => selectedMcpServers[s]);
 
     const finalAgent: AgentConfig = {
       id: editingAgent ? editingAgent.id : `agent-${Math.random().toString(36).substring(2, 10)}`,
@@ -226,10 +244,10 @@ export function AgentsTab({
       systemPrompt: trimmedSystemPrompt,
       provider,
       model: trimmedModel,
-      allowedTools: allowedToolsList,
-      confirmTools: confirmToolsList,
+      allowedTools: toolFields.allowedTools,
+      confirmTools: toolFields.confirmTools,
       plugins: pluginsList,
-      mcpServers: mcpServersList,
+      mcpServers: toolFields.mcpServers,
       maxTurns,
       ...(trimmedWorkingDir ? { workingDir: trimmedWorkingDir } : {}),
       ...(isClaudeCode && permissionMode ? { permissionMode } : {}),
@@ -439,76 +457,17 @@ export function AgentsTab({
             </>
           ) : (
             <>
-              {/* Tools Selection */}
-              <div className="form-group form-group--chips">
-                <label>Exposed Tools</label>
-                <div className="chips-container-vertical">
-                  <div className="chips-header-row">
-                    <span className="chip-col-name">Tool</span>
-                    <span className="chip-col-check">
-                      <span>Allow</span>
-                      <input
-                        type="checkbox"
-                        checked={availableTools.length > 0 && availableTools.every(t => selectedTools[t])}
-                        onChange={(e) => {
-                          const nextTools: Record<string, boolean> = {};
-                          availableTools.forEach(t => {
-                            nextTools[t] = e.target.checked;
-                          });
-                          setSelectedTools(nextTools);
-                          if (!e.target.checked) {
-                            setConfirmTools({});
-                          }
-                        }}
-                      />
-                    </span>
-                    <span className="chip-col-check">
-                      <span>Ask First</span>
-                      <input
-                        type="checkbox"
-                        disabled={!availableTools.some(t => selectedTools[t])}
-                        checked={availableTools.length > 0 && availableTools.every(t => !selectedTools[t] || confirmTools[t])}
-                        onChange={(e) => {
-                          const nextConfirm: Record<string, boolean> = {};
-                          availableTools.forEach(t => {
-                            if (selectedTools[t]) {
-                              nextConfirm[t] = e.target.checked;
-                            }
-                          });
-                          setConfirmTools(nextConfirm);
-                        }}
-                      />
-                    </span>
-                  </div>
-                  {availableTools.map(tool => (
-                    <div key={tool} className="chip-row">
-                      <span className="chip-name">{tool}</span>
-                      <input
-                        type="checkbox"
-                        className="chip-check"
-                        checked={selectedTools[tool] || false}
-                        onChange={(e) => {
-                          setSelectedTools({
-                            ...selectedTools,
-                            [tool]: e.target.checked
-                          });
-                        }}
-                      />
-                      <input
-                        type="checkbox"
-                        className="chip-check"
-                        disabled={!selectedTools[tool]}
-                        checked={selectedTools[tool] && (confirmTools[tool] || false)}
-                        onChange={(e) => {
-                          setConfirmTools({
-                            ...confirmTools,
-                            [tool]: e.target.checked
-                          });
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
+              {/* Tools Selection: builtins and MCP server tools, off / allow / ask each */}
+              <div className="form-group">
+                <label>Tools</label>
+                <ToolPolicyPicker
+                  builtinTools={availableTools}
+                  servers={enabledServers}
+                  state={policy}
+                  onChange={setPolicy}
+                  serverTools={serverTools}
+                  onFetchServerTools={fetchServerTools}
+                />
               </div>
 
               {/* Plugins Selection */}
@@ -537,8 +496,9 @@ export function AgentsTab({
             </>
           )}
 
-          {/* MCP Servers Selection */}
-          {mcpServersFile.servers.length > 0 && (
+          {/* MCP Servers Selection — external runners only; native agents pick
+              server tools in the Tools picker above. */}
+          {isExternalRunner && mcpServersFile.servers.length > 0 && (
             <div className="form-group">
               <label>Mounted MCP Servers</label>
               <div className="chips-list">

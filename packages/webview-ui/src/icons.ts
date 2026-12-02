@@ -32,6 +32,7 @@ export {
   ArrowUp as UpIcon,
   ChevronDown as ChevronDownIcon,
   ChevronUp as ChevronUpIcon,
+  ChevronRight as ChevronRightIcon,
   Plus as AddIcon,
   Check as CheckIcon,
   Pause as PauseIcon,
