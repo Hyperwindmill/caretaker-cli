@@ -1,0 +1,71 @@
+# caretaker-tasks
+
+A task manager for autonomous work in Claude. A master session keeps tasks,
+checklists and handoff notes on a board artifact and runs each work cycle in a
+subagent.
+
+The plugin has two skills:
+
+- `board-setup` publishes the board, a page plus a document database, as a
+  private artifact and records which board belongs to the master session.
+- `task-master` holds the board's data model and the cycle procedure: adding
+  projects, creating and changing tasks, and running cycles.
+
+## Install
+
+This repository is a Claude Code marketplace named `caretaker`
+(`.claude-plugin/marketplace.json`). It lists one plugin, `caretaker-tasks`.
+
+```text
+/plugin marketplace add Hyperwindmill/caretaker-cli
+/plugin install caretaker-tasks@caretaker
+```
+
+The board is an artifact with a database, so the session needs the artifacts
+connector (the `db_get`, `db_list`, `db_query` and `db_write` tools).
+
+## Use
+
+Work from one directory: the board is linked to the master session's absolute
+working directory, in `~/.claude/caretaker-tasks/boards.json`. Ask in plain
+language; the skills match on what you ask.
+
+1. **Create a board.** Ask the master session to set up the task board
+   (`board-setup`). It publishes the ready-made `board/index.html` unchanged as
+   an artifact titled `Task board`, declares its database, records the entry in
+   `boards.json` and gives you the URL. The board starts empty and private to
+   you. If this directory already has a board, it tells you instead of making a
+   second one. To move an existing board to the page shipped with the plugin,
+   ask it to update the board: the data is kept, because it lives in the
+   database.
+2. **Add a project.** Ask for a project with a slug (lowercase letters, digits
+   and hyphens, chosen by you and never changed), a name, and the directory
+   where its cycles work. It is stored as `projects/<slug>`.
+3. **Create a task.** Give a title and an objective that says what done looks
+   like, and ideally a checklist of verifiable steps. The task is created as
+   `draft` unless you say to start it, with id `<projectSlug>-<seq>`.
+4. **Activate it.** A `draft` or `paused` task needs you to activate it, and a
+   `blocked` one needs you to unblock it. Only an `active` task runs.
+5. **Run a cycle.** Ask the master session to run the task, or the next active
+   task of a project (lowest `seq`). It starts one subagent that reads the task
+   and its messages from the board, works inside the project directory, updates
+   checklist items as they are finished, writes a `handoff` message and sets
+   the task status. The master then reports the new status, the checklist
+   progress and the first line of the handoff. If a cycle leaves no handoff,
+   the master writes one itself.
+
+Task statuses are `draft`, `active`, `paused`, `blocked` and `done`. The master
+never marks a task `done` just because the checklist is full: only a cycle or
+you can complete it. You can also post a message to a task; it reaches the agent
+at its next cycle. Pausing, blocking, unblocking, completing and deleting are
+recorded as `system` messages on the task.
+
+## Notes
+
+- Everything durable lives on the board's database, so the master reads the
+  board again after a restart or a compaction.
+- Never run two cycles in the same project directory at once.
+- Do not put secrets on the board: its database is stored on claude.ai.
+- Sharing the board is up to you, from the artifact's page.
+
+License: FSL-1.1-MIT, see the `LICENSE` file at the repository root.
