@@ -4,141 +4,180 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Task board</title>
-<meta name="claude:search" content="A task board for autonomous agent work. It lists projects and their tasks with status, objective, checklist progress and the handoff notes each work cycle left behind. The owner can post a message to a task for the next cycle to read. Two-pane layout: task list on the left, task detail and thread on the right.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<meta name="claude:search" content="A task board for autonomous agent work. It lists projects and their tasks with status, objective, checklist progress and the handoff notes each work cycle left behind. The owner can post a message to a task for the next cycle to read. Layout: task list on the left, then the open task with its checklist column and a thread of message bubbles.">
 <style>
-/* Layout: fixed task rail on the left, one scrolling detail column on the right; stacks under 760px. */
+/* Layout: task rail, then the open task as in the Caretaker web GUI: header with status badge,
+   checklist column, thread of bubbles with the composer pinned below. Stacks under 900px. */
 :root {
-  --bg: oklch(0.985 0.004 250);
-  --surface: oklch(1 0 0);
-  --line: oklch(0.9 0.012 250);
-  --text: oklch(0.24 0.02 250);
-  --muted: oklch(0.52 0.02 250);
-  --accent: oklch(0.5 0.2 250);
-  --accent-soft: oklch(0.55 0.22 250 / 0.1);
-  --ok: oklch(0.52 0.14 150);
-  --warn: oklch(0.6 0.14 75);
-  --bad: oklch(0.55 0.2 25);
-  --plan: oklch(0.55 0.11 210);
-  --review: oklch(0.52 0.18 300);
-  --font-body: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --bg: oklch(0.98 0.005 250);
+  --panel: oklch(0.955 0.008 250);
+  --line: oklch(0 0 0 / 0.1);
+  --text: oklch(0.22 0.02 250);
+  --muted: oklch(0.5 0.02 250);
+  --blue: oklch(0.55 0.22 250);
+  --blue-soft: oklch(0.55 0.22 250 / 0.12);
+  --cyan: oklch(0.5 0.13 215);
+  --cyan-soft: oklch(0.6 0.14 215 / 0.14);
+  --bubble: oklch(0 0 0 / 0.025);
+  --user-a: oklch(0.92 0.04 240);
+  --user-b: oklch(0.88 0.05 250);
+  --user-text: oklch(0.2 0.04 250);
+  --code-bg: oklch(0 0 0 / 0.05);
+  --glow: 0 0 10px oklch(0.55 0.22 250 / 0.2);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "SF Mono", Monaco, Consolas, "Courier New", monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: oklch(0.19 0.015 250);
-    --surface: oklch(0.23 0.018 250);
-    --line: oklch(0.32 0.02 250);
-    --text: oklch(0.93 0.01 250);
-    --muted: oklch(0.68 0.02 250);
-    --accent: oklch(0.74 0.15 245);
-    --accent-soft: oklch(0.66 0.18 248 / 0.16);
-    --ok: oklch(0.74 0.14 150);
-    --warn: oklch(0.8 0.13 80);
-    --bad: oklch(0.72 0.16 25);
-    --plan: oklch(0.76 0.1 210);
-    --review: oklch(0.76 0.13 300);
+    --bg: oklch(0.19 0.004 250);
+    --panel: oklch(0.165 0.004 250);
+    --line: oklch(1 0 0 / 0.09);
+    --text: oklch(0.93 0.005 250);
+    --muted: oklch(0.66 0.01 250);
+    --blue: oklch(0.62 0.2 250);
+    --blue-soft: oklch(0.55 0.22 250 / 0.14);
+    --cyan: oklch(0.78 0.16 200);
+    --cyan-soft: oklch(0.78 0.16 200 / 0.12);
+    --bubble: oklch(1 0 0 / 0.025);
+    --user-a: oklch(0.32 0.08 240);
+    --user-b: oklch(0.24 0.07 255);
+    --user-text: oklch(0.96 0.01 250);
+    --code-bg: oklch(1 0 0 / 0.06);
+    --glow: 0 0 12px oklch(0.55 0.22 250 / 0.35);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: oklch(0.19 0.015 250);
-  --surface: oklch(0.23 0.018 250);
-  --line: oklch(0.32 0.02 250);
-  --text: oklch(0.93 0.01 250);
-  --muted: oklch(0.68 0.02 250);
-  --accent: oklch(0.74 0.15 245);
-  --accent-soft: oklch(0.66 0.18 248 / 0.16);
-  --ok: oklch(0.74 0.14 150);
-  --warn: oklch(0.8 0.13 80);
-  --bad: oklch(0.72 0.16 25);
-  --plan: oklch(0.76 0.1 210);
-  --review: oklch(0.76 0.13 300);
+  --bg: oklch(0.19 0.004 250);
+  --panel: oklch(0.165 0.004 250);
+  --line: oklch(1 0 0 / 0.09);
+  --text: oklch(0.93 0.005 250);
+  --muted: oklch(0.66 0.01 250);
+  --blue: oklch(0.62 0.2 250);
+  --blue-soft: oklch(0.55 0.22 250 / 0.14);
+  --cyan: oklch(0.78 0.16 200);
+  --cyan-soft: oklch(0.78 0.16 200 / 0.12);
+  --bubble: oklch(1 0 0 / 0.025);
+  --user-a: oklch(0.32 0.08 240);
+  --user-b: oklch(0.24 0.07 255);
+  --user-text: oklch(0.96 0.01 250);
+  --code-bg: oklch(1 0 0 / 0.06);
+  --glow: 0 0 12px oklch(0.55 0.22 250 / 0.35);
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--font-body); display: flex; flex-direction: column; }
-header { display: flex; align-items: baseline; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
-header h1 { font-size: 16px; font-weight: 600; margin: 0; }
-#net { font-size: 13px; color: var(--muted); }
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
-#rail { border-right: 1px solid var(--line); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 16px; }
-.project h2 { font: 500 12px var(--font-mono); color: var(--muted); margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.04em; overflow-wrap: anywhere; }
-.project ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.task { width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--st, var(--muted)); border-radius: 6px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-.task:hover { border-color: var(--accent); border-left-color: var(--st, var(--muted)); }
-.task:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.task[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); border-left-color: var(--st, var(--muted)); }
-.task .row { display: flex; justify-content: space-between; gap: 8px; font: 12px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-.task .title { overflow-wrap: anywhere; }
-.pill { font: 500 12px var(--font-mono); color: var(--st, var(--muted)); }
-[data-status="active"] { --st: var(--accent); }
-[data-status="planning"] { --st: var(--plan); }
-[data-status="reviewing"] { --st: var(--review); }
-[data-status="paused"] { --st: var(--warn); }
-[data-status="blocked"] { --st: var(--bad); }
-[data-status="done"] { --st: var(--ok); }
-#detail { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
-#detail > * { max-width: 760px; width: 100%; }
-#detail h2 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
-#detail h3 { font: 500 12px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; }
-.meta { display: flex; flex-wrap: wrap; gap: 12px; font: 13px var(--font-mono); color: var(--muted); }
-.prose { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-.md { contain: paint; overflow: auto; }
-.blocked { border: 1px solid var(--bad); border-radius: 6px; padding: 10px 12px; }
-#checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-#checklist li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
-#checklist .mark { font-family: var(--font-mono); color: var(--muted); }
-#checklist li[data-item="done"] .mark { color: var(--ok); }
-#checklist li[data-item="in_progress"] .mark { color: var(--accent); }
-#checklist li[data-item="done"] .text, #checklist li[data-item="skipped"] .text { color: var(--muted); }
-#checklist li[data-item="skipped"] .text { text-decoration: line-through; }
-#thread { display: flex; flex-direction: column; gap: 10px; }
-.msg { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
-.msg[data-role="user"] { border-color: var(--accent); }
-.msg .who { font: 12px var(--font-mono); color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-form { display: flex; flex-direction: column; gap: 8px; }
-textarea { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-height: 72px; resize: vertical; }
-form .bar { display: flex; align-items: center; gap: 12px; }
-button.send { font: 500 14px var(--font-body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
-button.send:disabled { opacity: 0.5; cursor: default; }
-#sendError { font-size: 13px; color: var(--bad); }
-.empty { color: var(--muted); }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: 260px minmax(0, 1fr); }
 [hidden] { display: none !important; }
-@media (max-width: 760px) {
-  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  #rail { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
-  #detail { padding: 16px; }
+.label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.empty { color: var(--muted); margin: 0; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Status colours are the Caretaker task palette; they are semantic, not the accent. */
+[data-status] { --st: #64748b; }
+[data-status="active"] { --st: #22c55e; }
+[data-status="planning"] { --st: #06b6d4; }
+[data-status="reviewing"] { --st: #a855f7; }
+[data-status="paused"] { --st: #eab308; }
+[data-status="blocked"] { --st: #f97316; }
+[data-status="done"] { --st: #3b82f6; }
+.badge { display: inline-block; font-size: 10px; font-weight: 700; color: #fff; background: var(--st); padding: 1px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+[data-status="paused"].badge { color: #1c1917; }
+
+#rail { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 10px; display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+#rail header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 6px; }
+#rail h1 { font-size: 15px; font-weight: 600; margin: 0; }
+#net { font-size: 11px; color: var(--muted); }
+.project .label { padding: 0 6px 6px; overflow-wrap: anywhere; }
+.project ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.task { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: background 0.12s ease; }
+.task:hover { background: var(--bubble); border-color: var(--line); }
+.task[aria-current="true"] { background: var(--blue-soft); border-color: oklch(0.55 0.22 250 / 0.35); }
+.task .title { overflow-wrap: anywhere; }
+.task .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.task .id { font-family: var(--font-mono); }
+
+#view { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+#viewEmpty { padding: 24px; }
+#head { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+#head h2 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+#head .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+#body { display: grid; grid-template-columns: 320px minmax(0, 1fr); min-height: 0; }
+#side { border-right: 1px solid var(--line); overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 18px; }
+#side section { display: flex; flex-direction: column; gap: 8px; }
+#tProgress { font-size: 12px; color: var(--muted); }
+#checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#checklist li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start; padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+#checklist .box { width: 16px; height: 16px; margin-top: 2px; border-radius: 3px; border: 1.5px solid var(--muted); display: grid; place-items: center; font-size: 11px; line-height: 1; color: #fff; }
+#checklist li[data-item="done"] .box { background: var(--blue); border-color: var(--blue); }
+#checklist li[data-item="done"] .text, #checklist li[data-item="skipped"] .text { color: var(--muted); text-decoration: line-through; }
+#checklist li[data-item="skipped"] .box { color: var(--muted); border-style: dashed; }
+#checklist li[data-item="in_progress"] { background: var(--blue-soft); }
+#checklist li[data-item="in_progress"] .box { border-color: var(--blue); }
+#blockedBox { border: 1px solid #f97316; border-radius: 10px; padding: 10px 12px; }
+
+#main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+#thread { overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.day { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--muted); }
+.day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.bubble { display: flex; flex-direction: column; gap: 4px; max-width: 88%; align-self: flex-start; min-width: 0; }
+.bubble .head { display: flex; align-items: center; gap: 8px; }
+.bubble .role { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; padding: 2px 6px; border-radius: 10px; color: var(--blue); background: var(--blue-soft); }
+.bubble .time { font-size: 11px; color: var(--muted); }
+.bubble .text { background: var(--bubble); border: 1px solid var(--line); padding: 10px 14px; border-radius: 14px 14px 14px 2px; min-width: 0; }
+.bubble.user { align-self: flex-end; }
+.bubble.user .head { flex-direction: row-reverse; }
+.bubble.user .role { color: var(--cyan); background: var(--cyan-soft); }
+.bubble.user .text { background: linear-gradient(135deg, var(--user-a), var(--user-b)); border-color: var(--cyan-soft); color: var(--user-text); border-radius: 14px 14px 2px 14px; }
+.notice { align-self: center; max-width: 88%; font-size: 12px; color: var(--muted); text-align: center; }
+.md { contain: paint; overflow: auto; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+
+#composer { border-top: 1px solid var(--line); padding: 14px 20px; display: flex; flex-direction: column; gap: 8px; }
+#draft { width: 100%; font: inherit; color: inherit; background: var(--bubble); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 56px; max-height: 160px; resize: vertical; }
+#draft:focus { outline: none; border-color: var(--blue); box-shadow: var(--glow); }
+#composer .bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+#sendError { font-size: 12px; color: #f97316; }
+#send { font: 600 13px var(--font-sans); color: #fff; background: var(--blue); border: 0; border-radius: 6px; padding: 6px 16px; cursor: pointer; }
+#send:disabled { opacity: 0.5; cursor: default; }
+
+@media (max-width: 900px) {
+  html, body { height: auto; min-height: 100%; }
+  body { grid-template-columns: minmax(0, 1fr); }
+  #rail { border-right: 0; border-bottom: 1px solid var(--line); max-height: 38vh; }
+  #body { grid-template-columns: minmax(0, 1fr); }
+  #side { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  #thread { overflow: visible; }
 }
+@media (prefers-reduced-motion: reduce) { .task { transition: none; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Task board</h1>
-  <span id="net" role="status">Connecting…</span>
-</header>
-<main>
-  <nav id="rail" aria-label="Tasks">
-    <p class="empty" id="railEmpty">No tasks yet. Ask the master session to create one.</p>
-  </nav>
-  <section id="detail" aria-live="polite">
-    <p class="empty" id="detailEmpty">Select a task to see its checklist and handoff notes.</p>
-    <div id="task" hidden>
-      <div class="meta"><span id="tId"></span><span class="pill" id="tStatus"></span><span id="tProgress"></span><span id="tUpdated"></span></div>
-      <h2 id="tTitle"></h2>
+<nav id="rail" aria-label="Tasks">
+  <header><h1>Task board</h1><span id="net" role="status">Connecting…</span></header>
+  <p class="empty" id="railEmpty" style="padding:0 6px">No tasks yet. Ask the master session to create one.</p>
+</nav>
+<div id="view">
+  <p class="empty" id="viewEmpty">Select a task to see its checklist and handoff notes.</p>
+  <div id="head" hidden>
+    <h2 id="tTitle"></h2>
+    <div class="sub"><span class="badge" id="tStatus"></span><span id="tUpdated"></span></div>
+  </div>
+  <div id="body" hidden>
+    <aside id="side">
+      <div id="blockedBox" hidden><p class="label">Blocked</p><p class="prose" id="tBlocked"></p></div>
+      <section><p class="label">Checklist</p><span id="tProgress"></span><ul id="checklist"></ul></section>
+      <section><p class="label">Objective</p><div id="tObjective"></div></section>
+    </aside>
+    <div id="main">
+      <div id="thread" aria-live="polite"></div>
+      <form id="composer">
+        <textarea id="draft" aria-label="Message for the next cycle" placeholder="Message for the next cycle…"></textarea>
+        <div class="bar"><span id="sendError" role="alert"></span><button id="send" type="submit">Send</button></div>
+      </form>
     </div>
-    <div id="blockedBox" class="blocked" hidden><h3>Blocked</h3><p class="prose" id="tBlocked"></p></div>
-    <div id="objectiveBox" hidden><h3>Objective</h3><div id="tObjective"></div></div>
-    <div id="checklistBox" hidden><h3>Checklist</h3><ul id="checklist"></ul></div>
-    <div id="threadBox" hidden><h3>Thread</h3><div id="thread"></div></div>
-    <form id="composer" hidden>
-      <label for="draft"><h3>Message for the next cycle</h3></label>
-      <textarea id="draft" placeholder="The agent reads this when its next cycle starts."></textarea>
-      <div class="bar"><button class="send" id="send" type="submit">Post message</button><span id="sendError" role="alert"></span></div>
-    </form>
-  </section>
-</main>
+  </div>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
 <script>
@@ -149,7 +188,7 @@ button.send:disabled { opacity: 0.5; cursor: default; }
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
 // Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
 const $ = (id) => document.getElementById(id);
-const MARK = { pending: '○', in_progress: '◐', done: '●', skipped: '–' };
+const MARK = { pending: '', in_progress: '', done: '✓', skipped: '–' };
 const state = { projects: new Map(), tasks: [], selected: null, messages: [] };
 let db = null;
 let stopThread = null;
@@ -171,11 +210,11 @@ const MD_CSS = `
 p, ul, ol, pre, blockquote, table { margin: 0 0 0.7em; }
 h1, h2, h3, h4, h5, h6 { font-size: 1em; font-weight: 600; margin: 1em 0 0.4em; }
 ul, ol { padding-left: 1.4em; } li > input { margin: 0 0.4em 0 0; }
-code { font: 0.9em var(--font-mono); background: var(--accent-soft); border-radius: 3px; padding: 0 0.25em; }
-pre { overflow-x: auto; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; }
-pre code { background: none; padding: 0; }
+code { font: 0.9em var(--font-mono); background: var(--code-bg); border-radius: 4px; padding: 1.5px 4px; color: var(--cyan); }
+pre { overflow-x: auto; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+pre code { background: none; padding: 0; color: inherit; }
 blockquote { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); }
-a { color: var(--accent); }
+a { color: var(--blue); }
 table { border-collapse: collapse; display: block; overflow-x: auto; }
 th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
 hr { border: 0; border-top: 1px solid var(--line); }`;
@@ -215,7 +254,16 @@ function md(text) {
 function progress(task) {
   const items = Array.isArray(task.checklist) ? task.checklist : [];
   const open = items.filter((i) => i && i.status !== 'skipped');
-  return open.length ? `${open.filter((i) => i.status === 'done').length}/${open.length}` : '';
+  return open.length ? `${open.filter((i) => i.status === 'done').length}/${open.length} done` : '';
+}
+
+function day(iso) {
+  const d = new Date(str(iso));
+  if (isNaN(d)) return '';
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(d) - start(new Date())) / 86400000);
+  if (diff === 0 || diff === -1) return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(diff, 'day');
+  return d.toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
 function renderRail() {
@@ -231,19 +279,20 @@ function renderRail() {
   for (const [projectId, tasks] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
     const box = el('div', 'project');
     const project = state.projects.get(projectId);
-    box.append(el('h2', '', project && str(project.name) ? project.name : projectId));
+    box.append(el('p', 'label', project && str(project.name) ? project.name : projectId));
     const list = el('ul');
     tasks.sort((a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0));
     for (const t of tasks) {
       const btn = el('button', 'task');
       btn.type = 'button';
-      btn.dataset.status = str(t.status);
       if (t.id === state.selected) btn.setAttribute('aria-current', 'true');
+      const badge = el('span', 'badge', str(t.status) || 'draft');
+      badge.dataset.status = str(t.status);
       const row = el('span', 'row');
-      row.append(el('span', '', t.id), el('span', '', progress(t)));
-      const foot = el('span', 'row');
-      foot.append(el('span', 'pill', str(t.status)));
-      btn.append(row, el('span', 'title', str(t.title) || '(untitled)'), foot);
+      const left = el('span', 'row');
+      left.append(badge, el('span', 'id', t.id));
+      row.append(left, el('span', '', progress(t)));
+      btn.append(el('span', 'title', str(t.title) || '(untitled)'), row);
       btn.addEventListener('click', () => select(t.id));
       const li = el('li');
       li.append(btn);
@@ -256,16 +305,16 @@ function renderRail() {
 
 function renderDetail() {
   const t = state.tasks.find((x) => x.id === state.selected);
-  $('detailEmpty').hidden = !!t;
-  for (const id of ['task', 'objectiveBox', 'checklistBox', 'threadBox', 'composer']) $(id).hidden = !t;
+  $('viewEmpty').hidden = !!t;
+  $('head').hidden = !t;
+  $('body').hidden = !t;
   $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);
   if (!t) return;
-  $('tId').textContent = t.id;
-  $('tStatus').textContent = str(t.status);
+  $('tTitle').textContent = `Task #${t.id}: ${str(t.title) || '(untitled)'}`;
+  $('tStatus').textContent = str(t.status) || 'draft';
   $('tStatus').dataset.status = str(t.status);
   $('tProgress').textContent = progress(t);
-  $('tUpdated').textContent = when(t.updatedAt);
-  $('tTitle').textContent = str(t.title) || '(untitled)';
+  $('tUpdated').textContent = when(t.updatedAt) ? `Updated ${when(t.updatedAt)}` : '';
   $('tBlocked').textContent = str(t.blockedReason);
   if ($('tObjective').dataset.src !== str(t.objective)) {
     $('tObjective').dataset.src = str(t.objective);
@@ -279,8 +328,10 @@ function renderDetail() {
     if (!item) continue;
     const li = el('li');
     li.dataset.item = str(item.status);
-    li.append(el('span', 'mark', MARK[item.status] || '○'), el('span', 'text', str(item.text)));
-    li.title = str(item.status);
+    const box = el('span', 'box', MARK[item.status] || '');
+    box.setAttribute('aria-hidden', 'true');
+    li.append(box, el('span', 'text', str(item.text)));
+    li.title = str(item.status).replace('_', ' ');
     list.append(li);
   }
 }
@@ -289,15 +340,27 @@ function renderThread() {
   const box = $('thread');
   box.replaceChildren();
   if (!state.messages.length) box.append(el('p', 'empty', 'No handoff notes yet.'));
+  let lastDay = '';
   for (const m of state.messages) {
-    const card = el('div', 'msg');
-    card.dataset.role = str(m.role);
-    const who = el('div', 'who');
-    const label = m.role === 'user' ? 'You' : str(m.agentLabel) || str(m.role) || 'agent';
-    who.append(el('span', '', label === str(m.type) ? label : `${label} · ${str(m.type)}`), el('span', '', when(m.createdAt)));
-    card.append(who, md(str(m.content)));
-    box.append(card);
+    const d = day(m.createdAt);
+    if (d && d !== lastDay) { box.append(el('div', 'day', d)); lastDay = d; }
+    if (m.role === 'system') {
+      const note = el('p', 'notice', str(m.content));
+      note.title = when(m.createdAt);
+      box.append(note);
+      continue;
+    }
+    const bubble = el('div', m.role === 'user' ? 'bubble user' : 'bubble');
+    const head = el('div', 'head');
+    const label = m.role === 'user' ? 'User' : str(m.agentLabel) || 'Agent';
+    const time = new Date(str(m.createdAt));
+    head.append(el('span', 'role', label), el('span', 'time', isNaN(time) ? '' : time.toLocaleTimeString(undefined, { timeStyle: 'short' })));
+    const text = el('div', 'text');
+    text.append(md(str(m.content)));
+    bubble.append(head, text);
+    box.append(bubble);
   }
+  box.scrollTop = box.scrollHeight;
 }
 
 function select(id) {
