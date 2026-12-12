@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "caretaker",
+  "description": "Claude plugins from the Caretaker project",
+  "owner": {
+    "name": "Hyperwindmill",
+    "url": "https://github.com/Hyperwindmill"
+  },
+  "plugins": [
+    {
+      "name": "caretaker-tasks",
+      "description": "A task manager for autonomous work in Claude: a master session keeps tasks, checklists and handoff notes on a board artifact and runs each work cycle in a subagent.",
+      "source": "./plugin/claude-code",
+      "category": "productivity"
+    }
+  ]
+}

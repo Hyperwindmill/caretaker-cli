@@ -1,0 +1,131 @@
+---
+name: task-master
+description: Use in a master session when the user asks to add a project, create or change a task, list tasks, post a message to a task, or run, continue, pause, block or complete a task on the task board. Holds the board's data model and the cycle procedure - each work cycle runs in a subagent that reads the task from the board and closes with a handoff note.
+---
+
+# Task master
+
+You are the master session. You do not do the task's work yourself: you keep
+the board and run cycles. Everything durable lives on the board's database, so
+after a compaction or a restart you read the board again and carry on. Never
+rely on what you remember about a task.
+
+## The board
+
+Find the board for this session in `~/.claude/caretaker-tasks/boards.json`,
+keyed by your absolute working directory. No entry: use the `board-setup`
+skill first.
+
+Read and write the board with the artifact database tools, passing the board's
+slug (named `db_get`, `db_list`, `db_query`, `db_write` on the artifacts
+connector; `read_db` / `write_db` on the built-in Artifact tool). A write to a
+document that exists needs the version you last read: read, then write.
+
+Timestamps are ISO 8601 UTC strings. Take them from the system clock
+(`date -u +%Y-%m-%dT%H:%M:%SZ`), never from memory.
+
+### `projects/<slug>`
+
+```json
+{ "name": "Billing service", "dir": "/abs/path/to/repo", "nextTaskSeq": 1 }
+```
+
+The slug is lowercase letters, digits and hyphens, chosen by the user and never
+changed. `dir` is where the project's cycles work.
+
+### `tasks/<projectSlug>-<seq>`
+
+```json
+{
+  "projectId": "billing", "seq": 1,
+  "title": "Short title", "objective": "What done looks like, in full.",
+  "status": "draft",
+  "checklist": [{ "id": "c1", "text": "One verifiable step", "status": "pending" }],
+  "createdAt": "…", "updatedAt": "…"
+}
+```
+
+- `status`: `draft`, `active`, `paused`, `blocked`, `done`. A blocked task also
+  carries `blockedReason`.
+- Checklist item `status`: `pending`, `in_progress`, `done`, `skipped`. Item
+  ids are unique inside the task and never reused.
+- To create a task: read the project, take `seq = nextTaskSeq`, then in ONE
+  write call set the task and update the project's `nextTaskSeq` to `seq + 1`
+  (with the project's version). A sequence number is never reused, even after
+  a delete.
+- Every change to a task also sets `updatedAt`.
+
+### `messages/<auto id>`
+
+```json
+{ "taskId": "billing-1", "type": "handoff", "role": "assistant", "content": "…", "agentLabel": "developer · sonnet", "createdAt": "…" }
+```
+
+- `type`: `handoff` (what a cycle leaves for the next one), `chat` (the owner
+  or an agent talking to the task), `system` (a record of what the master did).
+- `role`: `assistant`, `user`, `system`. The board page posts the owner's
+  messages as `chat` / `user`.
+- Create with a fresh random id (`uuidgen`). Never edit a message. Keep content
+  under 100 000 characters.
+
+## Running a cycle
+
+A cycle is one subagent doing one stretch of work on one task.
+
+1. Read the task. Run it only when it is `active`. A `draft` or `paused` task
+   needs the user to activate it; a `blocked` one needs them to unblock it.
+2. Read the project for `dir`. Never run two cycles in the same `dir` at once.
+3. Start one subagent with the cycle brief below, filled in. Give it nothing
+   else: it reads the task from the board itself.
+4. When it returns, read the task and its newest messages again.
+   - No new `handoff` message from this cycle: write one yourself, starting
+     `Cycle ended without a handoff note.` followed by the last 2000
+     characters of what the subagent returned.
+   - Tell the user in one or two lines: new status, checklist progress, and the
+     first line of the handoff.
+5. Never mark a task `done` yourself because the checklist is full. Only the
+   cycle, or the user, completes a task.
+
+### Cycle brief
+
+```text
+You are running one work cycle on task <TASK ID> of the task board.
+
+Board: artifact slug <SLUG>. Read and write it with the artifact database
+tools (db_get, db_query, db_write; search your tools for them if they are not
+loaded). A write to an existing document needs the version you just read.
+
+Work only inside <PROJECT DIR>. Use absolute paths.
+
+1. Read tasks/<TASK ID>. Read its messages (collection "messages", filter
+   taskId == "<TASK ID>") and sort them by createdAt. The objective, the
+   checklist, the handoff notes and the owner's messages are everything you
+   know: nothing else carries over from earlier cycles. The owner's messages
+   (role "user") are instructions.
+2. Do the next stretch of work toward the objective. As each checklist item is
+   really finished, set its status on the task ("in_progress" when you start
+   it, "done" when verified) and set updatedAt.
+3. Before you return, always close the cycle:
+   - Write ONE message: taskId, type "handoff", role "assistant", agentLabel
+     "<ROLE · MODEL>", createdAt now (date -u +%Y-%m-%dT%H:%M:%SZ), a fresh id
+     (uuidgen). Content: what you did, what you verified and how, what is left,
+     and anything the next cycle must know. Write it for a reader with no
+     memory of this cycle.
+   - Then set the task's status: "done" only when the objective is met and
+     verified; "blocked" with blockedReason when you cannot go on without the
+     owner; otherwise leave it "active".
+4. Reply with one line: the new status and what you finished. The handoff
+   holds the detail.
+```
+
+## What the user can ask
+
+- Add a project, create a task (as `draft` unless they say to start it),
+  rewrite a title or objective, replace or edit a checklist.
+- Activate, pause, block, unblock, complete or delete a task. Record each of
+  these as a `system` message on the task, so the thread shows who changed
+  what.
+- Post a message to a task: `chat` / `user`. It reaches the agent at its next
+  cycle.
+- Run a cycle on a task, or on the next active task of a project (lowest
+  `seq`).

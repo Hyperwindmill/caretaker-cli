@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task board</title>
+<meta name="claude:search" content="A task board for autonomous agent work. It lists projects and their tasks with status, objective, checklist progress and the handoff notes each work cycle left behind. The owner can post a message to a task for the next cycle to read. Two-pane layout: task list on the left, task detail and thread on the right.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: fixed task rail on the left, one scrolling detail column on the right; stacks under 760px. */
+:root {
+  --bg: oklch(0.985 0.004 250);
+  --surface: oklch(1 0 0);
+  --line: oklch(0.9 0.012 250);
+  --text: oklch(0.24 0.02 250);
+  --muted: oklch(0.52 0.02 250);
+  --accent: oklch(0.5 0.2 250);
+  --accent-soft: oklch(0.55 0.22 250 / 0.1);
+  --ok: oklch(0.52 0.14 150);
+  --warn: oklch(0.6 0.14 75);
+  --bad: oklch(0.55 0.2 25);
+  --plan: oklch(0.55 0.11 210);
+  --review: oklch(0.52 0.18 300);
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: oklch(0.19 0.015 250);
+    --surface: oklch(0.23 0.018 250);
+    --line: oklch(0.32 0.02 250);
+    --text: oklch(0.93 0.01 250);
+    --muted: oklch(0.68 0.02 250);
+    --accent: oklch(0.74 0.15 245);
+    --accent-soft: oklch(0.66 0.18 248 / 0.16);
+    --ok: oklch(0.74 0.14 150);
+    --warn: oklch(0.8 0.13 80);
+    --bad: oklch(0.72 0.16 25);
+    --plan: oklch(0.76 0.1 210);
+    --review: oklch(0.76 0.13 300);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.19 0.015 250);
+  --surface: oklch(0.23 0.018 250);
+  --line: oklch(0.32 0.02 250);
+  --text: oklch(0.93 0.01 250);
+  --muted: oklch(0.68 0.02 250);
+  --accent: oklch(0.74 0.15 245);
+  --accent-soft: oklch(0.66 0.18 248 / 0.16);
+  --ok: oklch(0.74 0.14 150);
+  --warn: oklch(0.8 0.13 80);
+  --bad: oklch(0.72 0.16 25);
+  --plan: oklch(0.76 0.1 210);
+  --review: oklch(0.76 0.13 300);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--font-body); display: flex; flex-direction: column; }
+header { display: flex; align-items: baseline; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; font-weight: 600; margin: 0; }
+#net { font-size: 13px; color: var(--muted); }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+#rail { border-right: 1px solid var(--line); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 16px; }
+.project h2 { font: 500 12px var(--font-mono); color: var(--muted); margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.project ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.task { width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--st, var(--muted)); border-radius: 6px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.task:hover { border-color: var(--accent); border-left-color: var(--st, var(--muted)); }
+.task:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.task[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); border-left-color: var(--st, var(--muted)); }
+.task .row { display: flex; justify-content: space-between; gap: 8px; font: 12px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.task .title { overflow-wrap: anywhere; }
+.pill { font: 500 12px var(--font-mono); color: var(--st, var(--muted)); }
+[data-status="active"] { --st: var(--accent); }
+[data-status="planning"] { --st: var(--plan); }
+[data-status="reviewing"] { --st: var(--review); }
+[data-status="paused"] { --st: var(--warn); }
+[data-status="blocked"] { --st: var(--bad); }
+[data-status="done"] { --st: var(--ok); }
+#detail { overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+#detail > * { max-width: 760px; width: 100%; }
+#detail h2 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+#detail h3 { font: 500 12px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; }
+.meta { display: flex; flex-wrap: wrap; gap: 12px; font: 13px var(--font-mono); color: var(--muted); }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.blocked { border: 1px solid var(--bad); border-radius: 6px; padding: 10px 12px; }
+#checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#checklist li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+#checklist .mark { font-family: var(--font-mono); color: var(--muted); }
+#checklist li[data-item="done"] .mark { color: var(--ok); }
+#checklist li[data-item="in_progress"] .mark { color: var(--accent); }
+#checklist li[data-item="done"] .text, #checklist li[data-item="skipped"] .text { color: var(--muted); }
+#checklist li[data-item="skipped"] .text { text-decoration: line-through; }
+#thread { display: flex; flex-direction: column; gap: 10px; }
+.msg { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.msg[data-role="user"] { border-color: var(--accent); }
+.msg .who { font: 12px var(--font-mono); color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+form { display: flex; flex-direction: column; gap: 8px; }
+textarea { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-height: 72px; resize: vertical; }
+form .bar { display: flex; align-items: center; gap: 12px; }
+button.send { font: 500 14px var(--font-body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button.send:disabled { opacity: 0.5; cursor: default; }
+#sendError { font-size: 13px; color: var(--bad); }
+.empty { color: var(--muted); }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #rail { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
+  #detail { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Task board</h1>
+  <span id="net" role="status">Connecting…</span>
+</header>
+<main>
+  <nav id="rail" aria-label="Tasks">
+    <p class="empty" id="railEmpty">No tasks yet. Ask the master session to create one.</p>
+  </nav>
+  <section id="detail" aria-live="polite">
+    <p class="empty" id="detailEmpty">Select a task to see its checklist and handoff notes.</p>
+    <div id="task" hidden>
+      <div class="meta"><span id="tId"></span><span class="pill" id="tStatus"></span><span id="tProgress"></span><span id="tUpdated"></span></div>
+      <h2 id="tTitle"></h2>
+    </div>
+    <div id="blockedBox" class="blocked" hidden><h3>Blocked</h3><p class="prose" id="tBlocked"></p></div>
+    <div id="objectiveBox" hidden><h3>Objective</h3><p class="prose" id="tObjective"></p></div>
+    <div id="checklistBox" hidden><h3>Checklist</h3><ul id="checklist"></ul></div>
+    <div id="threadBox" hidden><h3>Thread</h3><div id="thread"></div></div>
+    <form id="composer" hidden>
+      <label for="draft"><h3>Message for the next cycle</h3></label>
+      <textarea id="draft" placeholder="The agent reads this when its next cycle starts."></textarea>
+      <div class="bar"><button class="send" id="send" type="submit">Post message</button><span id="sendError" role="alert"></span></div>
+    </form>
+  </section>
+</main>
+<script>
+// Data model (written by the master session and its cycle subagents, see the plugin's skills):
+//   projects/<slug>   { name, dir, nextTaskSeq }
+//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, checklist: [{id, text, status}], createdAt, updatedAt }
+//   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
+// Everything read from the store is untrusted: it only ever reaches the DOM through textContent.
+const $ = (id) => document.getElementById(id);
+const MARK = { pending: '○', in_progress: '◐', done: '●', skipped: '–' };
+const state = { projects: new Map(), tasks: [], selected: null, messages: [] };
+let db = null;
+let stopThread = null;
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+const str = (v) => (typeof v === 'string' ? v : '');
+function when(iso) {
+  const d = new Date(str(iso));
+  return isNaN(d) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+function progress(task) {
+  const items = Array.isArray(task.checklist) ? task.checklist : [];
+  const open = items.filter((i) => i && i.status !== 'skipped');
+  return open.length ? `${open.filter((i) => i.status === 'done').length}/${open.length}` : '';
+}
+
+function renderRail() {
+  const rail = $('rail');
+  rail.querySelectorAll('.project').forEach((n) => n.remove());
+  $('railEmpty').hidden = state.tasks.length > 0;
+  const groups = new Map();
+  for (const t of state.tasks) {
+    const key = str(t.projectId) || '(no project)';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  for (const [projectId, tasks] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const box = el('div', 'project');
+    const project = state.projects.get(projectId);
+    box.append(el('h2', '', project && str(project.name) ? project.name : projectId));
+    const list = el('ul');
+    tasks.sort((a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0));
+    for (const t of tasks) {
+      const btn = el('button', 'task');
+      btn.type = 'button';
+      btn.dataset.status = str(t.status);
+      if (t.id === state.selected) btn.setAttribute('aria-current', 'true');
+      const row = el('span', 'row');
+      row.append(el('span', '', t.id), el('span', '', progress(t)));
+      const foot = el('span', 'row');
+      foot.append(el('span', 'pill', str(t.status)));
+      btn.append(row, el('span', 'title', str(t.title) || '(untitled)'), foot);
+      btn.addEventListener('click', () => select(t.id));
+      const li = el('li');
+      li.append(btn);
+      list.append(li);
+    }
+    box.append(list);
+    rail.append(box);
+  }
+}
+
+function renderDetail() {
+  const t = state.tasks.find((x) => x.id === state.selected);
+  $('detailEmpty').hidden = !!t;
+  for (const id of ['task', 'objectiveBox', 'checklistBox', 'threadBox', 'composer']) $(id).hidden = !t;
+  $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);
+  if (!t) return;
+  $('tId').textContent = t.id;
+  $('tStatus').textContent = str(t.status);
+  $('tStatus').dataset.status = str(t.status);
+  $('tProgress').textContent = progress(t);
+  $('tUpdated').textContent = when(t.updatedAt);
+  $('tTitle').textContent = str(t.title) || '(untitled)';
+  $('tBlocked').textContent = str(t.blockedReason);
+  $('tObjective').textContent = str(t.objective) || 'No objective written.';
+  const list = $('checklist');
+  list.replaceChildren();
+  const items = Array.isArray(t.checklist) ? t.checklist : [];
+  if (!items.length) list.append(el('li', 'empty', 'No checklist items.'));
+  for (const item of items) {
+    if (!item) continue;
+    const li = el('li');
+    li.dataset.item = str(item.status);
+    li.append(el('span', 'mark', MARK[item.status] || '○'), el('span', 'text', str(item.text)));
+    li.title = str(item.status);
+    list.append(li);
+  }
+}
+
+function renderThread() {
+  const box = $('thread');
+  box.replaceChildren();
+  if (!state.messages.length) box.append(el('p', 'empty', 'No handoff notes yet.'));
+  for (const m of state.messages) {
+    const card = el('div', 'msg');
+    card.dataset.role = str(m.role);
+    const who = el('div', 'who');
+    const label = m.role === 'user' ? 'You' : str(m.agentLabel) || str(m.role) || 'agent';
+    who.append(el('span', '', `${label} · ${str(m.type)}`), el('span', '', when(m.createdAt)));
+    card.append(who, el('p', 'prose', str(m.content)));
+    box.append(card);
+  }
+}
+
+function select(id) {
+  if (state.selected === id) return;
+  state.selected = id;
+  state.messages = [];
+  if (stopThread) stopThread();
+  stopThread = null;
+  renderRail();
+  renderDetail();
+  renderThread();
+  if (!db || !id) return;
+  // One subscription per selected task; re-subscribed only when the selection changes.
+  stopThread = db.collection('messages').where('taskId', '==', id).onSnapshot((snap) => {
+    state.messages = snap.docs.map((d) => d.data() || {}).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)));
+    renderThread();
+  }, (e) => setNet(`Thread unavailable (${e.code}).`));
+}
+
+function setNet(text) { $('net').textContent = text; }
+
+$('composer').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const content = $('draft').value.trim();
+  if (!content || !db || !state.selected) return;
+  $('send').disabled = true;
+  $('sendError').textContent = '';
+  try {
+    await db.collection('messages').add({ taskId: state.selected, type: 'chat', role: 'user', content, createdAt: new Date().toISOString() });
+    $('draft').value = '';
+  } catch (e) {
+    $('sendError').textContent = e && e.code === 'invalid_argument' ? 'You cannot write to this board.' : 'Not saved. Try again.';
+  }
+  $('send').disabled = false;
+});
+
+(async () => {
+  const slow = setTimeout(() => setNet('The board data cannot be reached yet.'), 10000);
+  db = window.claude ? await window.claude.use('db') : null;
+  if (!db) { clearTimeout(slow); setNet('Board data is not available in this view.'); return; }
+  const fail = (e) => { clearTimeout(slow); setNet(`Board data unavailable (${e.code}).`); };
+  db.collection('projects').onSnapshot((snap) => {
+    state.projects = new Map(snap.docs.map((d) => [d.id, d.data() || {}]));
+    renderRail();
+  }, fail);
+  db.collection('tasks').onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) { clearTimeout(slow); setNet('Live'); }
+    state.tasks = snap.docs.map((d) => ({ ...(d.data() || {}), id: d.id }));
+    renderRail();
+    renderDetail();
+    if (!state.selected && state.tasks.length) {
+      // Open on the task that moved last, so the board is never an empty shell.
+      const latest = [...state.tasks].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0];
+      select(latest.id);
+    }
+  }, fail);
+})();
+</script>
+</body>
+</html>
