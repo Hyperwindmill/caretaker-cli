@@ -85,6 +85,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minma
 #detail h3 { font: 500 12px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; }
 .meta { display: flex; flex-wrap: wrap; gap: 12px; font: 13px var(--font-mono); color: var(--muted); }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.md { contain: paint; overflow: auto; }
 .blocked { border: 1px solid var(--bad); border-radius: 6px; padding: 10px 12px; }
 #checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #checklist li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
@@ -128,7 +129,7 @@ button.send:disabled { opacity: 0.5; cursor: default; }
       <h2 id="tTitle"></h2>
     </div>
     <div id="blockedBox" class="blocked" hidden><h3>Blocked</h3><p class="prose" id="tBlocked"></p></div>
-    <div id="objectiveBox" hidden><h3>Objective</h3><p class="prose" id="tObjective"></p></div>
+    <div id="objectiveBox" hidden><h3>Objective</h3><div id="tObjective"></div></div>
     <div id="checklistBox" hidden><h3>Checklist</h3><ul id="checklist"></ul></div>
     <div id="threadBox" hidden><h3>Thread</h3><div id="thread"></div></div>
     <form id="composer" hidden>
@@ -138,12 +139,15 @@ button.send:disabled { opacity: 0.5; cursor: default; }
     </form>
   </section>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
 <script>
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
 //   projects/<slug>   { name, dir, nextTaskSeq }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
-// Everything read from the store is untrusted: it only ever reaches the DOM through textContent.
+// Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
+// Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
 const $ = (id) => document.getElementById(id);
 const MARK = { pending: '○', in_progress: '◐', done: '●', skipped: '–' };
 const state = { projects: new Map(), tasks: [], selected: null, messages: [] };
@@ -160,6 +164,53 @@ const str = (v) => (typeof v === 'string' ? v : '');
 function when(iso) {
   const d = new Date(str(iso));
   return isNaN(d) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+const MD_CSS = `
+:host { display: block; overflow-wrap: anywhere; }
+:host > :first-child { margin-top: 0; } :host > :last-child { margin-bottom: 0; }
+p, ul, ol, pre, blockquote, table { margin: 0 0 0.7em; }
+h1, h2, h3, h4, h5, h6 { font-size: 1em; font-weight: 600; margin: 1em 0 0.4em; }
+ul, ol { padding-left: 1.4em; } li > input { margin: 0 0.4em 0 0; }
+code { font: 0.9em var(--font-mono); background: var(--accent-soft); border-radius: 3px; padding: 0 0.25em; }
+pre { overflow-x: auto; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; }
+pre code { background: none; padding: 0; }
+blockquote { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); }
+a { color: var(--accent); }
+table { border-collapse: collapse; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+hr { border: 0; border-top: 1px solid var(--line); }`;
+if (window.DOMPurify) {
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'INPUT') {
+      // Task-list ticks only, and never editable.
+      if (node.getAttribute('type') !== 'checkbox') node.remove();
+      else node.setAttribute('disabled', '');
+    }
+    if (node.tagName === 'A') {
+      if (!/^https:\/\//i.test(node.getAttribute('href') || '')) node.removeAttribute('href');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+}
+// A Markdown body (handoff notes, objectives) as a sanitized, self-contained block.
+function md(text) {
+  const wrap = el('div', 'md');
+  if (!window.marked || !window.DOMPurify) {
+    wrap.append(el('p', 'prose', text));
+    return wrap;
+  }
+  const clean = DOMPurify.sanitize(marked.parse(text, { gfm: true, breaks: true }), {
+    FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'img', 'svg', 'math'],
+    FORBID_ATTR: ['style', 'color', 'bgcolor', 'class', 'id'],
+    RETURN_DOM_FRAGMENT: true,
+  });
+  const host = el('div');
+  const root = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = MD_CSS;
+  root.append(style, clean);
+  wrap.append(host);
+  return wrap;
 }
 function progress(task) {
   const items = Array.isArray(task.checklist) ? task.checklist : [];
@@ -216,7 +267,10 @@ function renderDetail() {
   $('tUpdated').textContent = when(t.updatedAt);
   $('tTitle').textContent = str(t.title) || '(untitled)';
   $('tBlocked').textContent = str(t.blockedReason);
-  $('tObjective').textContent = str(t.objective) || 'No objective written.';
+  if ($('tObjective').dataset.src !== str(t.objective)) {
+    $('tObjective').dataset.src = str(t.objective);
+    $('tObjective').replaceChildren(md(str(t.objective) || 'No objective written.'));
+  }
   const list = $('checklist');
   list.replaceChildren();
   const items = Array.isArray(t.checklist) ? t.checklist : [];
@@ -240,8 +294,8 @@ function renderThread() {
     card.dataset.role = str(m.role);
     const who = el('div', 'who');
     const label = m.role === 'user' ? 'You' : str(m.agentLabel) || str(m.role) || 'agent';
-    who.append(el('span', '', `${label} · ${str(m.type)}`), el('span', '', when(m.createdAt)));
-    card.append(who, el('p', 'prose', str(m.content)));
+    who.append(el('span', '', label === str(m.type) ? label : `${label} · ${str(m.type)}`), el('span', '', when(m.createdAt)));
+    card.append(who, md(str(m.content)));
     box.append(card);
   }
 }

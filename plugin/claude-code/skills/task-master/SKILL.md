@@ -67,6 +67,7 @@ changed. `dir` is where the project's cycles work.
   messages as `chat` / `user`.
 - Create with a fresh random id (`uuidgen`). Never edit a message. Keep content
   under 100 000 characters.
+- `content` and a task's `objective` are Markdown: the board renders them.
 
 ## Running a cycle
 
@@ -110,7 +111,8 @@ Work only inside <PROJECT DIR>. Use absolute paths.
      "<ROLE · MODEL>", createdAt now (date -u +%Y-%m-%dT%H:%M:%SZ), a fresh id
      (uuidgen). Content: what you did, what you verified and how, what is left,
      and anything the next cycle must know. Write it for a reader with no
-     memory of this cycle.
+     memory of this cycle, in Markdown (short sections, lists, code for
+     commands and paths): the board renders it.
    - Then set the task's status: "done" only when the objective is met and
      verified; "blocked" with blockedReason when you cannot go on without the
      owner; otherwise leave it "active".
