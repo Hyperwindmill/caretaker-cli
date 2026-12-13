@@ -290,6 +290,11 @@ test('what is kept of a cycle and how it is shown', () => {
   assert.deepEqual(transcriptItems(null), []);
 });
 
+test('the summary of a tool call keeps the first 120 characters of a long argument', () => {
+  const command = 'x'.repeat(300);
+  assert.equal(toolSummary({ name: 'Bash', input: JSON.stringify({ command }) }), `Bash ${'x'.repeat(120)}`);
+});
+
 test('the card of a cycle ends with how the cycle ended', () => {
   const base = { taskId: 't-1', agentName: 'Dev', chain: 0, round: 1, reviewOn: true, model: 'm', why: '', tools: 3 };
   const task = (status) => ({ id: 't-1', status, checklist: [] });
