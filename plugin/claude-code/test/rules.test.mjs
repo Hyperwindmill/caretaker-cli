@@ -6,7 +6,7 @@ import {
   cyclePrompt, cycleCommand as cycleArgv, startPlan, winArg, pickProgram, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   maxCycles, busyNow, runBlock, holdDir,
   parseAnswer, caretakerResult, caretakerAgents, plannedChecklist,
-  dockerImage, containerName, containerPath, dockerRunArgs, dockerExecArgs, dockerBlock,
+  dockerImage, containerName, containerPath, dockerRunArgs, dockerExecArgs, dockerBlock, dockerHookSettings, dockerAllowlist, DOCKER_HOOK_SCRIPT,
   slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
   taskBranch, worktreePath, workDir, commitMessage, commandList, bootstrapError, teardownNote, gitEnd,
 } from '../skills/board-setup/board/rules.js';
@@ -440,15 +440,31 @@ test("a task's container: its name, its mounts, and who may run in it", () => {
   const docker = { dockerImage: 'img' };
   assert.equal(dockerBlock('developer', ct, docker), '');
   assert.equal(dockerBlock('developer', null, {}), '');
-  assert.match(dockerBlock('developer', null, docker), /Caretaker developer only/);
+  assert.equal(dockerBlock('developer', null, docker), '');
   assert.equal(dockerBlock('planner', null, docker), '');
   assert.equal(dockerBlock('reviewer', null, docker), '');
   assert.match(dockerBlock('planner', ct, { dockerImage: '--rm' }), /not an image name/);
   // The agent's shell goes into the container; a planner has none.
-  assert.deepEqual(cycleArgv('developer', docker, ct, '', 'n').args.slice(-3), ['--unattended', '--docker-container', 'n']);
-  assert.deepEqual(cycleArgv('reviewer', docker, ct, '', 'n').args.slice(-2), ['--docker-container', 'n']);
-  assert.deepEqual(cycleArgv('planner', docker, ct, '', 'n').args.slice(-1), ['--read-only']);
-  assert.doesNotMatch(cycleCommand('developer', docker, null, '', 'n'), /docker/);
+  const box = { name: 'n', dir: '/w/web-3/app', hook: '/home/me/.claude/caretaker-tasks/docker-hook.mjs' };
+  assert.deepEqual(cycleArgv('developer', docker, ct, '', box).args.slice(-3), ['--unattended', '--docker-container', 'n']);
+  assert.deepEqual(cycleArgv('reviewer', docker, ct, '', box).args.slice(-2), ['--docker-container', 'n']);
+  assert.deepEqual(cycleArgv('planner', docker, ct, '', box).args.slice(-1), ['--read-only']);
+  // A Claude Code developer: the hook, and its file tools held to the directory, whatever the project's mode.
+  const cc = cycleArgv('developer', { ...docker, permissionMode: 'bypassPermissions' }, null, '', box).args;
+  assert.deepEqual(cc.slice(cc.indexOf('--permission-mode'), cc.indexOf('--settings')), ['--permission-mode', 'dontAsk', '--allowedTools', 'Bash', 'Glob', 'Grep', 'Read(//w/web-3/app/**)', 'Edit(//w/web-3/app/**)', 'Write(//w/web-3/app/**)', 'MultiEdit(//w/web-3/app/**)']);
+  assert.deepEqual(JSON.parse(cc[cc.indexOf('--settings') + 1]), dockerHookSettings(box.hook, 'n', box.dir));
+  assert.equal(dockerHookSettings('C:/Users/me/h.mjs', 'n', 'C:\\w\\my app').hooks.PreToolUse[0].hooks[0].command, 'node "C:/Users/me/h.mjs" n "/c/w/my app" || exit 2');
+  assert.ok(dockerAllowlist('C:\\w\\app').includes('Edit(//c/w/app/**)'));
+  // Reviewer and planner on Claude Code have no shell to send anywhere.
+  assert.doesNotMatch(cycleCommand('reviewer', docker, null, '', box), /settings/);
+  assert.doesNotMatch(cycleCommand('developer', docker, null, ''), /settings/);
+  // What the cycles are told.
+  const inBox = { id: 't-1', worktreePath: '/w/t-1', branch: 'b' };
+  assert.match(cyclePrompt('developer', inBox, [], 1, null, docker), /inside a Docker container made from the image `img`/);
+  assert.doesNotMatch(cyclePrompt('developer', inBox, [], 1, null, docker), /shell commands are refused/);
+  assert.match(cyclePrompt('planner', inBox, [], 1, null, docker), /`git` may not be installed there/);
+  assert.doesNotMatch(cyclePrompt('developer', { id: 't-1' }, [], 1, null, docker), /Docker/);
+  assert.doesNotMatch(cyclePrompt('reviewer', inBox, [], 1, null, docker), /Docker/);
 });
 
 test('several cycles: one per task and per directory, up to the limit', () => {

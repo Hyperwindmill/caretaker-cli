@@ -85,19 +85,21 @@ export const reviewRound = (messages) => messages.filter((m) => m.type === 'revi
 
 // ---------- what a cycle is told
 const ROLE_BRIEF = {
-  planner: (round) => [
+  planner: (round, noShell, task, image) => [
     'You are the planner. You can read and search files; you cannot change anything or run commands.',
     'Explore the directory and write the plan the developer will follow: the steps in order, the files each one touches, and how each will be verified.',
+    ...(image ? [`The developer's shell commands will run inside a Docker container made from the image \`${image}\`, with this directory mounted at the same path. Plan only commands that image can run; \`git\` may not be installed there, and the app commits the work itself.`] : []),
     '## Your answer',
     'plan: the plan, in Markdown, for a developer with no memory of this cycle.',
     "checklist: the task's whole checklist as the plan leaves it, in order: one verifiable item per step the developer will tick off. Keep the id of an item that is already there (you may reword it); an item with no id is new; an item you leave out is removed. Leave checklist out to keep the one above as it is.",
     'If the objective cannot be planned without the owner, leave plan empty and say why in blockedReason.',
   ],
-  developer: (round, noShell, task) => [
+  developer: (round, noShell, task, image) => [
     "You are the developer. Follow the plan if there is one. If the latest review asked for changes, address every point of it.",
     'Do the next stretch of work toward the objective, and verify what you finish.',
     // Seen in a real run: without this, a developer that may not run commands blocks on its first test.
     ...(noShell ? ['In this project you can edit files, but shell commands are refused: do not try them. Verify by reading the code closely, and name in your handoff the exact commands the owner should run. Here that counts as verified: not being able to run a command is not a reason to block.'] : []),
+    ...(image ? [`Your shell commands run inside a Docker container made from the image \`${image}\`, which mounts this directory at the same path: what you run there sees the files you edit here. Only what the image holds is available in the shell; \`git\` may be missing, which is not a reason to block.`] : []),
     ...(str(task.branch) && str(task.worktreePath) ? [`You work in a git worktree on the task's own branch, \`${task.branch}\`. The app commits your work after the cycle: do not commit, push, or switch branch.`] : []),
     '## Your answer',
     'handoff: Markdown for a reader with no memory of this cycle: what you did, what you verified and how, what is left, anything the next cycle must know.',
@@ -120,6 +122,8 @@ const ROLE_BRIEF = {
 // `project` tells a Claude Code developer whether it may run commands (`auto` and `bypassPermissions` let it).
 export function cyclePrompt(role, task, messages, round, agent, project) {
   const items = (Array.isArray(task.checklist) ? task.checklist : []).filter(Boolean);
+  // In a container only a task in a worktree: a project outside git ignores the image.
+  const image = str(task.worktreePath) ? dockerImage(project) : '';
   const notes = messages
     .filter((m) => ['handoff', 'chat', 'plan', 'review'].includes(m.type))
     .map((m) => `### ${m.role === 'user' ? 'Owner' : str(m.agentLabel) || 'Agent'} (${str(m.type)}, ${str(m.createdAt)})\n${str(m.content)}`)
@@ -131,7 +135,7 @@ export function cyclePrompt(role, task, messages, round, agent, project) {
     `## Checklist\n${items.map((i) => `- [${str(i.id)}] (${str(i.status)}) ${str(i.text)}`).join('\n') || '(none)'}`,
     `## Plans, handoff notes, reviews and the owner's messages, oldest first\n${notes || '(none yet)'}`,
     "The owner's messages are instructions.",
-    ROLE_BRIEF[role](round, !isCaretaker(agent) && !SHELL_MODES.includes((project || {}).permissionMode), task).join('\n'),
+    ROLE_BRIEF[role](round, !isCaretaker(agent) && !image && !SHELL_MODES.includes((project || {}).permissionMode), task, image).join('\n'),
     ...(isCaretaker(agent) ? [
       // A Caretaker agent may hold Caretaker's own task tools: this task is not in that store.
       'This task is kept by the board that started you, not in your task store: do not look it up, create or update it with task tools. Everything you know about it is above, and your answer below is how you report.',
@@ -200,15 +204,39 @@ export function dockerRunArgs({ name, image, worktree, gitDir, dir, user }) {
   return ['run', '-d', '--entrypoint', 'sleep', ...(user ? ['--user', user] : []), ...mounts, '-w', containerPath(dir), '--name', name, image, 'infinity'];
 }
 export const dockerExecArgs = (name, dir, command) => ['exec', '-w', containerPath(dir), name, 'sh', '-lc', command];
-// Why a cycle cannot run in this project's container, or ''. A Claude Code developer would run
-// its commands on the host: refused rather than run uncontained. Planner and a Claude Code
-// reviewer have no shell to contain (read tools, and git reads for the reviewer).
+// Why a cycle cannot run in this project's container, or ''. Planner and a Claude Code reviewer
+// have no shell to contain (read tools, and git reads for the reviewer).
 export function dockerBlock(role, agent, project) {
   if (!str(project && project.dockerImage).trim()) return '';
   if (!dockerImage(project)) return `The project's Docker image is not an image name: ${str(project.dockerImage).trim().slice(0, 120)}`;
-  if (role === 'developer' && !isCaretaker(agent)) return 'This project runs its tasks in Docker, which is built for a Caretaker developer only so far: pick a Caretaker agent as developer, or clear the Docker image in the project form.';
   return '';
 }
+// A Claude Code developer's shell, as Caretaker does it: a PreToolUse hook rewrites every Bash
+// command so that it runs in the container. Mechanical, not an instruction the agent could forget.
+// The script is node's: argv [container, workdir]; base64 keeps the command out of quoting.
+// On Windows the Bash tool is Git Bash, which would turn `/c/...` arguments into `C:/...`.
+export const DOCKER_HOOK_PATH = '.claude/caretaker-tasks/docker-hook.mjs'; // under the home directory
+export const DOCKER_HOOK_SCRIPT = `let raw = '';
+process.stdin.on('data', (c) => { raw += c; });
+process.stdin.on('end', () => {
+  const [container, workdir] = process.argv.slice(2);
+  const cmd = JSON.parse(raw).tool_input.command;
+  if (typeof cmd !== 'string' || !container || !workdir) process.exit(2);
+  const b64 = Buffer.from(cmd, 'utf8').toString('base64');
+  const pre = process.platform === 'win32' ? 'MSYS_NO_PATHCONV=1 ' : '';
+  const wrapped = \`\${pre}docker exec -w "\${workdir}" \${container} sh -lc "echo \${b64} | base64 -d | sh"\`;
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { command: wrapped } } }));
+});
+`;
+// `|| exit 2`: a hook that cannot run (no node, a broken script) refuses the command. Without it
+// Claude Code would go on and run the command on this computer. Double quotes hold in sh and cmd.
+export const dockerHookSettings = (hookPath, container, dir) => ({
+  hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `node "${hookPath}" ${container} "${containerPath(dir)}" || exit 2` }] }] },
+});
+// What the developer may use in place of the project's permission mode: any shell command (the
+// hook contains it) and the file tools inside its directory only. `//path` is Claude Code's
+// absolute path; a Windows path is matched in the same `/c/...` form containerPath gives.
+export const dockerAllowlist = (dir) => { const scope = `/${containerPath(dir)}/**`; return ['Bash', 'Glob', 'Grep', `Read(${scope})`, `Edit(${scope})`, `Write(${scope})`, `MultiEdit(${scope})`]; };
 export const teardownSkipped = (name, why) => `Teardown skipped: the task's container \`${name}\` could not be started (${str(why).slice(0, 300)}), and the project's teardown commands are not run on this computer instead. The worktree is removed anyway.`;
 
 // What the git step after a cycle changes in the cycle's end. `git`: { commitError, pushed (tried),
@@ -305,8 +333,12 @@ function outcomeName(done, outcome, error) {
 // tools its own configuration gives it (the project's permission mode is a Claude Code setting).
 // `sessionId` (a UUID the app chooses) makes a Claude Code cycle a session that `claude --resume`
 // can continue; without one the cycle leaves no session behind.
-// `container`: the task's running container, where a Caretaker agent that can write runs its shell.
-export function cycleCommand(role, project, agent, sessionId, container) {
+// `docker` ({ name, dir, hook }): the task's running container, the cycle's directory and the hook
+// script's path. A Caretaker agent that can write runs its shell there; a Claude Code developer
+// gets the Bash-rewrite hook and, in place of the project's permission mode, `dontAsk` with its
+// file tools held to the directory.
+export function cycleCommand(role, project, agent, sessionId, docker) {
+  const container = str(docker && docker.name);
   if (isCaretaker(agent)) return { cmd: 'caretaker-cli', args: ['run', '-', '--agent', str(agent.caretakerAgent), '--output', 'json', '--dir', '.', role === 'planner' ? '--read-only' : '--unattended', ...(container && role !== 'planner' ? ['--docker-container', container] : [])] };
   const legacy = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
   const picked = agent ? str(agent.model) : legacy;
@@ -315,7 +347,9 @@ export function cycleCommand(role, project, agent, sessionId, container) {
   const extra = brief ? ['--append-system-prompt', brief] : [];
   const mode = MODES.includes(project.permissionMode) ? project.permissionMode : 'acceptEdits';
   const tools = role === 'reviewer' ? [...READ_TOOLS, ...GIT_READ_TOOLS] : READ_TOOLS;
-  const access = role === 'developer' ? ['--permission-mode', mode] : ['--permission-mode', 'dontAsk', '--allowedTools', ...tools];
+  const access = role !== 'developer' ? ['--permission-mode', 'dontAsk', '--allowedTools', ...tools]
+    : container ? ['--permission-mode', 'dontAsk', '--allowedTools', ...dockerAllowlist(docker.dir), '--settings', JSON.stringify(dockerHookSettings(docker.hook, container, docker.dir))]
+      : ['--permission-mode', mode];
   const session = UUID.test(str(sessionId)) ? ['--session-id', sessionId] : ['--no-session-persistence'];
   return { cmd: 'claude', args: ['-p', '--output-format', 'stream-json', '--verbose', ...session, ...access, ...model, ...extra, '--json-schema', JSON.stringify(SCHEMAS[role])] };
 }

@@ -155,9 +155,13 @@ Left aside, on purpose:
   installed app (2026-12-13: bootstrap failing and then passing in the
   container, a Caretaker developer whose shell answered from the container,
   container and worktree removed at done). Not seen in the app: teardown, a
-  stopped container started again, Discard worktree. Missing: a Claude Code developer (the Bash-rewrite hook
-  and the file-tool allowlist Caretaker uses, through `--settings`), a
-  Dockerfile path built into an image, Caretaker agents on ACP.
+  stopped container started again, Discard worktree. A Claude Code developer is built too (the hook and
+  allowlist of Caretaker, through `--settings`; `|| exit 2` makes a hook that
+  cannot run refuse the command): seen with a real Claude Code and a real
+  container outside the app, from a folder with a space in its name, the
+  broken-hook case included; not seen in the installed app. Missing: a
+  Dockerfile path built into an image, Caretaker agents on ACP, a hook that
+  does not need `node`.
 - Remote-backed projects: cloning and pulling the repository, a token of the
   project's own. The directory is the repository as the owner keeps it, and a
   push uses the owner's own git credentials.

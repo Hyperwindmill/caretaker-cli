@@ -144,7 +144,13 @@ before the first cycle and removes it with the worktree. What runs inside:
 - the bootstrap and teardown commands;
 - the shell commands of a Caretaker agent that can write (developer, and
   reviewer), through `caretaker-cli run --docker-container` (caretaker-cli
-  0.44 or later).
+  0.44 or later);
+- the shell commands of a Claude Code developer: a hook rewrites each one
+  into the container, and a hook that cannot run refuses the command rather
+  than let it run on this computer. In such a project the developer does not
+  use the project's permission mode: any command is allowed, because it is
+  contained, and reading and editing files is allowed inside the task's
+  directory only. The hook needs `node` on this computer.
 
 What stays on this computer: the agent's reading and editing of the worktree's
 files, and the app's own git (worktree, commit, push). The container is a shell
@@ -153,9 +159,9 @@ the image; `git` inside the container is optional.
 
 Limits, today:
 
-- Only a Caretaker developer. A project with an image and a Claude Code
-  developer blocks the task and says so, rather than run commands outside the
-  container. A Caretaker agent on an ACP provider is refused by caretaker-cli.
+- A Caretaker agent on an ACP provider is refused by caretaker-cli.
+- A Claude Code reviewer stays on this computer: it can only read files and
+  run `git status`, `diff`, `log` and `show`.
 - An image name only: no Dockerfile to build.
 - Only tasks in a worktree, so only projects in a git repository.
 - A container that cannot be started again when its worktree goes (it was

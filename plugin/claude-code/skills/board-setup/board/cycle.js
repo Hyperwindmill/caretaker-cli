@@ -3,14 +3,14 @@
 // writes back what the agent reports. What is said and decided lives in rules.js; this module
 // launches, watches, stops and saves.
 import { $, state, app, busy } from './state.js';
-import { str, clock, ROLES, roleAgent, isCaretaker, caretakerResult, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds, slimEvent, transcriptPath, gitEnd, bootstrapError, teardownNote, runBlock, holdDir, dockerImage, dockerBlock, teardownSkipped } from './rules.js';
+import { str, clock, ROLES, roleAgent, isCaretaker, caretakerResult, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds, slimEvent, transcriptPath, gitEnd, bootstrapError, teardownNote, runBlock, holdDir, dockerImage, dockerBlock, teardownSkipped, DOCKER_HOOK_PATH, DOCKER_HOOK_SCRIPT } from './rules.js';
 import { taskMessages, updateTask, addMessage, startCycleCard, endCycleCard, runningCycleCards } from './data.js';
 import { renderDetail, renderCycleView } from './render.js';
 import { prepareWork, bootstrap, teardown, commitWip, pushBranch, removeWorktree, taskDir, gitCommonDir } from './git.js';
 import { ensureContainer, reviveContainer, removeContainer } from './docker.js';
 import { pump, held, pending } from './queue.js';
 import { setTray, notify } from './desktop.js';
-import { start } from './platform.js';
+import { start, installed } from './platform.js';
 
 // Runs the cycle the task's status calls for. `next` is the task as the previous cycle of the same
 // Run left it: the snapshot with that write may not have arrived yet.
@@ -74,7 +74,20 @@ export async function runCycle(taskId, chain = 0, next = null) {
     keep(cycle, { type: 'prompt', text: prompt });
     await startCycleCard(cycle.sessionId, { taskId, type: 'cycle', role: 'system', sessionId: cycle.sessionId, cycleRole: role, runner: relay ? 'caretaker' : 'claude', dir: cycle.dir, cycleOutcome: 'running', agentLabel: cycle.agentName, content: '', createdAt: started });
     await updateTask(taskId, { cycleStartedAt: started });
-    const command = cycleCommand(role, project, agent, cycle.sessionId, cycle.container);
+    // A Claude Code developer in a container: its hook script, written anew (the app may be newer
+    // than the file), and node to run it. ponytail: the hook needs node on the PATH; a hook that
+    // needs nothing if a Claude Code without node ever has to work here.
+    let docker = null;
+    if (cycle.container) {
+      const hook = `${str(await app.desktop.os.homedir()).replace(/[\\/]+$/, '')}/${DOCKER_HOOK_PATH}`;
+      if (role === 'developer' && !relay) {
+        if (!(await installed('node'))) throw new Error('This project runs its tasks in Docker, and a Claude Code developer needs `node` on this computer to send its commands into the container. Install Node.js, or pick a Caretaker agent as developer.');
+        await app.desktop.fs.rm(hook, { force: true }).catch(() => {});
+        await app.desktop.fs.appendFile(hook, DOCKER_HOOK_SCRIPT, 'utf8');
+      }
+      docker = { name: cycle.container, dir: cycle.dir, hook };
+    }
+    const command = cycleCommand(role, project, agent, cycle.sessionId, docker);
     const proc = await start(command.cmd, command.args, cycle.dir);
     cycle.proc = proc;
     if (relay) cycle.model = str(((app.caretaker ? app.caretaker.agents : []).find((a) => a.name === agent.caretakerAgent) || {}).model) || 'caretaker';
