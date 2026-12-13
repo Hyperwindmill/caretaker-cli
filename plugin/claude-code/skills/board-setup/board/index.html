@@ -113,11 +113,23 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 .task .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .task .id { font-family: var(--font-mono); }
 
-#view { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+#view { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
 #viewEmpty { padding: 24px; }
 #head { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 #head h2 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
 #head .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+#projectForm { padding: 24px; display: flex; flex-direction: column; gap: 16px; max-width: 560px; overflow-y: auto; }
+#projectForm h2 { font-size: 16px; font-weight: 600; margin: 0; }
+#projectForm label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
+#projectForm input, #projectForm select { font: 14px var(--font-sans); font-weight: 400; color: var(--text); background: var(--bubble); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+#projectForm input:focus, #projectForm select:focus { outline: none; border-color: var(--blue); box-shadow: var(--glow); }
+#projectForm input:disabled { opacity: 0.6; }
+#projectForm small { font-weight: 400; color: var(--muted); }
+#projectForm code { font-family: var(--font-mono); color: var(--cyan); }
+#projectForm .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#pError { font-size: 12px; color: #f97316; }
+.project .label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.project .none { font-size: 12px; color: var(--muted); padding: 0 10px; margin: 0; }
 #actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 #actions:empty { display: none; }
 .act { font: 600 12px var(--font-sans); color: var(--text); background: var(--bubble); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
@@ -186,12 +198,29 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
   <div id="railFoot">
     <div id="appBar" hidden><p id="appText"></p><button class="act primary" id="appBtn" type="button"></button></div>
     <button class="link" id="showArchived" type="button" hidden aria-pressed="false">Show archived</button>
-    <button class="link" id="hideBtn" type="button" hidden>Hide to tray</button>
+    <button class="link" id="newProject" type="button">New project</button>
     <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
   </div>
 </nav>
 <div id="view">
   <p class="empty" id="viewEmpty">Select a task to see its checklist and handoff notes.</p>
+  <form id="projectForm" hidden>
+    <h2 id="pfTitle"></h2>
+    <label for="pSlug">Id<input id="pSlug" autocomplete="off" spellcheck="false"><small>Lowercase letters, digits and hyphens. It starts every task id and cannot change later.</small></label>
+    <label for="pName">Name<input id="pName" autocomplete="off"></label>
+    <label for="pDir">Directory<input id="pDir" autocomplete="off" spellcheck="false"><small>Absolute path of the folder the cycles work in.</small></label>
+    <label for="pModel">Model<input id="pModel" autocomplete="off" spellcheck="false" placeholder="Claude Code's default"><small>For example <code>sonnet</code> or a full model id. Empty uses your Claude Code default.</small></label>
+    <label for="pMode">What a cycle may do
+      <select id="pMode">
+        <option value="">Edit files, no shell commands (acceptEdits)</option>
+        <option value="bypassPermissions">Anything, without asking (bypassPermissions)</option>
+        <option value="plan">Read only (plan)</option>
+      </select>
+      <small id="pModeHelp"></small>
+    </label>
+    <label for="pMax">Time budget per cycle, in seconds<input id="pMax" inputmode="numeric" autocomplete="off" placeholder="900"></label>
+    <div class="bar"><button class="act primary" id="pSave" type="submit">Save project</button><button class="act" id="pCancel" type="button">Cancel</button><span id="pError" role="alert"></span></div>
+  </form>
   <div id="head" hidden>
     <h2 id="tTitle"></h2>
     <div class="sub"><span id="actions"></span><span class="badge" id="tStatus"></span><span id="tUpdated"></span><span id="tCycle"></span><span id="actError" role="alert"></span></div>
@@ -222,7 +251,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 // Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
 const $ = (id) => document.getElementById(id);
 const MARK = { pending: '', in_progress: '', done: '✓', skipped: '–' };
-const state = { projects: new Map(), tasks: [], selected: null, messages: [], showArchived: false };
+const state = { projects: new Map(), tasks: [], selected: null, messages: [], showArchived: false, editing: null }; // editing: a project slug, '' for a new one, null for none
 let db = null;
 let stopThread = null;
 
@@ -318,9 +347,9 @@ function renderRail() {
   $('showArchived').textContent = state.showArchived ? 'Hide archived' : `Show archived (${archived})`;
   $('showArchived').setAttribute('aria-pressed', String(state.showArchived));
   const visible = visibleTasks();
-  $('railEmpty').hidden = visible.length > 0;
-  $('railEmpty').textContent = state.tasks.length ? 'Every task is archived.' : 'No tasks yet. Ask the master session to create one.';
-  const groups = new Map();
+  $('railEmpty').textContent = 'No projects yet. Add one below, then ask the master session for a task.';
+  $('railEmpty').hidden = visible.length > 0 || state.projects.size > 0;
+  const groups = new Map([...state.projects.keys()].map((id) => [id, []]));
   for (const t of visible) {
     const key = str(t.projectId) || '(no project)';
     if (!groups.has(key)) groups.set(key, []);
@@ -329,7 +358,16 @@ function renderRail() {
   for (const [projectId, tasks] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
     const box = el('div', 'project');
     const project = state.projects.get(projectId);
-    box.append(el('p', 'label', project && str(project.name) ? project.name : projectId));
+    const head = el('p', 'label', project && str(project.name) ? project.name : projectId);
+    if (project) {
+      const edit = el('button', 'link', 'Edit');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', `Edit project ${projectId}`);
+      edit.addEventListener('click', () => openProject(projectId));
+      head.append(edit);
+    }
+    box.append(head);
+    if (!tasks.length) box.append(el('p', 'none', 'No tasks.'));
     const list = el('ul');
     tasks.sort((a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0));
     for (const t of tasks) {
@@ -354,8 +392,10 @@ function renderRail() {
 }
 
 function renderDetail() {
-  const t = state.tasks.find((x) => x.id === state.selected);
-  $('viewEmpty').hidden = !!t;
+  const editing = state.editing !== null;
+  const t = editing ? null : state.tasks.find((x) => x.id === state.selected);
+  $('projectForm').hidden = !editing;
+  $('viewEmpty').hidden = editing || !!t;
   $('head').hidden = !t;
   $('body').hidden = !t;
   $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);
@@ -471,6 +511,7 @@ function renderThread() {
 }
 
 function select(id) {
+  if (state.editing !== null && id) { state.editing = null; renderDetail(); }
   if (state.selected === id) return;
   state.selected = id;
   state.messages = [];
@@ -506,6 +547,65 @@ $('composer').addEventListener('submit', async (ev) => {
   $('send').disabled = false;
 });
 
+
+
+// ---------- projects: the form is static markup filled once when it opens, so a live update
+// never rewrites a field the owner is typing in.
+const MODE_HELP = {
+  '': 'The agent can read and edit files in the directory. A task that needs tests or a build will stop and say so.',
+  bypassPermissions: 'The agent runs any command on this computer without asking. Choose it only for a folder and tasks you trust.',
+  plan: 'The agent can read and report, but changes nothing.',
+};
+function openProject(slug) {
+  const project = slug ? state.projects.get(slug) || {} : {};
+  state.editing = slug;
+  $('pfTitle').textContent = slug ? `Project ${slug}` : 'New project';
+  $('pSlug').value = slug;
+  $('pSlug').disabled = !!slug;
+  $('pName').value = str(project.name);
+  $('pDir').value = str(project.dir);
+  $('pModel').value = str(project.model);
+  $('pMode').value = Object.hasOwn(MODE_HELP, str(project.permissionMode)) ? str(project.permissionMode) : '';
+  $('pModeHelp').textContent = MODE_HELP[$('pMode').value];
+  $('pMax').value = Number(project.maxRunSeconds) > 0 ? String(project.maxRunSeconds) : '';
+  $('pError').textContent = '';
+  renderDetail();
+  (slug ? $('pName') : $('pSlug')).focus();
+}
+$('pMode').addEventListener('change', () => { $('pModeHelp').textContent = MODE_HELP[$('pMode').value]; });
+$('newProject').addEventListener('click', () => openProject(''));
+$('pCancel').addEventListener('click', () => { state.editing = null; renderDetail(); });
+$('projectForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (!db) return;
+  const creating = state.editing === '';
+  const slug = creating ? $('pSlug').value.trim() : state.editing;
+  const name = $('pName').value.trim();
+  const dir = $('pDir').value.trim().replace(/(.)\/+$/, '$1');
+  const model = $('pModel').value.trim();
+  const max = $('pMax').value.trim();
+  const fail = (text) => { $('pError').textContent = text; };
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(slug)) return fail('The id is 1 to 40 lowercase letters, digits or hyphens, starting with a letter or digit.');
+  if (creating && state.projects.has(slug)) return fail(`A project with the id ${slug} already exists.`);
+  if (!name) return fail('Give the project a name.');
+  if (!/^(\/|~\/)/.test(dir)) return fail('The directory is an absolute path, starting with / or ~/.');
+  if (model && !/^[\w.\-\[\]]{1,80}$/.test(model)) return fail('That does not look like a model name.');
+  if (max && !/^[1-9]\d{0,5}$/.test(max)) return fail('The time budget is a whole number of seconds.');
+  if (desktop && desktop.fs && canRun && !(await desktop.fs.exists(dir).catch(() => true))) return fail(`There is no folder at ${dir} on this computer.`);
+  // Empty values mean "use the default": the page cannot remove a field, so it stores the empty value.
+  const fields = { name, dir, model, permissionMode: $('pMode').value, maxRunSeconds: max ? Number(max) : 0 };
+  $('pSave').disabled = true;
+  fail('');
+  try {
+    if (creating) await db.doc(`projects/${slug}`).set({ ...fields, nextTaskSeq: 1 });
+    else await db.doc(`projects/${slug}`).update(fields);
+    state.editing = null;
+    renderDetail();
+  } catch (e) {
+    fail(e && e.code === 'invalid_argument' ? 'You cannot change this board.' : 'Not saved. Try again.');
+  }
+  $('pSave').disabled = false;
+});
 
 // ---------- desktop app: installed as an app, the board runs the cycles itself.
 // One cycle is one headless `claude -p` process in the project's directory. The app is the only
@@ -727,7 +827,6 @@ async function enableApp() {
   if (access === 'granted') {
     canRun = true;
     appBar('');
-    $('hideBtn').hidden = false;
     renderDetail();
     setTray();
     releaseInterrupted();
@@ -765,7 +864,6 @@ async function startDesktop() {
   if ($('logo').complete) setIcon(); else $('logo').addEventListener('load', setIcon);
   // Always the same options: different ones rebuild the window and reload the page.
   desktop.window.setOptions({ width: 1180, height: 780, minWidth: 720, minHeight: 480 }).catch(() => {});
-  $('hideBtn').addEventListener('click', () => desktop.window.hide().catch(() => {}));
   enableApp();
 }
 startDesktop();

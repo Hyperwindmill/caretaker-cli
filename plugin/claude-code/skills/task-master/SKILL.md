@@ -34,10 +34,13 @@ Optional, read by the installed app when it runs a cycle: `permissionMode`
 (the Claude Code permission mode of the cycle: `acceptEdits` when unset, which
 lets the agent edit files but not run shell commands; `bypassPermissions` lets
 it run anything and is the owner's choice to make, never yours), `model`, and
-`maxRunSeconds` (the cycle's time budget, 900 when unset).
+`maxRunSeconds` (the cycle's time budget, 900 when unset). An empty string or 0 in
+one of these means the same as unset: the board's form stores empty values.
 
 The slug is lowercase letters, digits and hyphens, chosen by the user and never
-changed. `dir` is where the project's cycles work.
+changed. `dir` is where the project's cycles work. The owner also adds and edits
+projects on the board itself (New project, and Edit next to a project's name),
+so read a project before you use it.
 
 ### `tasks/<projectSlug>-<seq>`
 

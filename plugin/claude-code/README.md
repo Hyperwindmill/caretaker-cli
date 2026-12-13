@@ -38,7 +38,7 @@ language; the skills match on what you ask.
    second one. To move an existing board to the page shipped with the plugin,
    ask it to update the board: the data is kept, because it lives in the
    database.
-2. **Add a project.** Ask for a project with a slug (lowercase letters, digits
+2. **Add a project.** Press New project on the board, or ask for a project with a slug (lowercase letters, digits
    and hyphens, chosen by you and never changed), a name, and the directory
    where its cycles work. It is stored as `projects/<slug>`.
 3. **Create a task.** Give a title and an objective that says what done looks
@@ -59,9 +59,11 @@ language; the skills match on what you ask.
 keeps a tray icon and runs cycles itself: Run cycle on an active task starts a
 headless `claude -p` in the project's directory, Stop cycle (or Pause) ends it,
 and the app writes the handoff, the checklist and the status. A cycle lives
-only while the app is open. By default it runs with the `acceptEdits`
+only while the app is running: closing its window only hides it (observed on
+Linux with the tray icon present), and Exit in the tray menu quits it. By default it runs with the `acceptEdits`
 permission mode, which lets the agent edit files but not run shell commands;
-set `permissionMode` on the project to change that. Linux and macOS only.
+change it, the model and the time budget in the project's form (Edit next
+to the project's name on the board). Linux and macOS only.
 
 Task statuses are `draft`, `active`, `paused`, `blocked` and `done`. The master
 never marks a task `done` just because the checklist is full: only a cycle or
