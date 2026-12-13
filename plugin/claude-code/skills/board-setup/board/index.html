@@ -290,6 +290,16 @@ function day(iso) {
   return d.toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
+const visibleTasks = () => state.tasks.filter((t) => state.showArchived || t.archived !== true);
+// Keep the open task among the listed ones: an archived task leaves the view with the list,
+// and the board opens on the task that moved last so it is never an empty shell.
+function keepSelection() {
+  const visible = visibleTasks();
+  if (visible.some((t) => t.id === state.selected)) return;
+  const latest = [...visible].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0];
+  select(latest ? latest.id : null);
+}
+
 function renderRail() {
   const rail = $('rail');
   rail.querySelectorAll('.project').forEach((n) => n.remove());
@@ -298,7 +308,7 @@ function renderRail() {
   $('showArchived').hidden = archived === 0;
   $('showArchived').textContent = state.showArchived ? 'Hide archived' : `Show archived (${archived})`;
   $('showArchived').setAttribute('aria-pressed', String(state.showArchived));
-  const visible = state.tasks.filter((t) => state.showArchived || t.archived !== true || t.id === state.selected);
+  const visible = visibleTasks();
   $('railEmpty').hidden = visible.length > 0;
   $('railEmpty').textContent = state.tasks.length ? 'Every task is archived.' : 'No tasks yet. Ask the master session to create one.';
   const groups = new Map();
@@ -475,6 +485,7 @@ $('composer').addEventListener('submit', async (ev) => {
 $('showArchived').addEventListener('click', () => {
   state.showArchived = !state.showArchived;
   renderRail();
+  keepSelection();
 });
 
 (async () => {
@@ -491,12 +502,7 @@ $('showArchived').addEventListener('click', () => {
     state.tasks = snap.docs.map((d) => ({ ...(d.data() || {}), id: d.id }));
     renderRail();
     renderDetail();
-    if (!state.selected && state.tasks.length) {
-      // Open on the task that moved last, so the board is never an empty shell.
-      const open = state.tasks.filter((t) => t.archived !== true);
-      const latest = [...(open.length ? open : state.tasks)].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0];
-      select(latest.id);
-    }
+    keepSelection();
   }, fail);
 })();
 </script>
