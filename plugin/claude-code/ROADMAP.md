@@ -42,9 +42,7 @@ tray, is what remains to see):
    transcripts on disk, and "Open in Claude" opened a cycle's session.)
 2. Of phase 3, still to see in the installed app: push, a failing bootstrap,
    Discard worktree.
-3. See phase 4 in the installed app: two tasks of one git project running
-   side by side.
-4. Phase 5 below.
+3. Phase 5 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
 
@@ -176,7 +174,11 @@ Left aside, on purpose:
 - Checked: the rules by tests; in a browser with a fake app, two and three
   cycles at once, the limit, the busy directory, Stop on one of them, the
   queue never above the limit; `git.js` with four tasks committing at once in
-  one real repository. Not yet seen in the installed app.
+  one real repository.
+- Seen in the installed app (2026-12-13): two tasks of one git project ran
+  planner, developer and reviewer side by side, each in its own worktree, to
+  `done`; the two branches merged without conflict. Not seen there: the limit
+  reached, a project outside git, Stop on one of several.
 
 Left aside:
 
