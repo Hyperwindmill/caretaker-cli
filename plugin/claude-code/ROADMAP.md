@@ -39,6 +39,16 @@ tray, is what remains to see):
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
 
+## Design rules
+
+- **The design is Caretaker's, reduced.** Where something goes on the board,
+  and how it opens, follows what Caretaker's own task screen does today. A new
+  placement is decided by looking there first.
+- **No permission settings of the plugin's own.** A Caretaker agent has its
+  fine-grained tool policy in Caretaker; Claude Code is configured on its own
+  side. The board passes a mode through and adds nothing (no command
+  allowlists).
+
 ## Facts the next phases rest on
 
 Probed on 2026-12-13 with Claude Code 2.1.337:
@@ -68,10 +78,10 @@ Nothing below is built; these are the places each phase starts from.
   where the id is chosen. `cycleEnd` in `rules.js` returns the message a cycle
   leaves on the thread: the cycle's record (session id, role, model, start,
   end, outcome) is written with it, and `renderThread` in `render.js` draws it.
-- **Phase 2.** `select` in `render.js` is where a task opens and its messages
-  start being followed (`watchMessages` in `data.js`), and where they stop. A
-  transcript reader starts and stops at the same point, reading through
-  `app.desktop.fs`. Turning transcript records into thread items is a pure
+- **Phase 2.** The cycle's card is drawn by `renderThread` in `render.js`;
+  opening it is one more state of the detail pane, next to the task and the
+  forms (`renderDetail`). The transcript reader starts when the view opens and
+  stops when it closes, reading through `app.desktop.fs`. Turning transcript records into thread items is a pure
   function, so it belongs in `rules.js` with tests.
 - **Phase 3.** In `runCycle`, `cwd: project.dir` is the one place a cycle's
   directory is chosen: the worktree is created before it. In `finishCycle`,
@@ -100,13 +110,17 @@ A cycle stops being a process that leaves only a note.
 
 ## Phase 2: the transcript in the board
 
-The owner follows a cycle from the board, as in Caretaker's cycle view.
+The owner follows a cycle from the board, as in Caretaker's cycle view: the
+thread shows one card per cycle, and the card opens the transcript in the full
+pane, with a way back to the task. The transcript is never inline in the
+thread.
 
 - The session is a file on disk, so the board reads it: no streaming.
 - Poll the file only while its task is open, and only for the cycle in view.
   A finished cycle is read once.
-- Render the records like the thread: assistant text, tool calls as compact
-  chips, results collapsed.
+- In the opened view, render the records as a conversation: assistant text,
+  tool calls, results collapsed. A task whose latest cycle is running opens on
+  that cycle, as in Caretaker.
 - One mechanism for running and finished cycles, and for any runner that
   writes the same file.
 - To settle: the file-read size cap of the desktop API (a long transcript
