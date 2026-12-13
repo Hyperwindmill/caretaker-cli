@@ -99,9 +99,10 @@ export function renderRail() {
   $('showArchived').textContent = state.showArchived ? 'Hide archived' : `Show archived (${archived})`;
   $('showArchived').setAttribute('aria-pressed', String(state.showArchived));
   const visible = visibleTasks();
-  $('railEmpty').textContent = 'No projects yet. Add one in Projects, then ask the master session for a task.';
-  $('railEmpty').hidden = visible.length > 0 || state.projects.size > 0;
-  const groups = new Map([...state.projects.keys()].map((id) => [id, []]));
+  $('railEmpty').textContent = state.projects.size ? 'No tasks yet. Ask the master session for one.' : 'No projects yet. Add one in Projects, then ask the master session for a task.';
+  $('railEmpty').hidden = visible.length > 0;
+  // Only projects with a task to show: the others are in Projects.
+  const groups = new Map();
   for (const t of visible) {
     const key = str(t.projectId) || '(no project)';
     if (!groups.has(key)) groups.set(key, []);
@@ -119,7 +120,6 @@ export function renderRail() {
       head.append(edit);
     }
     box.append(head);
-    if (!tasks.length) box.append(el('p', 'none', 'No tasks.'));
     const list = el('ul');
     tasks.sort((a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0));
     for (const t of tasks) {
