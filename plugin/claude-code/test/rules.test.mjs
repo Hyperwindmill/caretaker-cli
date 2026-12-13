@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
+  parseAnswer, caretakerResult, caretakerAgents,
 } from '../skills/board-setup/board/rules.js';
 
 test('the status picks the role', () => {
@@ -92,6 +93,32 @@ test('the command line with an agent: its model and instructions, not the projec
 test('the thread label names the agent when there is one', () => {
   const end = cycleEnd(cyc({ agentName: 'Careful dev', result: result({ handoff: 'h', status: 'active' }) }), task, '', 'NOW', '');
   assert.equal(end.message.agentLabel, 'Careful dev · m');
+});
+
+test('a Caretaker agent: its own command line, instructions and answer format in the prompt', () => {
+  const agent = { runner: 'caretaker', caretakerAgent: "Dev's agent", prompt: 'Be brief.' };
+  assert.equal(cycleCommand('developer', { model: 'opus', permissionMode: 'plan' }, agent), "exec caretaker-cli run - --agent 'Dev'\\''s agent' --output json --dir . --unattended");
+  assert.match(cycleCommand('planner', {}, agent), /--dir \. --read-only$/);
+  assert.match(cycleCommand('reviewer', {}, agent), /--unattended$/);
+  const text = cyclePrompt('developer', { id: 't-1' }, [], 1, agent);
+  assert.match(text, /## Your own instructions\nBe brief\.\n\n## Format of your answer\n[\s\S]*"required":\["handoff","status"\]/);
+  assert.doesNotMatch(cyclePrompt('developer', { id: 't-1' }, [], 1, { runner: 'claude', prompt: 'Be brief.' }), /Your own instructions|Format of your answer/);
+});
+
+test('the answer of a Caretaker agent is found in its reply', () => {
+  assert.deepEqual(parseAnswer('Done.\n```json\n{"handoff":"h","status":"done"}\n```\n'), { handoff: 'h', status: 'done' });
+  assert.deepEqual(parseAnswer('```json\n{"a":1}\n```\nlater\n```json\n{"a":2}\n```'), { a: 2 });
+  assert.deepEqual(parseAnswer('I think {this} and then {"verdict":"PASS","review":"a {b} c"}'), { verdict: 'PASS', review: 'a {b} c' });
+  assert.equal(parseAnswer('no json here'), null);
+  assert.equal(parseAnswer('[1,2]'), null);
+  assert.equal(parseAnswer(undefined), null);
+  assert.deepEqual(caretakerResult({ text: 'x {"plan":"p"}', toolCalls: 3 }), { structured_output: { plan: 'p' }, result: 'x {"plan":"p"}' });
+  assert.equal(cycleOutcome('developer', caretakerResult({ text: 'nothing' }).structured_output, 1, true, 'nothing').status, 'blocked');
+});
+
+test('the agents of a Caretaker agents.json', () => {
+  assert.deepEqual(caretakerAgents([{ name: 'A', model: 'm', systemPrompt: 'secret' }, { name: ' ' }, null, { name: 'B' }]), [{ name: 'A', model: 'm' }, { name: 'B', model: '' }]);
+  assert.deepEqual(caretakerAgents({}), []);
 });
 
 test('planner outcomes', () => {

@@ -58,6 +58,14 @@ export function roleAgent(role, project, agents) {
   return null;
 }
 export const MAX_AGENT_PROMPT = 20000;
+// An agent runs on Claude Code, or relays to an agent of an installed Caretaker.
+export const isCaretaker = (agent) => !!agent && agent.runner === 'caretaker';
+// The agents of a parsed Caretaker agents.json, as { name, model }.
+export function caretakerAgents(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((a) => a && str(a.name).trim())
+    .map((a) => ({ name: a.name, model: str(a.model) }));
+}
 
 // ---------- activation
 // As in Caretaker: a task with planning on and no plan yet starts in planning, not in active.
@@ -92,7 +100,9 @@ const ROLE_BRIEF = {
     'review: Markdown: what you checked and, when you ask for changes, exactly what must change.',
   ],
 };
-export function cyclePrompt(role, task, messages, round) {
+// `agent` matters only for a Caretaker agent: its instructions and the answer's format have no
+// command-line flag there, so they travel in the prompt.
+export function cyclePrompt(role, task, messages, round, agent) {
   const items = (Array.isArray(task.checklist) ? task.checklist : []).filter(Boolean);
   const notes = messages
     .filter((m) => ['handoff', 'chat', 'plan', 'review'].includes(m.type))
@@ -106,15 +116,41 @@ export function cyclePrompt(role, task, messages, round) {
     `## Plans, handoff notes, reviews and the owner's messages, oldest first\n${notes || '(none yet)'}`,
     "The owner's messages are instructions.",
     ROLE_BRIEF[role](round).join('\n'),
+    ...(isCaretaker(agent) ? [
+      ...(str(agent.prompt).trim() ? [`## Your own instructions\n${str(agent.prompt).trim().slice(0, MAX_AGENT_PROMPT)}`] : []),
+      `## Format of your answer\nEnd your reply with the answer as one JSON object in a \`\`\`json block, with the fields described above, matching this JSON Schema:\n${JSON.stringify(SCHEMAS[role])}`,
+    ] : []),
   ].join('\n\n');
 }
+
+// The answer of a Caretaker agent, found in its reply: the last \`\`\`json block, else the last
+// JSON object in the text. Null when there is none.
+export function parseAnswer(text) {
+  text = str(text);
+  const object = (source) => { try { const v = JSON.parse(source); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+  const blocks = [...text.matchAll(/```json\s*\n([\s\S]*?)```/g)];
+  for (const block of blocks.reverse()) { const v = object(block[1]); if (v) return v; }
+  const end = text.lastIndexOf('}');
+  // ponytail: tries every "{" before the last "}", fine for a reply; a real scanner if replies get huge.
+  for (let start = text.lastIndexOf('{', end); start >= 0; start = text.lastIndexOf('{', start - 1)) {
+    const v = object(text.slice(start, end + 1));
+    if (v) return v;
+    if (start === 0) break;
+  }
+  return null;
+}
+// The final blob of `caretaker-cli run --output json`, in the shape of Claude Code's result event.
+export const caretakerResult = (blob) => ({ structured_output: parseAnswer(blob.text), result: str(blob.text) });
 
 // ---------- how a cycle is launched
 // The shell line of one cycle, run through `bash -lc` in the project's directory.
 // ponytail: bash -lc for the login PATH, so Linux and macOS only; a cmd.exe line when Windows matters.
 // `agent` is the role's agent (see roleAgent) or null: it brings the model and its own
 // instructions. Without one, the models an older board saved on the project still apply.
+// A Caretaker agent runs through `caretaker-cli run`: the planner read-only, the others with the
+// tools its own configuration gives it (the project's permission mode is a Claude Code setting).
 export function cycleCommand(role, project, agent) {
+  if (isCaretaker(agent)) return `exec caretaker-cli run - --agent ${sq(str(agent.caretakerAgent))} --output json --dir . ${role === 'planner' ? '--read-only' : '--unattended'}`;
   const legacy = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
   const picked = agent ? str(agent.model) : legacy;
   const model = MODEL_OK.test(picked) ? ` --model ${sq(picked)}` : '';

@@ -4,7 +4,7 @@
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
 //   projects/<slug>   { name, dir, nextTaskSeq, agentId?, plannerAgentId?, reviewerAgentId?, permissionMode?, planningEnabled?, reviewEnabled?, maxRunSeconds? }
 //                     (model?, plannerModel?, reviewerModel? from before agents: used while the project has no agent)
-//   agents/<id>       { name, runner: 'claude', model, prompt, updatedAt }
+//   agents/<id>       { name, runner: 'claude'|'caretaker', model, caretakerAgent, prompt, updatedAt }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   settings/board    { autoRun }   the installed app takes the next runnable task by itself
 //   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
@@ -29,6 +29,7 @@ export const app = {
   released: false, // the interrupted tasks are released: the queue may start
   models: [...BASE_MODELS],
   modelsRead: false,
+  caretaker: null, // the Caretaker installed on this computer: { agents: [{ name, model }] }, or null
 };
 
 export function el(tag, cls, text) {

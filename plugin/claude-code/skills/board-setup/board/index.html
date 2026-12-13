@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caretaker tasks</title>
-<meta name="claude:search" content="A task board for autonomous agent work. It lists projects and their tasks with status, objective, checklist progress and the handoff notes each work cycle left behind. The owner can post a message to a task for the next cycle to read. Layout: task list on the left, then the open task with its checklist column and a thread of message bubbles.">
+<meta name="claude:search" content="A task board for autonomous agent work. It lists projects and their tasks with status, objective, checklist progress and the handoff notes each work cycle left behind. The owner can post a message to a task for the next cycle to read. Two more sections set up the projects and the agents that run each phase. Layout: a narrow navigation column, a list on the left, then the open task with its checklist column and a thread of message bubbles.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "menu-bar"]}</script>
 <link rel="stylesheet" href="board.css">
 </head>
@@ -60,7 +60,9 @@
   <form id="agentForm" class="form" hidden>
     <h2 id="afTitle"></h2>
     <label for="aName">Name<input id="aName" autocomplete="off"></label>
-    <label for="aModel">Model<select id="aModel"></select><small id="aModelHelp"></small></label>
+    <label for="aRunner" id="aRunnerRow" hidden>Runs on<select id="aRunner"><option value="claude">Claude Code</option><option value="caretaker">Caretaker</option></select><small id="aRunnerHelp"></small></label>
+    <label for="aModel" id="aModelRow">Model<select id="aModel"></select><small id="aModelHelp"></small></label>
+    <label for="aCtAgent" id="aCtRow" hidden>Caretaker agent<select id="aCtAgent"></select><small>The agent keeps its own model, tools and prompt, as set up in Caretaker.</small></label>
     <label for="aPrompt">Instructions<textarea id="aPrompt" spellcheck="false"></textarea><small>Added to every cycle this agent runs, on top of what the cycle is told about its task and its role.</small></label>
     <div class="bar"><button class="act primary" id="aSave" type="submit">Save agent</button><button class="act" id="aCancel" type="button">Cancel</button><span id="aError" role="alert"></span><button class="act" id="aDelete" type="button" hidden>Delete</button></div>
   </form>

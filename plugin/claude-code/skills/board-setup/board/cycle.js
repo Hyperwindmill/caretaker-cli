@@ -3,7 +3,7 @@
 // writes back what the agent reports. What is said and decided lives in rules.js; this module
 // launches, watches, stops and saves.
 import { $, state, app } from './state.js';
-import { str, clock, ROLES, roleAgent, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds } from './rules.js';
+import { str, clock, ROLES, roleAgent, isCaretaker, caretakerResult, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds } from './rules.js';
 import { taskMessages, updateTask, addMessage } from './data.js';
 import { renderDetail } from './render.js';
 import { pump, held, pending } from './queue.js';
@@ -31,6 +31,8 @@ export async function runCycle(taskId, chain = 0, next = null) {
     await updateTask(taskId, { cycleStartedAt: new Date().toISOString() });
     const proc = app.desktop.childProcess.spawn('bash', ['-lc', cycleCommand(role, project, agent)], { cwd: project.dir });
     cycle.proc = proc;
+    const relay = isCaretaker(agent);
+    if (relay) cycle.model = str(((app.caretaker ? app.caretaker.agents : []).find((a) => a.name === agent.caretakerAgent) || {}).model) || 'caretaker';
     let buffer = '';
     let errors = '';
     proc.stdout.on('data', (chunk) => {
@@ -42,6 +44,11 @@ export async function runCycle(taskId, chain = 0, next = null) {
         try { event = JSON.parse(text); } catch { continue; }
         const now = app.cycle;
         if (!now || !event) continue;
+        if (relay) {
+          // Caretaker prints one final blob, no stream.
+          if (typeof event.text === 'string') { now.result = caretakerResult(event); now.tools = Number(event.toolCalls) || 0; }
+          continue;
+        }
         if (event.type === 'system' && event.subtype === 'init') now.model = str(event.model);
         if (event.type === 'assistant') now.tools += ((event.message && event.message.content) || []).filter((b) => b && b.type === 'tool_use').length;
         if (event.type === 'result') now.result = event;
@@ -51,7 +58,7 @@ export async function runCycle(taskId, chain = 0, next = null) {
     proc.on('error', (e) => finishCycle(String((e && e.message) || e)));
     proc.on('exit', (code) => finishCycle(code === 0 || (app.cycle && app.cycle.result) ? '' : `claude exited with code ${code}. ${errors}`.trim()));
     cycle.timer = setTimeout(() => stopCycle('timeout'), runSeconds(project) * 1000);
-    await proc.stdin.write(cyclePrompt(role, task, messages, cycle.round));
+    await proc.stdin.write(cyclePrompt(role, task, messages, cycle.round, agent));
     await proc.stdin.end();
   } catch (e) {
     finishCycle(String((e && e.message) || e));

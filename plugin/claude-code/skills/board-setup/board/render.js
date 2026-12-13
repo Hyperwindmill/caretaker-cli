@@ -85,7 +85,7 @@ export function renderRail() {
         entry(str(project.name) || slug, slug, str(project.dir), state.editing === slug, () => openProject(slug))), 'No projects yet. Add one below.');
     } else {
       renderEntries(rail, tail, 'Agents', [...state.agents].map(([id, agent]) => [id, agent, str(agent.name) || id]).sort((a, b) => a[2].localeCompare(b[2])).map(([id, agent, name]) =>
-        entry(name, str(agent.model) || 'default model', '', state.agentEditing === id, () => openAgent(id))), 'No agents yet. Add one below.');
+        entry(name, agent.runner === 'caretaker' ? `caretaker: ${str(agent.caretakerAgent)}` : str(agent.model) || 'default model', '', state.agentEditing === id, () => openAgent(id))), 'No agents yet. Add one below.');
     }
     return;
   }
