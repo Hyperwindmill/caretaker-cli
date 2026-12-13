@@ -105,6 +105,8 @@ export async function startDesktop() {
     return;
   }
   app.desktop = desktop;
+  // An older desktop app may not know the call: then it is not Windows, which came with it.
+  app.platform = await Promise.resolve().then(() => desktop.os.platform()).catch(() => 'linux');
   const setIcon = () => desktop.app.dock.setIcon(appIcon(256, false)).catch(() => {});
   if ($('logo').complete) setIcon(); else $('logo').addEventListener('load', setIcon);
   // Always the same options: different ones rebuild the window and reload the page.

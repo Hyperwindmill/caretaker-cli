@@ -3,7 +3,6 @@
 // (plugin/claude-code/test/). Everything that reaches these functions from the store is untrusted.
 
 export const str = (v) => (typeof v === 'string' ? v : '');
-export const sq = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
 export const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 export const byCreated = (a, b) => str(a.createdAt).localeCompare(str(b.createdAt));
 
@@ -154,7 +153,8 @@ const titleSlug = (title) => str(title).toLowerCase().replace(/[^a-z0-9]+/g, '-'
 // A branch the task already has is kept: deriving it again from a changed title would orphan its commits.
 export const taskBranch = (task) => str(task.branch) || `caretaker/task-${task.id}-${titleSlug(task.title)}`;
 // Not under ~/.claude: Claude Code refuses to edit files there.
-export const worktreePath = (home, taskId) => `${str(home).replace(/\/+$/, '')}/.caretaker-tasks/worktrees/${taskId}`;
+// Forward slashes on every system: git and the app's file calls take them on Windows too.
+export const worktreePath = (home, taskId) => `${str(home).replace(/[\\/]+$/, '')}/.caretaker-tasks/worktrees/${taskId}`;
 // Where the cycle works inside the worktree: the project's own place in its repository.
 export const workDir = (worktree, prefix) => { const rel = str(prefix).replace(/^\/+|\/+$/g, ''); return rel ? `${worktree}/${rel}` : worktree; };
 // "chore(auto):", as Caretaker: "wip" is not a conventional-commits type.
@@ -252,8 +252,8 @@ function outcomeName(done, outcome, error) {
 }
 
 // ---------- how a cycle is launched
-// The shell line of one cycle, run through `bash -lc` in the project's directory.
-// ponytail: bash -lc for the login PATH, so Linux and macOS only; a cmd.exe line when Windows matters.
+// The program and the arguments of one cycle, started in the project's directory (see startPlan
+// for how each system starts them: nothing here is a shell line, so nothing is quoted).
 // `agent` is the role's agent (see roleAgent) or null: it brings the model and its own
 // instructions. Without one, the models an older board saved on the project still apply.
 // A Caretaker agent runs through `caretaker-cli run`: the planner read-only, the others with the
@@ -261,17 +261,45 @@ function outcomeName(done, outcome, error) {
 // `sessionId` (a UUID the app chooses) makes a Claude Code cycle a session that `claude --resume`
 // can continue; without one the cycle leaves no session behind.
 export function cycleCommand(role, project, agent, sessionId) {
-  if (isCaretaker(agent)) return `exec caretaker-cli run - --agent ${sq(str(agent.caretakerAgent))} --output json --dir . ${role === 'planner' ? '--read-only' : '--unattended'}`;
+  if (isCaretaker(agent)) return { cmd: 'caretaker-cli', args: ['run', '-', '--agent', str(agent.caretakerAgent), '--output', 'json', '--dir', '.', role === 'planner' ? '--read-only' : '--unattended'] };
   const legacy = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
   const picked = agent ? str(agent.model) : legacy;
-  const model = MODEL_OK.test(picked) ? ` --model ${sq(picked)}` : '';
+  const model = MODEL_OK.test(picked) ? ['--model', picked] : [];
   const brief = agent ? str(agent.prompt).trim().slice(0, MAX_AGENT_PROMPT) : '';
-  const extra = brief ? ` --append-system-prompt ${sq(brief)}` : '';
+  const extra = brief ? ['--append-system-prompt', brief] : [];
   const mode = MODES.includes(project.permissionMode) ? project.permissionMode : 'acceptEdits';
   const tools = role === 'reviewer' ? [...READ_TOOLS, ...GIT_READ_TOOLS] : READ_TOOLS;
-  const access = role === 'developer' ? `--permission-mode ${mode}` : `--permission-mode dontAsk --allowedTools ${tools.map(sq).join(' ')}`;
-  const session = UUID.test(str(sessionId)) ? `--session-id ${sessionId}` : '--no-session-persistence';
-  return `exec claude -p --output-format stream-json --verbose ${session} ${access}${model}${extra} --json-schema ${sq(JSON.stringify(SCHEMAS[role]))}`;
+  const access = role === 'developer' ? ['--permission-mode', mode] : ['--permission-mode', 'dontAsk', '--allowedTools', ...tools];
+  const session = UUID.test(str(sessionId)) ? ['--session-id', sessionId] : ['--no-session-persistence'];
+  return { cmd: 'claude', args: ['-p', '--output-format', 'stream-json', '--verbose', ...session, ...access, ...model, ...extra, '--json-schema', JSON.stringify(SCHEMAS[role])] };
+}
+
+// ---------- the system the app runs on
+// Everything the app starts is a program with its arguments; these say how each system starts
+// one. `platform` is the desktop API's os.platform(): 'win32', 'darwin', 'linux'.
+export const isWin = (platform) => platform === 'win32';
+// One argument inside a cmd.exe line that starts a .cmd script (cross-spawn's rules: quotes
+// and backslashes for the program, then every cmd metacharacter escaped twice, since the script
+// hands its arguments to cmd again). cmd.exe cannot carry a line break: it becomes a space.
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
+export function winArg(arg) {
+  const quoted = `"${String(arg).replace(/[\r\n]+/g, ' ').replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`;
+  return quoted.replace(CMD_META, '^$1').replace(CMD_META, '^$1');
+}
+// The file `where <program>` found that Windows can start: an .exe before a .cmd or .bat script
+// (an npm install leaves a script). '' when there is none.
+export function pickProgram(whereOutput) {
+  const files = str(whereOutput).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return files.find((f) => /\.exe$/i.test(f)) || files.find((f) => /\.(cmd|bat)$/i.test(f)) || '';
+}
+// What to hand to the desktop API's spawn. Elsewhere than Windows the program starts from a login
+// shell, for the PATH of the owner's version managers, and gets its arguments as they are
+// ("$@"). On Windows an .exe starts directly and a script through cmd.exe; `found` is
+// pickProgram's answer for the program.
+export function startPlan(platform, cmd, args, found = '') {
+  if (!isWin(platform)) return { command: 'bash', args: ['-lc', 'exec "$0" "$@"', cmd, ...args], options: {} };
+  if (/\.(cmd|bat)$/i.test(found)) return { command: winArg(found), args: args.map(winArg), options: { shell: true } };
+  return { command: found || cmd, args, options: {} };
 }
 export const runSeconds = (project) => (Number(project.maxRunSeconds) > 0 ? Number(project.maxRunSeconds) : DEFAULT_RUN_SECONDS);
 

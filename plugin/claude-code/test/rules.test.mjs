@@ -3,12 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, byCreated, activationStatus, reviewRound, extraModels, BASE_MODELS,
-  cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
+  cyclePrompt, cycleCommand as cycleArgv, startPlan, winArg, pickProgram, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   maxCycles, busyNow, runBlock, holdDir,
   parseAnswer, caretakerResult, caretakerAgents,
   slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
   taskBranch, worktreePath, workDir, commitMessage, commandList, bootstrapError, teardownNote, gitEnd,
 } from '../skills/board-setup/board/rules.js';
+
+// The launch as one line, for the tests that only look for a flag.
+const cycleCommand = (...a) => { const c = cycleArgv(...a); return [c.cmd, ...c.args].join(' '); };
 
 test('the status picks the role', () => {
   assert.deepEqual(ROLES, { planning: 'planner', active: 'developer', reviewing: 'reviewer' });
@@ -85,12 +88,12 @@ test('the prompt carries the task, the notes in order given, and the role brief'
 
 test('the command line: permission mode for the developer, allowlists for the others', () => {
   const dev = cycleCommand('developer', { model: 'opus', permissionMode: 'bypassPermissions' });
-  assert.match(dev, /^exec claude -p --output-format stream-json --verbose --no-session-persistence --permission-mode bypassPermissions --model 'opus' --json-schema '/);
+  assert.match(dev, /^claude -p --output-format stream-json --verbose --no-session-persistence --permission-mode bypassPermissions --model opus --json-schema \{/);
   assert.match(cycleCommand('developer', { permissionMode: 'nonsense', model: "x'; rm -rf" }), /--permission-mode acceptEdits --json-schema/);
   const planner = cycleCommand('planner', { model: 'sonnet', permissionMode: 'bypassPermissions' });
-  assert.match(planner, /--permission-mode dontAsk --allowedTools 'Read' 'Glob' 'Grep' --model 'sonnet'/);
+  assert.match(planner, /--permission-mode dontAsk --allowedTools Read Glob Grep --model sonnet/);
   const reviewer = cycleCommand('reviewer', { model: 'sonnet', reviewerModel: 'haiku' });
-  assert.match(reviewer, /'Grep' 'Bash\(git status:\*\)' 'Bash\(git diff:\*\)' 'Bash\(git log:\*\)' 'Bash\(git show:\*\)' --model 'haiku'/);
+  assert.match(reviewer, /Grep Bash\(git status:\*\) Bash\(git diff:\*\) Bash\(git log:\*\) Bash\(git show:\*\) --model haiku/);
   assert.equal(runSeconds({}), 900);
   assert.equal(runSeconds({ maxRunSeconds: 0 }), 900);
   assert.equal(runSeconds({ maxRunSeconds: 60 }), 60);
@@ -109,10 +112,13 @@ test('the role picks the agent: its own, else the developer one, else none', () 
 test('the command line with an agent: its model and instructions, not the project\'s old models', () => {
   const project = { model: 'opus', plannerModel: 'haiku' };
   const line = cycleCommand('planner', project, { model: 'sonnet', prompt: "  Be brief. Don't guess.  " });
-  assert.match(line, /'Grep' --model 'sonnet' --append-system-prompt 'Be brief\. Don'\\''t guess\.' --json-schema/);
+  assert.match(line, /Grep --model sonnet --append-system-prompt Be brief\. Don't guess\. --json-schema/);
+  // The instructions are one argument, as written: nothing is quoted because nothing is a shell line.
+  const argv = cycleArgv('planner', project, { model: 'sonnet', prompt: "Line one.\nDon't \"guess\"." }).args;
+  assert.equal(argv[argv.indexOf('--append-system-prompt') + 1], "Line one.\nDon't \"guess\".");
   const bare = cycleCommand('developer', project, { model: '', prompt: ' ' });
   assert.doesNotMatch(bare, /--model|--append-system-prompt/);
-  assert.match(cycleCommand('planner', project, null), /--model 'haiku'/);
+  assert.match(cycleCommand('planner', project, null), /--model haiku/);
 });
 
 test('the thread label names the agent when there is one', () => {
@@ -122,7 +128,7 @@ test('the thread label names the agent when there is one', () => {
 
 test('a Caretaker agent: its own command line, instructions and answer format in the prompt', () => {
   const agent = { runner: 'caretaker', caretakerAgent: "Dev's agent", prompt: 'Be brief.' };
-  assert.equal(cycleCommand('developer', { model: 'opus', permissionMode: 'plan' }, agent), "exec caretaker-cli run - --agent 'Dev'\\''s agent' --output json --dir . --unattended");
+  assert.deepEqual(cycleArgv('developer', { model: 'opus', permissionMode: 'plan' }, agent), { cmd: 'caretaker-cli', args: ['run', '-', '--agent', "Dev's agent", '--output', 'json', '--dir', '.', '--unattended'] });
   assert.match(cycleCommand('planner', {}, agent), /--dir \. --read-only$/);
   assert.match(cycleCommand('reviewer', {}, agent), /--unattended$/);
   const text = cyclePrompt('developer', { id: 't-1' }, [], 1, agent);
@@ -425,4 +431,22 @@ test('the queue skips what cannot start now', () => {
 test('the clock never folds minutes into hours', () => {
   assert.equal(clock(3600000), '60:00');
   assert.equal(clock(6005000), '100:05'); // 100 minutes and 5 seconds
+});
+
+test('how each system starts a program', () => {
+  // Linux and macOS: a login shell for the PATH, the arguments handed over untouched.
+  assert.deepEqual(startPlan('linux', 'git', ['commit', '-m', "it's; rm -rf ~"]), { command: 'bash', args: ['-lc', 'exec "$0" "$@"', 'git', 'commit', '-m', "it's; rm -rf ~"], options: {} });
+  assert.equal(startPlan('darwin', 'claude', ['-p']).command, 'bash');
+  // Windows: an .exe directly, with the arguments as they are.
+  assert.deepEqual(startPlan('win32', 'git', ['status'], 'C:\\Program Files\\Git\\cmd\\git.exe'), { command: 'C:\\Program Files\\Git\\cmd\\git.exe', args: ['status'], options: {} });
+  assert.deepEqual(startPlan('win32', 'git', ['status']), { command: 'git', args: ['status'], options: {} });
+  // Windows: a script through cmd.exe, every argument escaped.
+  const shim = startPlan('win32', 'claude', ['-p', 'a b', '{"x":1}', 'two\nlines & more'], 'C:\\npm\\claude.cmd');
+  assert.equal(shim.options.shell, true);
+  assert.equal(shim.command, '^^^"C:\\npm\\claude.cmd^^^"');
+  assert.deepEqual(shim.args, ['^^^"-p^^^"', '^^^"a^^^ b^^^"', '^^^"{\\^^^"x\\^^^":1}^^^"', '^^^"two^^^ lines^^^ ^^^&^^^ more^^^"']);
+  assert.equal(winArg('end\\'), '^^^"end\\\\^^^"');
+  assert.equal(pickProgram('C:\\npm\\claude\r\nC:\\npm\\claude.cmd\r\n'), 'C:\\npm\\claude.cmd');
+  assert.equal(pickProgram('C:\\npm\\claude.cmd\r\nC:\\bin\\claude.exe\r\n'), 'C:\\bin\\claude.exe');
+  assert.equal(pickProgram('INFO: Could not find files for the given pattern(s).'), '');
 });

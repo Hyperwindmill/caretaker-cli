@@ -28,6 +28,7 @@ export const app = {
   canRun: false, // the installed app was allowed to run cycles
   cycles: new Map(), // the running cycles, by task id: { taskId, role, agentName, chain, startStatus, round, reviewOn, proc, startedAt, tools, result, model, why, timer, sessionId, events }
   discarding: '', // the task whose worktree is being discarded: no cycle starts meanwhile
+  platform: 'linux', // the desktop API's os.platform(), read when the app starts
   autoRun: false, // settings/board.autoRun
   settings: {}, // settings/board as stored
   maxCycles: 2, // settings/board.maxCycles, defaulted and capped

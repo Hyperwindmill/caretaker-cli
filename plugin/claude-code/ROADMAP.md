@@ -221,6 +221,16 @@ Left aside:
 
 - Stepping into a running cycle (`claude --bg` and `claude attach`).
 - Creating tasks, and deleting tasks and projects, from the board.
-- Windows.
+- Windows and macOS, seen. Every command is a program with its arguments
+  (`cycleCommand`, `git.js`), and `platform.js` is the one module that knows
+  the system; how each system starts a program is the pure `startPlan` in
+  `rules.js`, tested. Linux is seen working. macOS takes Linux's path (a login
+  `bash`), with `open` for links. The Windows path is written from the desktop
+  API's description (`.exe` started directly, an npm `.cmd` script through
+  `cmd.exe` with its arguments escaped, owner's lines in `cmd.exe`, `where`
+  to find a program) and has never run. Known on Windows before anyone tries:
+  a line break inside an argument to a `.cmd` script becomes a space (an
+  agent's multi-line instructions, when `claude` is an npm install rather
+  than the native one); the no-prompt switches of a push are not set.
 - Where this stops: each phase brings the plugin closer to Caretaker itself.
   What it keeps that Caretaker does not is that it needs nothing but Claude.

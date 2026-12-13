@@ -4,6 +4,7 @@ import { $, el, when, day, state, app, liveCycle } from './state.js';
 import { str, progress, clock, ROLES, activationStatus, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID } from './rules.js';
 import { md } from './markdown.js';
 import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
+import { openLink } from './platform.js';
 import { runCycle, stopCycle, discardWorktree } from './cycle.js';
 import { held } from './queue.js';
 import { openProject } from './project-form.js';
@@ -330,13 +331,8 @@ $('cvCopy').addEventListener('click', async () => {
 $('cvOpen').addEventListener('click', () => {
   const m = state.cycleOpen;
   if (!m || !UUID.test(str(m.sessionId)) || !app.desktop) return;
-  const link = `'claude://resume?session=${m.sessionId}'`;
-  // On Linux the launcher runs in a session of its own and the shell waits a little: a process
-  // this app started dies with it, and the link must first reach the running Claude.
-  const proc = app.desktop.childProcess.spawn('bash', ['-lc', `if command -v xdg-open >/dev/null; then setsid -f xdg-open ${link} >/dev/null 2>&1; sleep 3; else open ${link}; fi`]);
   $('cvNote').textContent = 'Opening in Claude…';
-  proc.on('error', () => { $('cvNote').textContent = 'Could not open Claude.'; });
-  proc.on('exit', (code) => { $('cvNote').textContent = code ? 'Could not open Claude.' : 'Sent to Claude.'; });
+  openLink(`claude://resume?session=${m.sessionId}`).then((ok) => { $('cvNote').textContent = ok ? 'Sent to Claude.' : 'Could not open Claude.'; });
 });
 // Called on every event of the running cycle too, so it draws at most once per frame and only
 // when something changed.

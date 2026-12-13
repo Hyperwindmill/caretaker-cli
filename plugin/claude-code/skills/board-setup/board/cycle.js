@@ -9,6 +9,7 @@ import { renderDetail, renderCycleView } from './render.js';
 import { prepareWork, bootstrap, teardown, commitWip, pushBranch, removeWorktree, taskDir } from './git.js';
 import { pump, held, pending } from './queue.js';
 import { setTray, notify } from './desktop.js';
+import { start } from './platform.js';
 
 // Runs the cycle the task's status calls for. `next` is the task as the previous cycle of the same
 // Run left it: the snapshot with that write may not have arrived yet.
@@ -61,7 +62,8 @@ export async function runCycle(taskId, chain = 0, next = null) {
     keep(cycle, { type: 'prompt', text: prompt });
     await startCycleCard(cycle.sessionId, { taskId, type: 'cycle', role: 'system', sessionId: cycle.sessionId, cycleRole: role, runner: relay ? 'caretaker' : 'claude', dir: cycle.dir, cycleOutcome: 'running', agentLabel: cycle.agentName, content: '', createdAt: started });
     await updateTask(taskId, { cycleStartedAt: started });
-    const proc = app.desktop.childProcess.spawn('bash', ['-lc', cycleCommand(role, project, agent, cycle.sessionId)], { cwd: cycle.dir });
+    const command = cycleCommand(role, project, agent, cycle.sessionId);
+    const proc = await start(command.cmd, command.args, cycle.dir);
     cycle.proc = proc;
     if (relay) cycle.model = str(((app.caretaker ? app.caretaker.agents : []).find((a) => a.name === agent.caretakerAgent) || {}).model) || 'caretaker';
     let buffer = '';

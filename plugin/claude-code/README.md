@@ -165,7 +165,10 @@ Settings and limits:
   lets the agent edit files but not run shell commands; change it and the time
   budget in the project's form (Projects, or Edit next to the project's name
   in the task list).
-- Linux and macOS only.
+- Seen working on Linux. macOS takes the same path and has not been tried.
+  Windows is written (programs are started with their arguments, never
+  through a Unix shell; bootstrap and teardown lines run in `cmd.exe`) and has
+  not been run by anyone yet.
 
 Task statuses are `draft`, `planning`, `active`, `reviewing`, `paused`, `blocked`
 and `done`. The master
@@ -242,6 +245,7 @@ relative path.
 | `agents.js` | The agent form, the model list, finding Caretaker and its agents |
 | `cycle.js` | Launching, watching, stopping and saving a cycle, keeping its transcript, the git step after it, discarding a worktree |
 | `git.js` | The git and shell commands of a task's worktree: create, bootstrap, commit, push, teardown, remove |
+| `platform.js` | The only module that knows the system: starting a program with its arguments, running an owner's shell line, finding a program, opening a link |
 | `queue.js` | Auto-run: the next task when the app is free |
 | `desktop.js` | Permissions, tray, icon, notifications |
 | `main.js` | Start-up and what happens on each change in the store |

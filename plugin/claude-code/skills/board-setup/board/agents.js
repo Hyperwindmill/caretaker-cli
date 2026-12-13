@@ -1,5 +1,6 @@
 // Agents: who runs a role's cycles. An agent is a name, a model and its own instructions; a
 // project picks one per role. The form is static markup filled once when it opens.
+import { installed } from './platform.js';
 import { $, el, state, app } from './state.js';
 import { str, extraModels, caretakerAgents, isCaretaker, MAX_AGENT_PROMPT } from './rules.js';
 import { saveAgent, deleteAgent } from './data.js';
@@ -30,12 +31,7 @@ export async function readModels() {
 // ponytail: the default home only; CARETAKER_HOME when someone runs the board against another one.
 export async function readCaretaker() {
   try {
-    const found = await new Promise((ok) => {
-      const proc = app.desktop.childProcess.spawn('bash', ['-lc', 'command -v caretaker-cli']);
-      proc.on('error', () => ok(false));
-      proc.on('exit', (code) => ok(code === 0));
-      setTimeout(() => ok(false), 10000);
-    });
+    const found = await installed('caretaker-cli');
     if (!found) return;
     app.caretaker = { agents: caretakerAgents(JSON.parse(await app.desktop.fs.readFile('~/.caretaker/agents.json', 'utf8'))) };
   } catch { /* no Caretaker here: agents run on Claude Code */ }
