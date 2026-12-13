@@ -24,6 +24,9 @@ plan and develop chain on a Caretaker agent; a killed cycle left its task as
 it was. What the app adds, starting the process, saving to the database, the
 tray, is what remains to see):
 
+- Phases 1 and 2 below: cycles as sessions, their cards on the thread, the
+  cycle view. Seen in a browser with a fake app; the transcript rules ran over
+  a real cycle's output.
 - The automatic queue (Auto-run), and failed cycles blocking their task.
 - Stop cycle leaving the task as it was.
 - An agent relayed to an installed Caretaker. `caretaker-cli` 0.43.0 has what
@@ -34,8 +37,9 @@ tray, is what remains to see):
 ## Next
 
 1. See the list above working, one item at a time, and fix what breaks: Stop,
-   a cycle on a Caretaker agent, Auto-run.
-2. Phase 1 below.
+   a cycle on a Caretaker agent, Auto-run, the cycle cards and the cycle view,
+   "Open in Claude".
+2. Phase 3 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
 
@@ -67,22 +71,8 @@ Probed on 2026-12-13 with Claude Code 2.1.337:
 ## Where each phase plugs in
 
 The board's code is split by concern (see the README's Development section).
-Nothing below is built; these are the places each phase starts from.
+Phases 1 and 2 are built; these are the places the others start from.
 
-- **Phase 1.** `cycleCommand` in `rules.js` builds the `claude -p` line and
-  today passes `--no-session-persistence`: the session id goes there. A
-  Caretaker agent's line is built by the same function and has no session to
-  resume: phases 1 and 2 are for Claude Code cycles unless `caretaker-cli run`
-  gains a session of its own.
-  `runCycle` in `cycle.js` creates the cycle record (`app.cycle`), which is
-  where the id is chosen. `cycleEnd` in `rules.js` returns the message a cycle
-  leaves on the thread: the cycle's record (session id, role, model, start,
-  end, outcome) is written with it, and `renderThread` in `render.js` draws it.
-- **Phase 2.** The cycle's card is drawn by `renderThread` in `render.js`;
-  opening it is one more state of the detail pane, next to the task and the
-  forms (`renderDetail`). The transcript reader starts when the view opens and
-  stops when it closes, reading through `app.desktop.fs`. Turning transcript records into thread items is a pure
-  function, so it belongs in `rules.js` with tests.
 - **Phase 3.** In `runCycle`, `cwd: project.dir` is the one place a cycle's
   directory is chosen: the worktree is created before it. In `finishCycle`,
   between `cycleEnd` and the two writes, is where commit and push go; a failed
@@ -97,37 +87,38 @@ Nothing below is built; these are the places each phase starts from.
 - **Phase 5.** `data.js` is the only module that talks to the database: the
   planner's envelopes are applied through it.
 
-## Phase 1: cycles are real sessions
+## Phase 1: cycles are real sessions (built)
 
-A cycle stops being a process that leaves only a note.
+- Each Claude Code cycle runs with a session id the app chooses
+  (`--session-id`), so `claude --resume <id>` continues it. Run for real: a
+  session started this way was resumed and remembered its work.
+- Each cycle is a `cycle` message on the thread (`messages/c-<session id>`):
+  role, agent, runner, directory, start, end, outcome, tool calls. Outcomes
+  use Caretaker's names. A cycle cut short by closing the app is marked
+  `aborted` at the next start.
+- In the opened cycle: the `claude --resume` command to copy, and "Open in
+  Claude" (`claude://resume?session=<id>`).
+- To check in the installed app: that "Open in Claude" opens the session. If
+  it does not, the link goes and the command stays.
 
-- Run each cycle with a session id the app chooses, saved to disk.
-- Record the cycle on the task: session id, role, model, start, end, outcome.
-- On each cycle in the thread: "Open in Claude" (the import link) and the
-  `claude --resume <id>` command to copy.
-- First thing to check: that the import link opens the session in the desktop
-  app. If it does not, the copyable command is the whole feature.
+## Phase 2: the transcript in the board (built)
 
-## Phase 2: the transcript in the board
+As in Caretaker: one card per cycle on the thread, which opens the cycle in the
+whole pane with a way back to the task; never inline. A task opened while its
+cycle runs opens on that cycle.
 
-The owner follows a cycle from the board, as in Caretaker's cycle view: the
-thread shows one card per cycle, and the card opens the transcript in the full
-pane, with a way back to the task. The transcript is never inline in the
-thread.
-
-- The session is a file on disk, so the board reads it: no streaming.
-- Poll the file only while its task is open, and only for the cycle in view.
-  A finished cycle is read once.
-- In the opened view, render the records as a conversation: assistant text,
-  tool calls, results collapsed. A task whose latest cycle is running opens on
-  that cycle, as in Caretaker.
-- One mechanism for running and finished cycles, and for any runner that
-  writes the same file.
-- To settle: the file-read size cap of the desktop API (a long transcript
-  needs reading from the end), and how the project directory is encoded in the
-  path.
-- Following is read-only. To step in: Stop, post a message, Run; or resume the
-  session in Claude.
+- The app keeps the transcript itself, from what the process prints: the
+  prompt, the agent's text, each tool call with its result (long ones cut),
+  one JSON line each in `~/.claude/caretaker-tasks/cycles/<session id>.jsonl`.
+  Claude Code's own session file was the first idea and was dropped: it is not
+  a documented format, weighed 540 KB for a three-line cycle against the 0.5 KB
+  kept here, and the desktop API reads a file whole or not at all.
+- A running cycle is drawn from memory as its events arrive, with no polling;
+  a finished one is read from its file once.
+- The same mechanism serves a Caretaker agent, whose cycle prints only its
+  final answer.
+- Not built: removing old transcript files; reading a transcript on another
+  computer (the files are local).
 
 ## Phase 3: worktree, branch, push
 
