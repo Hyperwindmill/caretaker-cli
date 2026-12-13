@@ -694,7 +694,7 @@ function appIcon(size, dot) {
   if (dot) { g.fillStyle = '#22c55e'; g.beginPath(); g.arc(size * 0.78, size * 0.22, size * 0.18, 0, 7); g.fill(); }
   return c.toDataURL('image/png');
 }
-let traySig = '';
+let traySig = null; // null until the first set: an empty signature is a real state (no cycle)
 async function setTray() {
   if (!desktop || !desktop.tray) return;
   const sig = cycle ? cycle.taskId : '';
@@ -708,7 +708,10 @@ async function setTray() {
   try {
     await desktop.tray.set({ icon: appIcon(64, !!cycle), iconIsTemplate: false, toolTip: cycle ? `Cycle running on ${cycle.taskId}` : 'Caretaker tasks', menu });
     traySig = sig;
-  } catch { /* no tray on this system: the window stays the only way in */ }
+  } catch (e) {
+    // No tray here: the window stays the only way in. Say why, once, where the owner can see it.
+    if (traySig === null) appBar(`No tray icon: ${String((e && e.message) || e).slice(0, 120)}`);
+  }
 }
 
 function appBar(text, label, onClick) {

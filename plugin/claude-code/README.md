@@ -69,6 +69,45 @@ you can complete it. You can also post a message to a task; it reaches the agent
 at its next cycle. Pausing, blocking, unblocking, completing and deleting are
 recorded as `system` messages on the task.
 
+## On the board
+
+The board page is not read-only. Its buttons change the task document itself,
+and the master session reads the task again before every cycle, so nothing has
+to be told to it.
+
+**Task buttons.** The open task's header shows the buttons that fit its status:
+
+- **Activate** on a `draft` or `paused` task sets `status` to `active`.
+- **Pause** on an `active` task sets `status` to `paused`. If the installed app
+  is running a cycle on that task, Pause also stops it.
+- **Unblock** on a `blocked` task sets `status` to `active` and clears
+  `blockedReason`.
+- **Archive** sets `archived` to `true`; on an archived task **Unarchive** sets
+  it back to `false`. An archived task gets no status button, whatever its
+  status, and a `done` task has none either.
+
+Each button also sets `updatedAt` and adds a `system` message such as
+"Paused by the owner from the board." If the write fails, the header says so
+and the buttons come back. Run cycle and Stop cycle appear only in the
+installed app (see above).
+
+**Show archived.** Archived tasks are hidden from the task list. When at least
+one exists, a *Show archived (N)* toggle at the bottom of the list shows them,
+dimmed in the list and marked `· archived` next to the status in the open
+task's header; *Hide archived* hides them again. If the open task is hidden
+that way, the board opens the most recently updated task still listed.
+
+**Messages.** The box under the thread ("Message for the next cycle…") posts
+your text to the open task as a `chat` message. A cycle reads the task's
+messages when it starts, so the agent sees yours at the next cycle, as an
+instruction; a cycle already running does not.
+
+**Markdown.** Objectives, handoff notes and your messages are rendered as
+Markdown (GitHub flavour, line breaks kept). The HTML is sanitized: links work
+only for `https://` addresses, images are not shown, and task-list checkboxes
+cannot be ticked. If the Markdown libraries cannot be loaded, the text is shown
+as written. `system` messages are plain notices.
+
 ## Notes
 
 - Everything durable lives on the board's database, so the master reads the
