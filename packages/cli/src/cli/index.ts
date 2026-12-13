@@ -45,6 +45,7 @@ export async function runCli(argv: string[]): Promise<void> {
     )
     .option('-d, --dir <path>', "working directory of this run, instead of the agent's own")
     .option('--read-only', 'the agent may read and search but not write or run commands')
+    .option('--sdd', 'with --read-only: the agent may still write Markdown files (specs), nothing else')
     .option('--unattended', 'nobody answers prompts: external-runner agents approve their own tool calls')
     .option(
       '--docker-container <name>',
@@ -60,6 +61,7 @@ export async function runCli(argv: string[]): Promise<void> {
           output?: OutputFormat;
           dir?: string;
           readOnly?: boolean;
+          sdd?: boolean;
           unattended?: boolean;
           dockerContainer?: string;
         },

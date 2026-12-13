@@ -85,6 +85,17 @@ test('runModeExtras: read-only confines every kind of agent and wins over unatte
   assert.deepEqual(kept.map((t) => t.name), ['read_file', 'grep']);
 });
 
+test('runModeExtras: sdd lets a read-only run write Markdown and nothing else, and means nothing alone', () => {
+  const mode = runModeExtras({ readOnly: true, sdd: true });
+  assert.ok(mode.claudeCode?.allowedTools?.includes('Write(**/*.md)'));
+  assert.ok(mode.claudeCode?.disallowedTools?.includes('Bash'));
+  assert.deepEqual(mode.acp, { mode: 'planner', sdd: true });
+  const kept = mode.filterTools(['read_file', 'write', 'edit', 'bash'].map(named));
+  assert.deepEqual(kept.map((t) => t.name), ['read_file', 'write', 'edit']);
+  assert.ok(!runModeExtras({ readOnly: true }).claudeCode?.allowedTools?.includes('Write(**/*.md)'));
+  assert.equal(runModeExtras({ sdd: true, unattended: true }).acp?.mode, 'unattended');
+});
+
 test('runModeExtras: a container takes the shell of a writing run, not of a read-only one', () => {
   const docker = { container: 'c1', workdir: '/wt/app' };
   const mode = runModeExtras({ unattended: true, docker });

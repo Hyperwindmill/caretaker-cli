@@ -31,7 +31,8 @@ Choose **Install as app** in the board's menu. Once you allow it, the board keep
 - **One Run carries the task on** until it stands still: planner, developer, reviewer. Anything but an explicit pass from the reviewer reopens the task; the third request for changes blocks it.
 - **Auto-run** takes the next runnable task whenever a slot is free, several at once.
 - **Git**: in a repository, each task works in its own worktree and branch, committed after every cycle. Your working tree is never touched.
-- **Docker**: give the project an image name and each task gets its own container for its shell.
+- **Docker**: give the project an image name, or the path of a Dockerfile, and each task gets its own container for its shell.
+- **Specs while planning**: a project can let its planner write Markdown files, and nothing else, as caretaker's SDD mode does.
 - **Agents**: one per role, each with its model and instructions. A role can also be handed to a [caretaker agent](../introduction/core-concepts) when `caretaker-cli` is installed.
 
 Every cycle is a card on the task's thread; opening it shows what the agent did, tool call by tool call.
@@ -63,8 +64,6 @@ The routes are caretaker's project and task routes. The board registers with car
 | --- | --- |
 | An agent, a phase gate or a time budget on a single task | Set them on the project |
 | A project with a repository URL | Clone it yourself and pass the folder |
-| SDD mode | — |
-| A Dockerfile as the project's image | An image name |
 
 To try it, run `caretaker-cli orchestrator-demo` as described in [remote orchestration](./orchestration#try-it-locally) and point the Remote screen at it.
 

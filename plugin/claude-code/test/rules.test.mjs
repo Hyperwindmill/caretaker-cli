@@ -426,7 +426,7 @@ test("a task's container: its name, its mounts, and who may run in it", () => {
   assert.equal(dockerImage({ dockerImage: ' node:22-slim ' }), 'node:22-slim');
   assert.equal(dockerImage({ dockerImage: 'node' }), 'node');
   assert.equal(dockerImage({ dockerImage: 'ghcr.io/me/img@sha256:abc' }), 'ghcr.io/me/img@sha256:abc');
-  for (const bad of ['', '--privileged', 'a b', './Dockerfile', 'x;y']) assert.equal(dockerImage({ dockerImage: bad }), '');
+  for (const bad of ['', '--privileged', 'a b', './Docker\nfile', 'x;y']) assert.equal(dockerImage({ dockerImage: bad }), '');
   assert.equal(containerName('web-3'), 'caretaker-tasks-web-3');
   assert.equal(containerName('a b;c'), 'caretaker-tasks-a-b-c');
   assert.equal(containerPath('/w/web-3'), '/w/web-3');
@@ -443,7 +443,7 @@ test("a task's container: its name, its mounts, and who may run in it", () => {
   assert.equal(dockerBlock('developer', null, docker), '');
   assert.equal(dockerBlock('planner', null, docker), '');
   assert.equal(dockerBlock('reviewer', null, docker), '');
-  assert.match(dockerBlock('planner', ct, { dockerImage: '--rm' }), /not an image name/);
+  assert.match(dockerBlock('planner', ct, { dockerImage: '--rm' }), /neither an image name nor the path of a Dockerfile/);
   // The agent's shell goes into the container; a planner has none.
   const box = { name: 'n', dir: '/w/web-3/app', hook: '/home/me/.claude/caretaker-tasks/docker-hook.mjs' };
   assert.deepEqual(cycleArgv('developer', docker, ct, '', box).args.slice(-3), ['--unattended', '--docker-container', 'n']);
@@ -531,4 +531,39 @@ test('how each system starts a program', () => {
   assert.equal(pickProgram('C:\\npm\\claude\r\nC:\\npm\\claude.cmd\r\n'), 'C:\\npm\\claude.cmd');
   assert.equal(pickProgram('C:\\npm\\claude.cmd\r\nC:\\bin\\claude.exe\r\n'), 'C:\\bin\\claude.exe');
   assert.equal(pickProgram('INFO: Could not find files for the given pattern(s).'), '');
+});
+
+test('a Dockerfile as the image: built into an image of the project, from the Dockerfile\'s own folder', async () => {
+  const { dockerfilePlan, dockerBuildArgs, isDockerfile, dockerImage: img, cyclePrompt: prompt } = await import('../skills/board-setup/board/rules.js');
+  assert.deepEqual(['./Dockerfile', '/abs/Dockerfile', '.\\docker\\Dockerfile', 'node:22', '', '-f'].map(isDockerfile), [true, true, true, false, false, false]);
+  assert.equal(img({ dockerImage: ' ./docker/Dockerfile.dev ' }), './docker/Dockerfile.dev');
+  assert.equal(dockerfilePlan('web', { dir: '/w', dockerImage: 'node:22' }), null);
+  const rel = dockerfilePlan('Web Shop', { dir: '/home/me/my shop/', dockerImage: './docker/Dockerfile.dev' });
+  assert.deepEqual(rel, { file: '/home/me/my shop/docker/Dockerfile.dev', context: '/home/me/my shop/docker', tag: 'caretaker-tasks-project-web-shop:latest' });
+  assert.deepEqual(dockerBuildArgs(rel), ['build', '-f', '/home/me/my shop/docker/Dockerfile.dev', '-t', 'caretaker-tasks-project-web-shop:latest', '/home/me/my shop/docker']);
+  assert.deepEqual(dockerfilePlan('web', { dir: '/w', dockerImage: './Dockerfile' }), { file: '/w/Dockerfile', context: '/w', tag: 'caretaker-tasks-project-web:latest' });
+  assert.deepEqual(dockerfilePlan('web', { dir: '/w', dockerImage: '/opt/images/Dockerfile' }), { file: '/opt/images/Dockerfile', context: '/opt/images', tag: 'caretaker-tasks-project-web:latest' });
+  assert.deepEqual(dockerfilePlan('web', { dir: 'C:\\src\\web', dockerImage: '.\\Dockerfile' }), { file: 'C:\\src\\web\\Dockerfile', context: 'C:\\src\\web', tag: 'caretaker-tasks-project-web:latest' });
+  const told = prompt('developer', { id: 'web-1', title: 't', worktreePath: '/wt' }, [], 1, null, { dockerImage: './Dockerfile' });
+  assert.match(told, /made from the Dockerfile `\.\/Dockerfile`/);
+});
+
+test('SDD: the planner may write Markdown and nothing else, whoever runs it', async () => {
+  const { cyclePrompt: prompt } = await import('../skills/board-setup/board/rules.js');
+  const sid = '11111111-2222-4333-8444-555555555555';
+  const on = { sddEnabled: true };
+  const allowed = (args) => args.slice(args.indexOf('--allowedTools') + 1, args.findIndex((a, i) => i > args.indexOf('--allowedTools') && a.startsWith('--')));
+  const planner = cycleArgv('planner', on, null, sid).args;
+  assert.deepEqual(allowed(planner).slice(-3), ['Write(**/*.md)', 'Edit(**/*.md)', 'MultiEdit(**/*.md)']);
+  assert.ok(!allowed(planner).includes('Bash'));
+  assert.equal(planner[planner.indexOf('--permission-mode') + 1], 'dontAsk');
+  assert.ok(!cycleArgv('planner', {}, null, sid).args.includes('Write(**/*.md)'));
+  assert.ok(!cycleArgv('planner', { sddEnabled: 'yes' }, null, sid).args.includes('Write(**/*.md)'));
+  assert.ok(!cycleArgv('reviewer', on, null, sid).args.includes('Write(**/*.md)'));
+  const ct = { runner: 'caretaker', caretakerAgent: 'Dev' };
+  assert.deepEqual(cycleArgv('planner', on, ct, sid).args.slice(-2), ['--read-only', '--sdd']);
+  assert.ok(!cycleArgv('planner', {}, ct, sid).args.includes('--sdd'));
+  assert.ok(!cycleArgv('developer', on, ct, sid).args.includes('--sdd'));
+  assert.match(prompt('planner', { id: 'web-1', title: 't' }, [], 1, null, on), /write or edit Markdown files/);
+  assert.match(prompt('planner', { id: 'web-1', title: 't' }, [], 1, null, {}), /you cannot change anything/);
 });

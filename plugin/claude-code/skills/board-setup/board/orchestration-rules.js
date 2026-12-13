@@ -301,7 +301,7 @@ export function createLoop(client, pollMs, timers) {
 // ---------- the routes: what a message does to the board
 // The same routes, bodies and answers as a Caretaker instance (packages/cli/src/cli/web/server.ts),
 // over the board's own documents. What the board does not have answers 400 with the reason:
-// agents and phase gates per task (they are the project's here), remote-backed projects, SDD.
+// agents and phase gates per task (they are the project's here), remote-backed projects.
 // io: { get(path) -> data|null, list(collection, field?, value?) -> [{ id, data }], set(path, data),
 //       update(path, patch), remove(path), add(collection, data), running(taskId), stop(taskId, why),
 //       discard(taskId) -> '' or the reason it failed, forget(sessionIds), now() -> ISO, openapi() }
@@ -356,7 +356,7 @@ const withOrder = (checklist) => (Array.isArray(checklist) ? checklist : []).fil
 export const apiProject = (id, p) => ({
   id, name: str(p.name) || id, description: '', workingDir: str(p.dir), active: true,
   agentId: orNull(p.agentId), plannerAgentId: orNull(p.plannerAgentId), reviewerAgentId: orNull(p.reviewerAgentId),
-  planningEnabled: tri(p.planningEnabled), reviewEnabled: tri(p.reviewEnabled), sddEnabled: null,
+  planningEnabled: tri(p.planningEnabled), reviewEnabled: tri(p.reviewEnabled), sddEnabled: tri(p.sddEnabled),
   maxRunSeconds: Number(p.maxRunSeconds) > 0 ? Number(p.maxRunSeconds) : null,
   bootstrapCommands: lines(p.bootstrapCommands), teardownCommands: lines(p.teardownCommands),
   dockerImage: orNull(p.dockerImage), repositoryUrl: null, repositoryToken: null,
@@ -422,8 +422,7 @@ export async function handle(io, message) {
     const dir = str(body.workingDir).trim();
     if (!/^(\/|~\/|[A-Za-z]:[\\/])/.test(dir)) return fail(400, 'workingDir is needed: the absolute path of the project folder on the computer this board runs on.');
     if (given(body.repositoryUrl)) return fail(400, 'This board has no remote-backed projects: clone the repository yourself and pass its folder as workingDir.');
-    if (body.sddEnabled === true) return fail(400, 'This board has no SDD mode.');
-    if (given(body.dockerImage) && !dockerImage(body)) return fail(400, 'dockerImage must be an image name: this board does not build a Dockerfile.');
+    if (given(body.dockerImage) && !dockerImage(body)) return fail(400, 'dockerImage must be an image name or the path of a Dockerfile (starting with ./ or /).');
     const agents = new Set((await io.list('agents')).map((d) => d.id));
     for (const f of Object.values(ROLE_FIELD)) if (given(body[f]) && !agents.has(str(body[f]))) return fail(400, `Agent "${str(body[f])}" not found.`);
     await io.set(`projects/${slug}`, {
@@ -431,6 +430,7 @@ export async function handle(io, message) {
       agentId: str(body.agentId), plannerAgentId: str(body.plannerAgentId), reviewerAgentId: str(body.reviewerAgentId),
       ...(typeof body.planningEnabled === 'boolean' ? { planningEnabled: body.planningEnabled } : {}),
       ...(typeof body.reviewEnabled === 'boolean' ? { reviewEnabled: body.reviewEnabled } : {}),
+      ...(typeof body.sddEnabled === 'boolean' ? { sddEnabled: body.sddEnabled } : {}),
       maxRunSeconds: Number(body.maxRunSeconds) > 0 ? Math.round(Number(body.maxRunSeconds)) : 0,
       bootstrapCommands: lines(body.bootstrapCommands), teardownCommands: lines(body.teardownCommands), dockerImage: dockerImage(body),
     });

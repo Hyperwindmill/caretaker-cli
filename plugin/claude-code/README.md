@@ -157,12 +157,25 @@ files, and the app's own git (worktree, commit, push). The container is a shell
 to run in, not a place the agent lives in. Put the tools your commands need in
 the image; `git` inside the container is optional.
 
+The image is an image name (`node:22-slim`) or, as in Caretaker, the path of a
+Dockerfile: a value that starts with `./` or `/` (a relative one is the
+project directory's). The Dockerfile is built into an image of the project,
+`caretaker-tasks-project-<slug>:latest`, with its own folder as build context,
+each time a task's container is made; Docker's cache makes that quick when
+nothing changed.
+
+**Specs while planning (SDD).** A project can let its planner write Markdown
+files as well as read: specs and design notes, where the project keeps them
+(say so in the planner agent's instructions). Nothing else can be written and
+no command can be run. The files land on the task's branch with the cycle's
+commit. Off unless you tick it in the project form. A Caretaker planner needs a
+caretaker-cli that has `run --sdd`.
+
 Limits, today:
 
 - A Caretaker agent on an ACP provider is refused by caretaker-cli.
 - A Claude Code reviewer stays on this computer: it can only read files and
   run `git status`, `diff`, `log` and `show`.
-- An image name only: no Dockerfile to build.
 - Only tasks in a worktree, so only projects in a git repository.
 - A container that cannot be started again when its worktree goes (it was
   removed by hand, say) has its teardown skipped, with a note, never run on
@@ -240,7 +253,7 @@ passed on its input, never on its command line.
 The routes are Caretaker's project and task routes. What this board does not
 have answers `400` with the reason: an agent, a phase gate or a time budget set
 on a single task (they are the project's here), a project with a repository URL
-(clone it yourself and pass the folder), SDD mode, a Dockerfile as image.
+(clone it yourself and pass the folder).
 Deleting a task whose worktree cannot be removed keeps the task. A task created
 by the planner is picked up by Auto-run like any other.
 

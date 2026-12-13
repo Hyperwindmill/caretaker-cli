@@ -37,12 +37,13 @@ developer's agent, an id of `agents/`), `plannerAgentId` and `reviewerAgentId`
 when unset, which lets the agent edit files but not run shell commands;
 `bypassPermissions` lets it run anything and is the owner's choice to make,
 never yours; it applies to the developer only, and only to an agent that runs
-on Claude Code), `planningEnabled` and `reviewEnabled` (both on unless
+on Claude Code), `sddEnabled` (only `true` turns it on: the planner may also write Markdown
+files), `planningEnabled` and `reviewEnabled` (both on unless
 `false`), `maxRunSeconds` (the cycle's time budget, 900 when unset),
 `pushEnabled` (the app pushes each task's branch to `origin`), and
 `bootstrapCommands` / `teardownCommands` (lists of shell commands the app runs
 in a task's new worktree, and before it removes one), and `dockerImage` (an
-image name: the app gives each task a container, kept in the task's
+image name, or the path of a Dockerfile starting with `./` or `/`: the app gives each task a container, kept in the task's
 `dockerContainer`, and runs those commands and a Caretaker agent's shell
 inside it). An
 empty string or 0 in one of these means the same as unset: the board's form

@@ -435,9 +435,11 @@ test('paging and checklists follow Caretaker\'s rules', () => {
 test('projects: listed in Caretaker\'s shape, created with what the board needs, refused with what it lacks', async () => {
   const io = store(web());
   assert.deepEqual((await call(io, 'GET', '/api/projects')).body, [{ id: 'web', name: 'Web', description: '', workingDir: '/w', active: true, agentId: null, plannerAgentId: null, reviewerAgentId: null, planningEnabled: null, reviewEnabled: null, sddEnabled: null, maxRunSeconds: null, bootstrapCommands: [], teardownCommands: [], dockerImage: null, repositoryUrl: null, repositoryToken: null }]);
-  const made = await call(io, 'POST', '/api/projects', { id: 'api', name: 'API', workingDir: '~/src/api', agentId: 'dev', planningEnabled: false, bootstrapCommands: [' npm ci ', ''], dockerImage: 'node:22', maxRunSeconds: 600 });
+  const made = await call(io, 'POST', '/api/projects', { id: 'api', name: 'API', workingDir: '~/src/api', agentId: 'dev', planningEnabled: false, bootstrapCommands: [' npm ci ', ''], dockerImage: './docker/Dockerfile', sddEnabled: true, maxRunSeconds: 600 });
   assert.deepEqual(made, { status: 200, body: { ok: true } });
-  assert.deepEqual(io.docs.get('projects/api'), { name: 'API', dir: '~/src/api', nextTaskSeq: 1, agentId: 'dev', plannerAgentId: '', reviewerAgentId: '', planningEnabled: false, maxRunSeconds: 600, bootstrapCommands: ['npm ci'], teardownCommands: [], dockerImage: 'node:22' });
+  assert.deepEqual(io.docs.get('projects/api'), { name: 'API', dir: '~/src/api', nextTaskSeq: 1, agentId: 'dev', plannerAgentId: '', reviewerAgentId: '', planningEnabled: false, sddEnabled: true, maxRunSeconds: 600, bootstrapCommands: ['npm ci'], teardownCommands: [], dockerImage: './docker/Dockerfile' });
+  const api = (await call(io, 'GET', '/api/projects')).body.find((x) => x.id === 'api');
+  assert.deepEqual([api.sddEnabled, api.dockerImage], [true, './docker/Dockerfile']);
   const refused = async (body, re) => { const r = await call(io, 'POST', '/api/projects', { id: 'p2', name: 'P', workingDir: '/p', ...body }); assert.equal(r.status, 400); assert.match(r.body.error, re); };
   await refused({ id: 'Bad Id' }, /Invalid id/);
   await refused({ id: 'web' }, /already exists/);
@@ -445,8 +447,7 @@ test('projects: listed in Caretaker\'s shape, created with what the board needs,
   await refused({ workingDir: 'relative/path' }, /workingDir is needed/);
   await refused({ repositoryUrl: 'https://git.example/r.git' }, /no remote-backed projects/);
   await refused({ agentId: 'ghost' }, /Agent "ghost" not found/);
-  await refused({ dockerImage: './Dockerfile' }, /image name/);
-  await refused({ sddEnabled: true }, /SDD/);
+  await refused({ dockerImage: '--privileged' }, /image name or the path of a Dockerfile/);
   assert.equal(io.docs.has('projects/p2'), false);
   assert.deepEqual([(await call(io, 'POST', '/api/projects/web/sync')).status, (await call(io, 'GET', '/api/projects/web/repo-status')).status, (await call(io, 'GET', '/api/projects/ghost/repo-status')).status, (await call(io, 'GET', '/api/projects/Bad!/tasks')).status], [400, 400, 404, 400]);
 });

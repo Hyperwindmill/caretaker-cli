@@ -160,9 +160,10 @@ Left aside, on purpose:
   cannot run refuse the command): seen with a real Claude Code and a real
   container outside the app, from a folder with a space in its name, the
   broken-hook case included, and in the installed app (2026-12-13: one task
-  to done, the developer's shell answering from the container). Missing: a
-  Dockerfile path built into an image, Caretaker agents on ACP, a hook that
-  does not need `node`.
+  to done, the developer's shell answering from the container). A Dockerfile as the
+  image is built (seen: a real `docker build`, run and exec with the board's
+  own arguments, from a folder with a space; not seen in the installed app).
+  Missing: Caretaker agents on ACP, a hook that does not need `node`.
 - Remote-backed projects: cloning and pulling the repository, a token of the
   project's own. The directory is the repository as the owner keeps it, and a
   push uses the owner's own git credentials.
@@ -220,7 +221,10 @@ delivered). Not seen: a planner that is not the reference one; the auto
 policy, Reject and the other routes in the installed app; Windows.
 
 Left aside, each answered `400` today: agents, phase gates and time budget per
-task; remote-backed projects; SDD. Also: the ledger and the token are plain
+task; remote-backed projects. SDD is the project's (`sddEnabled`): seen with
+a real Claude Code planner, which wrote its `.md` and was refused a `.js` and
+a shell command; a Caretaker planner gets `run --read-only --sdd`, covered by
+tests only. Also: the ledger and the token are plain
 files readable by the owner only (Caretaker encrypts them); two installed apps
 on one board are two instances that both apply what they are sent, and could
 give two messages of a thread the same number.

@@ -48,7 +48,7 @@ export async function runCycle(taskId, chain = 0, next = null) {
     }
     // A project with a Docker image: the task's container, before anything runs in the worktree.
     if (work.worktree && dockerImage(project)) {
-      cycle.container = await ensureContainer(task, dockerImage(project), work.worktree, await gitCommonDir(work.worktree), work.dir);
+      cycle.container = await ensureContainer(task, project, work.worktree, await gitCommonDir(work.worktree), work.dir);
       if (str(task.dockerContainer) !== cycle.container) {
         cycle.gitFields = { ...cycle.gitFields, dockerContainer: cycle.container };
         task = { ...task, dockerContainer: cycle.container };

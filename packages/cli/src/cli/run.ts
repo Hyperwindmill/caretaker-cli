@@ -31,6 +31,7 @@ export interface RunOptions {
   output?: OutputFormat;
   dir?: string;
   readOnly?: boolean;
+  sdd?: boolean;
   unattended?: boolean;
   dockerContainer?: string;
 }
@@ -43,7 +44,8 @@ export interface RunOptions {
  *   (`filterPlannerTools`), and so do the sub-agents they dispatch;
  *   claude-code runs in `dontAsk` with a read allowlist; ACP is put in a
  *   session mode that asks and the mutating kinds are denied. Wins over
- *   `--unattended`.
+ *   `--unattended`. With `sdd` (the planner's SDD mode) the file writers stay,
+ *   for Markdown files only; the shell stays out.
  * - unattended: claude-code runs with `bypassPermissions` and ACP auto-allows,
  *   since nobody can answer a prompt. Native agents never prompt in `run`.
  * Neither: the agent's own configuration, as before.
@@ -58,6 +60,7 @@ export interface RunOptions {
  */
 export function runModeExtras(opts: {
   readOnly?: boolean;
+  sdd?: boolean;
   unattended?: boolean;
   docker?: { container: string; workdir: string };
 }): {
@@ -68,13 +71,14 @@ export function runModeExtras(opts: {
   subAgents?: SubAgentLimits;
 } {
   if (opts.readOnly) {
+    const sdd = opts.sdd === true;
     return {
-      claudeCode: claudeCodeTaskExtras({ planning: true, sdd: false }),
-      acp: { mode: 'planner' },
-      filterTools: (tools) => filterPlannerTools(tools),
+      claudeCode: claudeCodeTaskExtras({ planning: true, sdd }),
+      acp: { mode: 'planner', sdd },
+      filterTools: (tools) => filterPlannerTools(tools, sdd),
       // A sub-agent resolves its own tools, so it inherits the confinement:
       // a real run showed a read-only agent writing through one.
-      subAgents: plannerSubAgentLimits(),
+      subAgents: plannerSubAgentLimits(sdd),
     };
   }
   const base = opts.unattended
