@@ -117,8 +117,11 @@ cycle runs opens on that cycle.
   a finished one is read from its file once.
 - The same mechanism serves a Caretaker agent, whose cycle prints only its
   final answer.
-- Not built: removing old transcript files; reading a transcript on another
-  computer (the files are local).
+- Left aside: removing transcript files. It belongs with deleting a task,
+  which the board does not have yet (only Archive): deleting a task removes
+  its messages, its cycle cards and their files, as Caretaker's task delete
+  removes the cycle sessions; archiving keeps them.
+- Left aside: reading a transcript on another computer (the files are local).
 
 ## Phase 3: worktree, branch, push
 
