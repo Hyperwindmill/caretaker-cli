@@ -195,6 +195,19 @@ Left aside:
   envelopes to the database with its own code, and answers.
 - The same routes as a Caretaker instance, so a planner sees both alike.
 - The registration token stays in a local file, never in the database.
+- **Version.** Caretaker's version is the plugin's reference version too: the
+  board follows the routes and the protocol of that release. Two things come
+  from it:
+  - the board shows it at the bottom left, where Caretaker's own interface
+    shows `v<current>`;
+  - the registration with the planner sends it in `version` with a suffix that
+    tells the board from a full Caretaker (`0.43.0-tasks`, say; the suffix is
+    to be decided with the protocol, and noted in
+    `docs/orchestration-protocol.md`).
+  Open: where the board reads the number from. There is no build step, and
+  `plugin.json` carries its own `0.1.0` today; either the plugin's version
+  becomes Caretaker's (Changesets would have to bump it), or the release
+  writes the number into a file of the board.
 
 ## Nice to have
 
