@@ -15,7 +15,12 @@ Working in the installed app (Linux), seen by the owner:
 - The page as several files (ES modules), and the section navigation (Tasks,
   Projects, Agents).
 
-Built, not yet seen working in the installed app:
+Built, not yet seen working in the installed app (on 2026-12-13 the rules of
+`rules.js` drove real processes outside the app, in scratch repositories: a
+plan, develop, review chain on the suggested agents ended `done`; so did a
+plan and develop chain on a Caretaker agent; a killed cycle left its task as
+it was. What the app adds, starting the process, saving to the database, the
+tray, is what remains to see):
 
 - The automatic queue (Auto-run), and failed cycles blocking their task.
 - Stop cycle leaving the task as it was.

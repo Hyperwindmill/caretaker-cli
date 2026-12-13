@@ -56,6 +56,11 @@ test('the prompt carries the task, the notes in order given, and the role brief'
   assert.match(text, new RegExp(`review round 2 of ${MAX_REVIEW_ROUNDS}`));
   assert.match(cyclePrompt('developer', {}, [], 1), /\(none written\)[\s\S]*\(none\)[\s\S]*\(none yet\)[\s\S]*You are the developer/);
   assert.match(cyclePrompt('planner', {}, [], 1), /You are the planner/);
+  // Only bypassPermissions lets a Claude Code developer run commands; a Caretaker agent has its own tools.
+  assert.match(cyclePrompt('developer', {}, [], 1, null, { permissionMode: '' }), /shell commands are refused/);
+  assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, null, { permissionMode: 'bypassPermissions' }), /shell commands are refused/);
+  assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, { runner: 'caretaker' }, {}), /shell commands are refused/);
+  assert.doesNotMatch(cyclePrompt('reviewer', {}, [], 1, null, {}), /shell commands are refused/);
 });
 
 test('the command line: permission mode for the developer, allowlists for the others', () => {

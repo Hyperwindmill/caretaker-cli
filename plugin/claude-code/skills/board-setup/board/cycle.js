@@ -58,7 +58,7 @@ export async function runCycle(taskId, chain = 0, next = null) {
     proc.on('error', (e) => finishCycle(String((e && e.message) || e)));
     proc.on('exit', (code) => finishCycle(code === 0 || (app.cycle && app.cycle.result) ? '' : `claude exited with code ${code}. ${errors}`.trim()));
     cycle.timer = setTimeout(() => stopCycle('timeout'), runSeconds(project) * 1000);
-    await proc.stdin.write(cyclePrompt(role, task, messages, cycle.round, agent));
+    await proc.stdin.write(cyclePrompt(role, task, messages, cycle.round, agent, project));
     await proc.stdin.end();
   } catch (e) {
     finishCycle(String((e && e.message) || e));

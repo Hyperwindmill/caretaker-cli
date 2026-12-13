@@ -83,9 +83,11 @@ const ROLE_BRIEF = {
     'plan: the plan, in Markdown, for a developer with no memory of this cycle.',
     'If the objective cannot be planned without the owner, leave plan empty and say why in blockedReason.',
   ],
-  developer: () => [
+  developer: (round, noShell) => [
     "You are the developer. Follow the plan if there is one. If the latest review asked for changes, address every point of it.",
     'Do the next stretch of work toward the objective, and verify what you finish.',
+    // Seen in a real run: without this, a developer that may not run commands blocks on its first test.
+    ...(noShell ? ['In this project you can edit files, but shell commands are refused: do not try them. Verify by reading the code closely, and name in your handoff the exact commands the owner should run. Here that counts as verified: not being able to run a command is not a reason to block.'] : []),
     '## Your answer',
     'handoff: Markdown for a reader with no memory of this cycle: what you did, what you verified and how, what is left, anything the next cycle must know.',
     'checklist: the items whose status changed, by id ("in_progress", "done" only when verified, "skipped").',
@@ -102,7 +104,8 @@ const ROLE_BRIEF = {
 };
 // `agent` matters only for a Caretaker agent: its instructions and the answer's format have no
 // command-line flag there, so they travel in the prompt.
-export function cyclePrompt(role, task, messages, round, agent) {
+// `project` tells a Claude Code developer whether it may run commands (only `bypassPermissions` lets it).
+export function cyclePrompt(role, task, messages, round, agent, project) {
   const items = (Array.isArray(task.checklist) ? task.checklist : []).filter(Boolean);
   const notes = messages
     .filter((m) => ['handoff', 'chat', 'plan', 'review'].includes(m.type))
@@ -115,7 +118,7 @@ export function cyclePrompt(role, task, messages, round, agent) {
     `## Checklist\n${items.map((i) => `- [${str(i.id)}] (${str(i.status)}) ${str(i.text)}`).join('\n') || '(none)'}`,
     `## Plans, handoff notes, reviews and the owner's messages, oldest first\n${notes || '(none yet)'}`,
     "The owner's messages are instructions.",
-    ROLE_BRIEF[role](round).join('\n'),
+    ROLE_BRIEF[role](round, !isCaretaker(agent) && (project || {}).permissionMode !== 'bypassPermissions').join('\n'),
     ...(isCaretaker(agent) ? [
       ...(str(agent.prompt).trim() ? [`## Your own instructions\n${str(agent.prompt).trim().slice(0, MAX_AGENT_PROMPT)}`] : []),
       `## Format of your answer\nEnd your reply with the answer as one JSON object in a \`\`\`json block, with the fields described above, matching this JSON Schema:\n${JSON.stringify(SCHEMAS[role])}`,
