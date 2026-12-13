@@ -124,6 +124,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #projectForm input, #projectForm select { font: 14px var(--font-sans); font-weight: 400; color: var(--text); background: var(--bubble); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
 #projectForm input:focus, #projectForm select:focus { outline: none; border-color: var(--blue); box-shadow: var(--glow); }
 #projectForm input:disabled { opacity: 0.6; }
+/* The native list ignores the translucent field background: give its rows solid colours. */
+#projectForm option { background: var(--panel); color: var(--text); }
 #projectForm small { font-weight: 400; color: var(--muted); }
 #projectForm code { font-family: var(--font-mono); color: var(--cyan); }
 #projectForm .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
