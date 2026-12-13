@@ -1,0 +1,184 @@
+// Run: node --test plugin/claude-code/test/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, activationStatus, reviewRound, extraModels, BASE_MODELS,
+  cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask,
+} from '../skills/board-setup/board/rules.js';
+
+test('the status picks the role', () => {
+  assert.deepEqual(ROLES, { planning: 'planner', active: 'developer', reviewing: 'reviewer' });
+});
+
+test('progress leaves skipped items out', () => {
+  assert.equal(progress({ checklist: [{ status: 'done' }, { status: 'pending' }, { status: 'skipped' }, null] }), '1/2 done');
+  assert.equal(progress({}), '');
+});
+
+test('activation goes to planning only when planning is on and no plan exists', () => {
+  assert.equal(activationStatus({}, []), 'planning');
+  assert.equal(activationStatus({}, [{ type: 'chat' }]), 'planning');
+  assert.equal(activationStatus({}, [{ type: 'plan' }]), 'active');
+  assert.equal(activationStatus({ planningEnabled: false }, []), 'active');
+});
+
+test('the review round is derived from the review messages', () => {
+  assert.equal(reviewRound([]), 1);
+  assert.equal(reviewRound([{ type: 'review' }, { type: 'handoff' }, { type: 'review' }]), 3);
+});
+
+test('extra models: valid, new, labelled', () => {
+  const config = { additionalModelOptionsCache: [
+    { value: 'claude-x-1[1m]', label: 'X one' },
+    { value: 'opus', label: 'dup' },
+    { value: 'bad value; rm', label: 'no' },
+    { value: 'plain' },
+    null,
+  ] };
+  assert.deepEqual(extraModels(config, BASE_MODELS), [['claude-x-1[1m]', 'X one'], ['plain', 'plain']]);
+  assert.deepEqual(extraModels({}, BASE_MODELS), []);
+});
+
+test('the prompt carries the task, the notes in order given, and the role brief', () => {
+  const task = { id: 'web-3', title: 'Fix it', objective: 'Make it work', checklist: [{ id: 'c1', text: 'step', status: 'pending' }, null] };
+  const messages = [
+    { type: 'plan', role: 'assistant', agentLabel: 'planner · opus', content: 'THE PLAN', createdAt: 't1' },
+    { type: 'system', role: 'system', content: 'HIDDEN' },
+    { type: 'chat', role: 'user', content: 'DO NOT RUN TESTS', createdAt: 't2' },
+  ];
+  const text = cyclePrompt('reviewer', task, messages, 2);
+  assert.match(text, /task web-3: Fix it/);
+  assert.match(text, /## Objective\nMake it work/);
+  assert.match(text, /- \[c1\] \(pending\) step/);
+  assert.match(text, /### planner · opus \(plan, t1\)\nTHE PLAN\n\n### Owner \(chat, t2\)\nDO NOT RUN TESTS/);
+  assert.doesNotMatch(text, /HIDDEN/);
+  assert.match(text, new RegExp(`review round 2 of ${MAX_REVIEW_ROUNDS}`));
+  assert.match(cyclePrompt('developer', {}, [], 1), /\(none written\)[\s\S]*\(none\)[\s\S]*\(none yet\)[\s\S]*You are the developer/);
+  assert.match(cyclePrompt('planner', {}, [], 1), /You are the planner/);
+});
+
+test('the command line: permission mode for the developer, allowlists for the others', () => {
+  const dev = cycleCommand('developer', { model: 'opus', permissionMode: 'bypassPermissions' });
+  assert.match(dev, /^exec claude -p --output-format stream-json --verbose --no-session-persistence --permission-mode bypassPermissions --model 'opus' --json-schema '/);
+  assert.match(cycleCommand('developer', { permissionMode: 'nonsense', model: "x'; rm -rf" }), /--permission-mode acceptEdits --json-schema/);
+  const planner = cycleCommand('planner', { model: 'sonnet', permissionMode: 'bypassPermissions' });
+  assert.match(planner, /--permission-mode dontAsk --allowedTools 'Read' 'Glob' 'Grep' --model 'sonnet'/);
+  const reviewer = cycleCommand('reviewer', { model: 'sonnet', reviewerModel: 'haiku' });
+  assert.match(reviewer, /'Grep' 'Bash\(git status:\*\)' 'Bash\(git diff:\*\)' 'Bash\(git log:\*\)' 'Bash\(git show:\*\)' --model 'haiku'/);
+  assert.equal(runSeconds({}), 900);
+  assert.equal(runSeconds({ maxRunSeconds: 0 }), 900);
+  assert.equal(runSeconds({ maxRunSeconds: 60 }), 60);
+});
+
+test('planner outcomes', () => {
+  assert.deepEqual(cycleOutcome('planner', { plan: ' P ' }, 1, true), { type: 'plan', content: 'P', status: 'active' });
+  assert.equal(cycleOutcome('planner', { blockedReason: 'why' }, 1, true).status, 'blocked');
+  const none = cycleOutcome('planner', null, 1, true, 'tail');
+  assert.equal(none.status, 'blocked');
+  assert.match(none.content, /without a plan\. Last output: tail/);
+});
+
+test('developer outcomes', () => {
+  assert.equal(cycleOutcome('developer', { handoff: 'h', status: 'active' }, 1, true).status, 'active');
+  assert.equal(cycleOutcome('developer', { handoff: 'h', status: 'done' }, 1, true).status, 'reviewing');
+  assert.equal(cycleOutcome('developer', { handoff: 'h', status: 'done' }, 1, false).status, 'done');
+  assert.equal(cycleOutcome('developer', { handoff: 'h', status: 'blocked' }, 1, true).blockedReason, 'Blocked by the agent without a reason.');
+  const none = cycleOutcome('developer', { status: 'done' }, 1, true);
+  assert.deepEqual([none.type, none.status], ['system', 'blocked']);
+});
+
+test('reviewer outcomes: only an explicit PASS finishes, the third request blocks', () => {
+  assert.equal(cycleOutcome('reviewer', { verdict: 'PASS', review: 'ok' }, 1, true).status, 'done');
+  assert.equal(cycleOutcome('reviewer', { verdict: 'CHANGES_REQUESTED', review: 'x' }, 1, true).status, 'active');
+  assert.equal(cycleOutcome('reviewer', { verdict: 'pass' }, 2, true).status, 'active');
+  assert.equal(cycleOutcome('reviewer', {}, MAX_REVIEW_ROUNDS, true).status, 'blocked');
+  assert.equal(cycleOutcome('reviewer', {}, MAX_REVIEW_ROUNDS + 1, true).status, 'blocked');
+  assert.equal(cycleOutcome('reviewer', { verdict: 'PASS' }, MAX_REVIEW_ROUNDS + 1, true).status, 'done');
+});
+
+const cyc = (over) => ({ taskId: 'web-1', role: 'developer', chain: 0, startStatus: 'active', round: 1, reviewOn: true, result: null, model: 'm', why: '', ...over });
+const task = { id: 'web-1', status: 'active', checklist: [{ id: 'c1', text: 'a', status: 'pending' }, { id: 'c2', text: 'b', status: 'pending' }] };
+const result = (structured_output, more) => ({ structured_output, ...more });
+
+test('cycle end: a developer handoff is saved, the checklist patched, the Run goes on', () => {
+  const end = cycleEnd(cyc({ result: result({ handoff: 'did it', status: 'active', checklist: [{ id: 'c2', status: 'done' }, { id: 'c1', status: 'bogus' }, { id: 'zz', status: 'done' }] }) }), task, '', 'NOW', '00:05');
+  assert.deepEqual(end.message, { taskId: 'web-1', type: 'handoff', role: 'assistant', agentLabel: 'developer · m', content: 'did it', createdAt: 'NOW' });
+  assert.deepEqual(end.patch, { cycleStartedAt: '', updatedAt: 'NOW', checklist: [{ id: 'c1', text: 'a', status: 'pending' }, { id: 'c2', text: 'b', status: 'done' }] });
+  assert.equal(end.goOn, true);
+  assert.equal(end.broken, false);
+});
+
+test('cycle end: done goes to reviewing and on to the reviewer; a pass ends the Run', () => {
+  const dev = cycleEnd(cyc({ result: result({ handoff: 'h', status: 'done' }) }), task, '', 'NOW', '');
+  assert.equal(dev.patch.status, 'reviewing');
+  assert.equal(dev.goOn, true);
+  const rev = cycleEnd(cyc({ role: 'reviewer', startStatus: 'reviewing', result: result({ verdict: 'PASS', review: 'ok' }) }), { ...task, status: 'reviewing' }, '', 'NOW', '');
+  assert.equal(rev.patch.status, 'done');
+  assert.equal(rev.goOn, false);
+});
+
+test('cycle end: a status the owner changed meanwhile is left alone', () => {
+  const end = cycleEnd(cyc({ result: result({ handoff: 'h', status: 'done' }) }), { ...task, status: 'paused' }, '', 'NOW', '');
+  assert.equal('status' in end.patch, false);
+  assert.equal(end.goOn, false);
+  assert.equal(end.message.type, 'handoff');
+});
+
+test('cycle end: failure and timeout block the task', () => {
+  const failed = cycleEnd(cyc(), task, 'claude exited with code 1.', 'NOW', '00:01');
+  assert.equal(failed.patch.status, 'blocked');
+  assert.match(failed.patch.blockedReason, /cycle failed: claude exited/);
+  assert.deepEqual([failed.message.type, failed.message.role, failed.broken, failed.goOn], ['system', 'system', true, false]);
+  const late = cycleEnd(cyc({ why: 'timeout' }), task, '', 'NOW', '15:00');
+  assert.equal(late.patch.status, 'blocked');
+  assert.match(late.message.content, /ran past its time budget \(15:00\)/);
+});
+
+test('cycle end: stopped by hand with a clean exit leaves the status alone', () => {
+  const end = cycleEnd(cyc({ why: 'stopped' }), task, '', 'NOW', '00:09');
+  assert.equal('status' in end.patch, false);
+  assert.match(end.message.content, /stopped by the owner after 00:09/);
+  assert.equal(end.goOn, false);
+});
+
+// Current behaviour, reported as a suspected bug (README: a cycle stopped by hand leaves its task
+// alone): the process killed by Stop exits non-zero, that reaches here as an error, and the task
+// is blocked as if the cycle had failed. Change this test together with the fix.
+test('cycle end: stopped by hand, with the exit error of the killed process, blocks the task', () => {
+  const end = cycleEnd(cyc({ why: 'stopped' }), task, 'claude exited with code 143.', 'NOW', '00:09');
+  assert.equal(end.patch.status, 'blocked');
+  assert.match(end.message.content, /stopped by the owner/);
+});
+
+test('cycle end: the chain cap blocks instead of going on', () => {
+  const end = cycleEnd(cyc({ chain: MAX_CHAIN - 1, result: result({ handoff: 'h', status: 'active' }) }), task, '', 'NOW', '');
+  assert.equal(end.patch.status, 'blocked');
+  assert.equal(end.after.status, 'blocked');
+  assert.equal(end.goOn, false);
+});
+
+test('cycle end: denied tool calls are noted for the developer; a missing task writes no status', () => {
+  const end = cycleEnd(cyc({ result: result({ handoff: 'h', status: 'active' }, { permission_denials: [1, 2] }) }), undefined, '', 'NOW', '');
+  assert.match(end.message.content, /_2 tool calls were denied/);
+  assert.deepEqual(end.patch, { cycleStartedAt: '', updatedAt: 'NOW' });
+  assert.equal(end.after, null);
+  assert.equal(end.goOn, false);
+});
+
+test('the queue takes the runnable task untouched for longest', () => {
+  const projects = new Map([['web', { dir: '/w' }], ['nodir', {}]]);
+  const tasks = [
+    { id: 'web-1', projectId: 'web', status: 'active', updatedAt: '2026-01-03' },
+    { id: 'web-2', projectId: 'web', status: 'reviewing', updatedAt: '2026-01-02' },
+    { id: 'web-3', projectId: 'web', status: 'planning', updatedAt: '2026-01-01', archived: true },
+    { id: 'web-4', projectId: 'web', status: 'paused', updatedAt: '2026-01-01' },
+    { id: 'nodir-1', projectId: 'nodir', status: 'active', updatedAt: '2026-01-01' },
+    { id: 'web-5', projectId: 'web', status: 'active', updatedAt: '2026-01-01' },
+  ];
+  const pick = (pending = new Map(), held = new Set()) => (nextTask(tasks, projects, pending, held) || {}).id;
+  assert.equal(pick(), 'web-5');
+  assert.equal(pick(new Map(), new Set(['web-5'])), 'web-2');
+  // A patch not yet in the snapshot counts: web-5 was just blocked, web-2 just moved.
+  assert.equal(pick(new Map([['web-5', { status: 'blocked' }], ['web-2', { updatedAt: '2026-01-09' }]])), 'web-1');
+  assert.equal(nextTask([], projects, new Map(), new Set()), undefined);
+});
