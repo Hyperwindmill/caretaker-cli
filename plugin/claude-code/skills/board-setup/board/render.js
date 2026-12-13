@@ -50,8 +50,8 @@ function entry(title, id, detail, current, onClick) {
   const btn = el('button', 'task');
   btn.type = 'button';
   if (current) btn.setAttribute('aria-current', 'true');
-  const row = el('span', 'row');
-  row.append(el('span', 'id', id), el('span', '', detail));
+  const row = el('span', 'row stack');
+  row.append(el('span', 'id', id), ...(detail ? [el('span', '', detail)] : []));
   btn.append(el('span', 'title', title), row);
   btn.addEventListener('click', onClick);
   const li = el('li');
