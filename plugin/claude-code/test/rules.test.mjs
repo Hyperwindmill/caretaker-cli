@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, activationStatus, reviewRound, extraModels, BASE_MODELS,
+  ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   parseAnswer, caretakerResult, caretakerAgents,
 } from '../skills/board-setup/board/rules.js';
@@ -14,6 +14,14 @@ test('the status picks the role', () => {
 test('progress leaves skipped items out', () => {
   assert.equal(progress({ checklist: [{ status: 'done' }, { status: 'pending' }, { status: 'skipped' }, null] }), '1/2 done');
   assert.equal(progress({}), '');
+});
+
+test('the clock shows elapsed milliseconds as mm:ss', () => {
+  assert.equal(clock(0), '00:00');
+  assert.equal(clock(999), '00:00');
+  assert.equal(clock(60000), '01:00');
+  assert.equal(clock(61900), '01:01');
+  assert.equal(clock(754000), '12:34');
 });
 
 test('activation goes to planning only when planning is on and no plan exists', () => {

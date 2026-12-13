@@ -14,6 +14,8 @@ Working in the installed app (Linux), seen by the owner:
   per role, models read from Claude Code's config.
 - The page as several files (ES modules), and the section navigation (Tasks,
   Projects, Agents).
+- Agents: a model and own instructions per role, their names on the thread. A
+  task ran plan, develop, review to `done` on the three suggested agents.
 
 Built, not yet seen working in the installed app (on 2026-12-13 the rules of
 `rules.js` drove real processes outside the app, in scratch repositories: a
@@ -24,9 +26,6 @@ tray, is what remains to see):
 
 - The automatic queue (Auto-run), and failed cycles blocking their task.
 - Stop cycle leaving the task as it was.
-- A cycle run by an agent: its model, its own instructions, its name on the
-  thread. The three suggested agents (planner, executor, reviewer) are on the
-  owner's board and on its project, and have not run yet.
 - An agent relayed to an installed Caretaker. `caretaker-cli` 0.43.0 has what
   it needs (`run --dir`, `--read-only`, `--unattended`, the prompt on stdin),
   and those were run for real from a terminal; no cycle has gone from the
@@ -34,9 +33,8 @@ tray, is what remains to see):
 
 ## Next
 
-1. See the list above working, one item at a time, and fix what breaks. Start
-   with one task on the suggested agents, then the same task's next cycle on a
-   Caretaker agent.
+1. See the list above working, one item at a time, and fix what breaks: Stop,
+   a cycle on a Caretaker agent, Auto-run.
 2. Phase 1 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
