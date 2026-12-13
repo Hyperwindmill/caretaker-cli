@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { containerName, containerRunArgs, containerExecArgs, isDockerfilePath } from './docker.js';
+import { containerName, containerRunArgs, containerExecArgs, isDockerfilePath, containerPath, isContainerName } from './docker.js';
 
 test('containerName is deterministic', () => {
   assert.equal(containerName('3-42'), 'caretaker-task-3-42');
@@ -41,6 +41,24 @@ test('containerExecArgs wraps in sh -lc', () => {
   ]);
 });
 
+test('a Windows host path has a POSIX place in the container', () => {
+  assert.equal(containerPath('/wt/app'), '/wt/app');
+  assert.equal(containerPath('C:\\Users\\me\\wt\\'), '/c/Users/me/wt');
+  assert.equal(containerPath('d:/work/app'), '/d/work/app');
+  assert.deepEqual(containerExecArgs('c1', 'C:\\wt\\app', 'ls'), ['exec', '-w', '/c/wt/app', 'c1', 'sh', '-lc', 'ls']);
+  const run = containerRunArgs('c1', 'img', 'C:\\wt', 'C:\\wt\\app', undefined, undefined, ['C:\\repo\\.git']);
+  assert.ok(run.includes('C:\\wt:/c/wt'));
+  assert.ok(run.includes('C:\\repo\\.git:/c/repo/.git'));
+  assert.equal(run[run.indexOf('-w') + 1], '/c/wt/app');
+  assert.ok(dockerDevAllowlist('C:\\wt\\app').includes('Edit(//c/wt/app/**)'));
+  assert.match((dockerClaudeSettings('c1', 'C:\\wt\\my app', 'C:\\tmp\\h.mjs') as any).hooks.PreToolUse[0].hooks[0].command, /^node "C:\\tmp\\h.mjs" c1 "\/c\/wt\/my app"$/);
+});
+
+test('a container name is what docker accepts, nothing a shell would read', () => {
+  assert.equal(isContainerName('caretaker-task-web_1.a'), true);
+  for (const bad of ['', '-x', 'a b', 'a;rm', 'a$(x)', 'a/b']) assert.equal(isContainerName(bad), false);
+});
+
 test('isDockerfilePath: paths (. / \\) vs pullable image refs', () => {
   assert.equal(isDockerfilePath('./Dockerfile'), true);
   assert.equal(isDockerfilePath('../docker/Dockerfile'), true);
@@ -63,7 +81,7 @@ test('dockerClaudeSettings registers a PreToolUse Bash hook', () => {
   const entry = s.hooks.PreToolUse[0];
   assert.equal(entry.matcher, 'Bash');
   assert.equal(entry.hooks[0].type, 'command');
-  assert.equal(entry.hooks[0].command, 'node /tmp/h.mjs c1 /wt/app');
+  assert.equal(entry.hooks[0].command, 'node "/tmp/h.mjs" c1 "/wt/app"');
 });
 
 test('dockerDevAllowlist confines writers to workdir with absolute (//) rule prefix', () => {
@@ -87,7 +105,7 @@ test('DOCKER_BASH_HOOK_SCRIPT wraps stdin command in docker exec (base64 round-t
   const parsed = JSON.parse(out);
   const wrapped = parsed.hookSpecificOutput.updatedInput.command;
   assert.equal(parsed.hookSpecificOutput.hookEventName, 'PreToolUse');
-  assert.ok(wrapped.startsWith('docker exec -w /wt/app c1 sh -lc '));
+  assert.ok(wrapped.startsWith('docker exec -w "/wt/app" c1 sh -lc '));
   // the base64 payload decodes back to the original command
   const b64 = wrapped.match(/echo ([A-Za-z0-9+/=]+) \| base64 -d/)![1];
   assert.equal(Buffer.from(b64, 'base64').toString('utf8'), 'echo "hi there" && ls');

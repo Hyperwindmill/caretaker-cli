@@ -46,6 +46,10 @@ export async function runCli(argv: string[]): Promise<void> {
     .option('-d, --dir <path>', "working directory of this run, instead of the agent's own")
     .option('--read-only', 'the agent may read and search but not write or run commands')
     .option('--unattended', 'nobody answers prompts: external-runner agents approve their own tool calls')
+    .option(
+      '--docker-container <name>',
+      'run shell commands inside this running container, which must mount the working directory at the same path',
+    )
     .addHelpText('after', '\nPass - as the prompt to read it from standard input.')
     .action(
       async (
@@ -57,6 +61,7 @@ export async function runCli(argv: string[]): Promise<void> {
           dir?: string;
           readOnly?: boolean;
           unattended?: boolean;
+          dockerContainer?: string;
         },
       ) => {
         let prompt = (promptParts ?? []).join(' ').trim();

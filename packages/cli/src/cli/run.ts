@@ -4,7 +4,8 @@
 // streaming text vs final JSON blob), --dir (working directory of this run,
 // instead of the agent's own), and the two modes a caller with nobody at the
 // keyboard needs: --read-only (the planner's confinement) and --unattended
-// (external runners approve their own tool calls). Pure helpers (selectAgent,
+// (external runners approve their own tool calls), plus --docker-container
+// (shell commands run inside a container the caller keeps). Pure helpers (selectAgent,
 // parseToolsOverride, runModeExtras) are exported for unit tests.
 
 import path from 'node:path';
@@ -20,6 +21,7 @@ import { claudeCodeTaskExtras, type ClaudeCodeRunExtras } from '../harness/claud
 import type { AcpRunExtras } from '../harness/acp_policy.js';
 import { filterPlannerTools, plannerSubAgentLimits } from './web/scheduler/task_roles.js';
 import type { Tool, SubAgentLimits } from '../harness/tools/types.js';
+import { containerState, dockerDevAllowlist, isContainerName } from '../lib/docker.js';
 
 export type OutputFormat = 'plain' | 'json';
 
@@ -30,6 +32,7 @@ export interface RunOptions {
   dir?: string;
   readOnly?: boolean;
   unattended?: boolean;
+  dockerContainer?: string;
 }
 
 /**
@@ -44,9 +47,22 @@ export interface RunOptions {
  * - unattended: claude-code runs with `bypassPermissions` and ACP auto-allows,
  *   since nobody can answer a prompt. Native agents never prompt in `run`.
  * Neither: the agent's own configuration, as before.
+ *
+ * `docker` (a running container and the run's working directory, which the
+ * caller mounted at the same path) is the task cycles' isolation: a native
+ * agent's `bash` runs through `docker exec`; claude-code gets the Bash-rewrite
+ * hook and, in place of whatever mode it had, `dontAsk` with file tools scoped
+ * to the working directory. A read-only run has no shell to contain, so it is
+ * left as it is. ACP is refused by `runCommand`: its shell goes through the
+ * task bridge, which only a web server has.
  */
-export function runModeExtras(opts: { readOnly?: boolean; unattended?: boolean }): {
+export function runModeExtras(opts: {
+  readOnly?: boolean;
+  unattended?: boolean;
+  docker?: { container: string; workdir: string };
+}): {
   claudeCode?: ClaudeCodeRunExtras;
+  dockerContainer?: string;
   acp?: AcpRunExtras;
   filterTools: (tools: Tool[]) => Tool[];
   subAgents?: SubAgentLimits;
@@ -61,14 +77,25 @@ export function runModeExtras(opts: { readOnly?: boolean; unattended?: boolean }
       subAgents: plannerSubAgentLimits(),
     };
   }
-  if (opts.unattended) {
-    return {
-      claudeCode: claudeCodeTaskExtras({ planning: false, sdd: false }),
-      acp: { mode: 'unattended' },
-      filterTools: (tools) => tools,
-    };
-  }
-  return { filterTools: (tools) => tools };
+  const base = opts.unattended
+    ? {
+        claudeCode: claudeCodeTaskExtras({ planning: false, sdd: false }),
+        acp: { mode: 'unattended' } as AcpRunExtras,
+        filterTools: (tools: Tool[]) => tools,
+      }
+    : { filterTools: (tools: Tool[]) => tools };
+  if (!opts.docker) return base;
+  return {
+    ...base,
+    dockerContainer: opts.docker.container,
+    claudeCode: {
+      ...base.claudeCode,
+      permissionMode: 'dontAsk',
+      allowedTools: dockerDevAllowlist(opts.docker.workdir),
+      disallowedTools: undefined,
+      docker: opts.docker,
+    },
+  };
 }
 
 /** The whole of stdin as text: how a caller hands over a prompt too long for an argument. */
@@ -160,7 +187,28 @@ export async function runCommand(prompt: string, opts: RunOptions): Promise<numb
       return 1;
     }
   }
-  const mode = runModeExtras(opts);
+  let docker: { container: string; workdir: string } | undefined;
+  if (opts.dockerContainer !== undefined) {
+    const name = opts.dockerContainer;
+    if (!isContainerName(name)) {
+      process.stderr.write(`error: --docker-container "${name}" is not a container name\n`);
+      return 1;
+    }
+    if (provider.type === 'acp') {
+      process.stderr.write('error: --docker-container is not available for ACP agents in `run`\n');
+      return 1;
+    }
+    if ((await containerState(name)) !== 'running') {
+      process.stderr.write(`error: container "${name}" is not running\n`);
+      return 1;
+    }
+    if (!workingDir) {
+      process.stderr.write('error: --docker-container needs a working directory (--dir, or the agent\'s own)\n');
+      return 1;
+    }
+    docker = { container: name, workdir: workingDir };
+  }
+  const mode = runModeExtras({ ...opts, docker });
 
   if (output === 'plain') {
     process.stdout.write(
@@ -178,6 +226,7 @@ export async function runCommand(prompt: string, opts: RunOptions): Promise<numb
       prompt,
       workingDir,
       claudeCode: mode.claudeCode,
+      dockerContainer: mode.dockerContainer,
       acp: mode.acp,
       subAgents: mode.subAgents,
     },

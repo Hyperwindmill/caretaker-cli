@@ -12,6 +12,24 @@ export function containerName(taskId: string): string {
   return `caretaker-task-${taskId}`;
 }
 
+/** A docker container name, as docker itself accepts it. Checked wherever a
+ *  name comes from outside (the `run --docker-container` option): it ends up
+ *  inside a hook's shell line. */
+export function isContainerName(name: string): boolean {
+  return /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name);
+}
+
+/** Where a host path sits inside the container. A POSIX path is the same on
+ *  both sides (identical-path mount). A Windows drive path cannot exist in a
+ *  Linux container, so `C:\\Users\\me\\wt` is mounted at, and worked in as,
+ *  `/c/Users/me/wt` — the same form Claude Code normalizes Windows paths to in
+ *  its permission rules. Never run on Windows by anyone yet. */
+export function containerPath(hostPath: string): string {
+  const m = /^([A-Za-z]):[\\/](.*)$/.exec(hostPath);
+  if (!m) return hostPath;
+  return `/${m[1]!.toLowerCase()}/${m[2]!.replace(/\\/g, '/')}`.replace(/\/+$/, '');
+}
+
 /** `docker run` argv. Mount is identical-path (`-v <root>:<root>`) so host and
  *  container agree on absolute paths. `--user` keeps written files owned by the
  *  host user (else root-owned files break the host WIP commit / review diff).
@@ -41,16 +59,16 @@ export function containerRunArgs(
   if (typeof uid === 'number' && typeof gid === 'number') {
     args.push('--user', `${uid}:${gid}`);
   }
-  args.push('-v', `${mountRoot}:${mountRoot}`);
+  args.push('-v', `${mountRoot}:${containerPath(mountRoot)}`);
   // Extra identical-path mounts (e.g. the git common dir, so a linked
   // worktree's gitdir resolves and in-container git works).
-  for (const m of extraMounts) args.push('-v', `${m}:${m}`);
-  args.push('-w', workdir, '--name', name, image, 'infinity');
+  for (const m of extraMounts) args.push('-v', `${m}:${containerPath(m)}`);
+  args.push('-w', containerPath(workdir), '--name', name, image, 'infinity');
   return args;
 }
 
 export function containerExecArgs(name: string, cwd: string, cmd: string): string[] {
-  return ['exec', '-w', cwd, name, 'sh', '-lc', cmd];
+  return ['exec', '-w', containerPath(cwd), name, 'sh', '-lc', cmd];
 }
 
 /** Returns 'running' | 'stopped' | 'absent' for a container name. */
@@ -181,6 +199,9 @@ export async function buildImage(
 // PreToolUse hook: rewrite every Bash command so it runs inside the container.
 // Mechanical (not a prompt instruction) — the agent cannot forget. argv:
 // [container, workdir]. base64 dodges nested-quote hell in the wrapped command.
+// The workdir is quoted (a path may hold spaces). On Windows the Bash tool is
+// Git Bash, which would rewrite `/c/...` arguments into `C:/...` before docker
+// sees them: MSYS_NO_PATHCONV turns that off for this one command.
 export const DOCKER_BASH_HOOK_SCRIPT = `let raw = '';
 process.stdin.on('data', (c) => { raw += c; });
 process.stdin.on('end', () => {
@@ -188,7 +209,8 @@ process.stdin.on('end', () => {
   let cmd = '';
   try { cmd = JSON.parse(raw)?.tool_input?.command ?? ''; } catch { cmd = ''; }
   const b64 = Buffer.from(cmd, 'utf8').toString('base64');
-  const wrapped = \`docker exec -w \${workdir} \${container} sh -lc "echo \${b64} | base64 -d | sh"\`;
+  const pre = process.platform === 'win32' ? 'MSYS_NO_PATHCONV=1 ' : '';
+  const wrapped = \`\${pre}docker exec -w "\${workdir}" \${container} sh -lc "echo \${b64} | base64 -d | sh"\`;
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { command: wrapped } },
   }));
@@ -205,7 +227,8 @@ export function dockerClaudeSettings(
       PreToolUse: [
         {
           matcher: 'Bash',
-          hooks: [{ type: 'command', command: `node ${hookScriptPath} ${container} ${workdir}` }],
+          // Double quotes hold in sh and in cmd.exe alike.
+          hooks: [{ type: 'command', command: `node "${hookScriptPath}" ${container} "${containerPath(workdir)}"` }],
         },
       ],
     },
@@ -220,7 +243,9 @@ export function dockerClaudeSettings(
  *  With a single slash the rule is read as project-relative, matches nothing, and
  *  `--permission-mode dontAsk` then denies every file-tool call (even in-workspace). */
 export function dockerDevAllowlist(workdir: string): string[] {
-  const scope = `/${workdir}/**`; // workdir starts with '/', so this yields '//<abs>/**'
+  // containerPath is also Claude Code's own normal form of a Windows path
+  // (`C:\\Users\\me` is matched as `/c/Users/me`), so one rule serves both.
+  const scope = `/${containerPath(workdir)}/**`; // starts with '/', so this yields '//<abs>/**'
   return [
     `Read(${scope})`,
     `Edit(${scope})`,

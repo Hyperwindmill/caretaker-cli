@@ -85,6 +85,20 @@ test('runModeExtras: read-only confines every kind of agent and wins over unatte
   assert.deepEqual(kept.map((t) => t.name), ['read_file', 'grep']);
 });
 
+test('runModeExtras: a container takes the shell of a writing run, not of a read-only one', () => {
+  const docker = { container: 'c1', workdir: '/wt/app' };
+  const mode = runModeExtras({ unattended: true, docker });
+  assert.equal(mode.dockerContainer, 'c1');
+  assert.equal(mode.claudeCode?.permissionMode, 'dontAsk');
+  assert.deepEqual(mode.claudeCode?.docker, docker);
+  assert.ok(mode.claudeCode?.allowedTools?.includes('Edit(//wt/app/**)'));
+  assert.equal(mode.acp?.mode, 'unattended');
+  assert.equal(runModeExtras({ docker }).claudeCode?.permissionMode, 'dontAsk');
+  const ro = runModeExtras({ readOnly: true, docker });
+  assert.equal(ro.dockerContainer, undefined);
+  assert.equal(ro.claudeCode?.docker, undefined);
+});
+
 test('runModeExtras: unattended lets external runners approve, tools untouched', () => {
   const mode = runModeExtras({ unattended: true });
   assert.equal(mode.claudeCode?.permissionMode, 'bypassPermissions');

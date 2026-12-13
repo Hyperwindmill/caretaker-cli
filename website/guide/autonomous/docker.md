@@ -36,6 +36,21 @@ RUN corepack enable pnpm
 "bootstrapCommands": ["pnpm install --frozen-lockfile"]
 ```
 
+## Outside a task
+
+The same isolation is available to a one-shot run: `caretaker-cli run … --docker-container <name>` sends the agent's shell commands into a container that **you** created and keep running. caretaker neither starts nor removes it. Mount the working directory at the same absolute path as on the host, as a task's container does:
+
+```bash
+docker run -d --entrypoint sleep --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" --name my-box node:22-slim infinity
+caretaker-cli run "run the tests" --agent Dev --dir "$PWD" --unattended --docker-container my-box
+```
+
+A native agent's `bash` runs through `docker exec`. A Claude Code agent gets the same rewrite of its Bash tool and its file tools are limited to the working directory. With `--read-only` there is no shell to contain and the option changes nothing. ACP agents are refused: their shell goes through a bridge that only the web server has.
+
+## On Windows
+
+A Windows path cannot exist inside a Linux container, so `C:\Users\me\repo` is mounted at, and worked in as, `/c/Users/me/repo`. Files are the same on both sides; only the path differs, and an agent that passes an absolute Windows path to a shell command will not find it there. `git` inside the container does not work for a task's worktree on Windows (the worktree points at its repository by Windows path); the per-cycle commit happens on the host and is not affected. This mapping is written and tested as rules, and has **not been run on Windows by anyone yet**.
+
 ## Pitfalls
 
 - **Untracked caches end up on the branch.** Every cycle commits everything that `.gitignore` does not exclude. A package manager that drops its store inside the worktree (pnpm can do this under a bind mount) will fill the task branch. Ignore it.
