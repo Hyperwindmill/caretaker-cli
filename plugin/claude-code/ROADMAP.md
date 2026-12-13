@@ -151,8 +151,11 @@ Left aside, on purpose:
   task in a worktree a container (`docker.js`, rules `dockerRunArgs`,
   `dockerExecArgs`, `dockerBlock`, `containerPath`); bootstrap, teardown and a
   Caretaker agent's shell run in it. Seen: the module against real Docker on
-  Linux, and the whole chain in a browser with a fake app. Not seen: a task in
-  the installed app. Missing: a Claude Code developer (the Bash-rewrite hook
+  Linux, the whole chain in a browser with a fake app, and one task in the
+  installed app (2026-12-13: bootstrap failing and then passing in the
+  container, a Caretaker developer whose shell answered from the container,
+  container and worktree removed at done). Not seen in the app: teardown, a
+  stopped container started again, Discard worktree. Missing: a Claude Code developer (the Bash-rewrite hook
   and the file-tool allowlist Caretaker uses, through `--settings`), a
   Dockerfile path built into an image, Caretaker agents on ACP.
 - Remote-backed projects: cloning and pulling the repository, a token of the
