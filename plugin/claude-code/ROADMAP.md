@@ -213,8 +213,11 @@ twice, approve/auto, the early poll, recovery of a message cut by a restart.
 Seen: the rule tests; the client through a real `curl`, started as the app
 starts it, against Caretaker's reference orchestrator (register, a read, a
 change approved, an undocumented route refused, a 100 KB answer, the planner
-gone); the whole round in a browser with a fake app and a fake planner. Not
-seen: the installed app against a real planner; Windows.
+gone); the whole round in a browser with a fake app and a fake planner; the
+installed app on Linux against Caretaker's reference orchestrator (registered,
+a read answered, a task created after the owner's Approve, both results
+delivered). Not seen: a planner that is not the reference one; the auto
+policy, Reject and the other routes in the installed app; Windows.
 
 Left aside, each answered `400` today: agents, phase gates and time budget per
 task; remote-backed projects; SDD. Also: the ledger and the token are plain
