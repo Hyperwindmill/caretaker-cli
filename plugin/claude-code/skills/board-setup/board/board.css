@@ -96,6 +96,10 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #appBar p { margin: 0; color: var(--muted); }
 .link { font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; }
 .link:hover { color: var(--blue); }
+#maxRow { display: flex; align-items: center; gap: 6px; cursor: default; }
+#maxRow[hidden] { display: none; }
+#maxCycles { font: inherit; color: inherit; background: var(--bubble); border: 1px solid var(--line); border-radius: 4px; padding: 0 2px; }
+.task .live { color: var(--cyan); font-size: 9px; }
 #showArchived[aria-pressed="true"], #autoBtn[aria-pressed="true"] { color: var(--cyan); }
 .task.archived { opacity: 0.55; }
 #about { font-size: 11px; color: var(--muted); text-decoration: none; }

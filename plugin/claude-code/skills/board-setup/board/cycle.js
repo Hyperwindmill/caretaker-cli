@@ -2,8 +2,8 @@
 // the project's directory. The app is the only writer: it hands the agent the task as text and
 // writes back what the agent reports. What is said and decided lives in rules.js; this module
 // launches, watches, stops and saves.
-import { $, state, app } from './state.js';
-import { str, clock, ROLES, roleAgent, isCaretaker, caretakerResult, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds, slimEvent, transcriptPath, gitEnd, bootstrapError, teardownNote } from './rules.js';
+import { $, state, app, busy } from './state.js';
+import { str, clock, ROLES, roleAgent, isCaretaker, caretakerResult, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds, slimEvent, transcriptPath, gitEnd, bootstrapError, teardownNote, runBlock, holdDir } from './rules.js';
 import { taskMessages, updateTask, addMessage, startCycleCard, endCycleCard, runningCycleCards } from './data.js';
 import { renderDetail, renderCycleView } from './render.js';
 import { prepareWork, bootstrap, teardown, commitWip, pushBranch, removeWorktree, taskDir } from './git.js';
@@ -12,18 +12,23 @@ import { setTray, notify } from './desktop.js';
 
 // Runs the cycle the task's status calls for. `next` is the task as the previous cycle of the same
 // Run left it: the snapshot with that write may not have arrived yet.
-// ponytail: one cycle at a time for the whole app (`app.cycle`); a map by directory when cycles run in parallel.
+// Several cycles run at once (`app.cycles`, by task id): what may start is runBlock in rules.js.
+// Resolves to why the cycle did not start, or '' once it is started or over.
+// ponytail: git commands of different tasks in one repository are not serialized; a lock around
+// `worktree add` and `worktree remove` if git ever reports a lock held.
 export async function runCycle(taskId, chain = 0, next = null) {
-  if (!app.canRun || app.cycle || !app.db || app.discarding) return;
+  if (!app.canRun || !app.db) return '';
   let task = next || state.tasks.find((t) => t.id === taskId);
   const role = task && ROLES[task.status];
-  if (!role || task.archived === true) return;
+  if (!role || task.archived === true) return '';
   const project = state.projects.get(str(task.projectId)) || {};
-  $('actError').textContent = '';
-  if (!str(project.dir)) { $('actError').textContent = 'This project has no directory: set one in the project form.'; return; }
+  if (!str(project.dir)) return 'This project has no directory: set one in the project form.';
+  if (app.discarding === taskId) return 'Its worktree is being discarded.';
+  const blocked = runBlock(task, project, busy());
+  if (blocked) return blocked;
   const agent = roleAgent(role, project, state.agents);
-  const cycle = { taskId, role, agentName: agent ? str(agent.name) : '', chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null, sessionId: crypto.randomUUID(), events: [], saving: Promise.resolve(), dir: project.dir, worktree: '', gitFields: null };
-  app.cycle = cycle;
+  const cycle = { taskId, role, agentName: agent ? str(agent.name) : '', chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null, sessionId: crypto.randomUUID(), events: [], saving: Promise.resolve(), dir: holdDir(task, project), worktree: '', gitFields: null };
+  app.cycles.set(taskId, cycle);
   renderDetail();
   try {
     if (!(await app.desktop.fs.exists(project.dir))) throw new Error(`The project directory does not exist: ${project.dir}`);
@@ -44,8 +49,9 @@ export async function runCycle(taskId, chain = 0, next = null) {
       await updateTask(taskId, { bootstrapped: true });
     }
     cycle.preparing = false;
+    pump(); // the project's directory is free again: a sibling task may start
     // Stopped while the worktree was being made ready: nothing was started.
-    if (cycle.why) { finishCycle(''); return; }
+    if (cycle.why) { finishCycle(cycle, ''); return ''; }
     const messages = await taskMessages(taskId);
     cycle.round = reviewRound(messages);
     const relay = isCaretaker(agent);
@@ -67,8 +73,8 @@ export async function runCycle(taskId, chain = 0, next = null) {
       for (const text of lines) {
         let event = null;
         try { event = JSON.parse(text); } catch { continue; }
-        const now = app.cycle;
-        if (!now || !event) continue;
+        const now = cycle;
+        if (now.finishing || !event) continue;
         keep(now, slimEvent(event, relay));
         if (relay) {
           // Caretaker prints one final blob, no stream.
@@ -81,15 +87,16 @@ export async function runCycle(taskId, chain = 0, next = null) {
       }
     });
     proc.stderr.on('data', (chunk) => { errors = (errors + chunk).slice(-2000); });
-    proc.on('error', (e) => finishCycle(String((e && e.message) || e)));
-    proc.on('exit', (code) => finishCycle(code === 0 || (app.cycle && app.cycle.result) ? '' : `claude exited with code ${code}. ${errors}`.trim()));
-    cycle.timer = setTimeout(() => stopCycle('timeout'), runSeconds(project) * 1000);
+    proc.on('error', (e) => finishCycle(cycle, String((e && e.message) || e)));
+    proc.on('exit', (code) => finishCycle(cycle, code === 0 || cycle.result ? '' : `claude exited with code ${code}. ${errors}`.trim()));
+    cycle.timer = setTimeout(() => stopCycle(taskId, 'timeout'), runSeconds(project) * 1000);
     await proc.stdin.write(prompt);
     await proc.stdin.end();
   } catch (e) {
-    finishCycle(String((e && e.message) || e));
+    finishCycle(cycle, String((e && e.message) || e));
   }
   setTray();
+  return '';
 }
 
 // One more line of the cycle's transcript: in memory for the open view, and on disk for later.
@@ -101,17 +108,16 @@ function keep(cycle, event) {
   renderCycleView();
 }
 
-export function stopCycle(why) {
-  const cycle = app.cycle;
+export function stopCycle(taskId, why) {
+  const cycle = app.cycles.get(taskId);
   if (!cycle || cycle.why) return;
   cycle.why = why;
   if (cycle.proc) cycle.proc.kill('SIGTERM').catch(() => {});
-  else if (!cycle.preparing) finishCycle(''); // while the worktree is made ready, runCycle sees `why` and ends
+  else if (!cycle.preparing) finishCycle(cycle, ''); // while the worktree is made ready, runCycle sees `why` and ends
 }
 
-async function finishCycle(error) {
-  const done = app.cycle;
-  if (!done || done.finishing) return;
+async function finishCycle(done, error) {
+  if (app.cycles.get(done.taskId) !== done || done.finishing) return;
   done.finishing = true;
   clearTimeout(done.timer);
   // The snapshot with the worktree's fields may not have arrived yet.
@@ -133,10 +139,11 @@ async function finishCycle(error) {
   }
   // Stopped by hand, or not saved: the queue leaves this task alone until the owner presses Run.
   if (!saved || done.why === 'stopped') held.add(done.taskId);
-  app.cycle = null;
+  app.cycles.delete(done.taskId);
   // The task goes on by itself to a standstill; then the queue, if it is on, takes the next one.
   if (saved && end.goOn && app.canRun) {
-    runCycle(done.taskId, done.chain + 1, end.after);
+    // Refused (the limit was lowered, say): the task waits like any other.
+    runCycle(done.taskId, done.chain + 1, end.after).then((why) => { if (why) { renderDetail(); setTray(); pump(); } });
     return;
   }
   notify(`Task ${done.taskId}`, end.broken ? (end.failed ? `The ${done.role}'s cycle failed` : 'Stopped') : `Now ${(end.after && end.after.status) || 'unchanged'}`);
@@ -178,8 +185,9 @@ async function releaseWorktree(worktree, dir, project) {
 // the next cycle makes a new worktree from it. Returns an error text, or ''.
 export async function discardWorktree(taskId) {
   const task = state.tasks.find((t) => t.id === taskId);
-  if (!task || !str(task.worktreePath) || !app.canRun || app.discarding) return '';
-  if (app.cycle && app.cycle.taskId === taskId) return 'Stop the cycle first.';
+  if (!task || !str(task.worktreePath) || !app.canRun) return '';
+  if (app.discarding) return 'Another worktree is being discarded: try again in a moment.';
+  if (app.cycles.has(taskId)) return 'Stop the cycle first.';
   const project = state.projects.get(str(task.projectId)) || {};
   const worktree = str(task.worktreePath);
   app.discarding = taskId;
@@ -197,6 +205,7 @@ export async function discardWorktree(taskId) {
     return `The worktree was kept: ${String((e && e.message) || e).slice(0, 300)}`;
   } finally {
     app.discarding = '';
+    pump();
   }
 }
 
@@ -204,7 +213,7 @@ export async function discardWorktree(taskId) {
 // interrupted: release it, once, when the first confirmed read arrives.
 let recovered = false;
 export async function releaseInterrupted() {
-  if (recovered || !app.confirmed || !app.canRun || app.cycle) return;
+  if (recovered || !app.confirmed || !app.canRun || app.cycles.size) return;
   recovered = true;
   const now = new Date().toISOString();
   try { for (const id of await runningCycleCards()) await endCycleCard(id, { cycleOutcome: 'aborted', endedAt: now }); } catch { /* the cards stay as they are */ }

@@ -1,7 +1,7 @@
 // The artifact database: the one module that talks to it. Subscriptions fill `state`; the
 // callers decide what to draw. Writes are single documents, only the fields that change.
 import { state, app } from './state.js';
-import { byCreated } from './rules.js';
+import { byCreated, maxCycles } from './rules.js';
 
 // Connects and subscribes. `on`: { net(text), projects(), agents(), tasks(live), settings() }, called after
 // `state` / `app.autoRun` are updated; `live` is true when the store itself answered, not a cache.
@@ -26,7 +26,9 @@ export async function connect(on) {
   }, fail);
   app.db.collection('settings').onSnapshot((snap) => {
     const board = snap.docs.find((d) => d.id === 'board');
-    app.autoRun = !!board && (board.data() || {}).autoRun === true;
+    app.settings = (board && board.data()) || {};
+    app.autoRun = app.settings.autoRun === true;
+    app.maxCycles = maxCycles(app.settings);
     on.settings();
   }, () => {});
 }
@@ -53,4 +55,5 @@ export async function runningCycleCards() {
 export const saveProject = (slug, fields, creating) => (creating ? app.db.doc(`projects/${slug}`).set({ ...fields, nextTaskSeq: 1 }) : app.db.doc(`projects/${slug}`).update(fields));
 export const saveAgent = (id, fields, creating) => (creating ? app.db.doc(`agents/${id}`).set(fields) : app.db.doc(`agents/${id}`).update(fields));
 export const deleteAgent = (id) => app.db.doc(`agents/${id}`).delete();
-export const saveAutoRun = (on) => app.db.doc('settings/board').set({ autoRun: on, updatedAt: new Date().toISOString() });
+// The whole document is written: the page cannot know whether it exists yet.
+export const saveSettings = (fields) => app.db.doc('settings/board').set({ ...app.settings, ...fields, updatedAt: new Date().toISOString() });

@@ -6,13 +6,13 @@
 //                     (model?, plannerModel?, reviewerModel? from before agents: used while the project has no agent)
 //   agents/<id>       { name, runner: 'claude'|'caretaker', model, caretakerAgent, prompt, updatedAt }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, branch?, worktreePath?, baseRef?, bootstrapped?, checklist: [{id, text, status}], createdAt, updatedAt }
-//   settings/board    { autoRun }   the installed app takes the next runnable task by itself
+//   settings/board    { autoRun, maxCycles? }   the installed app takes the next runnable tasks by itself, at most maxCycles at once
 //   messages/<auto>   { taskId, type: 'handoff'|'plan'|'review'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
 //   messages/c-<id>   { taskId, type: 'cycle', role: 'system', sessionId, cycleRole, runner, dir, cycleOutcome, agentLabel?, createdAt, endedAt?, ran?, tools? }
 //                     one per cycle the app ran, as in Caretaker: the card on the thread that opens the cycle's transcript
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
 // Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
-import { str, BASE_MODELS } from './rules.js';
+import { str, BASE_MODELS, busyNow } from './rules.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -26,9 +26,11 @@ export const app = {
   db: null, // the artifact database, once connected
   desktop: null, // the desktop API, in the installed app only
   canRun: false, // the installed app was allowed to run cycles
-  cycle: null, // the running cycle: { taskId, role, agentName, chain, startStatus, round, reviewOn, proc, startedAt, tools, result, model, why, timer, sessionId, events }
+  cycles: new Map(), // the running cycles, by task id: { taskId, role, agentName, chain, startStatus, round, reviewOn, proc, startedAt, tools, result, model, why, timer, sessionId, events }
   discarding: '', // the task whose worktree is being discarded: no cycle starts meanwhile
   autoRun: false, // settings/board.autoRun
+  settings: {}, // settings/board as stored
+  maxCycles: 2, // settings/board.maxCycles, defaulted and capped
   confirmed: false, // a read the store has answered in full, not a cached copy
   released: false, // the interrupted tasks are released: the queue may start
   models: [...BASE_MODELS],
@@ -54,3 +56,8 @@ export function day(iso) {
   if (diff === 0 || diff === -1) return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(diff, 'day');
   return d.toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
+
+// The running cycle whose session this is, or undefined.
+export const liveCycle = (sessionId) => [...app.cycles.values()].find((c) => c.sessionId === sessionId);
+// What the running cycles hold now (see rules.js).
+export const busy = () => busyNow([...app.cycles.values()], app.maxCycles);

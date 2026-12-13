@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
+  maxCycles, busyNow, runBlock, holdDir,
   parseAnswer, caretakerResult, caretakerAgents,
   slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
   taskBranch, worktreePath, workDir, commitMessage, commandList, bootstrapError, teardownNote, gitEnd,
@@ -368,4 +369,46 @@ test('the briefs of a task in a worktree', () => {
   assert.doesNotMatch(cyclePrompt('developer', { id: 't-1', title: 'T' }, [], 1, null, {}), /worktree/);
   assert.doesNotMatch(cyclePrompt('reviewer', { id: 't-1', title: 'T', branch: 'b' }, [], 1, null, {}), /git diff \S+\.\.HEAD/);
   assert.doesNotMatch(cyclePrompt('planner', task, [], 1, null, {}), /do not commit/);
+});
+
+test('several cycles: one per task and per directory, up to the limit', () => {
+  assert.equal(maxCycles({}), 2);
+  assert.equal(maxCycles(null), 2);
+  assert.equal(maxCycles({ maxCycles: 1 }), 1);
+  assert.equal(maxCycles({ maxCycles: 99 }), 6);
+  assert.equal(maxCycles({ maxCycles: 0 }), 2);
+  assert.equal(maxCycles({ maxCycles: 1.5 }), 2);
+  const git = { dir: '/repo' };
+  const plain = { dir: '/plain' };
+  assert.equal(holdDir({ id: 'a-1' }, git), '/repo');
+  assert.equal(holdDir({ id: 'a-1', worktreePath: '/wt/a-1' }, git), '/wt/a-1');
+  assert.equal(runBlock({ id: 'a-1' }, git, busyNow([], 2)), '');
+  // The same task never runs twice.
+  assert.match(runBlock({ id: 'a-1' }, git, busyNow([{ taskId: 'a-1', dir: '/wt/a-1' }], 2)), /already running on this task/);
+  // The limit.
+  assert.match(runBlock({ id: 'a-3' }, git, busyNow([{ taskId: 'a-1', dir: '/wt/a-1' }, { taskId: 'b-1', dir: '/plain' }], 2)), /2 cycles are running/);
+  assert.match(runBlock({ id: 'a-3' }, git, busyNow([{ taskId: 'a-1', dir: '/wt/a-1' }], 1)), /1 cycle is running/);
+  // A sibling that is making its worktree holds the project's directory; one that has it does not.
+  assert.match(runBlock({ id: 'a-2' }, git, busyNow([{ taskId: 'a-1', dir: '/repo' }], 3)), /working in this project's directory/);
+  assert.equal(runBlock({ id: 'a-2' }, git, busyNow([{ taskId: 'a-1', dir: '/wt/a-1' }], 3)), '');
+  // A task that has its worktree does not wait for a sibling's first cycle.
+  assert.equal(runBlock({ id: 'a-2', worktreePath: '/wt/a-2' }, git, busyNow([{ taskId: 'a-1', dir: '/repo' }], 3)), '');
+  // Outside git a project runs one cycle at a time.
+  assert.match(runBlock({ id: 'p-2' }, plain, busyNow([{ taskId: 'p-1', dir: '/plain' }], 3)), /working in this project's directory/);
+});
+
+test('the queue skips what cannot start now', () => {
+  const projects = new Map([['a', { dir: '/repo' }], ['p', { dir: '/plain' }]]);
+  const tasks = [
+    { id: 'p-1', projectId: 'p', status: 'active', updatedAt: '1' },
+    { id: 'p-2', projectId: 'p', status: 'active', updatedAt: '2' },
+    { id: 'a-1', projectId: 'a', status: 'active', updatedAt: '3', worktreePath: '/wt/a-1' },
+    { id: 'a-2', projectId: 'a', status: 'planning', updatedAt: '4' },
+  ];
+  const pick = (cycles, max) => (nextTask(tasks, projects, new Map(), new Set(), busyNow(cycles, max)) || {}).id;
+  assert.equal(pick([], 3), 'p-1');
+  assert.equal(pick([{ taskId: 'p-1', dir: '/plain' }], 3), 'a-1'); // p-2 waits for its directory
+  assert.equal(pick([{ taskId: 'p-1', dir: '/plain' }, { taskId: 'a-1', dir: '/wt/a-1' }], 3), 'a-2');
+  assert.equal(pick([{ taskId: 'p-1', dir: '/plain' }, { taskId: 'a-1', dir: '/wt/a-1' }], 2), undefined); // full
+  assert.equal(pick([{ taskId: 'p-1', dir: '/plain' }, { taskId: 'a-1', dir: '/wt/a-1' }, { taskId: 'a-2', dir: '/repo' }], 6), undefined);
 });

@@ -1,6 +1,6 @@
 // What the owner sees and presses: the section navigation, the rail (tasks, projects or agents),
 // the open task (header, buttons, checklist, objective), its thread and the composer.
-import { $, el, when, day, state, app } from './state.js';
+import { $, el, when, day, state, app, liveCycle } from './state.js';
 import { str, progress, clock, ROLES, activationStatus, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID } from './rules.js';
 import { md } from './markdown.js';
 import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
@@ -125,6 +125,8 @@ export function renderRail() {
       const row = el('span', 'row');
       const left = el('span', 'row');
       left.append(badge, el('span', 'id', t.id));
+      // The app that runs the cycle marks the task in the store, so every viewer sees it.
+      if (str(t.cycleStartedAt)) { const live = el('span', 'live', '●'); live.title = 'A cycle is running'; left.append(live); }
       row.append(left, el('span', '', progress(t)));
       btn.append(el('span', 'title', str(t.title) || '(untitled)'), row);
       btn.addEventListener('click', () => select(t.id));
@@ -201,9 +203,8 @@ const ACTIONS = {
 };
 function renderActions(t) {
   const box = $('actions');
-  const cycle = app.cycle;
-  const running = cycle && cycle.taskId === t.id;
-  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${!!cycle}|${running}|${str(t.worktreePath)}`;
+  const running = app.cycles.has(t.id);
+  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${running}|${str(t.worktreePath)}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.replaceChildren();
@@ -212,12 +213,18 @@ function renderActions(t) {
   if (running) {
     const stop = el('button', 'act', 'Stop cycle');
     stop.type = 'button';
-    stop.addEventListener('click', () => stopCycle('stopped'));
+    stop.addEventListener('click', () => stopCycle(t.id, 'stopped'));
     box.append(stop);
-  } else if (app.canRun && !cycle && t.archived !== true && ROLES[t.status]) {
+  } else if (app.canRun && t.archived !== true && ROLES[t.status]) {
     const run = el('button', 'act primary', 'Run');
     run.type = 'button';
-    run.addEventListener('click', () => { held.delete(t.id); runCycle(t.id); });
+    // Other cycles may be running: Run says why when this one cannot start now.
+    run.addEventListener('click', async () => {
+      held.delete(t.id);
+      $('actError').textContent = '';
+      const why = await runCycle(t.id);
+      if (why && state.selected === t.id) $('actError').textContent = why;
+    });
     box.append(run);
   }
   // As in Caretaker: the worktree can go while the task waits; its branch stays.
@@ -256,7 +263,7 @@ async function act(taskId, patch, verb) {
     await updateTask(taskId, { ...patch, updatedAt: now });
     await addMessage({ taskId, type: 'system', role: 'system', content: `${verb} by the owner from the board.`, createdAt: now });
     // Pause is also the stop: a cycle running on this task is killed, as in Caretaker.
-    if (patch.status === 'paused' && app.cycle && app.cycle.taskId === taskId) stopCycle('paused');
+    if (patch.status === 'paused') stopCycle(taskId, 'paused');
   } catch (e) {
     $('actError').textContent = e && e.code === 'invalid_argument' ? 'You cannot change this board.' : 'Not saved. Try again.';
     buttons.forEach((b) => { b.disabled = false; });
@@ -265,13 +272,13 @@ async function act(taskId, patch, verb) {
 
 export function renderCycleLine() {
   const t = state.tasks.find((x) => x.id === state.selected);
-  const cycle = app.cycle;
+  const cycle = t && app.cycles.get(t.id);
   let text = '';
-  if (cycle && t && cycle.taskId === t.id) text = `${cycle.role[0].toUpperCase()}${cycle.role.slice(1)} running · ${clock(Date.now() - cycle.startedAt)} · ${cycle.tools} tool call${cycle.tools === 1 ? '' : 's'}`;
+  if (cycle) text = `${cycle.role[0].toUpperCase()}${cycle.role.slice(1)} running · ${clock(Date.now() - cycle.startedAt)} · ${cycle.tools} tool call${cycle.tools === 1 ? '' : 's'}`;
   else if (t && str(t.cycleStartedAt)) text = `Cycle running since ${when(t.cycleStartedAt)}`;
   if ($('tCycle').textContent !== text) $('tCycle').textContent = text;
 }
-setInterval(() => { renderCycleLine(); if (app.cycle && state.cycleOpen) drawCycle(); }, 1000);
+setInterval(() => { renderCycleLine(); if (app.cycles.size && state.cycleOpen) drawCycle(); }, 1000);
 
 // ---------- a cycle: its card on the thread, and its transcript in the whole pane
 const roleName = (m) => { const role = str(m.cycleRole) || 'cycle'; return `${role[0].toUpperCase()}${role.slice(1)}`; };
@@ -294,7 +301,7 @@ let drawn = '';
 export async function openCycle(m) {
   state.cycleOpen = m;
   drawn = '';
-  const live = app.cycle && app.cycle.sessionId === m.sessionId;
+  const live = liveCycle(m.sessionId);
   if (!live && loaded.sessionId !== m.sessionId) {
     loaded = { sessionId: m.sessionId, events: [], note: 'Reading the transcript…' };
     renderDetail();
@@ -342,7 +349,7 @@ function drawCycle() {
   // The card as the thread has it now: the outcome changes when the cycle ends.
   const m = state.messages.find((x) => x.type === 'cycle' && x.sessionId === (state.cycleOpen || {}).sessionId) || state.cycleOpen;
   if (!m || $('cycleView').hidden) return;
-  const live = app.cycle && app.cycle.sessionId === m.sessionId ? app.cycle : null;
+  const live = liveCycle(m.sessionId) || null;
   const outcome = str(m.cycleOutcome) || 'running';
   $('cvBack').textContent = `← Task #${m.taskId}`;
   $('cvTitle').textContent = `${roleName(m)} cycle`;
@@ -437,7 +444,7 @@ export function select(id) {
     renderThread();
     // A task whose latest cycle is running opens on that cycle, once, as in Caretaker.
     const last = messages.filter((m) => m.type === 'cycle').pop();
-    if (fresh && last && app.cycle && app.cycle.sessionId === last.sessionId) openCycle(last);
+    if (fresh && last && liveCycle(last.sessionId)) openCycle(last);
     fresh = false;
     renderCycleView();
   }, (e) => setNet(`Thread unavailable (${e.code}).`));

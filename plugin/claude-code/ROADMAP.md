@@ -42,7 +42,9 @@ tray, is what remains to see):
    transcripts on disk, and "Open in Claude" opened a cycle's session.)
 2. Of phase 3, still to see in the installed app: push, a failing bootstrap,
    Discard worktree.
-3. Phase 4 below.
+3. See phase 4 in the installed app: two tasks of one git project running
+   side by side.
+4. Phase 5 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
 
@@ -74,13 +76,8 @@ Probed on 2026-12-13 with Claude Code 2.1.337:
 ## Where each phase plugs in
 
 The board's code is split by concern (see the README's Development section).
-Phases 1 to 3 are built; these are the places the others start from.
+Phases 1 to 4 are built; these are the places the others start from.
 
-- **Phase 4.** "One cycle at a time" is the single slot `app.cycle` in
-  `state.js`. It is read by `runCycle`, `stopCycle` and `finishCycle`, by
-  `pump` in `queue.js`, by the buttons and the cycle line in `render.js`, and
-  by `setTray` in `desktop.js`. It becomes a map keyed by directory, and
-  `nextTask` in `rules.js` takes the busy directories as one more argument.
 - **Phase 5.** `data.js` is the only module that talks to the database: the
   planner's envelopes are applied through it.
 
@@ -163,11 +160,32 @@ Left aside, on purpose:
 - A cycle run by the master session in a git project: the skill sends it to
   the app's Run when the task has no worktree yet.
 
-## Phase 4: more than one cycle at a time
+## Phase 4: more than one cycle at a time (built)
 
-- One cycle per directory instead of one per app, with a configurable limit.
-- With worktrees, several tasks of the same project at once.
-- Tray and counters for several cycles.
+- The running cycles are a map by task (`app.cycles`); what may start is the
+  pure `runBlock` in `rules.js`: one cycle per task, one per directory, and at
+  most `settings/board.maxCycles` at once (default 2, up to 6; "Cycles at
+  once" under the task list).
+- A cycle holds its project's directory while it makes its worktree and runs
+  the bootstrap, then only the worktree. So tasks of one git project run side
+  by side, and a project outside git runs one cycle at a time.
+- The queue fills every free slot, skipping what cannot start now. Run on a
+  task says why when it cannot start.
+- The tray lists every running cycle with its own Stop; the task list marks
+  the tasks whose cycle is running.
+- Checked: the rules by tests; in a browser with a fake app, two and three
+  cycles at once, the limit, the busy directory, Stop on one of them, the
+  queue never above the limit; `git.js` with four tasks committing at once in
+  one real repository. Not yet seen in the installed app.
+
+Left aside:
+
+- Git commands of different tasks in one repository are not serialized beyond
+  the first cycle. Git's own locks held in the real-repository check; a lock
+  around `worktree add` / `worktree remove` if one ever fails.
+- A limit per project, or per agent (Caretaker has none either).
+- A cycle run by the master session is not counted: the skill's rule (never
+  two cycles in one directory) is still the master's to keep.
 
 ## Phase 5: the external planner
 

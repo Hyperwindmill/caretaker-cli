@@ -131,9 +131,18 @@ Caretaker does, with its own git commands (the agent never commits):
 A project outside a git repository works in its directory, as before. There is
 no Docker isolation, and the app does not clone or pull a repository for you.
 
+**Several cycles at once.** The app runs up to **Cycles at once** cycles
+together (under the task list; 2 unless you change it, 6 at most). Never two on
+the same task, and never two in the same directory: tasks of a git project run
+side by side, each in its own worktree (a task's first cycle waits for a
+sibling that is still making its worktree), while a project outside git runs
+one cycle at a time. Run on a task tells you why when it cannot start now. The
+tray menu lists every running cycle, each with its own Stop, and the task list
+marks the tasks whose cycle is running.
+
 With **Auto-run** on (the switch at the bottom of the task list, or in the tray
-menu), the app does not wait for Run: whenever it is free it takes the runnable
-task that has waited longest. A cycle that fails, runs out of time or leaves no
+menu), the app does not wait for Run: whenever it has a free slot it takes the
+runnable task that has waited longest, among those that can start. A cycle that fails, runs out of time or leaves no
 note blocks its task, so nothing is retried in a loop; a cycle you stop by hand
 leaves its task alone until you press Run on it.
 

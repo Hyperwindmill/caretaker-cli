@@ -36,19 +36,18 @@ let traySig = null; // null until the first set: an empty signature is a real st
 export async function setTray() {
   const desktop = app.desktop;
   if (!desktop || !desktop.tray) return;
-  const cycle = app.cycle;
+  const cycles = [...app.cycles.values()];
   const autoRun = app.autoRun;
-  const sig = `${cycle ? `${cycle.taskId}|${cycle.role}` : ''}|${autoRun}`;
+  const sig = `${cycles.map((c) => `${c.taskId}|${c.role}`).join(',')}|${autoRun}`;
   if (sig === traySig) return;
   const menu = [
     { label: 'Open Caretaker tasks', click: () => desktop.window.show().catch(() => {}) },
     { type: 'separator' },
-    cycle ? { label: `${cycle.role} running on ${cycle.taskId}`, enabled: false } : { label: 'No cycle running', enabled: false },
-    ...(cycle ? [{ label: 'Stop cycle', click: () => stopCycle('stopped') }] : []),
+    ...(cycles.length ? cycles.map((c) => ({ label: `${c.role} running on ${c.taskId}`, submenu: [{ label: 'Stop cycle', click: () => stopCycle(c.taskId, 'stopped') }] })) : [{ label: 'No cycle running', enabled: false }]),
     { label: 'Run tasks automatically', type: 'checkbox', checked: autoRun, click: () => setAuto(!app.autoRun) },
   ];
   try {
-    await desktop.tray.set({ icon: appIcon(64, !!cycle), iconIsTemplate: false, toolTip: cycle ? `Cycle running on ${cycle.taskId}` : 'Caretaker tasks', menu });
+    await desktop.tray.set({ icon: appIcon(64, cycles.length > 0), iconIsTemplate: false, toolTip: cycles.length > 1 ? `${cycles.length} cycles running` : cycles.length ? `Cycle running on ${cycles[0].taskId}` : 'Caretaker tasks', menu });
     traySig = sig;
   } catch (e) {
     // No tray here: the window stays the only way in. Say why, once, where the owner can see it.

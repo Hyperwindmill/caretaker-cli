@@ -351,13 +351,35 @@ export function cycleEnd(done, task, error, now, ran) {
   return { message, card, patch, after, goOn: !!(goOn && ROLES[after.status]), broken: !!broken, failed: !!error };
 }
 
+// ---------- several cycles at once
+// One cycle per task and per directory, up to a limit the owner sets. A cycle holds its project's
+// directory while its worktree is made ready, then only the worktree: so tasks of one git project
+// run side by side, each in its own worktree, and a project that works in place runs one at a time.
+export const DEFAULT_MAX_CYCLES = 2;
+export const MAX_CYCLES_CAP = 6;
+export const maxCycles = (settings) => { const n = Number((settings || {}).maxCycles); return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_CYCLES_CAP) : DEFAULT_MAX_CYCLES; };
+// The directory a cycle on this task takes when it starts: its worktree once it has one, else the
+// project's (where a first cycle makes the worktree, or where a project outside git works).
+export const holdDir = (task, project) => str(task.worktreePath) || str((project || {}).dir);
+// What the running cycles hold: `cycles` are { taskId, dir }.
+export const busyNow = (cycles, max = Infinity) => ({ tasks: new Set(cycles.map((c) => c.taskId)), dirs: new Set(cycles.map((c) => str(c.dir))), full: cycles.length >= max, count: cycles.length });
+// Why a cycle on this task cannot start now, or ''.
+export function runBlock(task, project, busy) {
+  if (busy.tasks.has(task.id)) return 'A cycle is already running on this task.';
+  if (busy.full) return `${busy.count} cycle${busy.count === 1 ? ' is' : 's are'} running, which is the limit set under the task list.`;
+  if (busy.dirs.has(holdDir(task, project))) return 'Another cycle is working in this project\'s directory. It can start when that one ends, or, in a git project, once that one has its worktree.';
+  return '';
+}
+
 // ---------- the queue
 // The task the queue takes next. `pending` maps a task id to the patch a cycle just wrote and the
 // snapshot does not show yet; `held` are the tasks the queue skips until the owner presses Run.
-export function nextTask(tasks, projects, pending, held) {
+// `busy` is what the running cycles hold (see busyNow): the queue never takes what Run would refuse.
+export function nextTask(tasks, projects, pending, held, busy = busyNow([])) {
   return tasks
     .map((t) => (pending.has(t.id) ? { ...t, ...pending.get(t.id) } : t))
     .filter((t) => ROLES[t.status] && t.archived !== true && !held.has(t.id) && str((projects.get(str(t.projectId)) || {}).dir))
+    .filter((t) => !runBlock(t, projects.get(str(t.projectId)), busy))
     // The task untouched for longest goes first, so tasks take turns.
     .sort((a, b) => str(a.updatedAt).localeCompare(str(b.updatedAt)))[0];
 }

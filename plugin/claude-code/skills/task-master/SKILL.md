@@ -118,12 +118,14 @@ and never changes.
 ### `settings/board`
 
 ```json
-{ "autoRun": true, "updatedAt": "…" }
+{ "autoRun": true, "maxCycles": 2, "updatedAt": "…" }
 ```
 
-With `autoRun` on, the installed app takes the next runnable task by itself
-whenever it is free: the `planning`, `active` or `reviewing` task, not
-archived, that has gone longest without an update. The owner switches it from
+The installed app runs up to `maxCycles` cycles at once (2 when unset, 6 at
+most), never two on one task or in one directory. With `autoRun` on, it takes
+the next runnable task by itself whenever it has a free slot: the `planning`,
+`active` or `reviewing` task, not archived, that has gone longest without an
+update. Write the document whole: `set` replaces it. The owner switches it from
 the board or the tray. Change it only when the owner asks. So with it on,
 activating a task is enough to have it worked on.
 
