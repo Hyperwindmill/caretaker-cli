@@ -1,5 +1,15 @@
 # caretaker-cli
 
+## 0.45.0
+
+### Minor Changes
+
+- db5d914: `caretaker-cli run --read-only --sdd`: a read-only run that may still write Markdown files, the planner's SDD mode. The caretaker-tasks board uses it for a project's "Specs while planning", and now also builds a Dockerfile given as a project's image.
+
+### Patch Changes
+
+- fe9ed39: Orchestration protocol: the `version` sent at registration is documented, with the `-tasks` suffix the caretaker-tasks board uses. The board now speaks the protocol and serves the same project and task routes; a test keeps its copy of the API description current.
+
 ## 0.44.0
 
 ### Minor Changes
