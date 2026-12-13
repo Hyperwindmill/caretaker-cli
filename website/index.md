@@ -76,4 +76,16 @@ Write an objective and a checklist. A planner proposes the approach, a developer
 
 ![A task with its checklist, plan, handoff and review](/screenshots/task.png)
 
+<div class="home-callout">
+
+### Already at home in Claude desktop? Bring the tasks with you.
+
+The same plan, develop and review flow as a plugin for the Claude desktop app, with no caretaker to install: a task board that lives next to your sessions, runs each task on its own branch, and can take work from the same remote planner.
+
+[Meet the task board →](/guide/integrations/tasks-board){.home-callout-link}
+
+![The caretaker task board in the Claude desktop app](/screenshots/tasks-board.png)
+
+</div>
+
 </div>
