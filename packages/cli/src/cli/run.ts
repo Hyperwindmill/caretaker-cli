@@ -36,9 +36,10 @@ export interface RunOptions {
  * What `--read-only` and `--unattended` mean for each kind of agent. They are
  * the same rules the autonomous task cycles use (planner / developer), so a
  * headless caller gets one behaviour whatever the agent's provider:
- * - read-only: native agents lose the writing tools and `bash`
- *   (`filterPlannerTools`); claude-code runs in `dontAsk` with a read
- *   allowlist; ACP auto-denies the mutating kinds. Wins over `--unattended`.
+ * - read-only: native agents lose the writing tools, `bash`
+ *   (`filterPlannerTools`) and `invoke_agent`; claude-code runs in `dontAsk` with a read
+ *   allowlist; ACP auto-denies the mutating kinds it is asked about (an agent
+ *   whose own mode never asks is not confined). Wins over `--unattended`.
  * - unattended: claude-code runs with `bypassPermissions` and ACP auto-allows,
  *   since nobody can answer a prompt. Native agents never prompt in `run`.
  * Neither: the agent's own configuration, as before.
@@ -52,7 +53,10 @@ export function runModeExtras(opts: { readOnly?: boolean; unattended?: boolean }
     return {
       claudeCode: claudeCodeTaskExtras({ planning: true, sdd: false }),
       acp: { mode: 'planner' },
-      filterTools: (tools) => filterPlannerTools(tools),
+      // `invoke_agent` goes too: a sub-agent resolves its own tools from the agent's
+      // configuration, unfiltered, so it would write on the read-only agent's behalf
+      // (seen in a real run).
+      filterTools: (tools) => filterPlannerTools(tools).filter((t) => t.name !== 'invoke_agent'),
     };
   }
   if (opts.unattended) {
