@@ -339,6 +339,7 @@ test('a task has a branch and a worktree of its own', () => {
   // The branch a task already has survives a change of title.
   assert.equal(taskBranch({ id: 'web-3', title: 'New title', branch: 'caretaker/task-web-3-old' }), 'caretaker/task-web-3-old');
   assert.equal(worktreePath('/home/me/', 'web-3'), '/home/me/.caretaker-tasks/worktrees/web-3');
+  assert.equal(worktreePath('C:\\Users\\me\\', 'web-3'), 'C:\\Users\\me/.caretaker-tasks/worktrees/web-3');
   assert.equal(workDir('/w/web-3', ''), '/w/web-3');
   assert.equal(workDir('/w/web-3', 'packages/app/'), '/w/web-3/packages/app');
   assert.equal(commitMessage({ id: 'web-3', title: ' Fix\nthe page ' }), 'chore(auto): Fix the page');
