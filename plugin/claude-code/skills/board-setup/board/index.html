@@ -9,6 +9,11 @@
 <link rel="stylesheet" href="board.css">
 </head>
 <body>
+<nav id="nav" aria-label="Sections">
+  <a href="#tasks" data-screen="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span>Tasks</span></a>
+  <a href="#projects" data-screen="projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Projects</span></a>
+  <a href="#agents" data-screen="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13v2M15 13v2M2 13v3M22 13v3"/></svg><span>Agents</span></a>
+</nav>
 <nav id="rail" aria-label="Tasks">
   <header>
     <img id="logo" src="logo.png" alt="" width="34" height="26">
@@ -20,25 +25,26 @@
     <div id="appBar" hidden><p id="appText"></p><button class="act primary" id="appBtn" type="button"></button></div>
     <button class="link" id="showArchived" type="button" hidden aria-pressed="false">Show archived</button>
     <button class="link" id="autoBtn" type="button" hidden aria-pressed="false"></button>
-    <button class="link" id="newProject" type="button">New project</button>
+    <button class="link" id="newProject" type="button" hidden>New project</button>
+    <button class="link" id="newAgent" type="button" hidden>New agent</button>
     <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
   </div>
 </nav>
 <div id="view">
   <p class="empty" id="viewEmpty">Select a task to see its checklist and handoff notes.</p>
-  <form id="projectForm" hidden>
+  <form id="projectForm" class="form" hidden>
     <h2 id="pfTitle"></h2>
     <label for="pSlug">Id<input id="pSlug" autocomplete="off" spellcheck="false"><small>Lowercase letters, digits and hyphens. It starts every task id and cannot change later.</small></label>
     <label for="pName">Name<input id="pName" autocomplete="off"></label>
     <label for="pDir">Directory<input id="pDir" autocomplete="off" spellcheck="false"><small>Absolute path of the folder the cycles work in.</small></label>
     <fieldset>
-      <legend>Phases and models</legend>
+      <legend>Phases and agents</legend>
       <label class="check"><input id="pPlanning" type="checkbox"> Plan first: a read-only planner writes the plan before any work</label>
       <label class="check"><input id="pReview" type="checkbox"> Review before done: an independent reviewer passes the work or sends it back</label>
-      <label for="pPlanModel">Planner<select id="pPlanModel"></select></label>
-      <label for="pModel">Developer<select id="pModel"></select></label>
-      <label for="pRevModel">Reviewer<select id="pRevModel"></select></label>
-      <small id="pModelHelp"></small>
+      <label for="pPlanAgent">Planner<select id="pPlanAgent"></select></label>
+      <label for="pAgent">Developer<select id="pAgent"></select></label>
+      <label for="pRevAgent">Reviewer<select id="pRevAgent"></select></label>
+      <small id="pAgentHelp"></small>
     </fieldset>
     <label for="pMode">What the developer may do
       <select id="pMode">
@@ -50,6 +56,13 @@
     </label>
     <label for="pMax">Time budget per cycle, in seconds<input id="pMax" inputmode="numeric" autocomplete="off" placeholder="900"></label>
     <div class="bar"><button class="act primary" id="pSave" type="submit">Save project</button><button class="act" id="pCancel" type="button">Cancel</button><span id="pError" role="alert"></span></div>
+  </form>
+  <form id="agentForm" class="form" hidden>
+    <h2 id="afTitle"></h2>
+    <label for="aName">Name<input id="aName" autocomplete="off"></label>
+    <label for="aModel">Model<select id="aModel"></select><small id="aModelHelp"></small></label>
+    <label for="aPrompt">Instructions<textarea id="aPrompt" spellcheck="false"></textarea><small>Added to every cycle this agent runs, on top of what the cycle is told about its task and its role.</small></label>
+    <div class="bar"><button class="act primary" id="aSave" type="submit">Save agent</button><button class="act" id="aCancel" type="button">Cancel</button><span id="aError" role="alert"></span><button class="act" id="aDelete" type="button" hidden>Delete</button></div>
   </form>
   <div id="head" hidden>
     <h2 id="tTitle"></h2>

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, activationStatus, reviewRound, extraModels, BASE_MODELS,
-  cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask,
+  cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
 } from '../skills/board-setup/board/rules.js';
 
 test('the status picks the role', () => {
@@ -68,6 +68,30 @@ test('the command line: permission mode for the developer, allowlists for the ot
   assert.equal(runSeconds({}), 900);
   assert.equal(runSeconds({ maxRunSeconds: 0 }), 900);
   assert.equal(runSeconds({ maxRunSeconds: 60 }), 60);
+});
+
+test('the role picks the agent: its own, else the developer one, else none', () => {
+  const agents = new Map([['d', { name: 'Dev' }], ['r', { name: 'Rev' }]]);
+  const project = { agentId: 'd', plannerAgentId: 'gone', reviewerAgentId: 'r' };
+  assert.equal(roleAgent('developer', project, agents).name, 'Dev');
+  assert.equal(roleAgent('planner', project, agents).name, 'Dev');
+  assert.equal(roleAgent('reviewer', project, agents).name, 'Rev');
+  assert.equal(roleAgent('reviewer', { reviewerAgentId: '', agentId: 'gone' }, agents), null);
+  assert.equal(roleAgent('developer', { reviewerAgentId: 'r' }, agents), null);
+});
+
+test('the command line with an agent: its model and instructions, not the project\'s old models', () => {
+  const project = { model: 'opus', plannerModel: 'haiku' };
+  const line = cycleCommand('planner', project, { model: 'sonnet', prompt: "  Be brief. Don't guess.  " });
+  assert.match(line, /'Grep' --model 'sonnet' --append-system-prompt 'Be brief\. Don'\\''t guess\.' --json-schema/);
+  const bare = cycleCommand('developer', project, { model: '', prompt: ' ' });
+  assert.doesNotMatch(bare, /--model|--append-system-prompt/);
+  assert.match(cycleCommand('planner', project, null), /--model 'haiku'/);
+});
+
+test('the thread label names the agent when there is one', () => {
+  const end = cycleEnd(cyc({ agentName: 'Careful dev', result: result({ handoff: 'h', status: 'active' }) }), task, '', 'NOW', '');
+  assert.equal(end.message.agentLabel, 'Careful dev · m');
 });
 
 test('planner outcomes', () => {

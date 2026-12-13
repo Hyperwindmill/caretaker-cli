@@ -59,7 +59,7 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: 68px 260px minmax(0, 1fr); }
 [hidden] { display: none !important; }
 .label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0; }
 .empty { color: var(--muted); margin: 0; }
@@ -75,6 +75,14 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 [data-status="done"] { --st: #3b82f6; }
 .badge { display: inline-block; font-size: 10px; font-weight: 700; color: #fff; background: var(--st); padding: 1px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
 [data-status="paused"].badge { color: #1c1917; }
+
+/* Section navigation, as in the Caretaker web GUI: one narrow column of icon-and-label buttons. */
+#nav { background: var(--panel); border-right: 1px solid var(--line); padding: 14px 6px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+#nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border: 1px solid transparent; border-radius: 10px; font-size: 10px; font-weight: 600; color: var(--muted); text-decoration: none; }
+#nav a:hover { color: var(--text); background: var(--bubble); border-color: var(--line); }
+#nav a[aria-current="page"] { color: var(--blue); background: var(--blue-soft); border-color: oklch(0.55 0.22 250 / 0.35); }
+#nav a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+#nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 #rail { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 10px; display: flex; flex-direction: column; gap: 18px; min-height: 0; }
 #rail header { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
@@ -109,22 +117,24 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #head { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 #head h2 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
 #head .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
-#projectForm { grid-row: 1 / -1; padding: 24px; display: flex; flex-direction: column; gap: 16px; max-width: 560px; overflow-y: auto; }
-#projectForm h2 { font-size: 16px; font-weight: 600; margin: 0; }
-#projectForm label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
-#projectForm input, #projectForm select { font: 14px var(--font-sans); font-weight: 400; color: var(--text); background: var(--bubble); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
-#projectForm input:focus, #projectForm select:focus { outline: none; border-color: var(--blue); box-shadow: var(--glow); }
-#projectForm input:disabled { opacity: 0.6; }
+.form { grid-row: 1 / -1; padding: 24px; display: flex; flex-direction: column; gap: 16px; max-width: 560px; overflow-y: auto; }
+.form h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
+.form input, .form select, .form textarea { font: 14px var(--font-sans); font-weight: 400; color: var(--text); background: var(--bubble); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.form input:focus, .form select:focus, .form textarea:focus { outline: none; border-color: var(--blue); box-shadow: var(--glow); }
+.form input:disabled { opacity: 0.6; }
 /* The native list ignores the translucent field background: give its rows solid colours. */
-#projectForm fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-#projectForm legend { font-size: 12px; font-weight: 600; padding: 0 6px; }
-#projectForm label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; font-size: 13px; }
-#projectForm label.check input { accent-color: var(--blue); }
-#projectForm option { background: var(--panel); color: var(--text); }
-#projectForm small { font-weight: 400; color: var(--muted); }
-#projectForm code { font-family: var(--font-mono); color: var(--cyan); }
-#projectForm .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#pError { font-size: 12px; color: #f97316; }
+.form fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.form legend { font-size: 12px; font-weight: 600; padding: 0 6px; }
+.form label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; font-size: 13px; }
+.form label.check input { accent-color: var(--blue); }
+.form option { background: var(--panel); color: var(--text); }
+.form small { font-weight: 400; color: var(--muted); }
+.form code { font-family: var(--font-mono); color: var(--cyan); }
+.form .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.form textarea { min-height: 180px; resize: vertical; line-height: 1.5; }
+#pError, #aError { font-size: 12px; color: #f97316; }
+#aDelete { margin-left: auto; }
 .project .label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .project .none { font-size: 12px; color: var(--muted); padding: 0 10px; margin: 0; }
 #actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
@@ -176,6 +186,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 @media (max-width: 900px) {
   html, body { height: auto; min-height: 100%; }
   body { grid-template-columns: minmax(0, 1fr); }
+  #nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; }
+  #nav a { flex-direction: row; padding: 6px 10px; font-size: 12px; }
   #rail { border-right: 0; border-bottom: 1px solid var(--line); max-height: 38vh; }
   #body { grid-template-columns: minmax(0, 1fr); }
   #side { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }

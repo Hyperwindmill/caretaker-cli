@@ -3,7 +3,7 @@
 import { state, app } from './state.js';
 import { byCreated } from './rules.js';
 
-// Connects and subscribes. `on`: { net(text), projects(), tasks(live), settings() }, called after
+// Connects and subscribes. `on`: { net(text), projects(), agents(), tasks(live), settings() }, called after
 // `state` / `app.autoRun` are updated; `live` is true when the store itself answered, not a cache.
 export async function connect(on) {
   const slow = setTimeout(() => on.net('The board data cannot be reached yet.'), 10000);
@@ -14,6 +14,10 @@ export async function connect(on) {
     state.projects = new Map(snap.docs.map((d) => [d.id, d.data() || {}]));
     on.projects();
   }, fail);
+  app.db.collection('agents').onSnapshot((snap) => {
+    state.agents = new Map(snap.docs.map((d) => [d.id, d.data() || {}]));
+    on.agents();
+  }, () => {});
   app.db.collection('tasks').onSnapshot((snap) => {
     state.tasks = snap.docs.map((d) => ({ ...(d.data() || {}), id: d.id }));
     const live = !snap.metadata.fromCache;
@@ -39,4 +43,6 @@ export function watchMessages(taskId, onMessages, onError) {
 export const updateTask = (taskId, patch) => app.db.doc(`tasks/${taskId}`).update(patch);
 export const addMessage = (message) => app.db.collection('messages').add(message);
 export const saveProject = (slug, fields, creating) => (creating ? app.db.doc(`projects/${slug}`).set({ ...fields, nextTaskSeq: 1 }) : app.db.doc(`projects/${slug}`).update(fields));
+export const saveAgent = (id, fields, creating) => (creating ? app.db.doc(`agents/${id}`).set(fields) : app.db.doc(`agents/${id}`).update(fields));
+export const deleteAgent = (id) => app.db.doc(`agents/${id}`).delete();
 export const saveAutoRun = (on) => app.db.doc('settings/board').set({ autoRun: on, updatedAt: new Date().toISOString() });

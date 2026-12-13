@@ -1,5 +1,5 @@
-// What the owner sees and presses: the task rail, the open task (header, buttons, checklist,
-// objective), its thread and the composer.
+// What the owner sees and presses: the section navigation, the rail (tasks, projects or agents),
+// the open task (header, buttons, checklist, objective), its thread and the composer.
 import { $, el, when, day, state, app } from './state.js';
 import { str, progress, clock, ROLES, activationStatus } from './rules.js';
 import { md } from './markdown.js';
@@ -7,6 +7,7 @@ import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
 import { runCycle, stopCycle } from './cycle.js';
 import { held } from './queue.js';
 import { openProject } from './project-form.js';
+import { openAgent } from './agents.js';
 
 const MARK = { pending: '', in_progress: '', done: '✓', skipped: '–' };
 let stopThread = null;
@@ -14,6 +15,25 @@ let stopThread = null;
 export function setNet(text) { $('net').textContent = text; }
 // The logo is a separate file of the artifact: without it the wordmark stands alone.
 $('logo').addEventListener('error', () => { $('logo').hidden = true; });
+
+// ---------- navigation: three screens of one page. The screen is the URL's hash, so a reload
+// and a copied link keep it ("settings" and a few other names are reserved by claude.ai).
+const SCREENS = ['tasks', 'projects', 'agents'];
+export function go(screen) {
+  state.screen = SCREENS.includes(screen) ? screen : 'tasks';
+  for (const a of $('nav').querySelectorAll('a')) {
+    if (a.dataset.screen === state.screen) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  renderRail();
+  renderDetail();
+}
+export function startNav() {
+  const fromHash = () => go(location.hash.slice(1));
+  addEventListener('hashchange', fromHash);
+  // The click sets the screen itself: the hash is a convenience and may not be kept everywhere.
+  for (const a of $('nav').querySelectorAll('a')) a.addEventListener('click', () => go(a.dataset.screen));
+  fromHash();
+}
 
 const visibleTasks = () => state.tasks.filter((t) => state.showArchived || t.archived !== true);
 // Keep the open task among the listed ones: an archived task leaves the view with the list,
@@ -25,16 +45,55 @@ export function keepSelection() {
   select(latest ? latest.id : null);
 }
 
+// A rail entry of the Projects and Agents screens: a title over one line of detail.
+function entry(title, id, detail, current, onClick) {
+  const btn = el('button', 'task');
+  btn.type = 'button';
+  if (current) btn.setAttribute('aria-current', 'true');
+  const row = el('span', 'row');
+  row.append(el('span', 'id', id), el('span', '', detail));
+  btn.append(el('span', 'title', title), row);
+  btn.addEventListener('click', onClick);
+  const li = el('li');
+  li.append(btn);
+  return li;
+}
+function renderEntries(rail, tail, label, items, emptyText) {
+  $('railEmpty').textContent = emptyText;
+  $('railEmpty').hidden = items.length > 0;
+  if (!items.length) return;
+  const box = el('div', 'project');
+  box.append(el('p', 'label', label));
+  const list = el('ul');
+  list.append(...items);
+  box.append(list);
+  rail.insertBefore(box, tail);
+}
+
 export function renderRail() {
   const rail = $('rail');
   rail.querySelectorAll('.project').forEach((n) => n.remove());
   const tail = $('railFoot');
   const archived = state.tasks.filter((t) => t.archived === true).length;
+  $('newProject').hidden = state.screen !== 'projects';
+  $('newAgent').hidden = state.screen !== 'agents';
+  $('autoBtn').hidden = !app.canRun || state.screen !== 'tasks';
+  if (state.screen !== 'tasks') {
+    $('showArchived').hidden = true;
+    if (state.screen === 'projects') {
+      renderEntries(rail, tail, 'Projects', [...state.projects].sort((a, b) => a[0].localeCompare(b[0])).map(([slug, project]) =>
+        entry(str(project.name) || slug, slug, str(project.dir), state.editing === slug, () => openProject(slug))), 'No projects yet. Add one below.');
+    } else {
+      renderEntries(rail, tail, 'Agents', [...state.agents].map(([id, agent]) => [id, agent, str(agent.name) || id]).sort((a, b) => a[2].localeCompare(b[2])).map(([id, agent, name]) =>
+        entry(name, str(agent.model) || 'default model', '', state.agentEditing === id, () => openAgent(id))), 'No agents yet. Add one below.');
+    }
+    return;
+  }
   $('showArchived').hidden = archived === 0;
   $('showArchived').textContent = state.showArchived ? 'Hide archived' : `Show archived (${archived})`;
   $('showArchived').setAttribute('aria-pressed', String(state.showArchived));
   const visible = visibleTasks();
-  $('railEmpty').textContent = 'No projects yet. Add one below, then ask the master session for a task.';
+  $('railEmpty').textContent = 'No projects yet. Add one in Projects, then ask the master session for a task.';
   $('railEmpty').hidden = visible.length > 0 || state.projects.size > 0;
   const groups = new Map([...state.projects.keys()].map((id) => [id, []]));
   for (const t of visible) {
@@ -50,7 +109,7 @@ export function renderRail() {
       const edit = el('button', 'link', 'Edit');
       edit.type = 'button';
       edit.setAttribute('aria-label', `Edit project ${projectId}`);
-      edit.addEventListener('click', () => openProject(projectId));
+      edit.addEventListener('click', () => { location.hash = 'projects'; go('projects'); openProject(projectId); });
       head.append(edit);
     }
     box.append(head);
@@ -84,10 +143,14 @@ $('showArchived').addEventListener('click', () => {
 });
 
 export function renderDetail() {
-  const editing = state.editing !== null;
-  const t = editing ? null : state.tasks.find((x) => x.id === state.selected);
-  $('projectForm').hidden = !editing;
-  $('viewEmpty').hidden = editing || !!t;
+  const screen = state.screen;
+  const t = screen === 'tasks' ? state.tasks.find((x) => x.id === state.selected) : null;
+  const form = (screen === 'projects' && state.editing !== null) || (screen === 'agents' && state.agentEditing !== null);
+  $('projectForm').hidden = !(screen === 'projects' && state.editing !== null);
+  $('agentForm').hidden = !(screen === 'agents' && state.agentEditing !== null);
+  $('viewEmpty').textContent = screen === 'tasks' ? 'Select a task to see its checklist and handoff notes.'
+    : screen === 'projects' ? 'Select a project to change it, or add one.' : 'Select an agent to change it, or add one. A project picks an agent for each role.';
+  $('viewEmpty').hidden = form || !!t;
   $('head').hidden = !t;
   $('body').hidden = !t;
   $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);
@@ -219,7 +282,6 @@ function renderThread() {
 }
 
 export function select(id) {
-  if (state.editing !== null && id) { state.editing = null; renderDetail(); }
   if (state.selected === id) return;
   state.selected = id;
   state.messages = [];

@@ -49,6 +49,16 @@ export function extraModels(config, models) {
     .map((m) => [m.value, str(m.label).slice(0, 40) || m.value]);
 }
 
+// ---------- agents
+// Who runs a role's cycles: the project's agent for that role, else its developer agent, else none
+// (a deleted agent falls through). `agents` maps an agent id to its document.
+export function roleAgent(role, project, agents) {
+  const ids = role === 'developer' ? [project.agentId] : [project[`${role}AgentId`], project.agentId];
+  for (const id of ids) if (str(id) && agents.has(id)) return agents.get(id);
+  return null;
+}
+export const MAX_AGENT_PROMPT = 20000;
+
 // ---------- activation
 // As in Caretaker: a task with planning on and no plan yet starts in planning, not in active.
 export function activationStatus(project, messages) {
@@ -102,13 +112,18 @@ export function cyclePrompt(role, task, messages, round) {
 // ---------- how a cycle is launched
 // The shell line of one cycle, run through `bash -lc` in the project's directory.
 // ponytail: bash -lc for the login PATH, so Linux and macOS only; a cmd.exe line when Windows matters.
-export function cycleCommand(role, project) {
-  const picked = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
+// `agent` is the role's agent (see roleAgent) or null: it brings the model and its own
+// instructions. Without one, the models an older board saved on the project still apply.
+export function cycleCommand(role, project, agent) {
+  const legacy = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
+  const picked = agent ? str(agent.model) : legacy;
   const model = MODEL_OK.test(picked) ? ` --model ${sq(picked)}` : '';
+  const brief = agent ? str(agent.prompt).trim().slice(0, MAX_AGENT_PROMPT) : '';
+  const extra = brief ? ` --append-system-prompt ${sq(brief)}` : '';
   const mode = MODES.includes(project.permissionMode) ? project.permissionMode : 'acceptEdits';
   const tools = role === 'reviewer' ? [...READ_TOOLS, ...GIT_READ_TOOLS] : READ_TOOLS;
   const access = role === 'developer' ? `--permission-mode ${mode}` : `--permission-mode dontAsk --allowedTools ${tools.map(sq).join(' ')}`;
-  return `exec claude -p --output-format stream-json --verbose --no-session-persistence ${access}${model} --json-schema ${sq(JSON.stringify(SCHEMAS[role]))}`;
+  return `exec claude -p --output-format stream-json --verbose --no-session-persistence ${access}${model}${extra} --json-schema ${sq(JSON.stringify(SCHEMAS[role]))}`;
 }
 export const runSeconds = (project) => (Number(project.maxRunSeconds) > 0 ? Number(project.maxRunSeconds) : DEFAULT_RUN_SECONDS);
 
@@ -139,7 +154,7 @@ export function cycleOutcome(role, out, round, reviewOn, tail) {
 }
 
 // Everything a finished cycle writes, however it ended (on its own, stopped, timed out, failed).
-// `done` is the cycle record ({ taskId, role, chain, startStatus, round, reviewOn, result, model, why }),
+// `done` is the cycle record ({ taskId, role, agentName, chain, startStatus, round, reviewOn, result, model, why }),
 // `task` the task as the board shows it now (may be missing), `error` the launch or exit error,
 // `ran` the elapsed time as text. Returns the thread message, the task patch, the task after the
 // patch, whether the same Run goes on with another cycle, and whether the cycle broke or failed.
@@ -180,7 +195,7 @@ export function cycleEnd(done, task, error, now, ran) {
     after = { ...task, ...patch };
   }
   const type = outcome ? outcome.type : 'system';
-  const message = { taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel: `${done.role} · ${done.model || 'claude'}`, content: content.slice(0, 100000), createdAt: now };
+  const message = { taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel: `${done.agentName || done.role} · ${done.model || 'claude'}`, content: content.slice(0, 100000), createdAt: now };
   return { message, patch, after, goOn: !!(goOn && ROLES[after.status]), broken: !!broken, failed: !!error };
 }
 

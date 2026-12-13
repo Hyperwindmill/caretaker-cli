@@ -2,15 +2,17 @@
 // the store is redrawn and offered to the queue here.
 import { app } from './state.js';
 import { connect } from './data.js';
-import { renderRail, renderDetail, keepSelection, setNet } from './render.js';
+import { renderRail, renderDetail, keepSelection, setNet, startNav } from './render.js';
 import { releaseInterrupted } from './cycle.js';
 import { pump, renderAuto, settlePending } from './queue.js';
 import { startDesktop, setTray } from './desktop.js';
 
+startNav();
 startDesktop();
 connect({
   net: setNet,
   projects: renderRail,
+  agents: renderRail,
   tasks(live) {
     settlePending();
     if (live) { app.confirmed = true; releaseInterrupted(); }

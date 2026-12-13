@@ -3,7 +3,7 @@
 // writes back what the agent reports. What is said and decided lives in rules.js; this module
 // launches, watches, stops and saves.
 import { $, state, app } from './state.js';
-import { str, clock, ROLES, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds } from './rules.js';
+import { str, clock, ROLES, roleAgent, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds } from './rules.js';
 import { taskMessages, updateTask, addMessage } from './data.js';
 import { renderDetail } from './render.js';
 import { pump, held, pending } from './queue.js';
@@ -20,7 +20,8 @@ export async function runCycle(taskId, chain = 0, next = null) {
   const project = state.projects.get(str(task.projectId)) || {};
   $('actError').textContent = '';
   if (!str(project.dir)) { $('actError').textContent = 'This project has no directory: set one in the project form.'; return; }
-  const cycle = { taskId, role, chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null };
+  const agent = roleAgent(role, project, state.agents);
+  const cycle = { taskId, role, agentName: agent ? str(agent.name) : '', chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null };
   app.cycle = cycle;
   renderDetail();
   try {
@@ -28,7 +29,7 @@ export async function runCycle(taskId, chain = 0, next = null) {
     const messages = await taskMessages(taskId);
     cycle.round = reviewRound(messages);
     await updateTask(taskId, { cycleStartedAt: new Date().toISOString() });
-    const proc = app.desktop.childProcess.spawn('bash', ['-lc', cycleCommand(role, project)], { cwd: project.dir });
+    const proc = app.desktop.childProcess.spawn('bash', ['-lc', cycleCommand(role, project, agent)], { cwd: project.dir });
     cycle.proc = proc;
     let buffer = '';
     let errors = '';

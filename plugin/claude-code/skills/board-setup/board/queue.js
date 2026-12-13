@@ -17,7 +17,7 @@ export function pump() {
   if (task) runCycle(task.id, 0, task);
 }
 export function renderAuto() {
-  $('autoBtn').hidden = !app.canRun;
+  $('autoBtn').hidden = !app.canRun || state.screen !== 'tasks';
   $('autoBtn').textContent = app.autoRun ? 'Auto-run is on' : 'Auto-run is off';
   $('autoBtn').setAttribute('aria-pressed', String(app.autoRun));
 }

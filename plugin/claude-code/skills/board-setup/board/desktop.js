@@ -2,7 +2,7 @@
 // and notifies. Everything here is absent in a browser view, where `app.desktop` stays null.
 import { $, app } from './state.js';
 import { renderDetail } from './render.js';
-import { readModels } from './project-form.js';
+import { readModels } from './agents.js';
 import { stopCycle, releaseInterrupted } from './cycle.js';
 import { renderAuto, setAuto } from './queue.js';
 
