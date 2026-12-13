@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, activationStatus, reviewRound, extraModels, BASE_MODELS,
+  ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, byCreated, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   maxCycles, busyNow, runBlock, holdDir,
   parseAnswer, caretakerResult, caretakerAgents,
@@ -12,6 +12,15 @@ import {
 
 test('the status picks the role', () => {
   assert.deepEqual(ROLES, { planning: 'planner', active: 'developer', reviewing: 'reviewer' });
+});
+
+test('byCreated sorts messages oldest first, one with no createdAt before the others', () => {
+  const a = { id: 'a', createdAt: '2026-01-01T10:00:00.000Z' };
+  const b = { id: 'b', createdAt: '2026-01-02T09:30:00.000Z' };
+  const c = { id: 'c', createdAt: '2026-03-15T08:00:00.000Z' };
+  assert.deepEqual([c, a, b].sort(byCreated), [a, b, c]);
+  const undated = { id: 'undated' };
+  assert.deepEqual([c, undated, a, b].sort(byCreated), [undated, a, b, c]);
 });
 
 test('progress leaves skipped items out', () => {
