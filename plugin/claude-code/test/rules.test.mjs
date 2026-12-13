@@ -5,7 +5,7 @@ import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   parseAnswer, caretakerResult, caretakerAgents,
-  slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT,
+  slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
 } from '../skills/board-setup/board/rules.js';
 
 test('the status picks the role', () => {
@@ -302,4 +302,11 @@ test('the card of a cycle ends with how the cycle ended', () => {
   assert.equal(end({ role: 'reviewer', result: { structured_output: { verdict: 'NO', review: 'x' } } }, 'reviewing').cycleOutcome, 'review-changes');
   assert.equal(end({ role: 'developer', why: 'stopped' }, 'active', 'exit 143').cycleOutcome, 'aborted');
   assert.equal(end({ role: 'developer' }, 'active', 'claude exited with code 1').cycleOutcome, 'failed');
+});
+
+test('every cycle outcome has a label', () => {
+  for (const outcome of ['running', 'plan', 'handoff', 'completed', 'blocked', 'review-pass', 'review-changes', 'aborted', 'failed']) {
+    assert.equal(typeof OUTCOME_LABELS[outcome], 'string', outcome);
+    assert.notEqual(OUTCOME_LABELS[outcome].trim(), '', outcome);
+  }
 });
