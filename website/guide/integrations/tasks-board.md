@@ -1,0 +1,73 @@
+# Task board for Claude Code
+
+`caretaker-tasks` is a Claude Code plugin that brings caretaker's task system to Claude itself, with no caretaker install. Projects, tasks, checklists and handoff notes live on a **board**: a private page with its own database, published from your Claude session. Installed as a desktop app, the board runs the work too: plan, develop, review, one cycle after another.
+
+![A finished task on the board: checklist, plan, handoff and review](/screenshots/tasks-board.png)
+
+It is the same flow as [projects and tasks](../autonomous/projects-and-tasks) in caretaker, reduced: the same statuses, the same three roles, a git worktree per task, an optional Docker container per task.
+
+## Install
+
+This repository is a Claude Code marketplace:
+
+```text
+/plugin marketplace add Hyperwindmill/caretaker-cli
+/plugin install caretaker-tasks@caretaker
+```
+
+Then ask Claude to **set up the task board**. It publishes the page as a private artifact and gives you the link. The session needs the artifacts connector.
+
+## Use it
+
+1. **Add a project** on the board's Projects screen: a slug, a name, the folder its cycles work in.
+2. **Create a task**: a title, an objective that says what done looks like, ideally a checklist. Ask Claude, or let a planner send it (below).
+3. **Activate it.**
+4. **Run it.** Ask the session to run the task, or install the board as an app and press Run.
+
+## As a desktop app
+
+In the Claude desktop app, choose **Install as app** in the board's menu. Once you allow it, the board keeps a tray icon and runs each cycle itself, as a headless `claude -p` in the project folder.
+
+- **One Run carries the task on** until it stands still: planner, developer, reviewer. Anything but an explicit pass from the reviewer reopens the task; the third request for changes blocks it.
+- **Auto-run** takes the next runnable task whenever a slot is free, several at once.
+- **Git**: in a repository, each task works in its own worktree and branch, committed after every cycle. Your working tree is never touched.
+- **Docker**: give the project an image name and each task gets its own container for its shell.
+- **Agents**: one per role, each with its model and instructions. A role can also be handed to a [caretaker agent](../introduction/core-concepts) when `caretaker-cli` is installed.
+
+Every cycle is a card on the task's thread; opening it shows what the agent did, tool call by tool call.
+
+## Take work from a planner
+
+The installed board speaks caretaker's [orchestration protocol](./orchestration-protocol), so the same planner can drive a caretaker instance and a board: create tasks, read their threads, send messages, pause, archive. The board calls the planner, never the other way round, so nothing on your computer has to be reachable.
+
+![The Remote screen: connected to a planner, with a task waiting for approval](/screenshots/tasks-board-remote.png)
+
+Open **Remote** in the installed app and set the planner's address, its token and what the planner may do:
+
+- **Every change waits for my approval** (default): reads are answered at once; each change waits on this screen, with its content, until you approve or reject it.
+- **Read and change at once**: everything is applied as it arrives.
+
+A task arrives as a draft unless the planner sends `startActive: true`.
+
+::: warning What a planner can do
+Without approval, a planner can create a project with bootstrap commands and start a task, which means running code on your machine.
+:::
+
+The token stays in a file on your computer (`~/.claude/caretaker-tasks/orchestrator.json`), never in the board's shared data. Requests go out through `curl`, which must be installed.
+
+### Differences from a caretaker instance
+
+The routes are caretaker's project and task routes. The board registers with caretaker's version plus the suffix `-tasks`, and answers `400` with the reason for what it does not have:
+
+| Not on the board | Instead |
+| --- | --- |
+| An agent, a phase gate or a time budget on a single task | Set them on the project |
+| A project with a repository URL | Clone it yourself and pass the folder |
+| SDD mode | — |
+| A Dockerfile as the project's image | An image name |
+
+To try it, run `caretaker-cli orchestrator-demo` as described in [remote orchestration](./orchestration#try-it-locally) and point the Remote screen at it.
+
+## More
+
+The plugin's [README](https://github.com/Hyperwindmill/caretaker-cli/tree/main/plugin/claude-code) has the full reference: every project setting, the data model, and what is planned next.
