@@ -231,6 +231,13 @@ test('cycle end: a status the owner changed meanwhile is left alone', () => {
   assert.equal(end.message.type, 'handoff');
 });
 
+test('cycle end: a long failure keeps its start and its end as the reason', () => {
+  const end = cycleEnd({ role: 'developer', startStatus: 'active', round: 1, reviewOn: true, result: null }, { id: 'web-1', status: 'active' }, `Bootstrap command failed: \`x\` (exit 1)\n${'noise '.repeat(200)}sh: 1: pnpm: not found`, 'NOW', '');
+  assert.match(end.patch.blockedReason, /^The developer's cycle failed: Bootstrap command failed: `x` \(exit 1\)/);
+  assert.match(end.patch.blockedReason, /pnpm: not found$/);
+  assert.ok(end.patch.blockedReason.length < 500);
+});
+
 test('cycle end: failure and timeout block the task', () => {
   const failed = cycleEnd(cyc(), task, 'claude exited with code 1.', 'NOW', '00:01');
   assert.equal(failed.patch.status, 'blocked');

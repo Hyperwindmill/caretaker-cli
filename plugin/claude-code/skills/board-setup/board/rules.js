@@ -431,7 +431,9 @@ export function cycleEnd(done, task, error, now, ran) {
   // nothing starts it again until the owner unblocks it.
   if (untouched && (error || done.why === 'timeout')) {
     patch.status = 'blocked';
-    patch.blockedReason = error ? `The ${done.role}'s cycle failed: ${error}`.slice(0, 300) : `The ${done.role}'s cycle ran past the time budget. Raise it in the project form, or unblock to try again.`;
+    // The start says what failed and the end says why: a command's error is its last lines.
+    const why = `The ${done.role}'s cycle failed: ${error}`;
+    patch.blockedReason = error ? (why.length > 500 ? `${why.slice(0, 140)} […] ${why.slice(-340)}` : why) : `The ${done.role}'s cycle ran past the time budget. Raise it in the project form, or unblock to try again.`;
   }
   let after = task ? { ...task, ...patch } : null;
   const goOn = outcome && untouched && after && ROLES[after.status];
