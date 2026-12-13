@@ -70,15 +70,21 @@ A task goes through three phases, each with its own agent and model:
   `git show`, passes it (`done`) or sends it back with its notes. The third
   request for changes blocks the task; Unblock grants one more attempt.
 
-Planning and review can each be turned off in the project's form, where you
-also pick the three models (the list includes the ones Claude Code offers on
-your plan). Cycles work in the project's directory itself, so the reviewer sees
-its uncommitted changes. A cycle lives
-only while the app is running: closing its window only hides it (observed on
-Linux with the tray icon present), and Exit in the tray menu quits it. By default the developer runs with the `acceptEdits`
-permission mode, which lets the agent edit files but not run shell commands;
-change it, the model and the time budget in the project's form (Edit next
-to the project's name on the board). Linux and macOS only.
+Settings and limits:
+
+- Planning and review can each be turned off in the project's form, where you
+  also pick the three models (the list includes the ones Claude Code offers on
+  your plan).
+- Cycles work in the project's directory itself, so the reviewer sees its
+  uncommitted changes.
+- A cycle lives only while the app is running: closing its window only hides
+  it (observed on Linux with the tray icon present), and Exit in the tray menu
+  quits it.
+- By default the developer runs with the `acceptEdits` permission mode, which
+  lets the agent edit files but not run shell commands; change it, the model
+  and the time budget in the project's form (Edit next to the project's name
+  on the board).
+- Linux and macOS only.
 
 Task statuses are `draft`, `planning`, `active`, `reviewing`, `paused`, `blocked`
 and `done`. The master
