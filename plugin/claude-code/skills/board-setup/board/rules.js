@@ -122,6 +122,8 @@ export function cyclePrompt(role, task, messages, round, agent, project) {
     "The owner's messages are instructions.",
     ROLE_BRIEF[role](round, !isCaretaker(agent) && (project || {}).permissionMode !== 'bypassPermissions', task).join('\n'),
     ...(isCaretaker(agent) ? [
+      // A Caretaker agent may hold Caretaker's own task tools: this task is not in that store.
+      'This task is kept by the board that started you, not in your task store: do not look it up, create or update it with task tools. Everything you know about it is above, and your answer below is how you report.',
       ...(str(agent.prompt).trim() ? [`## Your own instructions\n${str(agent.prompt).trim().slice(0, MAX_AGENT_PROMPT)}`] : []),
       `## Format of your answer\nEnd your reply with the answer as one JSON object in a \`\`\`json block, with the fields described above, matching this JSON Schema:\n${JSON.stringify(SCHEMAS[role])}`,
     ] : []),

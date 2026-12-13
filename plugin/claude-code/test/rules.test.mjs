@@ -83,6 +83,9 @@ test('the prompt carries the task, the notes in order given, and the role brief'
   assert.match(cyclePrompt('developer', {}, [], 1, null, { permissionMode: '' }), /shell commands are refused/);
   assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, null, { permissionMode: 'bypassPermissions' }), /shell commands are refused/);
   assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, { runner: 'caretaker' }, {}), /shell commands are refused/);
+  // Its own task tools know nothing of a board task.
+  assert.match(cyclePrompt('developer', {}, [], 1, { runner: 'caretaker' }, {}), /not in your task store/);
+  assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, null, {}), /not in your task store/);
   assert.doesNotMatch(cyclePrompt('reviewer', {}, [], 1, null, {}), /shell commands are refused/);
 });
 
