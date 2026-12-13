@@ -21,9 +21,9 @@ async function sh(command, cwd, timeout) {
     return { code: 1, output: String((e && e.message) || e) };
   }
 }
-async function git(cwd, args, timeout = GIT_MS) {
-  const r = await sh(`git ${args.map(sq).join(' ')}`, cwd, timeout);
-  if (r.code !== 0) throw new Error(`git ${args[0]} ${r.code === null ? 'timed out' : 'failed'}: ${r.output.trim().slice(-600)}`);
+async function git(cwd, args, timeout = GIT_MS, env = '') {
+  const r = await sh(`${env}git ${args.map(sq).join(' ')}`, cwd, timeout);
+  if (r.code !== 0) throw new Error(`git ${args.find((a) => !/^-|=/.test(a))} ${r.code === null ? 'timed out' : 'failed'}: ${r.output.trim().slice(-600)}`);
   return r.output.trim();
 }
 const tryGit = (cwd, args) => git(cwd, args).then((out) => out, () => null);
@@ -86,7 +86,9 @@ export async function commitWip(worktree, task) {
   return true;
 }
 // To the repository's own `origin`, with the owner's own git credentials.
-export const pushBranch = (worktree, branch) => git(worktree, ['push', '-u', 'origin', branch], PUSH_MS);
+// Nobody is there to answer a prompt: a push that would ask for a password fails at once
+// instead of hanging until the timeout.
+export const pushBranch = (worktree, branch) => git(worktree, ['-c', 'core.askPass=', 'push', '-u', 'origin', branch], PUSH_MS, 'GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" ');
 
 // Removes the worktree; the branch stays. Never throws.
 export async function removeWorktree(worktree) {

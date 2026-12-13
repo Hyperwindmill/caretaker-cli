@@ -58,6 +58,7 @@
       <legend>Git</legend>
       <small>When the directory is in a git repository, each task works in a worktree of its own, on its own branch, and the app commits after every cycle.</small>
       <label class="check"><input id="pPush" type="checkbox"> Push the task's branch to origin after every cycle; a task is not done until its branch is pushed</label>
+      <small>The push uses git as it is set up on this computer: <code>git push</code> from a terminal in this folder must already work without asking for a password (an SSH key, or a credential helper). The app cannot answer a prompt: a push that needs one fails, and at the end of a task that blocks it.</small>
       <label for="pBoot">Bootstrap commands<textarea id="pBoot" spellcheck="false" placeholder="pnpm install"></textarea><small>One per line, run once in a new worktree before the first cycle. Each line is a shell of its own: chain dependent steps with &amp;&amp;. A failure blocks the task.</small></label>
       <label for="pTear">Teardown commands<textarea id="pTear" spellcheck="false"></textarea><small>One per line, run before a worktree is removed (task done, or discarded). A failure never stops the removal, and they may run after a bootstrap that failed half way: make them safe to repeat.</small></label>
     </fieldset>

@@ -110,7 +110,9 @@ Caretaker does, with its own git commands (the agent never commits):
   no hooks, everything that is not ignored). The reviewer reads the branch's
   diff since the commit the task started from.
 - With **Push** on in the project's form, the branch is pushed to `origin`
-  after every commit, with your own git credentials. A task is not `done`
+  after every commit, with git as it is set up on your computer: `git push`
+  from a terminal there must already work without asking for a password (an
+  SSH key, or a credential helper), because the app cannot answer a prompt. A task is not `done`
   until its branch is pushed: a push that fails then blocks the task and keeps
   its worktree.
 - **Bootstrap commands** run once in a new worktree, before the first cycle
