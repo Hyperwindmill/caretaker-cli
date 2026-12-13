@@ -13,6 +13,7 @@
   <a href="#tasks" data-screen="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span>Tasks</span></a>
   <a href="#projects" data-screen="projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Projects</span></a>
   <a href="#agents" data-screen="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13v2M15 13v2M2 13v3M22 13v3"/></svg><span>Agents</span></a>
+  <a href="#orchestration" data-screen="orchestration"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V12M12 12l-6 4.7M12 12l6 4.7"/></svg><span>Remote</span><b id="oBadge" hidden></b></a>
   <span id="version" title="Caretaker's version, which this board follows"></span>
 </nav>
 <nav id="rail" aria-label="Tasks">
@@ -68,6 +69,25 @@
     </fieldset>
     <label for="pMax">Time budget per cycle, in seconds<input id="pMax" inputmode="numeric" autocomplete="off" placeholder="900"></label>
     <div class="bar"><button class="act primary" id="pSave" type="submit">Save project</button><button class="act" id="pCancel" type="button">Cancel</button><span id="pError" role="alert"></span></div>
+  </form>
+  <form id="orchForm" class="form" hidden>
+    <h2>Remote orchestration</h2>
+    <small>A planner elsewhere can create tasks on this board, follow them and steer them, as it would on a Caretaker instance. This app calls the planner, never the other way round: nothing on this computer has to be reachable. Set up per computer, in the installed app.</small>
+    <p id="oStatus" role="status"></p>
+    <label class="check"><input id="oEnabled" type="checkbox"> Let a planner send work to this board</label>
+    <label for="oName">This board's name, as the planner shows it<input id="oName" autocomplete="off"></label>
+    <label for="oEndpoint">Planner address<input id="oEndpoint" autocomplete="off" spellcheck="false" placeholder="https://planner.example.com"><small>https, or http on this computer only.</small></label>
+    <label for="oToken">Token<input id="oToken" type="password" autocomplete="off" spellcheck="false"><small>Kept in a file on this computer, never in the board's shared data.</small></label>
+    <label class="check" id="oRemoveRow" hidden><input id="oRemove" type="checkbox"> Remove the saved token</label>
+    <label for="oPoll">Ask at least every, in seconds<input id="oPoll" inputmode="numeric" autocomplete="off" placeholder="15"></label>
+    <label for="oPolicy">What the planner may do
+      <select id="oPolicy">
+        <option value="approve">Read at once; every change waits for my approval</option>
+        <option value="auto">Read and change at once</option>
+      </select>
+    </label>
+    <div class="bar"><button class="act primary" id="oSave" type="submit">Save</button><button class="act" id="oTest" type="button">Test connection</button><span id="oError" role="status"></span></div>
+    <div id="oPending"></div>
   </form>
   <form id="agentForm" class="form" hidden>
     <h2 id="afTitle"></h2>

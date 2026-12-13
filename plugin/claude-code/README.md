@@ -217,6 +217,33 @@ you can complete it. You can also post a message to a task; it reaches the agent
 at its next cycle. Pausing, blocking, unblocking, completing and deleting are
 recorded as `system` messages on the task.
 
+## Remote orchestration
+
+A planner elsewhere can use the board as it would use a Caretaker instance:
+create tasks, read them and their threads, send messages, pause, archive. The
+installed app registers with the planner and asks it for work (Caretaker's
+[orchestration protocol](https://hyperwindmill.github.io/caretaker-cli/guide/integrations/orchestration-protocol),
+version 1); the planner never calls this computer. Set it up in the **Remote**
+section of the installed app: the planner's address (https, or http on this
+computer only), its token, how often to ask, and what the planner may do.
+
+- **Approve** (the default): reads are answered at once; every change waits in
+  the Remote section, with its content, until you approve or reject it.
+- **Auto**: everything is applied as it arrives.
+
+The settings and the token stay in a file on this computer
+(`~/.claude/caretaker-tasks/orchestrator.json`, readable by you only), never in
+the board's shared data: each installed app is an instance of its own to the
+planner. Requests go out through `curl`, which must be installed; the token is
+passed on its input, never on its command line.
+
+The routes are Caretaker's project and task routes. What this board does not
+have answers `400` with the reason: an agent, a phase gate or a time budget set
+on a single task (they are the project's here), a project with a repository URL
+(clone it yourself and pass the folder), SDD mode, a Dockerfile as image.
+Deleting a task whose worktree cannot be removed keeps the task. A task created
+by the planner is picked up by Auto-run like any other.
+
 ## On the board
 
 The board page is not read-only. Its buttons change the task document itself,
@@ -288,6 +315,9 @@ relative path.
 | `docker.js` | A task's container: start, run a line in it, start again, remove |
 | `platform.js` | The only module that knows the system: starting a program with its arguments, running an owner's shell line, finding a program, opening a link |
 | `queue.js` | Auto-run: the next task when the app is free |
+| `orchestration-rules.js` | Remote orchestration, with no DOM or platform dependency: the protocol client, the ledger of messages, the pace of the polls, and Caretaker's routes over the board's documents |
+| `orchestration.js` | Its world: the settings and ledger files, one `curl` per request, the Remote section |
+| `openapi.js` | Caretaker's API description, copied by a test of `packages/cli` (`UPDATE_PLUGIN_OPENAPI=1`); never edited by hand |
 | `desktop.js` | Permissions, tray, icon, notifications |
 | `main.js` | Start-up and what happens on each change in the store |
 | `version.js` | Caretaker's version, which is the plugin's too; written at release, shown at the bottom left |

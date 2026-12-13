@@ -76,8 +76,8 @@ Probed on 2026-12-13 with Claude Code 2.1.337:
 The board's code is split by concern (see the README's Development section).
 Phases 1 to 4 are built; these are the places the others start from.
 
-- **Phase 5.** `data.js` is the only module that talks to the database: the
-  planner's envelopes are applied through it.
+- **Phase 5.** Built: the routes are the pure `handle` in
+  `orchestration-rules.js`, over the document functions of `data.js`.
 
 ## Phase 1: cycles are real sessions (built)
 
@@ -204,7 +204,23 @@ Left aside:
 - A cycle run by the master session is not counted: the skill's rule (never
   two cycles in one directory) is still the master's to keep.
 
-## Phase 5: the external planner
+## Phase 5: the external planner (built)
+
+Built in one pass, Caretaker's client reduced (`orchestration-rules.js`, tested
+with the cases of Caretaker's own `orchestrator_core.test.ts` and
+`orchestrator.test.ts`): register, poll, a ledger so that no message is applied
+twice, approve/auto, the early poll, recovery of a message cut by a restart.
+Seen: the rule tests; the client through a real `curl`, started as the app
+starts it, against Caretaker's reference orchestrator (register, a read, a
+change approved, an undocumented route refused, a 100 KB answer, the planner
+gone); the whole round in a browser with a fake app and a fake planner. Not
+seen: the installed app against a real planner; Windows.
+
+Left aside, each answered `400` today: agents, phase gates and time budget per
+task; remote-backed projects; SDD. Also: the ledger and the token are plain
+files readable by the owner only (Caretaker encrypts them); two installed apps
+on one board are two instances that both apply what they are sent, and could
+give two messages of a thread the same number.
 
 - The app polls the planner (protocol v1) through a child process, applies the
   envelopes to the database with its own code, and answers.
@@ -216,12 +232,11 @@ Left aside:
   - the board shows it at the bottom left, where Caretaker's own interface
     shows `v<current>`;
   - the registration with the planner sends it in `version` with a suffix that
-    tells the board from a full Caretaker (`0.43.0-tasks`, say; the suffix is
-    to be decided with the protocol, and noted in
-    `docs/orchestration-protocol.md`).
-  The first is built: the plugin's version is Caretaker's, written at release
-  by `scripts/sync-plugin-version.mjs` into `plugin.json` and into the board's
-  `version.js`, which the board shows. The suffix waits for the protocol.
+    tells the board from a full Caretaker: `-tasks` (`0.44.0-tasks`), noted
+    in `docs/orchestration-protocol.md`.
+  The plugin's version is Caretaker's, written at release by
+  `scripts/sync-plugin-version.mjs` into `plugin.json` and into the board's
+  `version.js`, which the board shows.
 
 ## Nice to have
 

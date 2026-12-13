@@ -19,7 +19,7 @@ $('logo').addEventListener('error', () => { $('logo').hidden = true; });
 
 // ---------- navigation: three screens of one page. The screen is the URL's hash, so a reload
 // and a copied link keep it ("settings" and a few other names are reserved by claude.ai).
-const SCREENS = ['tasks', 'projects', 'agents'];
+const SCREENS = ['tasks', 'projects', 'agents', 'orchestration'];
 export function go(screen) {
   state.screen = SCREENS.includes(screen) ? screen : 'tasks';
   for (const a of $('nav').querySelectorAll('a')) {
@@ -27,6 +27,7 @@ export function go(screen) {
   }
   renderRail();
   renderDetail();
+  if (app.onScreen) app.onScreen();
 }
 export function startNav() {
   const fromHash = () => go(location.hash.slice(1));
@@ -81,7 +82,11 @@ export function renderRail() {
   $('autoBtn').hidden = !app.canRun || state.screen !== 'tasks';
   if (state.screen !== 'tasks') {
     $('showArchived').hidden = true;
-    if (state.screen === 'projects') {
+    if (state.screen === 'orchestration') {
+      // What the planner sent, newest first: the route, and what became of it.
+      renderEntries(rail, tail, 'Messages', app.orch.messages.slice(0, 100).map((m) =>
+        entry(`${m.method} ${m.path}`.trim() || '(malformed)', m.state === 'pending' ? 'waiting for you' : m.state === 'applying' ? 'applying' : `${m.status}${m.delivered ? '' : ', not yet answered'}`, when(m.receivedAt), false, () => {})), 'No messages from a planner yet.');
+    } else if (state.screen === 'projects') {
       renderEntries(rail, tail, 'Projects', [...state.projects].sort((a, b) => a[0].localeCompare(b[0])).map(([slug, project]) =>
         entry(str(project.name) || slug, slug, str(project.dir), state.editing === slug, () => openProject(slug))), 'No projects yet. Add one below.');
     } else {
@@ -154,9 +159,10 @@ export function renderDetail() {
   $('cycleView').hidden = !cycleOpen;
   $('projectForm').hidden = !(screen === 'projects' && state.editing !== null);
   $('agentForm').hidden = !(screen === 'agents' && state.agentEditing !== null);
+  $('orchForm').hidden = screen !== 'orchestration';
   $('viewEmpty').textContent = screen === 'tasks' ? 'Select a task to see its checklist and handoff notes.'
     : screen === 'projects' ? 'Select a project to change it, or add one.' : 'Select an agent to change it, or add one. A project picks an agent for each role.';
-  $('viewEmpty').hidden = form || !!t;
+  $('viewEmpty').hidden = form || !!t || screen === 'orchestration';
   $('head').hidden = !t || !!cycleOpen;
   $('body').hidden = !t || !!cycleOpen;
   $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);

@@ -57,3 +57,19 @@ export const saveAgent = (id, fields, creating) => (creating ? app.db.doc(`agent
 export const deleteAgent = (id) => app.db.doc(`agents/${id}`).delete();
 // The whole document is written: the page cannot know whether it exists yet.
 export const saveSettings = (fields) => app.db.doc('settings/board').set({ ...app.settings, ...fields, updatedAt: new Date().toISOString() });
+
+// Documents by path, read from the store itself and not from the last snapshot: a planner's
+// messages are applied one after another, and each must see what the one before wrote.
+export async function getDoc(path) {
+  const snap = await app.db.doc(path).get();
+  return snap.exists ? snap.data() || {} : null;
+}
+export async function listDocs(collection, field, value) {
+  const all = app.db.collection(collection);
+  const snap = await (field === undefined ? all : all.where(field, '==', value)).get();
+  return snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+}
+export const setDoc = (path, data) => app.db.doc(path).set(data);
+export const updateDoc = (path, patch) => app.db.doc(path).update(patch);
+export const removeDoc = (path) => app.db.doc(path).delete();
+export const addDoc = (collection, data) => app.db.collection(collection).add(data);

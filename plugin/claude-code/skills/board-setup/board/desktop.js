@@ -5,6 +5,7 @@ import { renderDetail } from './render.js';
 import { readModels, readCaretaker } from './agents.js';
 import { stopCycle, releaseInterrupted } from './cycle.js';
 import { renderAuto, setAuto } from './queue.js';
+import { startOrchestration } from './orchestration.js';
 
 const until = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(() => ok(null), ms))]);
 
@@ -75,6 +76,7 @@ async function enableApp() {
     renderDetail();
     setTray();
     releaseInterrupted();
+    startOrchestration();
     return;
   }
   if (access === 'prompt') {

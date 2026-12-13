@@ -7,6 +7,7 @@ import { VERSION } from './version.js';
 import { releaseInterrupted } from './cycle.js';
 import { pump, renderAuto, settlePending } from './queue.js';
 import { startDesktop, setTray } from './desktop.js';
+import './orchestration.js';
 
 startNav();
 startDesktop();

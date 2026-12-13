@@ -56,6 +56,30 @@ export async function run(cmd, args, { cwd, timeout, env } = {}) {
   }
 }
 
+// Runs a program that reads its input: `input` is written to it, then closed. Resolves to
+// { code, stdout, stderr }, `code` null when the timeout ended it or the output passed `cap`
+// characters. Never throws.
+export async function pipe(cmd, args, input, { timeout, cap } = {}) {
+  try {
+    const proc = await start(cmd, args, '');
+    return await new Promise((done) => {
+      let stdout = '';
+      let stderr = '';
+      let over = false;
+      const end = (code) => { if (over) return; over = true; clearTimeout(timer); done({ code, stdout, stderr }); };
+      const timer = setTimeout(() => { proc.kill().catch(() => {}); end(null); }, timeout || 60000);
+      proc.stdout.on('data', (chunk) => { stdout += chunk; if (cap && stdout.length > cap) { proc.kill().catch(() => {}); end(null); } });
+      proc.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-4000); });
+      proc.on('error', (e) => { stderr += String((e && e.message) || e); end(1); });
+      proc.on('close', (code) => end(code === null ? 1 : code));
+      proc.on('exit', (code) => setTimeout(() => end(code === null ? 1 : code), 200));
+      proc.stdin.write(input).then(() => proc.stdin.end()).catch(() => {});
+    });
+  } catch (e) {
+    return { code: 1, stdout: '', stderr: String((e && e.message) || e) };
+  }
+}
+
 // Runs a line the owner wrote (a bootstrap or teardown command) in the system's own shell: a
 // login bash, or cmd.exe on Windows. Never throws.
 export async function shellLine(line, cwd, timeout) {

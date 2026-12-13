@@ -60,6 +60,7 @@ Response (`200 OK`):
 - Idempotent upsert keyed by `instanceId` (a UUID generated once and persisted by Caretaker).
 - `name` in the request is a user-editable label and may change on later registrations.
 - `name` in the response is displayed in Caretaker's UI next to `Connected`.
+- `version` is the registering program's version. A full Caretaker sends its own (`0.44.0`). The `caretaker-tasks` board, which speaks this protocol and serves the same routes over its own data, sends the Caretaker version it follows with the suffix `-tasks` (`0.44.0-tasks`): on such an instance, agents, phase gates and the time budget belong to the project, so setting them on a task answers `400`, as do remote-backed projects and SDD mode.
 
 ### 3. Poll
 

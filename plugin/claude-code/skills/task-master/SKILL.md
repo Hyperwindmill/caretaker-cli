@@ -138,6 +138,10 @@ activating a task is enough to have it worked on.
 { "taskId": "billing-1", "type": "handoff", "role": "assistant", "content": "…", "agentLabel": "developer · sonnet", "createdAt": "…" }
 ```
 
+A message may also carry `n`, its number in the thread: the installed app writes
+it the first time a remote planner reads the thread. Leave it alone, and never
+write one yourself.
+
 - `type`: `handoff` (what a developer cycle leaves for the next one), `plan`
   (the planner's plan), `review` (a reviewer's verdict and notes), `chat` (the
   owner or an agent talking to the task), `system` (a record of what the

@@ -228,3 +228,13 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 }
 @media (prefers-reduced-motion: reduce) { .task { transition: none; } }
 #version { margin-top: auto; text-align: center; font-size: 10px; color: var(--muted); }
+
+/* Remote orchestration: the count of messages that wait on the nav, and each one with its body. */
+#nav a { position: relative; }
+#oBadge { position: absolute; top: 4px; right: 8px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--blue); color: #fff; font: 700 10px/16px var(--font-sans); text-align: center; }
+#oStatus { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+#oStatus[data-state="connected"] { color: var(--cyan); }
+#oPending { display: flex; flex-direction: column; gap: 12px; }
+.waiting { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.waiting code { overflow-wrap: anywhere; }
+.waiting pre { margin: 0; max-height: 240px; overflow: auto; font: 12px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }

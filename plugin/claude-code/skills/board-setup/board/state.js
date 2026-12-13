@@ -7,7 +7,8 @@
 //   agents/<id>       { name, runner: 'claude'|'caretaker', model, caretakerAgent, prompt, updatedAt }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, branch?, worktreePath?, baseRef?, bootstrapped?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   settings/board    { autoRun, maxCycles? }   the installed app takes the next runnable tasks by itself, at most maxCycles at once
-//   messages/<auto>   { taskId, type: 'handoff'|'plan'|'review'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
+//   messages/<auto>   { taskId, type: 'handoff'|'plan'|'review'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt, n? }
+//                     n: the message's number in its thread, given the first time a remote planner reads it (see orchestration-rules.js)
 //   messages/c-<id>   { taskId, type: 'cycle', role: 'system', sessionId, cycleRole, runner, dir, cycleOutcome, agentLabel?, createdAt, endedAt?, ran?, tools? }
 //                     one per cycle the app ran, as in Caretaker: the card on the thread that opens the cycle's transcript
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
@@ -16,8 +17,8 @@ import { str, BASE_MODELS, busyNow } from './rules.js';
 
 export const $ = (id) => document.getElementById(id);
 
-// The board as the store shows it, and what the owner has open. screen: 'tasks', 'projects' or
-// 'agents'. editing / agentEditing: a project slug / agent id, '' for a new one, null for none.
+// The board as the store shows it, and what the owner has open. screen: 'tasks', 'projects',
+// 'agents' or 'orchestration'. editing / agentEditing: a project slug / agent id, '' for a new one, null for none.
 // cycleOpen: the cycle message whose transcript fills the pane, or null.
 export const state = { projects: new Map(), agents: new Map(), tasks: [], selected: null, messages: [], showArchived: false, screen: 'tasks', editing: null, agentEditing: null, cycleOpen: null };
 
@@ -36,6 +37,8 @@ export const app = {
   released: false, // the interrupted tasks are released: the queue may start
   models: [...BASE_MODELS],
   modelsRead: false,
+  orch: { status: { state: 'off' }, messages: [] }, // remote orchestration, as the screen shows it (see orchestration.js)
+  onScreen: null, // called at every change of screen
   caretaker: null, // the Caretaker installed on this computer: { agents: [{ name, model }] }, or null
 };
 

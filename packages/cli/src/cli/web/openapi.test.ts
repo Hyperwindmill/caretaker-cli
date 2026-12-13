@@ -65,3 +65,19 @@ test('isDocumentedRoute matches documented operations only', () => {
   assert.equal(isDocumentedRoute('POST', '/api/access/tokens'), false);
   assert.equal(isDocumentedRoute('GET', '/api/docs'), false);
 });
+
+// The caretaker-tasks board (plugin/claude-code) serves the same routes to a remote orchestrator
+// and ships this document as a module, since it cannot import this package. The copy must not
+// fall behind: UPDATE_PLUGIN_OPENAPI=1 on this test file rewrites it.
+test("the caretaker-tasks board's copy of the document is current", async () => {
+  const { writeFileSync } = await import('node:fs');
+  const file = new URL('../../../../../plugin/claude-code/skills/board-setup/board/openapi.js', import.meta.url);
+  const { description: _own, ...info } = openApiDocument('0.0.0').info as Record<string, unknown>;
+  const { servers: _s, security: _sec, ...rest } = openApiDocument('0.0.0') as Record<string, unknown>;
+  const expected =
+    "// Caretaker's API description (packages/cli/src/cli/web/openapi.ts), copied by that package's\n" +
+    '// openapi.test.ts: never edited by hand. The board serves these routes to a remote planner.\n' +
+    `export default ${JSON.stringify({ ...rest, info }, null, 1)};\n`;
+  if (process.env.UPDATE_PLUGIN_OPENAPI === '1') writeFileSync(file, expected);
+  assert.equal(readFileSync(file, 'utf8'), expected, 'Run this test file with UPDATE_PLUGIN_OPENAPI=1 to refresh the copy.');
+});
