@@ -43,7 +43,11 @@ language; the skills match on what you ask.
    where its cycles work. It is stored as `projects/<slug>`.
 3. **Create a task.** Give a title and an objective that says what done looks
    like, and ideally a checklist of verifiable steps. The task is created as
-   `draft` unless you say to start it, with id `<projectSlug>-<seq>`.
+   `draft` unless you say to start it, with id `<projectSlug>-<seq>`. Ask the
+   master session, or press New task under the board's task list and spend no
+   tokens on it. Edit in the task's header changes the title, the objective and
+   the checklist while no cycle runs on the task; a checklist line left as it
+   was keeps its tick.
 4. **Activate it.** A `draft` or `paused` task needs you to activate it, and a
    `blocked` one needs you to unblock it. Only an `active` task runs.
 5. **Run a cycle.** Ask the master session to run the task, or the next active

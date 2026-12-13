@@ -1,7 +1,7 @@
 // What the owner sees and presses: the section navigation, the rail (tasks, projects or agents),
 // the open task (header, buttons, checklist, objective), its thread and the composer.
 import { $, el, when, day, state, app, liveCycle } from './state.js';
-import { str, progress, clock, ROLES, activationStatus, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID } from './rules.js';
+import { str, progress, clock, ROLES, activationStatus, cycleRunning, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID } from './rules.js';
 import { md } from './markdown.js';
 import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
 import { openLink } from './platform.js';
@@ -9,6 +9,7 @@ import { runCycle, stopCycle, discardWorktree } from './cycle.js';
 import { held } from './queue.js';
 import { openProject } from './project-form.js';
 import { openAgent } from './agents.js';
+import { openTask } from './task-form.js';
 
 const MARK = { pending: '', in_progress: '', done: '✓', skipped: '–' };
 let stopThread = null;
@@ -78,6 +79,7 @@ export function renderRail() {
   const tail = $('railFoot');
   const archived = state.tasks.filter((t) => t.archived === true).length;
   $('newProject').hidden = state.screen !== 'projects';
+  $('newTask').hidden = state.screen !== 'tasks' || state.projects.size === 0;
   $('newAgent').hidden = state.screen !== 'agents';
   $('autoBtn').hidden = !app.canRun || state.screen !== 'tasks';
   if (state.screen !== 'tasks') {
@@ -152,11 +154,13 @@ $('showArchived').addEventListener('click', () => {
 
 export function renderDetail() {
   const screen = state.screen;
-  const t = screen === 'tasks' ? state.tasks.find((x) => x.id === state.selected) : null;
-  const form = (screen === 'projects' && state.editing !== null) || (screen === 'agents' && state.agentEditing !== null);
+  const t = screen === 'tasks' && state.taskEditing === null ? state.tasks.find((x) => x.id === state.selected) : null;
+  const taskForm = screen === 'tasks' && state.taskEditing !== null;
+  const form = taskForm || (screen === 'projects' && state.editing !== null) || (screen === 'agents' && state.agentEditing !== null);
   // An open cycle takes the whole pane, as in Caretaker; the task comes back with its Back button.
   const cycleOpen = screen === 'tasks' && t && state.cycleOpen && state.cycleOpen.taskId === t.id ? state.cycleOpen : null;
   $('cycleView').hidden = !cycleOpen;
+  $('taskForm').hidden = !taskForm;
   $('projectForm').hidden = !(screen === 'projects' && state.editing !== null);
   $('agentForm').hidden = !(screen === 'agents' && state.agentEditing !== null);
   $('orchForm').hidden = screen !== 'orchestration';
@@ -211,7 +215,7 @@ const ACTIONS = {
 function renderActions(t) {
   const box = $('actions');
   const running = app.cycles.has(t.id);
-  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${running}|${str(t.worktreePath)}`;
+  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${running}|${str(t.worktreePath)}|${str(t.cycleStartedAt)}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.replaceChildren();
@@ -246,6 +250,13 @@ function renderActions(t) {
       if (error) { $('actError').textContent = error; discard.disabled = false; }
     });
     box.append(discard);
+  }
+  // Changed only while no cycle runs on it, here or on another computer.
+  if (t.archived !== true && !cycleRunning(t, running)) {
+    const edit = el('button', 'act', 'Edit');
+    edit.type = 'button';
+    edit.addEventListener('click', () => openTask(t.id));
+    box.append(edit);
   }
   list.push(t.archived === true ? ['Unarchive', { archived: false }, 'Unarchived'] : ['Archive', { archived: true }, 'Archived']);
   for (const [label, patch, verb, primary] of list) {
@@ -429,7 +440,8 @@ function renderThread() {
 }
 
 export function select(id) {
-  if (state.selected === id) return;
+  if (state.selected === id && state.taskEditing === null) return;
+  state.taskEditing = null;
   state.selected = id;
   state.messages = [];
   state.cycleOpen = null;

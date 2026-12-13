@@ -537,3 +537,26 @@ export function nextTask(tasks, projects, pending, held, busy = busyNow([])) {
     // The task untouched for longest goes first, so tasks take turns.
     .sort((a, b) => str(a.updatedAt).localeCompare(str(b.updatedAt)))[0];
 }
+
+// ---------- the task form
+// A checklist written as text, one item per line (a leading `- `, `* ` or `- [ ] ` is dropped), as
+// the owner edits it: a line whose text is an item's keeps that item, with its id and status; any
+// other line is a new pending item; an item with no line is removed. Rewording a done item makes
+// it a new one, which is the honest reading: what was ticked is not what is written now.
+export const checklistText = (checklist) => (Array.isArray(checklist) ? checklist : []).filter(Boolean).map((i) => str(i.text)).join('\n');
+export function checklistFromText(text, old) {
+  const before = (Array.isArray(old) ? old : []).filter((i) => i && str(i.id));
+  const used = new Set();
+  let next = Math.max(0, ...before.map((i) => Number((/^c(\d+)$/.exec(str(i.id)) || [])[1]) || 0));
+  return str(text).split(/\r?\n/).map((line) => line.trim().replace(/^(?:[-*]\s+)?(?:\[[ xX]\]\s+)?/, '').trim()).filter(Boolean).map((line) => {
+    const kept = before.find((i) => !used.has(i.id) && str(i.text).trim() === line);
+    if (kept) { used.add(kept.id); return { id: kept.id, text: line, status: str(kept.status) || 'pending' }; }
+    next += 1;
+    return { id: `c${next}`, text: line, status: 'pending' };
+  });
+}
+// The next task number of a project: its counter, never below a number a task already has (the
+// master session and a planner create tasks too).
+export const nextSeq = (project, tasks) => Math.max(Number(project && project.nextTaskSeq) || 1, ...tasks.map((t) => (Number(t.seq) || 0) + 1));
+// A task's cycle is running somewhere: this app, or another computer's, which leaves cycleStartedAt.
+export const cycleRunning = (task, runningHere) => !!runningHere || !!str(task && task.cycleStartedAt);

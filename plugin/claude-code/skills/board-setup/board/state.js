@@ -18,9 +18,9 @@ import { str, BASE_MODELS, busyNow } from './rules.js';
 export const $ = (id) => document.getElementById(id);
 
 // The board as the store shows it, and what the owner has open. screen: 'tasks', 'projects',
-// 'agents' or 'orchestration'. editing / agentEditing: a project slug / agent id, '' for a new one, null for none.
+// 'agents' or 'orchestration'. editing / agentEditing / taskEditing: a project slug / agent id / task id, '' for a new one, null for none.
 // cycleOpen: the cycle message whose transcript fills the pane, or null.
-export const state = { projects: new Map(), agents: new Map(), tasks: [], selected: null, messages: [], showArchived: false, screen: 'tasks', editing: null, agentEditing: null, cycleOpen: null };
+export const state = { projects: new Map(), agents: new Map(), tasks: [], selected: null, messages: [], showArchived: false, screen: 'tasks', editing: null, agentEditing: null, taskEditing: null, cycleOpen: null };
 
 // The app's own state. One object, because modules cannot assign each other's variables.
 export const app = {

@@ -567,3 +567,24 @@ test('SDD: the planner may write Markdown and nothing else, whoever runs it', as
   assert.match(prompt('planner', { id: 'web-1', title: 't' }, [], 1, null, on), /write or edit Markdown files/);
   assert.match(prompt('planner', { id: 'web-1', title: 't' }, [], 1, null, {}), /you cannot change anything/);
 });
+
+test('the task form: a checklist as text keeps the items whose line is unchanged', async () => {
+  const { checklistText, checklistFromText, nextSeq, cycleRunning } = await import('../skills/board-setup/board/rules.js');
+  const old = [{ id: 'c1', text: 'Write it', status: 'done' }, { id: 'c2', text: 'Test it', status: 'in_progress' }, { id: 'keep', text: 'Ship it', status: 'pending' }];
+  assert.equal(checklistText(old), 'Write it\nTest it\nShip it');
+  assert.equal(checklistText(undefined), '');
+  assert.deepEqual(checklistFromText('  - [x] Test it \n\nWrite it again\n* Write it\nShip it', old), [
+    { id: 'c2', text: 'Test it', status: 'in_progress' },
+    { id: 'c3', text: 'Write it again', status: 'pending' },
+    { id: 'c1', text: 'Write it', status: 'done' },
+    { id: 'keep', text: 'Ship it', status: 'pending' },
+  ]);
+  // Two equal lines take the item once; the second is new. Nothing written means no checklist.
+  assert.deepEqual(checklistFromText('Write it\nWrite it', old).map((i) => [i.id, i.status]), [['c1', 'done'], ['c3', 'pending']]);
+  assert.deepEqual(checklistFromText(' \n', old), []);
+  assert.deepEqual(checklistFromText('a\nb', []), [{ id: 'c1', text: 'a', status: 'pending' }, { id: 'c2', text: 'b', status: 'pending' }]);
+  assert.equal(nextSeq({ nextTaskSeq: 4 }, [{ seq: 2 }]), 4);
+  assert.equal(nextSeq({ nextTaskSeq: 4 }, [{ seq: 7 }]), 8);
+  assert.equal(nextSeq({}, []), 1);
+  assert.deepEqual([cycleRunning({}, false), cycleRunning({ cycleStartedAt: 'T' }, false), cycleRunning({}, true)], [false, true, true]);
+});

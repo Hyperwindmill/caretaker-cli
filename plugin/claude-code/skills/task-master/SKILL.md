@@ -107,7 +107,9 @@ and never changes.
   task" choice. It is independent of `status`.
 - The owner changes a task from the board too: the page's Activate, Pause,
   Unblock and Archive buttons write `status` / `archived` straight to the task
-  and leave a `system` message. So the task on the board is the truth: read it
+  and leave a `system` message. The owner also creates tasks there (New task,
+  same numbering as below) and edits a task's `title`, `objective` and
+  `checklist` while no cycle runs on it (Edit), with a `system` message. So the task on the board is the truth: read it
   again before every decision, and write only the fields you change (`merge` /
   `update`, never a whole-document `set` on an existing task), or you undo a
   button the owner just pressed.

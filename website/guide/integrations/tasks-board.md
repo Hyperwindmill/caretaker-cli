@@ -20,7 +20,7 @@ Then ask Claude to **set up the task board**. It publishes the page as a private
 ## Use it
 
 1. **Add a project** on the board's Projects screen: a slug, a name, the folder its cycles work in.
-2. **Create a task**: a title, an objective that says what done looks like, ideally a checklist. Ask Claude, or let a planner send it (below).
+2. **Create a task**: a title, an objective that says what done looks like, ideally a checklist. Press New task under the task list and spend no tokens on it, ask Claude, or let a planner send it (below). Edit, in the task's header, changes it while no cycle runs on it.
 3. **Activate it.**
 4. **Run it.** Ask the session to run the task, or install the board as an app and press Run.
 

@@ -28,6 +28,7 @@
     <button class="link" id="showArchived" type="button" hidden aria-pressed="false">Show archived</button>
     <button class="link" id="autoBtn" type="button" hidden aria-pressed="false"></button>
     <label class="link" id="maxRow" for="maxCycles" hidden>Cycles at once <select id="maxCycles"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+    <button class="link" id="newTask" type="button" hidden>New task</button>
     <button class="link" id="newProject" type="button" hidden>New project</button>
     <button class="link" id="newAgent" type="button" hidden>New agent</button>
     <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
@@ -35,6 +36,15 @@
 </nav>
 <div id="view">
   <p class="empty" id="viewEmpty">Select a task to see its checklist and handoff notes.</p>
+  <form id="taskForm" class="form" hidden>
+    <h2 id="tfTitle"></h2>
+    <label for="kProject" id="kProjectRow">Project<select id="kProject"></select></label>
+    <label for="kTitle">Title<input id="kTitle" autocomplete="off" maxlength="200"></label>
+    <label for="kObjective">Objective<textarea id="kObjective" rows="8" placeholder="What done looks like."></textarea><small>Markdown. The cycles read it again every time.</small></label>
+    <label for="kChecklist">Checklist<textarea id="kChecklist" rows="6" spellcheck="false" placeholder="One verifiable step per line"></textarea><small>One item per line. A line left as it was keeps its tick; a reworded line is a new item. With planning on, the planner may rewrite the checklist.</small></label>
+    <label class="check" id="kStartRow"><input id="kStart" type="checkbox"> Start now (otherwise it waits as a draft)</label>
+    <div class="bar"><button class="act primary" id="kSave" type="submit">Create task</button><button class="act" id="kCancel" type="button">Cancel</button><span id="kError" role="alert"></span></div>
+  </form>
   <form id="projectForm" class="form" hidden>
     <h2 id="pfTitle"></h2>
     <label for="pSlug">Id<input id="pSlug" autocomplete="off" spellcheck="false"><small>Lowercase letters, digits and hyphens. It starts every task id and cannot change later.</small></label>
