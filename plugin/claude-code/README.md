@@ -245,6 +245,7 @@ relative path.
 | `queue.js` | Auto-run: the next task when the app is free |
 | `desktop.js` | Permissions, tray, icon, notifications |
 | `main.js` | Start-up and what happens on each change in the store |
+| `version.js` | Caretaker's version, which is the plugin's too; written at release, shown at the bottom left |
 
 The scripts are ES modules, so Node imports `rules.js` unchanged:
 

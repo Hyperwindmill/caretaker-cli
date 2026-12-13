@@ -226,3 +226,4 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
   #thread { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { .task { transition: none; } }
+#version { font-size: 11px; color: var(--muted); }

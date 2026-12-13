@@ -204,10 +204,9 @@ Left aside:
     tells the board from a full Caretaker (`0.43.0-tasks`, say; the suffix is
     to be decided with the protocol, and noted in
     `docs/orchestration-protocol.md`).
-  Open: where the board reads the number from. There is no build step, and
-  `plugin.json` carries its own `0.1.0` today; either the plugin's version
-  becomes Caretaker's (Changesets would have to bump it), or the release
-  writes the number into a file of the board.
+  The first is built: the plugin's version is Caretaker's, written at release
+  by `scripts/sync-plugin-version.mjs` into `plugin.json` and into the board's
+  `version.js`, which the board shows. The suffix waits for the protocol.
 
 ## Nice to have
 
