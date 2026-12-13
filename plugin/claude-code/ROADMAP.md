@@ -40,8 +40,8 @@ tray, is what remains to see):
    a cycle on a Caretaker agent, Auto-run. (Seen
    on 2026-12-13: a task ran to `done` with its three cycle cards and their
    transcripts on disk, and "Open in Claude" opened a cycle's session.)
-2. See phase 3 working in the installed app: a task in a git project, with
-   bootstrap and teardown commands, to `done`; then Discard worktree.
+2. Of phase 3, still to see in the installed app: push, a failing bootstrap,
+   Discard worktree.
 3. Phase 4 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
@@ -144,7 +144,11 @@ the agent; names, timeouts and order are Caretaker's (`lib/task_git.ts`).
   hand, and stops at a failed push.
 - Checked: the rules by tests; `git.js` against a real repository, a real
   origin and real commands, outside the app; the whole flow in a browser with a
-  fake app. Not yet seen in the installed app.
+  fake app.
+- Seen in the installed app (2026-12-13): a task ran to `done` in its own
+  worktree, with bootstrap and teardown run there, one commit on its branch,
+  the worktree removed and the owner's working tree untouched. Not seen there:
+  push, a failing bootstrap, Discard worktree.
 
 Left aside, on purpose:
 
