@@ -150,6 +150,15 @@ not by the agent.
 - The same routes as a Caretaker instance, so a planner sees both alike.
 - The registration token stays in a local file, never in the database.
 
+## Nice to have
+
+- A Caretaker agent's cycle seen as it runs. Today `caretaker-cli run` prints
+  one final blob, so the cycle view shows only the answer. It needs a run mode
+  in the CLI that prints its events as they happen, one JSON object per line,
+  more or less as `claude -p --output-format stream-json` does: the agent's
+  text, each tool call, each result, then the final result. On the board,
+  `slimEvent` in `rules.js` is the one place that reads a process's events.
+
 ## Later, undecided
 
 - Stepping into a running cycle (`claude --bg` and `claude attach`).
