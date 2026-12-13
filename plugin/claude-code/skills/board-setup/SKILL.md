@@ -6,8 +6,8 @@ description: Use when the user asks to set up, create, recreate or update the ta
 # Board setup
 
 The task board is an artifact: a page plus a document database. The page is
-already written. It ships with this skill as `board/index.html`, next to this
-file. Publish it as it is. Do not rewrite, restyle or "improve" it: the other
+already written. It ships with this skill in the `board/` folder next to this
+file: `index.html` and `logo.png`. Publish them as they are. Do not rewrite, restyle or "improve" it: the other
 skills and the page agree on one data model, and an edited copy drifts from the
 one in the repository.
 
@@ -24,10 +24,11 @@ session's absolute working directory:
 1. Read `~/.claude/caretaker-tasks/boards.json`. If it already has an entry for
    the current working directory, stop and tell the user the board exists
    (give the url). Create a second one only if they ask for it.
-2. Publish `board/index.html` from disk as a new artifact, title `Task board`,
-   icon `checklist`. Use the tool that publishes files from disk, with the
-   file's absolute path served as `index.html`. Only when no such tool exists,
-   read the file and publish its content unchanged.
+2. Publish the two files of `board/` from disk as a new artifact, title
+   `Caretaker tasks`, icon `checklist`. Use the tool that publishes files from
+   disk, each file's absolute path served under its own name (`index.html`,
+   `logo.png`). Only when no such tool exists, read `index.html` and publish
+   its content unchanged: the page then shows its name without the logo.
 3. Declare the database on the new artifact: capabilities `{"db": {}}`. Read
    the stored declaration first if the tool asks for the live version.
 4. Write the entry for the current working directory into `boards.json`
@@ -37,7 +38,7 @@ session's absolute working directory:
 ## Update an existing board
 
 When the user asks to update the board to the version shipped with the plugin:
-read the entry, then republish `board/index.html` to that slug (base version
+read the entry, then republish the files of `board/` to that slug (base version
 from the artifact's current state). The data is kept: it lives in the
 database, not in the page. Keep the declaration as it is.
 

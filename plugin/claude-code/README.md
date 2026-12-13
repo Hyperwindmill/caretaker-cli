@@ -32,7 +32,7 @@ language; the skills match on what you ask.
 
 1. **Create a board.** Ask the master session to set up the task board
    (`board-setup`). It publishes the ready-made `board/index.html` unchanged as
-   an artifact titled `Task board`, declares its database, records the entry in
+   an artifact titled `Caretaker tasks`, declares its database, records the entry in
    `boards.json` and gives you the URL. The board starts empty and private to
    you. If this directory already has a board, it tells you instead of making a
    second one. To move an existing board to the page shipped with the plugin,

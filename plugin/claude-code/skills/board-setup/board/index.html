@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Task board</title>
+<title>Caretaker tasks</title>
 <meta name="claude:search" content="A task board for autonomous agent work. It lists projects and their tasks with status, objective, checklist progress and the handoff notes each work cycle left behind. The owner can post a message to a task for the next cycle to read. Layout: task list on the left, then the open task with its checklist column and a thread of message bubbles.">
 <style>
 /* Layout: task rail, then the open task as in the Caretaker web GUI: header with status badge,
@@ -85,9 +85,15 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 [data-status="paused"].badge { color: #1c1917; }
 
 #rail { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px 10px; display: flex; flex-direction: column; gap: 18px; min-height: 0; }
-#rail header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 6px; }
+#rail header { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+#logo { flex: none; object-fit: contain; }
+.brand { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 #rail h1 { font-size: 15px; font-weight: 600; margin: 0; }
-#net { font-size: 11px; color: var(--muted); }
+.brand .label { font-size: 10px; color: var(--cyan); }
+#net { font-size: 11px; color: var(--muted); margin-left: auto; }
+#about { margin-top: auto; padding: 0 6px; font-size: 11px; color: var(--muted); text-decoration: none; }
+#about:hover { color: var(--blue); text-decoration: underline; }
+#about:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .project .label { padding: 0 6px 6px; overflow-wrap: anywhere; }
 .project ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .task { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: background 0.12s ease; }
@@ -154,8 +160,13 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 </head>
 <body>
 <nav id="rail" aria-label="Tasks">
-  <header><h1>Task board</h1><span id="net" role="status">Connecting…</span></header>
+  <header>
+    <img id="logo" src="logo.png" alt="" width="34" height="26">
+    <div class="brand"><h1>Caretaker</h1><span class="label">Tasks</span></div>
+    <span id="net" role="status">Connecting…</span>
+  </header>
   <p class="empty" id="railEmpty" style="padding:0 6px">No tasks yet. Ask the master session to create one.</p>
+  <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
 </nav>
 <div id="view">
   <p class="empty" id="viewEmpty">Select a task to see its checklist and handoff notes.</p>
@@ -269,6 +280,7 @@ function day(iso) {
 function renderRail() {
   const rail = $('rail');
   rail.querySelectorAll('.project').forEach((n) => n.remove());
+  const about = $('about');
   $('railEmpty').hidden = state.tasks.length > 0;
   const groups = new Map();
   for (const t of state.tasks) {
@@ -299,7 +311,7 @@ function renderRail() {
       list.append(li);
     }
     box.append(list);
-    rail.append(box);
+    rail.insertBefore(box, about);
   }
 }
 
@@ -381,6 +393,8 @@ function select(id) {
 }
 
 function setNet(text) { $('net').textContent = text; }
+// The logo is a separate file of the artifact: without it the wordmark stands alone.
+$('logo').addEventListener('error', () => { $('logo').hidden = true; });
 
 $('composer').addEventListener('submit', async (ev) => {
   ev.preventDefault();
