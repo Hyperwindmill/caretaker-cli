@@ -91,7 +91,12 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #rail h1 { font-size: 15px; font-weight: 600; margin: 0; }
 .brand .label { font-size: 10px; color: var(--cyan); }
 #net { font-size: 11px; color: var(--muted); margin-left: auto; }
-#about { margin-top: auto; padding: 0 6px; font-size: 11px; color: var(--muted); text-decoration: none; }
+#showArchived { margin-top: auto; align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0 6px; cursor: pointer; }
+#showArchived:hover { color: var(--blue); }
+#showArchived[aria-pressed="true"] { color: var(--cyan); }
+.task.archived { opacity: 0.55; }
+#showArchived[hidden] + #about { margin-top: auto; }
+#about { padding: 0 6px; font-size: 11px; color: var(--muted); text-decoration: none; }
 #about:hover { color: var(--blue); text-decoration: underline; }
 #about:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .project .label { padding: 0 6px 6px; overflow-wrap: anywhere; }
@@ -108,6 +113,13 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #head { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 #head h2 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
 #head .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+#actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+#actions:empty { display: none; }
+.act { font: 600 12px var(--font-sans); color: var(--text); background: var(--bubble); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.act:hover { border-color: var(--blue); }
+.act.primary { color: #fff; background: var(--blue); border-color: var(--blue); }
+.act:disabled { opacity: 0.5; cursor: default; }
+#actError { color: #f97316; }
 #body { display: grid; grid-template-columns: 320px minmax(0, 1fr); min-height: 0; }
 #side { border-right: 1px solid var(--line); overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 18px; }
 #side section { display: flex; flex-direction: column; gap: 8px; }
@@ -166,13 +178,14 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
     <span id="net" role="status">Connecting…</span>
   </header>
   <p class="empty" id="railEmpty" style="padding:0 6px">No tasks yet. Ask the master session to create one.</p>
+  <button id="showArchived" type="button" hidden aria-pressed="false">Show archived</button>
   <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
 </nav>
 <div id="view">
   <p class="empty" id="viewEmpty">Select a task to see its checklist and handoff notes.</p>
   <div id="head" hidden>
     <h2 id="tTitle"></h2>
-    <div class="sub"><span class="badge" id="tStatus"></span><span id="tUpdated"></span></div>
+    <div class="sub"><span id="actions"></span><span class="badge" id="tStatus"></span><span id="tUpdated"></span><span id="actError" role="alert"></span></div>
   </div>
   <div id="body" hidden>
     <aside id="side">
@@ -194,13 +207,13 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 <script>
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
 //   projects/<slug>   { name, dir, nextTaskSeq }
-//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, checklist: [{id, text, status}], createdAt, updatedAt }
+//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
 // Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
 const $ = (id) => document.getElementById(id);
 const MARK = { pending: '', in_progress: '', done: '✓', skipped: '–' };
-const state = { projects: new Map(), tasks: [], selected: null, messages: [] };
+const state = { projects: new Map(), tasks: [], selected: null, messages: [], showArchived: false };
 let db = null;
 let stopThread = null;
 
@@ -280,10 +293,16 @@ function day(iso) {
 function renderRail() {
   const rail = $('rail');
   rail.querySelectorAll('.project').forEach((n) => n.remove());
-  const about = $('about');
-  $('railEmpty').hidden = state.tasks.length > 0;
+  const tail = $('showArchived');
+  const archived = state.tasks.filter((t) => t.archived === true).length;
+  $('showArchived').hidden = archived === 0;
+  $('showArchived').textContent = state.showArchived ? 'Hide archived' : `Show archived (${archived})`;
+  $('showArchived').setAttribute('aria-pressed', String(state.showArchived));
+  const visible = state.tasks.filter((t) => state.showArchived || t.archived !== true || t.id === state.selected);
+  $('railEmpty').hidden = visible.length > 0;
+  $('railEmpty').textContent = state.tasks.length ? 'Every task is archived.' : 'No tasks yet. Ask the master session to create one.';
   const groups = new Map();
-  for (const t of state.tasks) {
+  for (const t of visible) {
     const key = str(t.projectId) || '(no project)';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(t);
@@ -295,7 +314,7 @@ function renderRail() {
     const list = el('ul');
     tasks.sort((a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0));
     for (const t of tasks) {
-      const btn = el('button', 'task');
+      const btn = el('button', t.archived === true ? 'task archived' : 'task');
       btn.type = 'button';
       if (t.id === state.selected) btn.setAttribute('aria-current', 'true');
       const badge = el('span', 'badge', str(t.status) || 'draft');
@@ -311,7 +330,7 @@ function renderRail() {
       list.append(li);
     }
     box.append(list);
-    rail.insertBefore(box, about);
+    rail.insertBefore(box, tail);
   }
 }
 
@@ -323,8 +342,9 @@ function renderDetail() {
   $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);
   if (!t) return;
   $('tTitle').textContent = `Task #${t.id}: ${str(t.title) || '(untitled)'}`;
-  $('tStatus').textContent = str(t.status) || 'draft';
+  $('tStatus').textContent = (str(t.status) || 'draft') + (t.archived === true ? ' · archived' : '');
   $('tStatus').dataset.status = str(t.status);
+  renderActions(t);
   $('tProgress').textContent = progress(t);
   $('tUpdated').textContent = when(t.updatedAt) ? `Updated ${when(t.updatedAt)}` : '';
   $('tBlocked').textContent = str(t.blockedReason);
@@ -345,6 +365,47 @@ function renderDetail() {
     li.append(box, el('span', 'text', str(item.text)));
     li.title = str(item.status).replace('_', ' ');
     list.append(li);
+  }
+}
+
+// The buttons change the task document itself: the board's state is the command. The master
+// session reads the status before every cycle, so nothing needs to reach it directly.
+const ACTIONS = {
+  draft: [['Activate', { status: 'active' }, 'Activated', true]],
+  paused: [['Activate', { status: 'active' }, 'Activated', true]],
+  active: [['Pause', { status: 'paused' }, 'Paused']],
+  planning: [['Pause', { status: 'paused' }, 'Paused']],
+  reviewing: [['Pause', { status: 'paused' }, 'Paused']],
+  blocked: [['Unblock', { status: 'active', blockedReason: '' }, 'Unblocked', true]],
+};
+function renderActions(t) {
+  const box = $('actions');
+  const key = `${t.id}|${str(t.status)}|${t.archived === true}`;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren();
+  $('actError').textContent = '';
+  const list = t.archived === true ? [] : [...(ACTIONS[str(t.status)] || [])];
+  list.push(t.archived === true ? ['Unarchive', { archived: false }, 'Unarchived'] : ['Archive', { archived: true }, 'Archived']);
+  for (const [label, patch, verb, primary] of list) {
+    const btn = el('button', primary ? 'act primary' : 'act', label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => act(t.id, patch, verb));
+    box.append(btn);
+  }
+}
+async function act(taskId, patch, verb) {
+  if (!db) return;
+  const buttons = [...$('actions').querySelectorAll('button')];
+  buttons.forEach((b) => { b.disabled = true; });
+  $('actError').textContent = '';
+  const now = new Date().toISOString();
+  try {
+    await db.doc(`tasks/${taskId}`).update({ ...patch, updatedAt: now });
+    await db.collection('messages').add({ taskId, type: 'system', role: 'system', content: `${verb} by the owner from the board.`, createdAt: now });
+  } catch (e) {
+    $('actError').textContent = e && e.code === 'invalid_argument' ? 'You cannot change this board.' : 'Not saved. Try again.';
+    buttons.forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -411,6 +472,11 @@ $('composer').addEventListener('submit', async (ev) => {
   $('send').disabled = false;
 });
 
+$('showArchived').addEventListener('click', () => {
+  state.showArchived = !state.showArchived;
+  renderRail();
+});
+
 (async () => {
   const slow = setTimeout(() => setNet('The board data cannot be reached yet.'), 10000);
   db = window.claude ? await window.claude.use('db') : null;
@@ -427,7 +493,8 @@ $('composer').addEventListener('submit', async (ev) => {
     renderDetail();
     if (!state.selected && state.tasks.length) {
       // Open on the task that moved last, so the board is never an empty shell.
-      const latest = [...state.tasks].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0];
+      const open = state.tasks.filter((t) => t.archived !== true);
+      const latest = [...(open.length ? open : state.tasks)].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0];
       select(latest.id);
     }
   }, fail);

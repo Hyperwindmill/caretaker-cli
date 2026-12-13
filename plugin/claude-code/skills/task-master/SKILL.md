@@ -47,6 +47,14 @@ changed. `dir` is where the project's cycles work.
 
 - `status`: `draft`, `active`, `paused`, `blocked`, `done`. A blocked task also
   carries `blockedReason`.
+- `archived: true` hides a task from the board's list and from every "next
+  task" choice. It is independent of `status`.
+- The owner changes a task from the board too: the page's Activate, Pause,
+  Unblock and Archive buttons write `status` / `archived` straight to the task
+  and leave a `system` message. So the task on the board is the truth: read it
+  again before every decision, and write only the fields you change (`merge` /
+  `update`, never a whole-document `set` on an existing task), or you undo a
+  button the owner just pressed.
 - Checklist item `status`: `pending`, `in_progress`, `done`, `skipped`. Item
   ids are unique inside the task and never reused.
 - To create a task: read the project, take `seq = nextTaskSeq`, then in ONE
@@ -73,7 +81,7 @@ changed. `dir` is where the project's cycles work.
 
 A cycle is one subagent doing one stretch of work on one task.
 
-1. Read the task. Run it only when it is `active`. A `draft` or `paused` task
+1. Read the task. Run it only when it is `active` and not archived. A `draft` or `paused` task
    needs the user to activate it; a `blocked` one needs them to unblock it.
 2. Read the project for `dir`. Never run two cycles in the same `dir` at once.
 3. Start one subagent with the cycle brief below, filled in. Give it nothing
@@ -113,9 +121,13 @@ Work only inside <PROJECT DIR>. Use absolute paths.
      and anything the next cycle must know. Write it for a reader with no
      memory of this cycle, in Markdown (short sections, lists, code for
      commands and paths): the board renders it.
-   - Then set the task's status: "done" only when the objective is met and
-     verified; "blocked" with blockedReason when you cannot go on without the
-     owner; otherwise leave it "active".
+   - Then read the task again. If its status is no longer "active" (the owner
+     paused it from the board while you worked), leave the status alone.
+     Otherwise set it: "done" only when the objective is met and verified;
+     "blocked" with blockedReason when you cannot go on without the owner;
+     otherwise leave it "active".
+   Every write to the task merges only the fields you change (checklist,
+   status, blockedReason, updatedAt): never replace the whole document.
 4. Reply with one line: the new status and what you finished. The handoff
    holds the detail.
 ```
@@ -129,5 +141,6 @@ Work only inside <PROJECT DIR>. Use absolute paths.
   what.
 - Post a message to a task: `chat` / `user`. It reaches the agent at its next
   cycle.
-- Run a cycle on a task, or on the next active task of a project (lowest
-  `seq`).
+- Run a cycle on a task, or on the next active, unarchived task of a project
+  (lowest `seq`).
+- Archive or unarchive a task.
