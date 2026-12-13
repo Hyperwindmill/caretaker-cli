@@ -19,7 +19,15 @@ export const ROLES = { planning: 'planner', active: 'developer', reviewing: 'rev
 export const MAX_REVIEW_ROUNDS = 3;
 export const MAX_CHAIN = 12; // ponytail: a plain cap on cycles per Run; a no-progress check when tasks get long
 export const SCHEMAS = {
-  planner: { type: 'object', required: ['plan'], properties: { plan: { type: 'string' }, blockedReason: { type: 'string' } } },
+  planner: {
+    type: 'object',
+    required: ['plan'],
+    properties: {
+      plan: { type: 'string' },
+      blockedReason: { type: 'string' },
+      checklist: { type: 'array', items: { type: 'object', required: ['text'], properties: { id: { type: 'string' }, text: { type: 'string' } } } },
+    },
+  },
   developer: {
     type: 'object',
     required: ['handoff', 'status'],
@@ -80,6 +88,7 @@ const ROLE_BRIEF = {
     'Explore the directory and write the plan the developer will follow: the steps in order, the files each one touches, and how each will be verified.',
     '## Your answer',
     'plan: the plan, in Markdown, for a developer with no memory of this cycle.',
+    "checklist: the task's whole checklist as the plan leaves it, in order: one verifiable item per step the developer will tick off. Keep the id of an item that is already there (you may reword it); an item with no id is new; an item you leave out is removed. Leave checklist out to keep the one above as it is.",
     'If the objective cannot be planned without the owner, leave plan empty and say why in blockedReason.',
   ],
   developer: (round, noShell, task) => [
@@ -337,6 +346,24 @@ export function cycleOutcome(role, out, round, reviewOn, tail) {
 // `ran` the elapsed time as text. Returns the thread message, the task patch, the task after the
 // patch, whether the same Run goes on with another cycle, and whether the cycle broke or failed;
 // `card` is how the cycle's own message on the thread ends.
+// The checklist a plan leaves, with Caretaker's own semantics: an item with a known id keeps it and
+// its status, the others are new and pending, the order is the plan's, what is left out is gone.
+// Nothing usable given: the checklist stays as it is.
+export function plannedChecklist(current, given) {
+  const old = new Map((Array.isArray(current) ? current : []).filter(Boolean).map((i) => [String(i.id), i]));
+  const items = (Array.isArray(given) ? given : []).filter((g) => g && str(g.text).trim()).slice(0, 50);
+  if (!items.length) return null;
+  const used = new Set(items.map((g) => String(g.id)).filter((id) => old.has(id)));
+  let n = 0;
+  const fresh = () => { do n += 1; while (old.has(`c${n}`) || used.has(`c${n}`)); used.add(`c${n}`); return `c${n}`; };
+  const seen = new Set();
+  return items.map((g) => {
+    const kept = old.has(String(g.id)) && !seen.has(String(g.id)) ? old.get(String(g.id)) : null;
+    if (kept) seen.add(String(g.id));
+    return { id: kept ? String(kept.id) : fresh(), text: str(g.text).trim().slice(0, 500), status: kept ? kept.status : 'pending' };
+  });
+}
+
 export function cycleEnd(done, task, error, now, ran) {
   // A process the app killed (Stop, Pause, time budget) exits non-zero: that is not a failure.
   if (done.why) error = '';
@@ -353,6 +380,11 @@ export function cycleEnd(done, task, error, now, ran) {
   if (task && outcome && done.role === 'developer' && Array.isArray(out && out.checklist)) {
     const changes = new Map(out.checklist.filter((c) => c && STATUSES.includes(c.status)).map((c) => [String(c.id), c.status]));
     patch.checklist = (Array.isArray(task.checklist) ? task.checklist : []).map((i) => (i && changes.has(String(i.id)) ? { ...i, status: changes.get(String(i.id)) } : i));
+  }
+  // Only with a plan: a planner that blocks changes nothing.
+  if (task && outcome && outcome.type === 'plan') {
+    const planned = plannedChecklist(task.checklist, out && out.checklist);
+    if (planned) patch.checklist = planned;
   }
   // The task on the board is the truth: a status the owner changed while the cycle ran is left alone.
   const untouched = task && task.status === done.startStatus;

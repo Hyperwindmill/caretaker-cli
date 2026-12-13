@@ -62,7 +62,10 @@ still, Stop cycle (or Pause) ends it, and the app writes every note and status.
 A task goes through three phases, each with its own agent and model:
 
 - **Plan.** An activated task starts in `planning`: a planner that can only
-  read writes the plan, and the task becomes `active`.
+  read writes the plan, and the task becomes `active`. The plan can carry the
+  task's checklist, one item per step: an item it keeps by id keeps its
+  status, the others are new, and what it leaves out is removed. No agent
+  writes to the board: the app stores what each cycle's answer says.
 - **Develop.** The developer works cycle after cycle, leaving a handoff note
   each time, until it reports the objective met.
 - **Review.** The task becomes `reviewing`: a reviewer with no memory of the

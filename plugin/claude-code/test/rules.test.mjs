@@ -5,7 +5,7 @@ import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, byCreated, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand as cycleArgv, startPlan, winArg, pickProgram, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   maxCycles, busyNow, runBlock, holdDir,
-  parseAnswer, caretakerResult, caretakerAgents,
+  parseAnswer, caretakerResult, caretakerAgents, plannedChecklist,
   slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
   taskBranch, worktreePath, workDir, commitMessage, commandList, bootstrapError, teardownNote, gitEnd,
 } from '../skills/board-setup/board/rules.js';
@@ -191,6 +191,25 @@ test('cycle end: a developer handoff is saved, the checklist patched, the Run go
   assert.deepEqual(end.patch, { cycleStartedAt: '', updatedAt: 'NOW', checklist: [{ id: 'c1', text: 'a', status: 'pending' }, { id: 'c2', text: 'b', status: 'done' }] });
   assert.equal(end.goOn, true);
   assert.equal(end.broken, false);
+});
+
+test('a plan writes the checklist: known ids keep their status, the rest is new', () => {
+  const now = [{ id: 'c1', text: 'a', status: 'done' }, { id: 'c2', text: 'b', status: 'pending' }];
+  assert.deepEqual(plannedChecklist(now, [{ text: ' first ' }, { id: 'c1', text: 'a, reworded' }, { id: 'zz', text: 'new' }, { id: 'c1', text: 'twice' }, { text: ' ' }]), [
+    { id: 'c3', text: 'first', status: 'pending' },
+    { id: 'c1', text: 'a, reworded', status: 'done' },
+    { id: 'c4', text: 'new', status: 'pending' },
+    { id: 'c5', text: 'twice', status: 'pending' },
+  ]);
+  assert.equal(plannedChecklist(now, []), null);
+  assert.equal(plannedChecklist(now, undefined), null);
+  assert.deepEqual(plannedChecklist(undefined, [{ text: 'x' }]), [{ id: 'c1', text: 'x', status: 'pending' }]);
+  const t = { id: 'web-1', status: 'planning', checklist: now };
+  const plan = (out) => cycleEnd({ role: 'planner', startStatus: 'planning', round: 1, reviewOn: true, result: { structured_output: out, result: '' } }, t, '', 'NOW', '');
+  assert.deepEqual(plan({ plan: 'p', checklist: [{ text: 'only' }] }).patch.checklist, [{ id: 'c3', text: 'only', status: 'pending' }]);
+  assert.equal(plan({ plan: 'p' }).patch.checklist, undefined);
+  // A planner that blocks changes nothing.
+  assert.equal(plan({ plan: '', blockedReason: 'why', checklist: [{ text: 'only' }] }).patch.checklist, undefined);
 });
 
 test('cycle end: done goes to reviewing and on to the reviewer; a pass ends the Run', () => {
