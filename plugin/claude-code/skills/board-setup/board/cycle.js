@@ -90,7 +90,7 @@ async function finishCycle(error) {
     runCycle(done.taskId, done.chain + 1, end.after);
     return;
   }
-  notify(`Task ${done.taskId}`, end.broken ? (error ? `The ${done.role}'s cycle failed` : 'Stopped') : `Now ${(end.after && end.after.status) || 'unchanged'}`);
+  notify(`Task ${done.taskId}`, end.broken ? (end.failed ? `The ${done.role}'s cycle failed` : 'Stopped') : `Now ${(end.after && end.after.status) || 'unchanged'}`);
   renderDetail();
   setTray();
   pump();

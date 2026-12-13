@@ -142,8 +142,10 @@ export function cycleOutcome(role, out, round, reviewOn, tail) {
 // `done` is the cycle record ({ taskId, role, chain, startStatus, round, reviewOn, result, model, why }),
 // `task` the task as the board shows it now (may be missing), `error` the launch or exit error,
 // `ran` the elapsed time as text. Returns the thread message, the task patch, the task after the
-// patch, and whether the same Run goes on with another cycle.
+// patch, whether the same Run goes on with another cycle, and whether the cycle broke or failed.
 export function cycleEnd(done, task, error, now, ran) {
+  // A process the app killed (Stop, Pause, time budget) exits non-zero: that is not a failure.
+  if (done.why) error = '';
   const out = (done.result && done.result.structured_output) || null;
   const broken = done.why || error;
   const outcome = broken ? null : cycleOutcome(done.role, out, done.round, done.reviewOn, str(done.result && done.result.result).slice(-2000));
@@ -179,7 +181,7 @@ export function cycleEnd(done, task, error, now, ran) {
   }
   const type = outcome ? outcome.type : 'system';
   const message = { taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel: `${done.role} · ${done.model || 'claude'}`, content: content.slice(0, 100000), createdAt: now };
-  return { message, patch, after, goOn: !!(goOn && ROLES[after.status]), broken: !!broken };
+  return { message, patch, after, goOn: !!(goOn && ROLES[after.status]), broken: !!broken, failed: !!error };
 }
 
 // ---------- the queue

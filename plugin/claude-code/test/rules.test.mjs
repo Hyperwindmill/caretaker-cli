@@ -128,7 +128,7 @@ test('cycle end: failure and timeout block the task', () => {
   const failed = cycleEnd(cyc(), task, 'claude exited with code 1.', 'NOW', '00:01');
   assert.equal(failed.patch.status, 'blocked');
   assert.match(failed.patch.blockedReason, /cycle failed: claude exited/);
-  assert.deepEqual([failed.message.type, failed.message.role, failed.broken, failed.goOn], ['system', 'system', true, false]);
+  assert.deepEqual([failed.message.type, failed.message.role, failed.broken, failed.failed, failed.goOn], ['system', 'system', true, true, false]);
   const late = cycleEnd(cyc({ why: 'timeout' }), task, '', 'NOW', '15:00');
   assert.equal(late.patch.status, 'blocked');
   assert.match(late.message.content, /ran past its time budget \(15:00\)/);
@@ -141,13 +141,16 @@ test('cycle end: stopped by hand with a clean exit leaves the status alone', () 
   assert.equal(end.goOn, false);
 });
 
-// Current behaviour, reported as a suspected bug (README: a cycle stopped by hand leaves its task
-// alone): the process killed by Stop exits non-zero, that reaches here as an error, and the task
-// is blocked as if the cycle had failed. Change this test together with the fix.
-test('cycle end: stopped by hand, with the exit error of the killed process, blocks the task', () => {
-  const end = cycleEnd(cyc({ why: 'stopped' }), task, 'claude exited with code 143.', 'NOW', '00:09');
-  assert.equal(end.patch.status, 'blocked');
-  assert.match(end.message.content, /stopped by the owner/);
+// The process killed by Stop, Pause or the time budget exits non-zero: not a failure.
+test('cycle end: the exit error of a process the app killed is ignored', () => {
+  const stopped = cycleEnd(cyc({ why: 'stopped' }), task, 'claude exited with code 143.', 'NOW', '00:09');
+  assert.equal('status' in stopped.patch, false);
+  assert.match(stopped.message.content, /stopped by the owner/);
+  assert.deepEqual([stopped.broken, stopped.failed], [true, false]);
+  const late = cycleEnd(cyc({ why: 'timeout' }), task, 'claude exited with code 143.', 'NOW', '15:00');
+  assert.equal(late.patch.status, 'blocked');
+  assert.match(late.patch.blockedReason, /ran past the time budget/);
+  assert.equal(late.failed, false);
 });
 
 test('cycle end: the chain cap blocks instead of going on', () => {
