@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectAgent, parseToolsOverride, applyToolsOverride } from './run.js';
+import { selectAgent, parseToolsOverride, applyToolsOverride, runModeExtras } from './run.js';
+import type { Tool } from '../harness/tools/types.js';
 import type { AgentConfig } from '../types.js';
 
 function agent(name: string): AgentConfig {
@@ -71,4 +72,29 @@ test('applyToolsOverride: --tools replaces the builtins and keeps the agent MCP 
     `mcp__${id}__x`,
   ]);
   assert.equal(applyToolsOverride(base, null), base);
+});
+
+const named = (name: string) => ({ name }) as Tool;
+
+test('runModeExtras: read-only confines every kind of agent and wins over unattended', () => {
+  const mode = runModeExtras({ readOnly: true, unattended: true });
+  assert.equal(mode.claudeCode?.permissionMode, 'dontAsk');
+  assert.ok(mode.claudeCode?.disallowedTools?.includes('Bash'));
+  assert.equal(mode.acp?.mode, 'planner');
+  const kept = mode.filterTools(['read_file', 'grep', 'write', 'edit', 'bash', 'delete'].map(named));
+  assert.deepEqual(kept.map((t) => t.name), ['read_file', 'grep']);
+});
+
+test('runModeExtras: unattended lets external runners approve, tools untouched', () => {
+  const mode = runModeExtras({ unattended: true });
+  assert.equal(mode.claudeCode?.permissionMode, 'bypassPermissions');
+  assert.equal(mode.acp?.mode, 'unattended');
+  assert.equal(mode.filterTools(['bash'].map(named)).length, 1);
+});
+
+test('runModeExtras: neither flag leaves the agent as configured', () => {
+  const mode = runModeExtras({});
+  assert.equal(mode.claudeCode, undefined);
+  assert.equal(mode.acp, undefined);
+  assert.equal(mode.filterTools(['bash', 'write'].map(named)).length, 2);
 });

@@ -11,7 +11,7 @@ import { Command } from 'commander';
 import { createElement } from 'react';
 import { render } from 'ink';
 import App from '../tui/app.js';
-import { runCommand, type OutputFormat } from './run.js';
+import { runCommand, readStdin, type OutputFormat } from './run.js';
 import { cliVersion } from '../lib/version.js';
 
 export async function runCli(argv: string[]): Promise<void> {
@@ -43,12 +43,24 @@ export async function runCli(argv: string[]): Promise<void> {
       'output format: plain (streaming text) or json (final blob)',
       'plain',
     )
+    .option('-d, --dir <path>', "working directory of this run, instead of the agent's own")
+    .option('--read-only', 'the agent may read and search but not write or run commands')
+    .option('--unattended', 'nobody answers prompts: external-runner agents approve their own tool calls')
+    .addHelpText('after', '\nPass - as the prompt to read it from standard input.')
     .action(
       async (
         promptParts: string[] | undefined,
-        opts: { agent?: string; tools?: string; output?: OutputFormat },
+        opts: {
+          agent?: string;
+          tools?: string;
+          output?: OutputFormat;
+          dir?: string;
+          readOnly?: boolean;
+          unattended?: boolean;
+        },
       ) => {
-        const prompt = (promptParts ?? []).join(' ').trim();
+        let prompt = (promptParts ?? []).join(' ').trim();
+        if (prompt === '-') prompt = (await readStdin()).trim();
         const code = await runCommand(prompt, opts);
         process.exit(code);
       },

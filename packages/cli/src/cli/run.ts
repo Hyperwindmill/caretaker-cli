@@ -1,8 +1,14 @@
 // The `caretaker run` subcommand: one-shot headless invocation of an agent.
 // Honors --agent (auto-picks when exactly one agent is configured),
-// --tools (comma-separated allowedTools override), and --output (plain
-// streaming text vs final JSON blob). Pure helpers (selectAgent,
-// parseToolsOverride) are exported for unit tests.
+// --tools (comma-separated allowedTools override), --output (plain
+// streaming text vs final JSON blob), --dir (working directory of this run,
+// instead of the agent's own), and the two modes a caller with nobody at the
+// keyboard needs: --read-only (the planner's confinement) and --unattended
+// (external runners approve their own tool calls). Pure helpers (selectAgent,
+// parseToolsOverride, runModeExtras) are exported for unit tests.
+
+import path from 'node:path';
+import { stat } from 'node:fs/promises';
 
 import { loadAgents, loadConfig } from '../store/json.js';
 import { run } from '../harness/loop.js';
@@ -10,6 +16,10 @@ import { tools as toolRegistry } from '../harness/tools/instance.js';
 import { resolveAgentTools } from '../harness/tools/index.js';
 import type { AgentConfig } from '../types.js';
 import { isEntryOf, mcpServerOf } from '../agents/mcp_policy.js';
+import { claudeCodeTaskExtras, type ClaudeCodeRunExtras } from '../harness/claude_code_runner.js';
+import type { AcpRunExtras } from '../harness/acp_policy.js';
+import { filterPlannerTools } from './web/scheduler/task_roles.js';
+import type { Tool } from '../harness/tools/types.js';
 
 export type OutputFormat = 'plain' | 'json';
 
@@ -17,6 +27,49 @@ export interface RunOptions {
   agent?: string;
   tools?: string;
   output?: OutputFormat;
+  dir?: string;
+  readOnly?: boolean;
+  unattended?: boolean;
+}
+
+/**
+ * What `--read-only` and `--unattended` mean for each kind of agent. They are
+ * the same rules the autonomous task cycles use (planner / developer), so a
+ * headless caller gets one behaviour whatever the agent's provider:
+ * - read-only: native agents lose the writing tools and `bash`
+ *   (`filterPlannerTools`); claude-code runs in `dontAsk` with a read
+ *   allowlist; ACP auto-denies the mutating kinds. Wins over `--unattended`.
+ * - unattended: claude-code runs with `bypassPermissions` and ACP auto-allows,
+ *   since nobody can answer a prompt. Native agents never prompt in `run`.
+ * Neither: the agent's own configuration, as before.
+ */
+export function runModeExtras(opts: { readOnly?: boolean; unattended?: boolean }): {
+  claudeCode?: ClaudeCodeRunExtras;
+  acp?: AcpRunExtras;
+  filterTools: (tools: Tool[]) => Tool[];
+} {
+  if (opts.readOnly) {
+    return {
+      claudeCode: claudeCodeTaskExtras({ planning: true, sdd: false }),
+      acp: { mode: 'planner' },
+      filterTools: (tools) => filterPlannerTools(tools),
+    };
+  }
+  if (opts.unattended) {
+    return {
+      claudeCode: claudeCodeTaskExtras({ planning: false, sdd: false }),
+      acp: { mode: 'unattended' },
+      filterTools: (tools) => tools,
+    };
+  }
+  return { filterTools: (tools) => tools };
+}
+
+/** The whole of stdin as text: how a caller hands over a prompt too long for an argument. */
+export async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 export async function selectAgent(
@@ -92,6 +145,17 @@ export async function runCommand(prompt: string, opts: RunOptions): Promise<numb
 
   const effective = applyToolsOverride(agent, parseToolsOverride(opts.tools));
 
+  let workingDir = effective.workingDir;
+  if (opts.dir) {
+    workingDir = path.resolve(opts.dir);
+    const isDir = await stat(workingDir).then((s) => s.isDirectory(), () => false);
+    if (!isDir) {
+      process.stderr.write(`error: --dir "${opts.dir}" is not a directory\n`);
+      return 1;
+    }
+  }
+  const mode = runModeExtras(opts);
+
   if (output === 'plain') {
     process.stdout.write(
       `→ running "${effective.name}" (${effective.model} via ${provider.name})\n\n`,
@@ -101,11 +165,14 @@ export async function runCommand(prompt: string, opts: RunOptions): Promise<numb
   const printedCalls = new Set<string>();
   const result = await run(
     {
-      agent: effective,
+      // The live directory, not the stored one: sub-agents and the prelude follow it.
+      agent: { ...effective, workingDir },
       provider,
-      tools: await resolveAgentTools(effective, toolRegistry),
+      tools: mode.filterTools(await resolveAgentTools(effective, toolRegistry)),
       prompt,
-      workingDir: effective.workingDir,
+      workingDir,
+      claudeCode: mode.claudeCode,
+      acp: mode.acp,
     },
     output === 'json'
       ? {}
