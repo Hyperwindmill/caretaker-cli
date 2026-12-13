@@ -1,7 +1,7 @@
 // What the owner sees and presses: the section navigation, the rail (tasks, projects or agents),
 // the open task (header, buttons, checklist, objective), its thread and the composer.
 import { $, el, when, day, state, app } from './state.js';
-import { str, progress, clock, ROLES, activationStatus } from './rules.js';
+import { str, progress, clock, ROLES, activationStatus, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID } from './rules.js';
 import { md } from './markdown.js';
 import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
 import { runCycle, stopCycle } from './cycle.js';
@@ -146,15 +146,19 @@ export function renderDetail() {
   const screen = state.screen;
   const t = screen === 'tasks' ? state.tasks.find((x) => x.id === state.selected) : null;
   const form = (screen === 'projects' && state.editing !== null) || (screen === 'agents' && state.agentEditing !== null);
+  // An open cycle takes the whole pane, as in Caretaker; the task comes back with its Back button.
+  const cycleOpen = screen === 'tasks' && t && state.cycleOpen && state.cycleOpen.taskId === t.id ? state.cycleOpen : null;
+  $('cycleView').hidden = !cycleOpen;
   $('projectForm').hidden = !(screen === 'projects' && state.editing !== null);
   $('agentForm').hidden = !(screen === 'agents' && state.agentEditing !== null);
   $('viewEmpty').textContent = screen === 'tasks' ? 'Select a task to see its checklist and handoff notes.'
     : screen === 'projects' ? 'Select a project to change it, or add one.' : 'Select an agent to change it, or add one. A project picks an agent for each role.';
   $('viewEmpty').hidden = form || !!t;
-  $('head').hidden = !t;
-  $('body').hidden = !t;
+  $('head').hidden = !t || !!cycleOpen;
+  $('body').hidden = !t || !!cycleOpen;
   $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);
   if (!t) return;
+  if (cycleOpen) { renderCycleView(); return; }
   $('tTitle').textContent = `Task #${t.id}: ${str(t.title) || '(untitled)'}`;
   $('tStatus').textContent = (str(t.status) || 'draft') + (t.archived === true ? ' · archived' : '');
   $('tStatus').dataset.status = str(t.status);
@@ -252,7 +256,113 @@ export function renderCycleLine() {
   else if (t && str(t.cycleStartedAt)) text = `Cycle running since ${when(t.cycleStartedAt)}`;
   if ($('tCycle').textContent !== text) $('tCycle').textContent = text;
 }
-setInterval(renderCycleLine, 1000);
+setInterval(() => { renderCycleLine(); if (app.cycle && state.cycleOpen) drawCycle(); }, 1000);
+
+// ---------- a cycle: its card on the thread, and its transcript in the whole pane
+const roleName = (m) => { const role = str(m.cycleRole) || 'cycle'; return `${role[0].toUpperCase()}${role.slice(1)}`; };
+function cycleCard(m) {
+  const card = el('button', 'cycle');
+  card.type = 'button';
+  const outcome = str(m.cycleOutcome) || 'running';
+  const badge = el('span', 'badge', OUTCOME_LABELS[outcome] || outcome);
+  badge.dataset.outcome = outcome;
+  const tools = Number(m.tools) || 0;
+  const facts = [str(m.agentLabel), str(m.ran), tools ? `${tools} tool call${tools === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+  card.append(el('span', 'who', `${roleName(m)} cycle`), badge, el('span', '', facts), el('span', 'open', 'Open'));
+  card.title = when(m.createdAt);
+  card.addEventListener('click', () => openCycle(m));
+  return card;
+}
+// What is read from disk for the open cycle, kept so a redraw does not read again.
+let loaded = { sessionId: '', events: [], note: '' };
+let drawn = '';
+export async function openCycle(m) {
+  state.cycleOpen = m;
+  drawn = '';
+  const live = app.cycle && app.cycle.sessionId === m.sessionId;
+  if (!live && loaded.sessionId !== m.sessionId) {
+    loaded = { sessionId: m.sessionId, events: [], note: 'Reading the transcript…' };
+    renderDetail();
+    let note = '';
+    let events = [];
+    if (!app.desktop || !app.desktop.fs) note = 'The transcript is kept on the computer that ran the cycle: open the board as its installed app to read it.';
+    else if (!UUID.test(str(m.sessionId))) note = 'This cycle has no transcript.';
+    else {
+      try { events = parseTranscript(await app.desktop.fs.readFile(transcriptPath(m.sessionId), 'utf8')); }
+      catch (e) { note = /^EFBIG/.test(String(e && e.message)) ? 'The transcript is too large to show here.' : 'No transcript of this cycle on this computer.'; }
+    }
+    if (loaded.sessionId === m.sessionId) loaded = { sessionId: m.sessionId, events, note };
+  }
+  renderDetail();
+}
+function closeCycle() { state.cycleOpen = null; renderDetail(); renderThread(); }
+$('cvBack').addEventListener('click', closeCycle);
+$('cvCopy').addEventListener('click', async () => {
+  const m = state.cycleOpen;
+  if (!m) return;
+  try { await navigator.clipboard.writeText(`cd ${JSON.stringify(str(m.dir))} && claude --resume ${m.sessionId}`); $('cvNote').textContent = 'Copied.'; }
+  catch { $('cvNote').textContent = `claude --resume ${m.sessionId}`; }
+});
+// Called on every event of the running cycle too, so it draws at most once per frame and only
+// when something changed.
+let frame = 0;
+export function renderCycleView() {
+  if (!state.cycleOpen || $('cycleView').hidden || frame) return;
+  frame = requestAnimationFrame(() => { frame = 0; drawCycle(); });
+}
+function drawCycle() {
+  // The card as the thread has it now: the outcome changes when the cycle ends.
+  const m = state.messages.find((x) => x.type === 'cycle' && x.sessionId === (state.cycleOpen || {}).sessionId) || state.cycleOpen;
+  if (!m || $('cycleView').hidden) return;
+  const live = app.cycle && app.cycle.sessionId === m.sessionId ? app.cycle : null;
+  const outcome = str(m.cycleOutcome) || 'running';
+  $('cvBack').textContent = `← Task #${m.taskId}`;
+  $('cvTitle').textContent = `${roleName(m)} cycle`;
+  $('cvOutcome').textContent = OUTCOME_LABELS[outcome] || outcome;
+  $('cvOutcome').dataset.outcome = outcome;
+  $('cvMeta').textContent = [str(m.agentLabel), when(m.createdAt), live ? clock(Date.now() - live.startedAt) : str(m.ran)].filter(Boolean).join(' · ');
+  // A Claude Code cycle is a session of its own: it can be continued in a terminal or in Claude.
+  const resumable = m.runner !== 'caretaker' && UUID.test(str(m.sessionId)) && !live;
+  $('cvCopy').hidden = !resumable;
+  $('cvOpen').hidden = !resumable;
+  if (resumable) $('cvOpen').href = `claude://resume?session=${m.sessionId}`;
+  const events = live ? live.events : loaded.sessionId === m.sessionId ? loaded.events : [];
+  const note = live ? '' : loaded.sessionId === m.sessionId ? loaded.note : '';
+  const key = `${m.sessionId}|${events.length}|${note}|${outcome}`;
+  if (key === drawn) return;
+  drawn = key;
+  const box = $('cvBody');
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.n));
+  box.replaceChildren();
+  if (note) box.append(el('p', 'empty', note));
+  transcriptItems(events).forEach((item, n) => {
+    if (item.kind === 'text') {
+      const bubble = el('div', 'bubble');
+      const text = el('div', 'text');
+      text.append(md(item.text));
+      bubble.append(text);
+      box.append(bubble);
+      return;
+    }
+    if (item.kind === 'notice') { box.append(el('p', 'notice', item.text)); return; }
+    // The prompt and the tool calls stay closed: their bodies are long, and are built only when opened.
+    const details = el('details');
+    details.dataset.n = String(n);
+    if (item.error) details.dataset.error = '1';
+    details.append(el('summary', '', item.kind === 'prompt' ? 'What the cycle was told' : `${toolSummary(item)}${item.done ? '' : ' …'}`));
+    const fill = () => {
+      if (details.querySelector('pre')) return;
+      if (item.kind === 'prompt') details.append(el('pre', '', item.text));
+      else details.append(el('pre', '', item.input), el('pre', '', item.done ? item.result || '(no output)' : 'Running…'));
+    };
+    details.addEventListener('toggle', () => { if (details.open) fill(); });
+    if (open.has(details.dataset.n)) { details.open = true; fill(); }
+    box.append(details);
+  });
+  if (live && !events.some((e) => e.type !== 'prompt')) box.append(el('p', 'empty', m.runner === 'caretaker' ? 'A Caretaker agent answers at the end of its cycle.' : 'Waiting for the agent…'));
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
 
 function renderThread() {
   const box = $('thread');
@@ -262,6 +372,7 @@ function renderThread() {
   for (const m of state.messages) {
     const d = day(m.createdAt);
     if (d && d !== lastDay) { box.append(el('div', 'day', d)); lastDay = d; }
+    if (m.type === 'cycle') { box.append(cycleCard(m)); continue; }
     if (m.role === 'system') {
       const note = el('p', 'notice', str(m.content));
       note.title = when(m.createdAt);
@@ -285,6 +396,8 @@ export function select(id) {
   if (state.selected === id) return;
   state.selected = id;
   state.messages = [];
+  state.cycleOpen = null;
+  let fresh = true; // the first messages of this opening
   if (stopThread) stopThread();
   stopThread = null;
   renderRail();
@@ -295,6 +408,11 @@ export function select(id) {
   stopThread = watchMessages(id, (messages) => {
     state.messages = messages;
     renderThread();
+    // A task whose latest cycle is running opens on that cycle, once, as in Caretaker.
+    const last = messages.filter((m) => m.type === 'cycle').pop();
+    if (fresh && last && app.cycle && app.cycle.sessionId === last.sessionId) openCycle(last);
+    fresh = false;
+    renderCycleView();
   }, (e) => setNet(`Thread unavailable (${e.code}).`));
 }
 

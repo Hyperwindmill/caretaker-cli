@@ -145,6 +145,74 @@ export function parseAnswer(text) {
 // The final blob of `caretaker-cli run --output json`, in the shape of Claude Code's result event.
 export const caretakerResult = (blob) => ({ structured_output: parseAnswer(blob.text), result: str(blob.text) });
 
+// ---------- a cycle's transcript
+// The app keeps what a cycle said and did, as it hears it from the process: the events below,
+// one JSON object per line in a file of its own, and in memory while the cycle runs.
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const MAX_RESULT = 8000; // characters kept of one tool result, and of one tool input
+const clip = (text) => (text.length > MAX_RESULT ? `${text.slice(0, MAX_RESULT)}\n[… ${text.length - MAX_RESULT} more characters]` : text);
+const plain = (content) => (typeof content === 'string' ? content : (Array.isArray(content) ? content : []).map((b) => (b && typeof b.text === 'string' ? b.text : '')).join('\n'));
+export const transcriptPath = (sessionId) => `~/.claude/caretaker-tasks/cycles/${sessionId}.jsonl`;
+// What is kept of one event of the process's output, or null. `relay`: a Caretaker agent, which
+// prints one final blob. The answer itself (StructuredOutput) is left out: it is the thread's note.
+export function slimEvent(event, relay) {
+  if (!event || typeof event !== 'object') return null;
+  if (relay) return typeof event.text === 'string' ? { type: 'assistant', blocks: [{ t: 'text', text: event.text }] } : null;
+  const content = (event.message && Array.isArray(event.message.content) ? event.message.content : []).filter(Boolean);
+  if (event.type === 'assistant') {
+    const blocks = content.flatMap((b) => {
+      if (b.type === 'text' && str(b.text).trim()) return [{ t: 'text', text: b.text }];
+      if (b.type === 'tool_use' && b.name !== 'StructuredOutput') return [{ t: 'tool', id: str(b.id), name: str(b.name), input: clip(JSON.stringify(b.input === undefined ? {} : b.input, null, 2)) }];
+      return [];
+    });
+    return blocks.length ? { type: 'assistant', blocks } : null;
+  }
+  if (event.type === 'user') {
+    const results = content.filter((b) => b.type === 'tool_result').map((b) => ({ id: str(b.tool_use_id), text: clip(plain(b.content)), error: b.is_error === true }));
+    return results.length ? { type: 'results', results } : null;
+  }
+  if (event.type === 'result' && event.is_error === true) return { type: 'notice', text: clip(str(event.result) || 'The run ended with an error.') };
+  return null;
+}
+// The kept events as what the cycle view draws: the prompt, the agent's text, and its tool calls
+// each with its result (a result with no call it belongs to is dropped).
+export function transcriptItems(events) {
+  const items = [];
+  const tools = new Map();
+  for (const e of Array.isArray(events) ? events : []) {
+    if (!e) continue;
+    if (e.type === 'prompt') items.push({ kind: 'prompt', text: str(e.text) });
+    if (e.type === 'notice') items.push({ kind: 'notice', text: str(e.text) });
+    for (const b of e.type === 'assistant' && Array.isArray(e.blocks) ? e.blocks : []) {
+      if (b && b.t === 'text') items.push({ kind: 'text', text: str(b.text) });
+      if (b && b.t === 'tool') { const item = { kind: 'tool', name: str(b.name), input: str(b.input), result: '', error: false, done: false }; tools.set(b.id, item); items.push(item); }
+    }
+    for (const r of e.type === 'results' && Array.isArray(e.results) ? e.results : []) {
+      const item = r && tools.get(r.id);
+      if (item) { item.result = str(r.text); item.error = r.error === true; item.done = true; }
+    }
+  }
+  return items;
+}
+export const parseTranscript = (text) => str(text).split('\n').flatMap((line) => { try { const v = JSON.parse(line); return v && typeof v === 'object' ? [v] : []; } catch { return []; } });
+// One line for a tool call: its name and the argument that says most.
+export function toolSummary(item) {
+  let input = {};
+  try { input = JSON.parse(item.input) || {}; } catch { /* clipped or not an object */ }
+  const key = ['file_path', 'path', 'pattern', 'command', 'query', 'url', 'description'].find((k) => typeof input[k] === 'string');
+  return key ? `${item.name} ${input[key].replace(/\s+/g, ' ').slice(0, 120)}` : item.name;
+}
+// How a cycle ended, in Caretaker's own words for it.
+export const OUTCOME_LABELS = { running: 'running', plan: 'plan', handoff: 'handoff', completed: 'completed', blocked: 'blocked', 'review-pass': 'review passed', 'review-changes': 'changes requested', aborted: 'stopped', failed: 'failed' };
+function outcomeName(done, outcome, error) {
+  if (done.why) return 'aborted';
+  if (error || !outcome) return 'failed';
+  if (outcome.type === 'plan') return 'plan';
+  if (outcome.type === 'review') return /^\*\*Review passed/.test(outcome.content) ? 'review-pass' : 'review-changes';
+  if (outcome.status === 'blocked') return 'blocked';
+  return outcome.status === 'done' || outcome.status === 'reviewing' ? 'completed' : 'handoff';
+}
+
 // ---------- how a cycle is launched
 // The shell line of one cycle, run through `bash -lc` in the project's directory.
 // ponytail: bash -lc for the login PATH, so Linux and macOS only; a cmd.exe line when Windows matters.
@@ -152,7 +220,9 @@ export const caretakerResult = (blob) => ({ structured_output: parseAnswer(blob.
 // instructions. Without one, the models an older board saved on the project still apply.
 // A Caretaker agent runs through `caretaker-cli run`: the planner read-only, the others with the
 // tools its own configuration gives it (the project's permission mode is a Claude Code setting).
-export function cycleCommand(role, project, agent) {
+// `sessionId` (a UUID the app chooses) makes a Claude Code cycle a session that `claude --resume`
+// can continue; without one the cycle leaves no session behind.
+export function cycleCommand(role, project, agent, sessionId) {
   if (isCaretaker(agent)) return `exec caretaker-cli run - --agent ${sq(str(agent.caretakerAgent))} --output json --dir . ${role === 'planner' ? '--read-only' : '--unattended'}`;
   const legacy = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
   const picked = agent ? str(agent.model) : legacy;
@@ -162,7 +232,8 @@ export function cycleCommand(role, project, agent) {
   const mode = MODES.includes(project.permissionMode) ? project.permissionMode : 'acceptEdits';
   const tools = role === 'reviewer' ? [...READ_TOOLS, ...GIT_READ_TOOLS] : READ_TOOLS;
   const access = role === 'developer' ? `--permission-mode ${mode}` : `--permission-mode dontAsk --allowedTools ${tools.map(sq).join(' ')}`;
-  return `exec claude -p --output-format stream-json --verbose --no-session-persistence ${access}${model}${extra} --json-schema ${sq(JSON.stringify(SCHEMAS[role]))}`;
+  const session = UUID.test(str(sessionId)) ? `--session-id ${sessionId}` : '--no-session-persistence';
+  return `exec claude -p --output-format stream-json --verbose ${session} ${access}${model}${extra} --json-schema ${sq(JSON.stringify(SCHEMAS[role]))}`;
 }
 export const runSeconds = (project) => (Number(project.maxRunSeconds) > 0 ? Number(project.maxRunSeconds) : DEFAULT_RUN_SECONDS);
 
@@ -196,7 +267,8 @@ export function cycleOutcome(role, out, round, reviewOn, tail) {
 // `done` is the cycle record ({ taskId, role, agentName, chain, startStatus, round, reviewOn, result, model, why }),
 // `task` the task as the board shows it now (may be missing), `error` the launch or exit error,
 // `ran` the elapsed time as text. Returns the thread message, the task patch, the task after the
-// patch, whether the same Run goes on with another cycle, and whether the cycle broke or failed.
+// patch, whether the same Run goes on with another cycle, and whether the cycle broke or failed;
+// `card` is how the cycle's own message on the thread ends.
 export function cycleEnd(done, task, error, now, ran) {
   // A process the app killed (Stop, Pause, time budget) exits non-zero: that is not a failure.
   if (done.why) error = '';
@@ -234,8 +306,11 @@ export function cycleEnd(done, task, error, now, ran) {
     after = { ...task, ...patch };
   }
   const type = outcome ? outcome.type : 'system';
-  const message = { taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel: `${done.agentName || done.role} · ${done.model || 'claude'}`, content: content.slice(0, 100000), createdAt: now };
-  return { message, patch, after, goOn: !!(goOn && ROLES[after.status]), broken: !!broken, failed: !!error };
+  const agentLabel = `${done.agentName || done.role} · ${done.model || 'claude'}`;
+  const message = { taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel, content: content.slice(0, 100000), createdAt: now };
+  // What the cycle's own card on the thread becomes.
+  const card = { cycleOutcome: outcomeName(done, outcome, error), agentLabel, endedAt: now, ran, tools: Number(done.tools) || 0 };
+  return { message, card, patch, after, goOn: !!(goOn && ROLES[after.status]), broken: !!broken, failed: !!error };
 }
 
 // ---------- the queue

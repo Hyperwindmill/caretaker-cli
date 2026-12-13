@@ -89,6 +89,16 @@ A project picks an agent for each phase in its form (Projects); planner and
 reviewer fall back to the developer's. A phase with no agent runs on Claude
 Code's default model.
 
+**Cycles on the thread.** Each cycle the app runs leaves a card on the task's
+thread: who ran it, how it ended, how long it took. The card opens the cycle in
+the whole pane: what the cycle was told, what the agent said, and each tool
+call with its result, live while the cycle runs. A task you open while its
+cycle is running opens on that cycle. The app keeps these transcripts in
+`~/.claude/caretaker-tasks/cycles/`, so they are read on the computer that ran
+the cycle. A Claude Code cycle is also a session of its own: the view has the
+`claude --resume` command to copy and a link that opens it in Claude. A
+Caretaker agent's cycle shows only its final answer.
+
 With **Auto-run** on (the switch at the bottom of the task list, or in the tray
 menu), the app does not wait for Run: whenever it is free it takes the runnable
 task that has waited longest. A cycle that fails, runs out of time or leaves no
@@ -180,14 +190,14 @@ relative path.
 | --- | --- |
 | `index.html` | Markup, the desktop manifest tag, the Markdown libraries |
 | `board.css` | All the styles |
-| `rules.js` | The rules, with no DOM or platform dependency: roles, agents, prompt, command line, phase outcomes, the end of a cycle, a Caretaker agent's answer, queue order, model list |
+| `rules.js` | The rules, with no DOM or platform dependency: roles, agents, prompt, command line, phase outcomes, the end of a cycle, a Caretaker agent's answer, a cycle's transcript, queue order, model list |
 | `state.js` | Shared state (`state` from the store, `app` for the run) and DOM helpers |
 | `data.js` | The database: subscriptions and writes. No other module touches it |
 | `markdown.js` | Sanitized Markdown blocks |
-| `render.js` | Section navigation, the list of each section, open task, buttons, thread, composer |
+| `render.js` | Section navigation, the list of each section, open task, buttons, thread, the cycle view, composer |
 | `project-form.js` | The project form and its agent selectors |
 | `agents.js` | The agent form, the model list, finding Caretaker and its agents |
-| `cycle.js` | Launching, watching, stopping and saving a cycle |
+| `cycle.js` | Launching, watching, stopping and saving a cycle, and keeping its transcript |
 | `queue.js` | Auto-run: the next task when the app is free |
 | `desktop.js` | Permissions, tray, icon, notifications |
 | `main.js` | Start-up and what happens on each change in the store |

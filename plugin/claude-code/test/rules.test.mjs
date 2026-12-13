@@ -5,6 +5,7 @@ import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   parseAnswer, caretakerResult, caretakerAgents,
+  slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT,
 } from '../skills/board-setup/board/rules.js';
 
 test('the status picks the role', () => {
@@ -248,4 +249,57 @@ test('the queue takes the runnable task untouched for longest', () => {
   // A patch not yet in the snapshot counts: web-5 was just blocked, web-2 just moved.
   assert.equal(pick(new Map([['web-5', { status: 'blocked' }], ['web-2', { updatedAt: '2026-01-09' }]])), 'web-1');
   assert.equal(nextTask([], projects, new Map(), new Set()), undefined);
+});
+
+test('a Claude Code cycle is a session when the app gives it an id', () => {
+  const id = '0b0e7c1e-3f5a-4a59-9d55-2f6c1d2e3f40';
+  assert.match(cycleCommand('developer', {}, null, id), new RegExp(`--session-id ${id} `));
+  assert.doesNotMatch(cycleCommand('developer', {}, null, id), /--no-session-persistence/);
+  assert.match(cycleCommand('developer', {}, null, "x'; rm -rf ~"), /--no-session-persistence/);
+  assert.match(cycleCommand('developer', {}, null), /--no-session-persistence/);
+  assert.doesNotMatch(cycleCommand('developer', {}, { runner: 'caretaker', caretakerAgent: 'A' }, id), /session/);
+  assert.equal(transcriptPath(id), `~/.claude/caretaker-tasks/cycles/${id}.jsonl`);
+});
+
+test('what is kept of a cycle and how it is shown', () => {
+  const assistant = (content) => ({ type: 'assistant', message: { content } });
+  assert.equal(slimEvent({ type: 'system', subtype: 'init' }), null);
+  assert.equal(slimEvent(assistant([{ type: 'thinking', thinking: '' }])), null);
+  // The answer itself is the thread's note, not part of the transcript.
+  assert.equal(slimEvent(assistant([{ type: 'tool_use', id: 't9', name: 'StructuredOutput', input: { plan: 'p' } }])), null);
+  const call = slimEvent(assistant([{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/a/b.txt' } }]));
+  assert.deepEqual(call.blocks.map((b) => b.t), ['text', 'tool']);
+  const result = slimEvent({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: 'x'.repeat(MAX_RESULT + 50) }] }] } });
+  assert.match(result.results[0].text, /\[… 50 more characters\]$/);
+  assert.equal(slimEvent({ type: 'user', message: { content: 'a synthetic nudge' } }), null);
+  assert.deepEqual(slimEvent({ type: 'result', is_error: true, result: 'boom' }), { type: 'notice', text: 'boom' });
+  assert.equal(slimEvent({ type: 'result', is_error: false, result: 'fine' }), null);
+  assert.deepEqual(slimEvent({ text: 'final', toolCalls: 2 }, true), { type: 'assistant', blocks: [{ t: 'text', text: 'final' }] });
+  assert.equal(slimEvent({ noise: 1 }, true), null);
+
+  const pending = slimEvent(assistant([{ type: 'tool_use', id: 't2', name: 'Grep', input: { pattern: 'a  b' } }]));
+  const lines = [{ type: 'prompt', text: 'Do it.' }, call, result, pending, { type: 'results', results: [{ id: 'gone', text: 'orphan' }] }].map((e) => JSON.stringify(e)).join('\n');
+  const items = transcriptItems(parseTranscript(`${lines}\nnot json\n`));
+  assert.deepEqual(items.map((i) => i.kind), ['prompt', 'text', 'tool', 'tool']);
+  assert.equal(items[2].done, true);
+  assert.equal(items[3].done, false);
+  assert.equal(toolSummary(items[2]), 'Read /a/b.txt');
+  assert.equal(toolSummary(items[3]), 'Grep a b');
+  assert.equal(toolSummary({ name: 'Odd', input: 'not json' }), 'Odd');
+  assert.deepEqual(transcriptItems(null), []);
+});
+
+test('the card of a cycle ends with how the cycle ended', () => {
+  const base = { taskId: 't-1', agentName: 'Dev', chain: 0, round: 1, reviewOn: true, model: 'm', why: '', tools: 3 };
+  const task = (status) => ({ id: 't-1', status, checklist: [] });
+  const end = (done, status, error = '') => cycleEnd({ ...base, startStatus: status, ...done }, task(status), error, '2026-01-01T00:00:00.000Z', '00:10').card;
+  assert.deepEqual(end({ role: 'planner', result: { structured_output: { plan: 'p' } } }, 'planning'), { cycleOutcome: 'plan', agentLabel: 'Dev · m', endedAt: '2026-01-01T00:00:00.000Z', ran: '00:10', tools: 3 });
+  assert.equal(end({ role: 'planner', result: { structured_output: {} } }, 'planning').cycleOutcome, 'blocked');
+  assert.equal(end({ role: 'developer', result: { structured_output: { handoff: 'h', status: 'active' } } }, 'active').cycleOutcome, 'handoff');
+  assert.equal(end({ role: 'developer', result: { structured_output: { handoff: 'h', status: 'done' } } }, 'active').cycleOutcome, 'completed');
+  assert.equal(end({ role: 'developer', result: { structured_output: { handoff: 'h', status: 'blocked' } } }, 'active').cycleOutcome, 'blocked');
+  assert.equal(end({ role: 'reviewer', result: { structured_output: { verdict: 'PASS', review: 'ok' } } }, 'reviewing').cycleOutcome, 'review-pass');
+  assert.equal(end({ role: 'reviewer', result: { structured_output: { verdict: 'NO', review: 'x' } } }, 'reviewing').cycleOutcome, 'review-changes');
+  assert.equal(end({ role: 'developer', why: 'stopped' }, 'active', 'exit 143').cycleOutcome, 'aborted');
+  assert.equal(end({ role: 'developer' }, 'active', 'claude exited with code 1').cycleOutcome, 'failed');
 });

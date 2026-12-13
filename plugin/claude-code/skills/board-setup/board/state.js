@@ -7,7 +7,9 @@
 //   agents/<id>       { name, runner: 'claude'|'caretaker', model, caretakerAgent, prompt, updatedAt }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   settings/board    { autoRun }   the installed app takes the next runnable task by itself
-//   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
+//   messages/<auto>   { taskId, type: 'handoff'|'plan'|'review'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
+//   messages/c-<id>   { taskId, type: 'cycle', role: 'system', sessionId, cycleRole, runner, dir, cycleOutcome, agentLabel?, createdAt, endedAt?, ran?, tools? }
+//                     one per cycle the app ran, as in Caretaker: the card on the thread that opens the cycle's transcript
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
 // Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
 import { str, BASE_MODELS } from './rules.js';
@@ -16,14 +18,15 @@ export const $ = (id) => document.getElementById(id);
 
 // The board as the store shows it, and what the owner has open. screen: 'tasks', 'projects' or
 // 'agents'. editing / agentEditing: a project slug / agent id, '' for a new one, null for none.
-export const state = { projects: new Map(), agents: new Map(), tasks: [], selected: null, messages: [], showArchived: false, screen: 'tasks', editing: null, agentEditing: null };
+// cycleOpen: the cycle message whose transcript fills the pane, or null.
+export const state = { projects: new Map(), agents: new Map(), tasks: [], selected: null, messages: [], showArchived: false, screen: 'tasks', editing: null, agentEditing: null, cycleOpen: null };
 
 // The app's own state. One object, because modules cannot assign each other's variables.
 export const app = {
   db: null, // the artifact database, once connected
   desktop: null, // the desktop API, in the installed app only
   canRun: false, // the installed app was allowed to run cycles
-  cycle: null, // the running cycle: { taskId, role, agentName, chain, startStatus, round, reviewOn, proc, startedAt, tools, result, model, why, timer }
+  cycle: null, // the running cycle: { taskId, role, agentName, chain, startStatus, round, reviewOn, proc, startedAt, tools, result, model, why, timer, sessionId, events }
   autoRun: false, // settings/board.autoRun
   confirmed: false, // a read the store has answered in full, not a cached copy
   released: false, // the interrupted tasks are released: the queue may start

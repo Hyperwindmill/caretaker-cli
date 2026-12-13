@@ -128,6 +128,13 @@ activating a task is enough to have it worked on.
   (the planner's plan), `review` (a reviewer's verdict and notes), `chat` (the
   owner or an agent talking to the task), `system` (a record of what the
   master, the app or the owner did). Cycles read all but `system`.
+- `type` `cycle`, id `c-<session id>`: the record of one cycle the installed
+  app ran, shown on the thread as a card that opens the cycle's transcript.
+  It carries `sessionId`, `cycleRole`, `runner`, `dir`, `cycleOutcome`
+  (`running`, then `plan`, `handoff`, `completed`, `blocked`, `review-pass`,
+  `review-changes`, `aborted` or `failed`), `agentLabel`, `endedAt`, `ran`,
+  `tools`; its `content` is empty. Only the app writes these: never create,
+  change or delete one, and skip them when you read a task's thread.
 - `role`: `assistant`, `user`, `system`. The board page posts the owner's
   messages as `chat` / `user`.
 - Create with a fresh random id (`uuidgen`). Never edit a message. Keep content

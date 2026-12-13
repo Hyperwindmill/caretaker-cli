@@ -66,6 +66,14 @@
     <label for="aPrompt">Instructions<textarea id="aPrompt" spellcheck="false"></textarea><small>Added to every cycle this agent runs, on top of what the cycle is told about its task and its role.</small></label>
     <div class="bar"><button class="act primary" id="aSave" type="submit">Save agent</button><button class="act" id="aCancel" type="button">Cancel</button><span id="aError" role="alert"></span><button class="act" id="aDelete" type="button" hidden>Delete</button></div>
   </form>
+  <section id="cycleView" hidden>
+    <div id="cvHead">
+      <button class="link" id="cvBack" type="button"></button>
+      <h2 id="cvTitle"></h2>
+      <div class="sub"><span class="badge" id="cvOutcome"></span><span id="cvMeta"></span><button class="act" id="cvCopy" type="button">Copy resume command</button><a class="act" id="cvOpen">Open in Claude</a><span id="cvNote"></span></div>
+    </div>
+    <div id="cvBody" aria-live="polite"></div>
+  </section>
   <div id="head" hidden>
     <h2 id="tTitle"></h2>
     <div class="sub"><span id="actions"></span><span class="badge" id="tStatus"></span><span id="tUpdated"></span><span id="tCycle"></span><span id="actError" role="alert"></span></div>

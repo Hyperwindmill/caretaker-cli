@@ -42,6 +42,14 @@ export function watchMessages(taskId, onMessages, onError) {
 
 export const updateTask = (taskId, patch) => app.db.doc(`tasks/${taskId}`).update(patch);
 export const addMessage = (message) => app.db.collection('messages').add(message);
+// A cycle's card has an id of its own (the session's), so the app can end it later.
+export const startCycleCard = (sessionId, card) => app.db.doc(`messages/c-${sessionId}`).set(card);
+export const endCycleCard = (sessionId, fields) => app.db.doc(`messages/c-${sessionId}`).update(fields);
+// The cards still marked as running: after the app was closed mid-cycle, they are lies.
+export async function runningCycleCards() {
+  const snap = await app.db.collection('messages').where('cycleOutcome', '==', 'running').get();
+  return snap.docs.map((d) => (d.data() || {}).sessionId).filter(Boolean);
+}
 export const saveProject = (slug, fields, creating) => (creating ? app.db.doc(`projects/${slug}`).set({ ...fields, nextTaskSeq: 1 }) : app.db.doc(`projects/${slug}`).update(fields));
 export const saveAgent = (id, fields, creating) => (creating ? app.db.doc(`agents/${id}`).set(fields) : app.db.doc(`agents/${id}`).update(fields));
 export const deleteAgent = (id) => app.db.doc(`agents/${id}`).delete();
