@@ -81,6 +81,10 @@ cycle it runs:
   and prompt. This choice appears only in the installed app, and only where
   Caretaker is found. It needs a `caretaker-cli` that has `run --dir`.
 
+Ask the master session for the suggested agents to start with three: a planner
+and a reviewer on the strongest model you have, an executor on Sonnet, each with
+its own instructions (`skills/board-setup/suggested-agents.md`).
+
 A project picks an agent for each phase in its form (Projects); planner and
 reviewer fall back to the developer's. A phase with no agent runs on Claude
 Code's default model.

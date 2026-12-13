@@ -38,10 +38,26 @@ session's absolute working directory:
    Read the stored declaration first if the tool asks for the live version.
 4. Write the entry for the current working directory into `boards.json`
    (create the folder and the file when missing, keep the other entries).
-5. Give the user the url. The board starts empty and private to them. Tell
+5. Offer the suggested agents (below), in one line. On a yes, add them.
+6. Give the user the url. The board starts empty and private to them. Tell
    them the board also installs as a desktop app ("Install as app" in the
    artifact's menu, in the Claude desktop app): installed, it keeps a tray
    icon and runs the work cycles itself.
+
+## Suggested agents
+
+`suggested-agents.md`, next to this file, describes three agents a board can
+start with: a planner and a reviewer on the strongest model Claude Code offers
+on this computer, and an executor on Sonnet, each with its own instructions.
+Offer them after creating a board, and add them whenever the user asks for the
+suggested or default agents.
+
+To add them: read that file, work out the strong model as it says, list the
+board's `agents` collection, and write each of the three documents that is not
+there yet. Never overwrite an agent that exists: the user may have edited it.
+Then tell the user which were added and on which model, and that a project
+uses them once they are picked in its form (Projects), or offer to set them on
+a project the user names (`plannerAgentId`, `agentId`, `reviewerAgentId`).
 
 ## Update an existing board
 
@@ -56,7 +72,8 @@ running, and the app asks for its permissions again.
 
 ## Rules
 
-- Never put seed or example data into the database.
+- Never put seed or example data into the database. The suggested agents are
+  the one exception, and only on the user's yes.
 - Never publish the board anywhere but the user's own private artifact. Sharing
   is theirs to do from the artifact's page.
 - No secrets in the database: it is stored on claude.ai.
