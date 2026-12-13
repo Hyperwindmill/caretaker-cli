@@ -1,0 +1,48 @@
+// What every module of the page shares: the state read from the store, the app's own run state,
+// and the small DOM and date helpers. No imports besides the rules, so it is always ready first.
+//
+// Data model (written by the master session and its cycle subagents, see the plugin's skills):
+//   projects/<slug>   { name, dir, nextTaskSeq, permissionMode?, model?, plannerModel?, reviewerModel?, planningEnabled?, reviewEnabled?, maxRunSeconds? }
+//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, checklist: [{id, text, status}], createdAt, updatedAt }
+//   settings/board    { autoRun }   the installed app takes the next runnable task by itself
+//   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
+// Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
+// Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
+import { str, BASE_MODELS } from './rules.js';
+
+export const $ = (id) => document.getElementById(id);
+
+// The board as the store shows it. editing: a project slug, '' for a new one, null for none.
+export const state = { projects: new Map(), tasks: [], selected: null, messages: [], showArchived: false, editing: null };
+
+// The app's own state. One object, because modules cannot assign each other's variables.
+export const app = {
+  db: null, // the artifact database, once connected
+  desktop: null, // the desktop API, in the installed app only
+  canRun: false, // the installed app was allowed to run cycles
+  cycle: null, // the running cycle: { taskId, role, chain, startStatus, round, reviewOn, proc, startedAt, tools, result, model, why, timer }
+  autoRun: false, // settings/board.autoRun
+  confirmed: false, // a read the store has answered in full, not a cached copy
+  released: false, // the interrupted tasks are released: the queue may start
+  models: [...BASE_MODELS],
+  modelsRead: false,
+};
+
+export function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+export function when(iso) {
+  const d = new Date(str(iso));
+  return isNaN(d) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+export function day(iso) {
+  const d = new Date(str(iso));
+  if (isNaN(d)) return '';
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(d) - start(new Date())) / 86400000);
+  if (diff === 0 || diff === -1) return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(diff, 'day');
+  return d.toLocaleDateString(undefined, { dateStyle: 'medium' });
+}

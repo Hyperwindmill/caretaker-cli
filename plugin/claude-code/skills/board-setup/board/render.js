@@ -1,0 +1,252 @@
+// What the owner sees and presses: the task rail, the open task (header, buttons, checklist,
+// objective), its thread and the composer.
+import { $, el, when, day, state, app } from './state.js';
+import { str, progress, clock, ROLES, activationStatus } from './rules.js';
+import { md } from './markdown.js';
+import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
+import { runCycle, stopCycle } from './cycle.js';
+import { held } from './queue.js';
+import { openProject } from './project-form.js';
+
+const MARK = { pending: '', in_progress: '', done: '✓', skipped: '–' };
+let stopThread = null;
+
+export function setNet(text) { $('net').textContent = text; }
+// The logo is a separate file of the artifact: without it the wordmark stands alone.
+$('logo').addEventListener('error', () => { $('logo').hidden = true; });
+
+const visibleTasks = () => state.tasks.filter((t) => state.showArchived || t.archived !== true);
+// Keep the open task among the listed ones: an archived task leaves the view with the list,
+// and the board opens on the task that moved last so it is never an empty shell.
+export function keepSelection() {
+  const visible = visibleTasks();
+  if (visible.some((t) => t.id === state.selected)) return;
+  const latest = [...visible].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0];
+  select(latest ? latest.id : null);
+}
+
+export function renderRail() {
+  const rail = $('rail');
+  rail.querySelectorAll('.project').forEach((n) => n.remove());
+  const tail = $('railFoot');
+  const archived = state.tasks.filter((t) => t.archived === true).length;
+  $('showArchived').hidden = archived === 0;
+  $('showArchived').textContent = state.showArchived ? 'Hide archived' : `Show archived (${archived})`;
+  $('showArchived').setAttribute('aria-pressed', String(state.showArchived));
+  const visible = visibleTasks();
+  $('railEmpty').textContent = 'No projects yet. Add one below, then ask the master session for a task.';
+  $('railEmpty').hidden = visible.length > 0 || state.projects.size > 0;
+  const groups = new Map([...state.projects.keys()].map((id) => [id, []]));
+  for (const t of visible) {
+    const key = str(t.projectId) || '(no project)';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  for (const [projectId, tasks] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const box = el('div', 'project');
+    const project = state.projects.get(projectId);
+    const head = el('p', 'label', project && str(project.name) ? project.name : projectId);
+    if (project) {
+      const edit = el('button', 'link', 'Edit');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', `Edit project ${projectId}`);
+      edit.addEventListener('click', () => openProject(projectId));
+      head.append(edit);
+    }
+    box.append(head);
+    if (!tasks.length) box.append(el('p', 'none', 'No tasks.'));
+    const list = el('ul');
+    tasks.sort((a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0));
+    for (const t of tasks) {
+      const btn = el('button', t.archived === true ? 'task archived' : 'task');
+      btn.type = 'button';
+      if (t.id === state.selected) btn.setAttribute('aria-current', 'true');
+      const badge = el('span', 'badge', str(t.status) || 'draft');
+      badge.dataset.status = str(t.status);
+      const row = el('span', 'row');
+      const left = el('span', 'row');
+      left.append(badge, el('span', 'id', t.id));
+      row.append(left, el('span', '', progress(t)));
+      btn.append(el('span', 'title', str(t.title) || '(untitled)'), row);
+      btn.addEventListener('click', () => select(t.id));
+      const li = el('li');
+      li.append(btn);
+      list.append(li);
+    }
+    box.append(list);
+    rail.insertBefore(box, tail);
+  }
+}
+$('showArchived').addEventListener('click', () => {
+  state.showArchived = !state.showArchived;
+  renderRail();
+  keepSelection();
+});
+
+export function renderDetail() {
+  const editing = state.editing !== null;
+  const t = editing ? null : state.tasks.find((x) => x.id === state.selected);
+  $('projectForm').hidden = !editing;
+  $('viewEmpty').hidden = editing || !!t;
+  $('head').hidden = !t;
+  $('body').hidden = !t;
+  $('blockedBox').hidden = !t || t.status !== 'blocked' || !str(t.blockedReason);
+  if (!t) return;
+  $('tTitle').textContent = `Task #${t.id}: ${str(t.title) || '(untitled)'}`;
+  $('tStatus').textContent = (str(t.status) || 'draft') + (t.archived === true ? ' · archived' : '');
+  $('tStatus').dataset.status = str(t.status);
+  renderActions(t);
+  renderCycleLine();
+  $('tProgress').textContent = progress(t);
+  $('tUpdated').textContent = when(t.updatedAt) ? `Updated ${when(t.updatedAt)}` : '';
+  $('tBlocked').textContent = str(t.blockedReason);
+  if ($('tObjective').dataset.src !== str(t.objective)) {
+    $('tObjective').dataset.src = str(t.objective);
+    $('tObjective').replaceChildren(md(str(t.objective) || 'No objective written.'));
+  }
+  const list = $('checklist');
+  list.replaceChildren();
+  const items = Array.isArray(t.checklist) ? t.checklist : [];
+  if (!items.length) list.append(el('li', 'empty', 'No checklist items.'));
+  for (const item of items) {
+    if (!item) continue;
+    const li = el('li');
+    li.dataset.item = str(item.status);
+    const box = el('span', 'box', MARK[item.status] || '');
+    box.setAttribute('aria-hidden', 'true');
+    li.append(box, el('span', 'text', str(item.text)));
+    li.title = str(item.status).replace('_', ' ');
+    list.append(li);
+  }
+}
+
+// The buttons change the task document itself: the board's state is the command. The master
+// session reads the status before every cycle, so nothing needs to reach it directly.
+const ACTIONS = {
+  draft: [['Activate', { status: 'active' }, 'Activated', true]],
+  paused: [['Activate', { status: 'active' }, 'Activated', true]],
+  active: [['Pause', { status: 'paused' }, 'Paused']],
+  planning: [['Pause', { status: 'paused' }, 'Paused']],
+  reviewing: [['Pause', { status: 'paused' }, 'Paused']],
+  blocked: [['Unblock', { status: 'active', blockedReason: '' }, 'Unblocked', true]],
+};
+function renderActions(t) {
+  const box = $('actions');
+  const cycle = app.cycle;
+  const running = cycle && cycle.taskId === t.id;
+  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${!!cycle}|${running}`;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren();
+  $('actError').textContent = '';
+  const list = t.archived === true ? [] : [...(ACTIONS[str(t.status)] || [])];
+  if (running) {
+    const stop = el('button', 'act', 'Stop cycle');
+    stop.type = 'button';
+    stop.addEventListener('click', () => stopCycle('stopped'));
+    box.append(stop);
+  } else if (app.canRun && !cycle && t.archived !== true && ROLES[t.status]) {
+    const run = el('button', 'act primary', 'Run');
+    run.type = 'button';
+    run.addEventListener('click', () => { held.delete(t.id); runCycle(t.id); });
+    box.append(run);
+  }
+  list.push(t.archived === true ? ['Unarchive', { archived: false }, 'Unarchived'] : ['Archive', { archived: true }, 'Archived']);
+  for (const [label, patch, verb, primary] of list) {
+    const btn = el('button', primary ? 'act primary' : 'act', label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => act(t.id, patch, verb));
+    box.append(btn);
+  }
+}
+async function act(taskId, patch, verb) {
+  if (!app.db) return;
+  const buttons = [...$('actions').querySelectorAll('button')];
+  buttons.forEach((b) => { b.disabled = true; });
+  $('actError').textContent = '';
+  const now = new Date().toISOString();
+  try {
+    if (patch.status === 'active') {
+      const task = state.tasks.find((t) => t.id === taskId) || {};
+      const project = state.projects.get(str(task.projectId)) || {};
+      if (project.planningEnabled !== false) patch = { ...patch, status: activationStatus(project, await taskMessages(taskId)) };
+    }
+    await updateTask(taskId, { ...patch, updatedAt: now });
+    await addMessage({ taskId, type: 'system', role: 'system', content: `${verb} by the owner from the board.`, createdAt: now });
+    // Pause is also the stop: a cycle running on this task is killed, as in Caretaker.
+    if (patch.status === 'paused' && app.cycle && app.cycle.taskId === taskId) stopCycle('paused');
+  } catch (e) {
+    $('actError').textContent = e && e.code === 'invalid_argument' ? 'You cannot change this board.' : 'Not saved. Try again.';
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+export function renderCycleLine() {
+  const t = state.tasks.find((x) => x.id === state.selected);
+  const cycle = app.cycle;
+  let text = '';
+  if (cycle && t && cycle.taskId === t.id) text = `${cycle.role[0].toUpperCase()}${cycle.role.slice(1)} running · ${clock(Date.now() - cycle.startedAt)} · ${cycle.tools} tool call${cycle.tools === 1 ? '' : 's'}`;
+  else if (t && str(t.cycleStartedAt)) text = `Cycle running since ${when(t.cycleStartedAt)}`;
+  if ($('tCycle').textContent !== text) $('tCycle').textContent = text;
+}
+setInterval(renderCycleLine, 1000);
+
+function renderThread() {
+  const box = $('thread');
+  box.replaceChildren();
+  if (!state.messages.length) box.append(el('p', 'empty', 'No handoff notes yet.'));
+  let lastDay = '';
+  for (const m of state.messages) {
+    const d = day(m.createdAt);
+    if (d && d !== lastDay) { box.append(el('div', 'day', d)); lastDay = d; }
+    if (m.role === 'system') {
+      const note = el('p', 'notice', str(m.content));
+      note.title = when(m.createdAt);
+      box.append(note);
+      continue;
+    }
+    const bubble = el('div', m.role === 'user' ? 'bubble user' : 'bubble');
+    const head = el('div', 'head');
+    const label = m.role === 'user' ? 'User' : str(m.agentLabel) || 'Agent';
+    const time = new Date(str(m.createdAt));
+    head.append(el('span', 'role', label), el('span', 'time', isNaN(time) ? '' : time.toLocaleTimeString(undefined, { timeStyle: 'short' })));
+    const text = el('div', 'text');
+    text.append(md(str(m.content)));
+    bubble.append(head, text);
+    box.append(bubble);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+export function select(id) {
+  if (state.editing !== null && id) { state.editing = null; renderDetail(); }
+  if (state.selected === id) return;
+  state.selected = id;
+  state.messages = [];
+  if (stopThread) stopThread();
+  stopThread = null;
+  renderRail();
+  renderDetail();
+  renderThread();
+  if (!app.db || !id) return;
+  // One subscription per selected task; re-subscribed only when the selection changes.
+  stopThread = watchMessages(id, (messages) => {
+    state.messages = messages;
+    renderThread();
+  }, (e) => setNet(`Thread unavailable (${e.code}).`));
+}
+
+$('composer').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const content = $('draft').value.trim();
+  if (!content || !app.db || !state.selected) return;
+  $('send').disabled = true;
+  $('sendError').textContent = '';
+  try {
+    await addMessage({ taskId: state.selected, type: 'chat', role: 'user', content, createdAt: new Date().toISOString() });
+    $('draft').value = '';
+  } catch (e) {
+    $('sendError').textContent = e && e.code === 'invalid_argument' ? 'You cannot write to this board.' : 'Not saved. Try again.';
+  }
+  $('send').disabled = false;
+});

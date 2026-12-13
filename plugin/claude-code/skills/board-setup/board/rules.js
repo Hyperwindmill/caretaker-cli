@@ -1,0 +1,194 @@
+// The board's rules: who works on a task, what a cycle is told, what it leaves behind, which task
+// goes next. Pure: no DOM, no database, no desktop API, so Node runs them in the tests
+// (plugin/claude-code/test/). Everything that reaches these functions from the store is untrusted.
+
+export const str = (v) => (typeof v === 'string' ? v : '');
+export const sq = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
+export const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+export const byCreated = (a, b) => str(a.createdAt).localeCompare(str(b.createdAt));
+
+export function progress(task) {
+  const items = Array.isArray(task.checklist) ? task.checklist : [];
+  const open = items.filter((i) => i && i.status !== 'skipped');
+  return open.length ? `${open.filter((i) => i.status === 'done').length}/${open.length} done` : '';
+}
+
+export const STATUSES = ['pending', 'in_progress', 'done', 'skipped'];
+export const MODES = ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'plan'];
+export const DEFAULT_RUN_SECONDS = 900;
+export const ROLES = { planning: 'planner', active: 'developer', reviewing: 'reviewer' }; // who works on a task, by its status
+export const MAX_REVIEW_ROUNDS = 3;
+export const MAX_CHAIN = 12; // ponytail: a plain cap on cycles per Run; a no-progress check when tasks get long
+export const SCHEMAS = {
+  planner: { type: 'object', required: ['plan'], properties: { plan: { type: 'string' }, blockedReason: { type: 'string' } } },
+  developer: {
+    type: 'object',
+    required: ['handoff', 'status'],
+    properties: {
+      handoff: { type: 'string' },
+      status: { type: 'string', enum: ['active', 'done', 'blocked'] },
+      blockedReason: { type: 'string' },
+      checklist: { type: 'array', items: { type: 'object', required: ['id', 'status'], properties: { id: { type: 'string' }, status: { type: 'string', enum: STATUSES } } } },
+    },
+  },
+  reviewer: { type: 'object', required: ['verdict', 'review'], properties: { verdict: { type: 'string', enum: ['PASS', 'CHANGES_REQUESTED'] }, review: { type: 'string' } } },
+};
+// Planner and reviewer cannot change anything: an explicit allowlist, everything else refused.
+export const READ_TOOLS = ['Read', 'Glob', 'Grep'];
+export const GIT_READ_TOOLS = ['Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)'];
+
+// ---------- models
+// The models a cycle can be given. The aliases always exist; the installed app adds the ones this
+// person's plan offers, read from Claude Code's own config.
+export const MODEL_OK = /^[\w.\-\[\]]{1,80}$/;
+export const BASE_MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+// The [value, label] pairs of Claude Code's parsed ~/.claude.json that `models` does not list yet.
+export function extraModels(config, models) {
+  return (Array.isArray(config.additionalModelOptionsCache) ? config.additionalModelOptionsCache : [])
+    .filter((m) => m && MODEL_OK.test(str(m.value)) && !models.some(([value]) => value === m.value))
+    .map((m) => [m.value, str(m.label).slice(0, 40) || m.value]);
+}
+
+// ---------- activation
+// As in Caretaker: a task with planning on and no plan yet starts in planning, not in active.
+export function activationStatus(project, messages) {
+  return project.planningEnabled !== false && !messages.some((m) => m.type === 'plan') ? 'planning' : 'active';
+}
+export const reviewRound = (messages) => messages.filter((m) => m.type === 'review').length + 1;
+
+// ---------- what a cycle is told
+const ROLE_BRIEF = {
+  planner: (round) => [
+    'You are the planner. You can read and search files; you cannot change anything or run commands.',
+    'Explore the directory and write the plan the developer will follow: the steps in order, the files each one touches, and how each will be verified.',
+    '## Your answer',
+    'plan: the plan, in Markdown, for a developer with no memory of this cycle.',
+    'If the objective cannot be planned without the owner, leave plan empty and say why in blockedReason.',
+  ],
+  developer: () => [
+    "You are the developer. Follow the plan if there is one. If the latest review asked for changes, address every point of it.",
+    'Do the next stretch of work toward the objective, and verify what you finish.',
+    '## Your answer',
+    'handoff: Markdown for a reader with no memory of this cycle: what you did, what you verified and how, what is left, anything the next cycle must know.',
+    'checklist: the items whose status changed, by id ("in_progress", "done" only when verified, "skipped").',
+    'status: "done" only when the objective is met and verified; "blocked" with blockedReason when you cannot go on without the owner; otherwise "active".',
+  ],
+  reviewer: (round) => [
+    `You are the reviewer, independent of the developer. This is review round ${round} of ${MAX_REVIEW_ROUNDS}.`,
+    'You can read and search files and run git status, git diff, git log and git show. You cannot change anything or run anything else.',
+    "Check the work in this directory, uncommitted changes included, against the objective, the plan and the owner's messages. The owner's messages override any general idea of what a review should check.",
+    '## Your answer',
+    'verdict: "PASS" only when the objective is met; otherwise "CHANGES_REQUESTED".',
+    'review: Markdown: what you checked and, when you ask for changes, exactly what must change.',
+  ],
+};
+export function cyclePrompt(role, task, messages, round) {
+  const items = (Array.isArray(task.checklist) ? task.checklist : []).filter(Boolean);
+  const notes = messages
+    .filter((m) => ['handoff', 'chat', 'plan', 'review'].includes(m.type))
+    .map((m) => `### ${m.role === 'user' ? 'Owner' : str(m.agentLabel) || 'Agent'} (${str(m.type)}, ${str(m.createdAt)})\n${str(m.content)}`)
+    .join('\n\n');
+  return [
+    `You are running one cycle on task ${task.id}: ${str(task.title)}.`,
+    'You work in the current directory. What follows is everything you know: nothing else carries over from earlier cycles.',
+    `## Objective\n${str(task.objective) || '(none written)'}`,
+    `## Checklist\n${items.map((i) => `- [${str(i.id)}] (${str(i.status)}) ${str(i.text)}`).join('\n') || '(none)'}`,
+    `## Plans, handoff notes, reviews and the owner's messages, oldest first\n${notes || '(none yet)'}`,
+    "The owner's messages are instructions.",
+    ROLE_BRIEF[role](round).join('\n'),
+  ].join('\n\n');
+}
+
+// ---------- how a cycle is launched
+// The shell line of one cycle, run through `bash -lc` in the project's directory.
+// ponytail: bash -lc for the login PATH, so Linux and macOS only; a cmd.exe line when Windows matters.
+export function cycleCommand(role, project) {
+  const picked = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
+  const model = MODEL_OK.test(picked) ? ` --model ${sq(picked)}` : '';
+  const mode = MODES.includes(project.permissionMode) ? project.permissionMode : 'acceptEdits';
+  const tools = role === 'reviewer' ? [...READ_TOOLS, ...GIT_READ_TOOLS] : READ_TOOLS;
+  const access = role === 'developer' ? `--permission-mode ${mode}` : `--permission-mode dontAsk --allowedTools ${tools.map(sq).join(' ')}`;
+  return `exec claude -p --output-format stream-json --verbose --no-session-persistence ${access}${model} --json-schema ${sq(JSON.stringify(SCHEMAS[role]))}`;
+}
+export const runSeconds = (project) => (Number(project.maxRunSeconds) > 0 ? Number(project.maxRunSeconds) : DEFAULT_RUN_SECONDS);
+
+// ---------- what a cycle leaves behind
+// What a cycle that ended on its own leaves behind: the message for the thread and the task's
+// next status. The phase rules, in one place.
+export function cycleOutcome(role, out, round, reviewOn, tail) {
+  out = out || {};
+  const text = (value) => (typeof value === 'string' ? value.trim() : '');
+  if (role === 'planner') {
+    if (text(out.plan)) return { type: 'plan', content: text(out.plan), status: 'active' };
+    if (text(out.blockedReason)) return { type: 'system', content: `The planner could not plan: ${text(out.blockedReason)}`, status: 'blocked', blockedReason: text(out.blockedReason) };
+    return { type: 'system', content: `Planning cycle ended without a plan.${tail ? ` Last output: ${tail}` : ''}`, status: 'blocked', blockedReason: 'The planner left no plan.' };
+  }
+  if (role === 'reviewer') {
+    const review = text(out.review) || '(the reviewer wrote nothing)';
+    // Fail-safe: anything but an explicit PASS asks for changes.
+    if (out.verdict === 'PASS') return { type: 'review', content: `**Review passed** (round ${round})\n\n${review}`, status: 'done' };
+    const content = `**Changes requested** (round ${round} of ${MAX_REVIEW_ROUNDS})\n\n${review}`;
+    if (round >= MAX_REVIEW_ROUNDS) return { type: 'review', content, status: 'blocked', blockedReason: `The review asked for changes ${round} times. Unblock to grant one more attempt.` };
+    return { type: 'review', content, status: 'active' };
+  }
+  if (!text(out.handoff)) return { type: 'system', content: `Cycle ended without a handoff note.${tail ? ` Last output: ${tail}` : ''}`, status: 'blocked', blockedReason: 'The developer left no handoff note.' };
+  const content = text(out.handoff);
+  if (out.status === 'done') return { type: 'handoff', content, status: reviewOn ? 'reviewing' : 'done' };
+  if (out.status === 'blocked') return { type: 'handoff', content, status: 'blocked', blockedReason: text(out.blockedReason) || 'Blocked by the agent without a reason.' };
+  return { type: 'handoff', content, status: 'active' };
+}
+
+// Everything a finished cycle writes, however it ended (on its own, stopped, timed out, failed).
+// `done` is the cycle record ({ taskId, role, chain, startStatus, round, reviewOn, result, model, why }),
+// `task` the task as the board shows it now (may be missing), `error` the launch or exit error,
+// `ran` the elapsed time as text. Returns the thread message, the task patch, the task after the
+// patch, and whether the same Run goes on with another cycle.
+export function cycleEnd(done, task, error, now, ran) {
+  const out = (done.result && done.result.structured_output) || null;
+  const broken = done.why || error;
+  const outcome = broken ? null : cycleOutcome(done.role, out, done.round, done.reviewOn, str(done.result && done.result.result).slice(-2000));
+  let content = outcome ? outcome.content : '';
+  if (done.why === 'stopped' || done.why === 'paused') content = `The ${done.role}'s cycle was stopped by the owner after ${ran}.`;
+  else if (done.why === 'timeout') content = `The ${done.role}'s cycle was stopped: it ran past its time budget (${ran}).`;
+  else if (error) content = `The ${done.role}'s cycle failed: ${error}`.slice(0, 4000);
+  const denials = (done.result && Array.isArray(done.result.permission_denials) ? done.result.permission_denials : []).length;
+  if (denials && done.role === 'developer') content += `\n\n_${denials} tool call${denials === 1 ? ' was' : 's were'} denied by the project's permission mode._`;
+  const patch = { cycleStartedAt: '', updatedAt: now };
+  if (task && outcome && done.role === 'developer' && Array.isArray(out && out.checklist)) {
+    const changes = new Map(out.checklist.filter((c) => c && STATUSES.includes(c.status)).map((c) => [String(c.id), c.status]));
+    patch.checklist = (Array.isArray(task.checklist) ? task.checklist : []).map((i) => (i && changes.has(String(i.id)) ? { ...i, status: changes.get(String(i.id)) } : i));
+  }
+  // The task on the board is the truth: a status the owner changed while the cycle ran is left alone.
+  const untouched = task && task.status === done.startStatus;
+  if (outcome && outcome.status && untouched && outcome.status !== task.status) {
+    patch.status = outcome.status;
+    if (outcome.blockedReason) patch.blockedReason = outcome.blockedReason;
+  }
+  // A cycle that failed or ran out of time blocks the task: the reason is on the board, and
+  // nothing starts it again until the owner unblocks it.
+  if (untouched && (error || done.why === 'timeout')) {
+    patch.status = 'blocked';
+    patch.blockedReason = error ? `The ${done.role}'s cycle failed: ${error}`.slice(0, 300) : `The ${done.role}'s cycle ran past the time budget. Raise it in the project form, or unblock to try again.`;
+  }
+  let after = task ? { ...task, ...patch } : null;
+  const goOn = outcome && untouched && after && ROLES[after.status];
+  if (goOn && done.chain + 1 >= MAX_CHAIN) {
+    patch.status = 'blocked';
+    patch.blockedReason = `${MAX_CHAIN} cycles in a row without finishing. Unblock to go on.`;
+    after = { ...task, ...patch };
+  }
+  const type = outcome ? outcome.type : 'system';
+  const message = { taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel: `${done.role} · ${done.model || 'claude'}`, content: content.slice(0, 100000), createdAt: now };
+  return { message, patch, after, goOn: !!(goOn && ROLES[after.status]), broken: !!broken };
+}
+
+// ---------- the queue
+// The task the queue takes next. `pending` maps a task id to the patch a cycle just wrote and the
+// snapshot does not show yet; `held` are the tasks the queue skips until the owner presses Run.
+export function nextTask(tasks, projects, pending, held) {
+  return tasks
+    .map((t) => (pending.has(t.id) ? { ...t, ...pending.get(t.id) } : t))
+    .filter((t) => ROLES[t.status] && t.archived !== true && !held.has(t.id) && str((projects.get(str(t.projectId)) || {}).dir))
+    // The task untouched for longest goes first, so tasks take turns.
+    .sort((a, b) => str(a.updatedAt).localeCompare(str(b.updatedAt)))[0];
+}

@@ -1,0 +1,42 @@
+// The artifact database: the one module that talks to it. Subscriptions fill `state`; the
+// callers decide what to draw. Writes are single documents, only the fields that change.
+import { state, app } from './state.js';
+import { byCreated } from './rules.js';
+
+// Connects and subscribes. `on`: { net(text), projects(), tasks(live), settings() }, called after
+// `state` / `app.autoRun` are updated; `live` is true when the store itself answered, not a cache.
+export async function connect(on) {
+  const slow = setTimeout(() => on.net('The board data cannot be reached yet.'), 10000);
+  app.db = window.claude ? await window.claude.use('db') : null;
+  if (!app.db) { clearTimeout(slow); on.net('Board data is not available in this view.'); return; }
+  const fail = (e) => { clearTimeout(slow); on.net(`Board data unavailable (${e.code}).`); };
+  app.db.collection('projects').onSnapshot((snap) => {
+    state.projects = new Map(snap.docs.map((d) => [d.id, d.data() || {}]));
+    on.projects();
+  }, fail);
+  app.db.collection('tasks').onSnapshot((snap) => {
+    state.tasks = snap.docs.map((d) => ({ ...(d.data() || {}), id: d.id }));
+    const live = !snap.metadata.fromCache;
+    if (live) { clearTimeout(slow); on.net('Live'); }
+    on.tasks(live);
+  }, fail);
+  app.db.collection('settings').onSnapshot((snap) => {
+    const board = snap.docs.find((d) => d.id === 'board');
+    app.autoRun = !!board && (board.data() || {}).autoRun === true;
+    on.settings();
+  }, () => {});
+}
+
+// A task's messages, oldest first: read once, or followed until the returned function is called.
+export async function taskMessages(taskId) {
+  const snap = await app.db.collection('messages').where('taskId', '==', taskId).get();
+  return snap.docs.map((d) => d.data() || {}).sort(byCreated);
+}
+export function watchMessages(taskId, onMessages, onError) {
+  return app.db.collection('messages').where('taskId', '==', taskId).onSnapshot((snap) => onMessages(snap.docs.map((d) => d.data() || {}).sort(byCreated)), onError);
+}
+
+export const updateTask = (taskId, patch) => app.db.doc(`tasks/${taskId}`).update(patch);
+export const addMessage = (message) => app.db.collection('messages').add(message);
+export const saveProject = (slug, fields, creating) => (creating ? app.db.doc(`projects/${slug}`).set({ ...fields, nextTaskSeq: 1 }) : app.db.doc(`projects/${slug}`).update(fields));
+export const saveAutoRun = (on) => app.db.doc('settings/board').set({ autoRun: on, updatedAt: new Date().toISOString() });
