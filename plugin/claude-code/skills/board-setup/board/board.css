@@ -219,6 +219,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
   html, body { height: auto; min-height: 100%; }
   body { grid-template-columns: minmax(0, 1fr); }
   #nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; }
+  #version { margin: 0 0 0 auto; align-self: center; }
   #nav a { flex-direction: row; padding: 6px 10px; font-size: 12px; }
   #rail { border-right: 0; border-bottom: 1px solid var(--line); max-height: 38vh; }
   #body { grid-template-columns: minmax(0, 1fr); }
@@ -226,4 +227,4 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
   #thread { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { .task { transition: none; } }
-#version { font-size: 11px; color: var(--muted); }
+#version { margin-top: auto; text-align: center; font-size: 10px; color: var(--muted); }
