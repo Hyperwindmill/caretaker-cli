@@ -415,6 +415,7 @@ test('the briefs of a task in a worktree', () => {
 
 test("a task's container: its name, its mounts, and who may run in it", () => {
   assert.equal(dockerImage({ dockerImage: ' node:22-slim ' }), 'node:22-slim');
+  assert.equal(dockerImage({ dockerImage: 'node' }), 'node');
   assert.equal(dockerImage({ dockerImage: 'ghcr.io/me/img@sha256:abc' }), 'ghcr.io/me/img@sha256:abc');
   for (const bad of ['', '--privileged', 'a b', './Dockerfile', 'x;y']) assert.equal(dockerImage({ dockerImage: bad }), '');
   assert.equal(containerName('web-3'), 'caretaker-tasks-web-3');
