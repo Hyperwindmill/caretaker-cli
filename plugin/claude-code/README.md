@@ -70,6 +70,12 @@ A task goes through three phases, each with its own agent and model:
   `git show`, passes it (`done`) or sends it back with its notes. The third
   request for changes blocks the task; Unblock grants one more attempt.
 
+With **Auto-run** on (the switch at the bottom of the task list, or in the tray
+menu), the app does not wait for Run: whenever it is free it takes the runnable
+task that has waited longest. A cycle that fails, runs out of time or leaves no
+note blocks its task, so nothing is retried in a loop; a cycle you stop by hand
+leaves its task alone until you press Run on it.
+
 Settings and limits:
 
 - Planning and review can each be turned off in the project's form, where you

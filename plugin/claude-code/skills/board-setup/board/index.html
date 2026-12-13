@@ -97,7 +97,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #appBar p { margin: 0; color: var(--muted); }
 .link { font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; }
 .link:hover { color: var(--blue); }
-#showArchived[aria-pressed="true"] { color: var(--cyan); }
+#showArchived[aria-pressed="true"], #autoBtn[aria-pressed="true"] { color: var(--cyan); }
 .task.archived { opacity: 0.55; }
 #about { font-size: 11px; color: var(--muted); text-decoration: none; }
 #tCycle { color: var(--cyan); font-variant-numeric: tabular-nums; }
@@ -204,6 +204,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
   <div id="railFoot">
     <div id="appBar" hidden><p id="appText"></p><button class="act primary" id="appBtn" type="button"></button></div>
     <button class="link" id="showArchived" type="button" hidden aria-pressed="false">Show archived</button>
+    <button class="link" id="autoBtn" type="button" hidden aria-pressed="false"></button>
     <button class="link" id="newProject" type="button">New project</button>
     <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
   </div>
@@ -260,6 +261,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
 //   projects/<slug>   { name, dir, nextTaskSeq, permissionMode?, model?, plannerModel?, reviewerModel?, planningEnabled?, reviewEnabled?, maxRunSeconds? }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, checklist: [{id, text, status}], createdAt, updatedAt }
+//   settings/board    { autoRun }   the installed app takes the next runnable task by itself
 //   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
 // Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
@@ -469,7 +471,7 @@ function renderActions(t) {
   } else if (canRun && !cycle && t.archived !== true && ROLES[t.status]) {
     const run = el('button', 'act primary', 'Run');
     run.type = 'button';
-    run.addEventListener('click', () => runCycle(t.id));
+    run.addEventListener('click', () => { held.delete(t.id); runCycle(t.id); });
     box.append(run);
   }
   list.push(t.archived === true ? ['Unarchive', { archived: false }, 'Unarchived'] : ['Archive', { archived: true }, 'Archived']);
@@ -811,7 +813,7 @@ function cycleOutcome(role, out, round, reviewOn, tail) {
   if (role === 'planner') {
     if (text(out.plan)) return { type: 'plan', content: text(out.plan), status: 'active' };
     if (text(out.blockedReason)) return { type: 'system', content: `The planner could not plan: ${text(out.blockedReason)}`, status: 'blocked', blockedReason: text(out.blockedReason) };
-    return { type: 'system', content: `Planning cycle ended without a plan.${tail ? ` Last output: ${tail}` : ''}`, stop: true };
+    return { type: 'system', content: `Planning cycle ended without a plan.${tail ? ` Last output: ${tail}` : ''}`, status: 'blocked', blockedReason: 'The planner left no plan.' };
   }
   if (role === 'reviewer') {
     const review = text(out.review) || '(the reviewer wrote nothing)';
@@ -821,10 +823,11 @@ function cycleOutcome(role, out, round, reviewOn, tail) {
     if (round >= MAX_REVIEW_ROUNDS) return { type: 'review', content, status: 'blocked', blockedReason: `The review asked for changes ${round} times. Unblock to grant one more attempt.` };
     return { type: 'review', content, status: 'active' };
   }
-  const content = text(out.handoff) || `Cycle ended without a handoff note.${tail ? ` Last output: ${tail}` : ''}`;
+  if (!text(out.handoff)) return { type: 'system', content: `Cycle ended without a handoff note.${tail ? ` Last output: ${tail}` : ''}`, status: 'blocked', blockedReason: 'The developer left no handoff note.' };
+  const content = text(out.handoff);
   if (out.status === 'done') return { type: 'handoff', content, status: reviewOn ? 'reviewing' : 'done' };
   if (out.status === 'blocked') return { type: 'handoff', content, status: 'blocked', blockedReason: text(out.blockedReason) || 'Blocked by the agent without a reason.' };
-  return { type: 'handoff', content, status: 'active', stop: !text(out.handoff) };
+  return { type: 'handoff', content, status: 'active' };
 }
 
 async function finishCycle(error) {
@@ -855,28 +858,70 @@ async function finishCycle(error) {
     patch.status = outcome.status;
     if (outcome.blockedReason) patch.blockedReason = outcome.blockedReason;
   }
+  // A cycle that failed or ran out of time blocks the task: the reason is on the board, and
+  // nothing starts it again until the owner unblocks it.
+  if (untouched && (error || done.why === 'timeout')) {
+    patch.status = 'blocked';
+    patch.blockedReason = error ? `The ${done.role}'s cycle failed: ${error}`.slice(0, 300) : `The ${done.role}'s cycle ran past the time budget. Raise it in the project form, or unblock to try again.`;
+  }
+  let after = task ? { ...task, ...patch } : null;
+  const goOn = outcome && untouched && after && ROLES[after.status];
+  if (goOn && done.chain + 1 >= MAX_CHAIN) {
+    patch.status = 'blocked';
+    patch.blockedReason = `${MAX_CHAIN} cycles in a row without finishing. Unblock to go on.`;
+    after = { ...task, ...patch };
+  }
   const type = outcome ? outcome.type : 'system';
   let saved = true;
   try {
     await db.collection('messages').add({ taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel: `${done.role} · ${done.model || 'claude'}`, content: content.slice(0, 100000), createdAt: now });
     await db.doc(`tasks/${done.taskId}`).update(patch);
+    pending.set(done.taskId, patch);
   } catch (e) {
     saved = false;
     $('actError').textContent = `The cycle ended but its result was not saved (${(e && e.code) || 'error'}).`;
   }
+  // Stopped by hand, or not saved: the queue leaves this task alone until the owner presses Run.
+  if (!saved || done.why === 'stopped') held.add(done.taskId);
   cycle = null;
-  // One Run carries the task to a standstill: the next phase starts by itself.
-  const after = task ? { ...task, ...patch } : null;
-  const goOn = saved && outcome && !outcome.stop && untouched && after && ROLES[after.status] && canRun;
-  if (goOn && done.chain + 1 < MAX_CHAIN) {
+  // The task goes on by itself to a standstill; then the queue, if it is on, takes the next one.
+  if (saved && goOn && ROLES[after.status] && canRun) {
     runCycle(done.taskId, done.chain + 1, after);
     return;
   }
-  if (goOn) await db.collection('messages').add({ taskId: done.taskId, type: 'system', role: 'system', content: `Stopped after ${MAX_CHAIN} cycles in a row. Press Run to go on.`, createdAt: new Date().toISOString() }).catch(() => {});
   notify(`Task ${done.taskId}`, broken ? (error ? `The ${done.role}'s cycle failed` : 'Stopped') : `Now ${(after && after.status) || 'unchanged'}`);
   renderDetail();
   setTray();
+  pump();
 }
+
+// ---------- the queue: with Auto-run on, the app takes the next runnable task whenever it is free.
+let autoRun = false;
+const held = new Set(); // tasks the queue skips until the owner presses Run on them
+const pending = new Map(); // taskId -> the patch a cycle just wrote, until the snapshot shows it
+function nextTask() {
+  return state.tasks
+    .map((t) => (pending.has(t.id) ? { ...t, ...pending.get(t.id) } : t))
+    .filter((t) => ROLES[t.status] && t.archived !== true && !held.has(t.id) && str((state.projects.get(str(t.projectId)) || {}).dir))
+    // The task untouched for longest goes first, so tasks take turns.
+    .sort((a, b) => str(a.updatedAt).localeCompare(str(b.updatedAt)))[0];
+}
+function pump() {
+  if (!autoRun || !canRun || cycle || !released) return;
+  const task = nextTask();
+  if (task) runCycle(task.id, 0, task);
+}
+function renderAuto() {
+  $('autoBtn').hidden = !canRun;
+  $('autoBtn').textContent = autoRun ? 'Auto-run is on' : 'Auto-run is off';
+  $('autoBtn').setAttribute('aria-pressed', String(autoRun));
+}
+async function setAuto(on) {
+  if (!db) return;
+  try { await db.doc('settings/board').set({ autoRun: on, updatedAt: new Date().toISOString() }); }
+  catch { $('actError').textContent = 'Auto-run was not saved. Try again.'; }
+}
+$('autoBtn').addEventListener('click', () => setAuto(!autoRun));
 
 function renderCycleLine() {
   const t = state.tasks.find((x) => x.id === state.selected);
@@ -890,6 +935,7 @@ setInterval(renderCycleLine, 1000);
 // A cycle dies with the app's window, so a task still marked as running when the app starts was
 // interrupted: release it, once, when the first confirmed read arrives.
 let recovered = false;
+let released = false; // the interrupted tasks are released: the queue may start
 let confirmed = false; // a read the store has answered in full, not a cached copy
 async function releaseInterrupted() {
   if (recovered || !confirmed || !canRun || cycle) return;
@@ -901,6 +947,8 @@ async function releaseInterrupted() {
       await db.collection('messages').add({ taskId: t.id, type: 'system', role: 'system', content: 'The cycle that was running was interrupted: the app was closed.', createdAt: now });
     } catch { /* the next start tries again */ }
   }
+  released = true;
+  pump();
 }
 
 function appIcon(size, dot) {
@@ -920,16 +968,18 @@ function appIcon(size, dot) {
   if (dot) { g.fillStyle = '#22c55e'; g.beginPath(); g.arc(size * 0.78, size * 0.22, size * 0.18, 0, 7); g.fill(); }
   return c.toDataURL('image/png');
 }
+const traySync = () => setTray();
 let traySig = null; // null until the first set: an empty signature is a real state (no cycle)
 async function setTray() {
   if (!desktop || !desktop.tray) return;
-  const sig = cycle ? `${cycle.taskId}|${cycle.role}` : '';
+  const sig = `${cycle ? `${cycle.taskId}|${cycle.role}` : ''}|${autoRun}`;
   if (sig === traySig) return;
   const menu = [
     { label: 'Open Caretaker tasks', click: () => desktop.window.show().catch(() => {}) },
     { type: 'separator' },
     cycle ? { label: `${cycle.role} running on ${cycle.taskId}`, enabled: false } : { label: 'No cycle running', enabled: false },
     ...(cycle ? [{ label: 'Stop cycle', click: () => stopCycle('stopped') }] : []),
+    { label: 'Run tasks automatically', type: 'checkbox', checked: autoRun, click: () => setAuto(!autoRun) },
   ];
   try {
     await desktop.tray.set({ icon: appIcon(64, !!cycle), iconIsTemplate: false, toolTip: cycle ? `Cycle running on ${cycle.taskId}` : 'Caretaker tasks', menu });
@@ -953,6 +1003,7 @@ async function enableApp() {
   if (access === 'granted') {
     canRun = true;
     appBar('');
+    renderAuto();
     readModels();
     renderDetail();
     setTray();
@@ -1012,11 +1063,20 @@ $('showArchived').addEventListener('click', () => {
   }, fail);
   db.collection('tasks').onSnapshot((snap) => {
     state.tasks = snap.docs.map((d) => ({ ...(d.data() || {}), id: d.id }));
+    for (const t of state.tasks) if (pending.has(t.id) && str(t.updatedAt) >= pending.get(t.id).updatedAt) pending.delete(t.id);
     if (!snap.metadata.fromCache) { clearTimeout(slow); setNet('Live'); confirmed = true; releaseInterrupted(); }
     renderRail();
     renderDetail();
     keepSelection();
+    pump();
   }, fail);
+  db.collection('settings').onSnapshot((snap) => {
+    const board = snap.docs.find((d) => d.id === 'board');
+    autoRun = !!board && (board.data() || {}).autoRun === true;
+    renderAuto();
+    traySync();
+    pump();
+  }, () => {});
 })();
 </script>
 </body>

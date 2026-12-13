@@ -83,6 +83,18 @@ so read a project before you use it.
   a delete.
 - Every change to a task also sets `updatedAt`.
 
+### `settings/board`
+
+```json
+{ "autoRun": true, "updatedAt": "…" }
+```
+
+With `autoRun` on, the installed app takes the next runnable task by itself
+whenever it is free: the `planning`, `active` or `reviewing` task, not
+archived, that has gone longest without an update. The owner switches it from
+the board or the tray. Change it only when the owner asks. So with it on,
+activating a task is enough to have it worked on.
+
 ### `messages/<auto id>`
 
 ```json
@@ -112,7 +124,8 @@ memory. There are two ways to run one, and they never overlap:
   `reviewing` (or `done` when `reviewEnabled` is `false`); a reviewer that can
   only read and run `git status/diff/log/show` passes it (`done`) or sends it
   back (`active`, with a `review` message), and the third request for changes
-  blocks the task. The app writes every message and status itself. Nothing for
+  blocks the task. A cycle that fails, runs out of time or leaves no note
+  blocks the task too, with the reason in `blockedReason`. The app writes every message and status itself. Nothing for
   you to do.
 - **You** run a developer cycle in a subagent, as below, when the owner asks
   you to. Planning and review are the app's: leave a `planning` or `reviewing`
