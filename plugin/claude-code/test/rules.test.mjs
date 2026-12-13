@@ -6,6 +6,7 @@ import {
   cyclePrompt, cycleCommand as cycleArgv, startPlan, winArg, pickProgram, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   maxCycles, busyNow, runBlock, holdDir,
   parseAnswer, caretakerResult, caretakerAgents, plannedChecklist,
+  dockerImage, containerName, containerPath, dockerRunArgs, dockerExecArgs, dockerBlock,
   slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
   taskBranch, worktreePath, workDir, commitMessage, commandList, bootstrapError, teardownNote, gitEnd,
 } from '../skills/board-setup/board/rules.js';
@@ -410,6 +411,34 @@ test('the briefs of a task in a worktree', () => {
   assert.doesNotMatch(cyclePrompt('developer', { id: 't-1', title: 'T' }, [], 1, null, {}), /worktree/);
   assert.doesNotMatch(cyclePrompt('reviewer', { id: 't-1', title: 'T', branch: 'b' }, [], 1, null, {}), /git diff \S+\.\.HEAD/);
   assert.doesNotMatch(cyclePrompt('planner', task, [], 1, null, {}), /do not commit/);
+});
+
+test("a task's container: its name, its mounts, and who may run in it", () => {
+  assert.equal(dockerImage({ dockerImage: ' node:22-slim ' }), 'node:22-slim');
+  assert.equal(dockerImage({ dockerImage: 'ghcr.io/me/img@sha256:abc' }), 'ghcr.io/me/img@sha256:abc');
+  for (const bad of ['', '--privileged', 'a b', './Dockerfile', 'x;y']) assert.equal(dockerImage({ dockerImage: bad }), '');
+  assert.equal(containerName('web-3'), 'caretaker-tasks-web-3');
+  assert.equal(containerName('a b;c'), 'caretaker-tasks-a-b-c');
+  assert.equal(containerPath('/w/web-3'), '/w/web-3');
+  assert.equal(containerPath('C:\\Users\\me\\wt\\'), '/c/Users/me/wt');
+  assert.deepEqual(dockerRunArgs({ name: 'n', image: 'img', worktree: '/w/web-3', gitDir: '/repo/.git', dir: '/w/web-3/app', user: '1000:1000' }),
+    ['run', '-d', '--entrypoint', 'sleep', '--user', '1000:1000', '-v', '/w/web-3:/w/web-3', '-v', '/repo/.git:/repo/.git', '-w', '/w/web-3/app', '--name', 'n', 'img', 'infinity']);
+  assert.deepEqual(dockerRunArgs({ name: 'n', image: 'img', worktree: 'C:/w/web-3', gitDir: null, dir: 'C:/w/web-3', user: '' }),
+    ['run', '-d', '--entrypoint', 'sleep', '-v', 'C:/w/web-3:/c/w/web-3', '-w', '/c/w/web-3', '--name', 'n', 'img', 'infinity']);
+  assert.deepEqual(dockerExecArgs('n', '/w/web-3', 'pnpm install && pnpm test'), ['exec', '-w', '/w/web-3', 'n', 'sh', '-lc', 'pnpm install && pnpm test']);
+  const ct = { runner: 'caretaker', caretakerAgent: 'A' };
+  const docker = { dockerImage: 'img' };
+  assert.equal(dockerBlock('developer', ct, docker), '');
+  assert.equal(dockerBlock('developer', null, {}), '');
+  assert.match(dockerBlock('developer', null, docker), /Caretaker developer only/);
+  assert.equal(dockerBlock('planner', null, docker), '');
+  assert.equal(dockerBlock('reviewer', null, docker), '');
+  assert.match(dockerBlock('planner', ct, { dockerImage: '--rm' }), /not an image name/);
+  // The agent's shell goes into the container; a planner has none.
+  assert.deepEqual(cycleArgv('developer', docker, ct, '', 'n').args.slice(-3), ['--unattended', '--docker-container', 'n']);
+  assert.deepEqual(cycleArgv('reviewer', docker, ct, '', 'n').args.slice(-2), ['--docker-container', 'n']);
+  assert.deepEqual(cycleArgv('planner', docker, ct, '', 'n').args.slice(-1), ['--read-only']);
+  assert.doesNotMatch(cycleCommand('developer', docker, null, '', 'n'), /docker/);
 });
 
 test('several cycles: one per task and per directory, up to the limit', () => {

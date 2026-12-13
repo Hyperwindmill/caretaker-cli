@@ -41,7 +41,10 @@ on Claude Code), `planningEnabled` and `reviewEnabled` (both on unless
 `false`), `maxRunSeconds` (the cycle's time budget, 900 when unset),
 `pushEnabled` (the app pushes each task's branch to `origin`), and
 `bootstrapCommands` / `teardownCommands` (lists of shell commands the app runs
-in a task's new worktree, and before it removes one). An
+in a task's new worktree, and before it removes one), and `dockerImage` (an
+image name: the app gives each task a container, kept in the task's
+`dockerContainer`, and runs those commands and a Caretaker agent's shell
+inside it). An
 empty string or 0 in one of these means the same as unset: the board's form
 stores empty values. A project made before agents existed may carry `model`,
 `plannerModel` and `reviewerModel`: they apply to a role only while it has no

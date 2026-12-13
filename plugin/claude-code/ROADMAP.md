@@ -147,7 +147,14 @@ the agent; names, timeouts and order are Caretaker's (`lib/task_git.ts`).
 
 Left aside, on purpose:
 
-- Docker isolation (`dockerImage`).
+- Docker isolation, the rest of it. Built: a project's `dockerImage` gives each
+  task in a worktree a container (`docker.js`, rules `dockerRunArgs`,
+  `dockerExecArgs`, `dockerBlock`, `containerPath`); bootstrap, teardown and a
+  Caretaker agent's shell run in it. Seen: the module against real Docker on
+  Linux, and the whole chain in a browser with a fake app. Not seen: a task in
+  the installed app. Missing: a Claude Code developer (the Bash-rewrite hook
+  and the file-tool allowlist Caretaker uses, through `--settings`), a
+  Dockerfile path built into an image, Caretaker agents on ACP.
 - Remote-backed projects: cloning and pulling the repository, a token of the
   project's own. The directory is the repository as the owner keeps it, and a
   push uses the owner's own git credentials.

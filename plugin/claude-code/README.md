@@ -131,8 +131,36 @@ Caretaker does, with its own git commands (the agent never commits):
   by hand: commit, push if the project pushes, teardown, remove; the next
   cycle makes a new worktree from the branch.
 
-A project outside a git repository works in its directory, as before. There is
-no Docker isolation, and the app does not clone or pull a repository for you.
+A project outside a git repository works in its directory, as before. The app
+does not clone or pull a repository for you.
+
+### Docker
+
+Give a project a **Docker image** (its form, under Git) and each of its tasks
+gets a container of its own, `caretaker-tasks-<task id>`, that mounts the
+task's worktree at the same path and runs as your user. The app starts it
+before the first cycle and removes it with the worktree. What runs inside:
+
+- the bootstrap and teardown commands;
+- the shell commands of a Caretaker agent that can write (developer, and
+  reviewer), through `caretaker-cli run --docker-container` (caretaker-cli
+  0.44 or later).
+
+What stays on this computer: the agent's reading and editing of the worktree's
+files, and the app's own git (worktree, commit, push). The container is a shell
+to run in, not a place the agent lives in. Put the tools your commands need in
+the image; `git` inside the container is optional.
+
+Limits, today:
+
+- Only a Caretaker developer. A project with an image and a Claude Code
+  developer blocks the task and says so, rather than run commands outside the
+  container. A Caretaker agent on an ACP provider is refused by caretaker-cli.
+- An image name only: no Dockerfile to build.
+- Only tasks in a worktree, so only projects in a git repository.
+- A container that cannot be started again when its worktree goes (it was
+  removed by hand, say) has its teardown skipped, with a note, never run on
+  this computer instead.
 
 **Several cycles at once.** The app runs up to **Cycles at once** cycles
 together (under the task list; 2 unless you change it, 6 at most). Never two on
@@ -251,6 +279,7 @@ relative path.
 | `agents.js` | The agent form, the model list, finding Caretaker and its agents |
 | `cycle.js` | Launching, watching, stopping and saving a cycle, keeping its transcript, the git step after it, discarding a worktree |
 | `git.js` | The git and shell commands of a task's worktree: create, bootstrap, commit, push, teardown, remove |
+| `docker.js` | A task's container: start, run a line in it, start again, remove |
 | `platform.js` | The only module that knows the system: starting a program with its arguments, running an owner's shell line, finding a program, opening a link |
 | `queue.js` | Auto-run: the next task when the app is free |
 | `desktop.js` | Permissions, tray, icon, notifications |

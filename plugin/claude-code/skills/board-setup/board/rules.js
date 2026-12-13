@@ -179,6 +179,38 @@ const exitText = (f) => (f.code === null || f.code === undefined ? 'timed out' :
 export const bootstrapError = (failure) => `Bootstrap command failed: \`${failure.command}\` (${exitText(failure)})\n${str(failure.output).trim().slice(-OUTPUT_TAIL)}`;
 // Teardown never stops the worktree's removal: its failures are one note on the thread.
 export const teardownNote = (failures, total) => `Teardown: ${failures.length} of ${total} command(s) failed. The worktree is removed anyway.\n${failures.map((f) => `\n\`${f.command}\` (${exitText(f)})\n\`\`\`\n${str(f.output).trim().slice(-OUTPUT_TAIL)}\n\`\`\``).join('')}`;
+// ---------- a task's container
+// Docker isolation, as Caretaker reduced: a project with an image gives each task in a worktree a
+// container of its own, kept alive as a shell to `docker exec` into. Bootstrap, teardown and the
+// agent's shell commands run there; the agent's file tools and the app's git stay on the host.
+// An image ref only: no Dockerfile to build. A leading `-` would be read by docker as an option.
+export const dockerImage = (project) => { const image = str(project && project.dockerImage).trim(); return /^[a-zA-Z0-9][\w./:@-]*$/.test(image) ? image : ''; };
+export const containerName = (taskId) => `caretaker-tasks-${str(taskId).replace(/[^a-zA-Z0-9_.-]/g, '-')}`;
+// Where a host path sits in the container: the same path, except a Windows drive path, which
+// cannot exist in a Linux container (`C:\\wt` is mounted and worked in as `/c/wt`). As Caretaker.
+export const containerPath = (hostPath) => {
+  const m = /^([A-Za-z]):[\\/](.*)$/.exec(str(hostPath));
+  return m ? `/${m[1].toLowerCase()}/${m[2].replace(/\\/g, '/')}`.replace(/\/+$/, '') : str(hostPath);
+};
+// `--entrypoint sleep`: the image's own entrypoint (a service stack, say) never runs. `user`
+// ("uid:gid", none on Windows) keeps what the container writes owned by the owner. The git
+// directory of the repository is mounted too, so the worktree is a repository inside as well.
+export function dockerRunArgs({ name, image, worktree, gitDir, dir, user }) {
+  const mounts = [worktree, gitDir].filter(Boolean).flatMap((m) => ['-v', `${m}:${containerPath(m)}`]);
+  return ['run', '-d', '--entrypoint', 'sleep', ...(user ? ['--user', user] : []), ...mounts, '-w', containerPath(dir), '--name', name, image, 'infinity'];
+}
+export const dockerExecArgs = (name, dir, command) => ['exec', '-w', containerPath(dir), name, 'sh', '-lc', command];
+// Why a cycle cannot run in this project's container, or ''. A Claude Code developer would run
+// its commands on the host: refused rather than run uncontained. Planner and a Claude Code
+// reviewer have no shell to contain (read tools, and git reads for the reviewer).
+export function dockerBlock(role, agent, project) {
+  if (!str(project && project.dockerImage).trim()) return '';
+  if (!dockerImage(project)) return `The project's Docker image is not an image name: ${str(project.dockerImage).trim().slice(0, 120)}`;
+  if (role === 'developer' && !isCaretaker(agent)) return 'This project runs its tasks in Docker, which is built for a Caretaker developer only so far: pick a Caretaker agent as developer, or clear the Docker image in the project form.';
+  return '';
+}
+export const teardownSkipped = (name, why) => `Teardown skipped: the task's container \`${name}\` could not be started (${str(why).slice(0, 300)}), and the project's teardown commands are not run on this computer instead. The worktree is removed anyway.`;
+
 // What the git step after a cycle changes in the cycle's end. `git`: { commitError, pushed (tried),
 // pushError }. A commit that failed blocks the task: its work is not on the branch. A push that
 // failed blocks only a task about to be done (the gate); earlier it is a note, and the next cycle
@@ -273,8 +305,9 @@ function outcomeName(done, outcome, error) {
 // tools its own configuration gives it (the project's permission mode is a Claude Code setting).
 // `sessionId` (a UUID the app chooses) makes a Claude Code cycle a session that `claude --resume`
 // can continue; without one the cycle leaves no session behind.
-export function cycleCommand(role, project, agent, sessionId) {
-  if (isCaretaker(agent)) return { cmd: 'caretaker-cli', args: ['run', '-', '--agent', str(agent.caretakerAgent), '--output', 'json', '--dir', '.', role === 'planner' ? '--read-only' : '--unattended'] };
+// `container`: the task's running container, where a Caretaker agent that can write runs its shell.
+export function cycleCommand(role, project, agent, sessionId, container) {
+  if (isCaretaker(agent)) return { cmd: 'caretaker-cli', args: ['run', '-', '--agent', str(agent.caretakerAgent), '--output', 'json', '--dir', '.', role === 'planner' ? '--read-only' : '--unattended', ...(container && role !== 'planner' ? ['--docker-container', container] : [])] };
   const legacy = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
   const picked = agent ? str(agent.model) : legacy;
   const model = MODEL_OK.test(picked) ? ['--model', picked] : [];

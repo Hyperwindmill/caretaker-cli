@@ -1,9 +1,10 @@
 // A task's own git worktree and branch, as in Caretaker: the app runs the git commands, never
 // the agent. Installed app only. Names and decisions are in rules.js; this module runs commands.
-// No Docker, and no clone or sync of a remote-backed project: the project's directory is the
+// No clone or sync of a remote-backed project: the project's directory is the
 // repository as the owner keeps it.
 import { app } from './state.js';
 import { run, shellLine } from './platform.js';
+import { execIn } from './docker.js';
 import { str, taskBranch, worktreePath, workDir, commitMessage, commandList } from './rules.js';
 
 const GIT_MS = 60000; // a local git command
@@ -21,10 +22,11 @@ const tryGit = (cwd, args) => git(cwd, args).then((out) => out, () => null);
 
 // Each entry is a shell of its own, in the same directory: a `cd` in one does not reach the next.
 // Returns the entries that failed; `stopAtFirst` for bootstrap, which is worthless half done.
-async function runCommands(dir, commands, timeout, stopAtFirst) {
+// `container`: the task's container, where they run instead when the project has one.
+async function runCommands(dir, commands, timeout, stopAtFirst, container) {
   const failures = [];
   for (const command of commands) {
-    const r = await shellLine(command, dir, timeout);
+    const r = container ? await execIn(container, dir, command, timeout) : await shellLine(command, dir, timeout);
     if (r.code === 0) continue;
     failures.push({ command, code: r.code, output: r.output });
     if (stopAtFirst) break;
@@ -56,14 +58,14 @@ export async function prepareWork(task, project) {
 
 // The project's bootstrap commands, once in a new worktree, before the first cycle. Returns the
 // entry that failed, or null.
-export async function bootstrap(dir, project) {
-  return (await runCommands(dir, commandList(project.bootstrapCommands), BOOTSTRAP_MS, true))[0] || null;
+export async function bootstrap(dir, project, container) {
+  return (await runCommands(dir, commandList(project.bootstrapCommands), BOOTSTRAP_MS, true, container))[0] || null;
 }
 // The project's teardown commands, before a worktree goes: every entry runs, none stops the
 // removal. Returns { failures, total }.
-export async function teardown(dir, project) {
+export async function teardown(dir, project, container) {
   const commands = commandList(project.teardownCommands);
-  return { failures: await runCommands(dir, commands, TEARDOWN_MS, false), total: commands.length };
+  return { failures: await runCommands(dir, commands, TEARDOWN_MS, false, container), total: commands.length };
 }
 
 // Everything in the worktree that is not ignored becomes one commit; nothing to commit is fine.
@@ -80,6 +82,9 @@ export async function commitWip(worktree, task) {
 // Nobody is there to answer a prompt: a push that would ask for a password fails at once
 // instead of hanging until the timeout.
 export const pushBranch = (worktree, branch) => git(worktree, ['-c', 'core.askPass=', 'push', '-u', 'origin', branch], PUSH_MS, { GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' });
+
+// The repository's git directory, which a task's container mounts next to the worktree.
+export const gitCommonDir = (worktree) => tryGit(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
 
 // Removes the worktree; the branch stays. Never throws.
 export async function removeWorktree(worktree) {

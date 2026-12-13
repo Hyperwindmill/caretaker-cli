@@ -3,10 +3,11 @@
 // writes back what the agent reports. What is said and decided lives in rules.js; this module
 // launches, watches, stops and saves.
 import { $, state, app, busy } from './state.js';
-import { str, clock, ROLES, roleAgent, isCaretaker, caretakerResult, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds, slimEvent, transcriptPath, gitEnd, bootstrapError, teardownNote, runBlock, holdDir } from './rules.js';
+import { str, clock, ROLES, roleAgent, isCaretaker, caretakerResult, cyclePrompt, cycleCommand, cycleEnd, reviewRound, runSeconds, slimEvent, transcriptPath, gitEnd, bootstrapError, teardownNote, runBlock, holdDir, dockerImage, dockerBlock, teardownSkipped } from './rules.js';
 import { taskMessages, updateTask, addMessage, startCycleCard, endCycleCard, runningCycleCards } from './data.js';
 import { renderDetail, renderCycleView } from './render.js';
-import { prepareWork, bootstrap, teardown, commitWip, pushBranch, removeWorktree, taskDir } from './git.js';
+import { prepareWork, bootstrap, teardown, commitWip, pushBranch, removeWorktree, taskDir, gitCommonDir } from './git.js';
+import { ensureContainer, reviveContainer, removeContainer } from './docker.js';
 import { pump, held, pending } from './queue.js';
 import { setTray, notify } from './desktop.js';
 import { start } from './platform.js';
@@ -28,11 +29,13 @@ export async function runCycle(taskId, chain = 0, next = null) {
   const blocked = runBlock(task, project, busy());
   if (blocked) return blocked;
   const agent = roleAgent(role, project, state.agents);
-  const cycle = { taskId, role, agentName: agent ? str(agent.name) : '', chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null, sessionId: crypto.randomUUID(), events: [], saving: Promise.resolve(), dir: holdDir(task, project), worktree: '', gitFields: null };
+  const cycle = { taskId, role, agentName: agent ? str(agent.name) : '', chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null, sessionId: crypto.randomUUID(), events: [], saving: Promise.resolve(), dir: holdDir(task, project), worktree: '', gitFields: null, container: '' };
   app.cycles.set(taskId, cycle);
   renderDetail();
   try {
     if (!(await app.desktop.fs.exists(project.dir))) throw new Error(`The project directory does not exist: ${project.dir}`);
+    const refused = dockerBlock(role, agent, project);
+    if (refused) throw new Error(refused);
     // In a git repository the task works in a worktree of its own, on its own branch.
     cycle.preparing = true;
     const work = await prepareWork(task, project);
@@ -43,9 +46,18 @@ export async function runCycle(taskId, chain = 0, next = null) {
       task = { ...task, ...work.fields };
       await updateTask(taskId, work.fields);
     }
+    // A project with a Docker image: the task's container, before anything runs in the worktree.
+    if (work.worktree && dockerImage(project)) {
+      cycle.container = await ensureContainer(task, dockerImage(project), work.worktree, await gitCommonDir(work.worktree), work.dir);
+      if (str(task.dockerContainer) !== cycle.container) {
+        cycle.gitFields = { ...cycle.gitFields, dockerContainer: cycle.container };
+        task = { ...task, dockerContainer: cycle.container };
+        await updateTask(taskId, { dockerContainer: cycle.container });
+      }
+    }
     // Bootstrap is due in a new worktree, and again after one that failed.
     if (work.worktree && (work.created || task.bootstrapped !== true)) {
-      const failed = await bootstrap(work.dir, project);
+      const failed = await bootstrap(work.dir, project, cycle.container);
       if (failed) { await updateTask(taskId, { bootstrapped: false }).catch(() => {}); throw new Error(bootstrapError(failed)); }
       await updateTask(taskId, { bootstrapped: true });
     }
@@ -62,7 +74,7 @@ export async function runCycle(taskId, chain = 0, next = null) {
     keep(cycle, { type: 'prompt', text: prompt });
     await startCycleCard(cycle.sessionId, { taskId, type: 'cycle', role: 'system', sessionId: cycle.sessionId, cycleRole: role, runner: relay ? 'caretaker' : 'claude', dir: cycle.dir, cycleOutcome: 'running', agentLabel: cycle.agentName, content: '', createdAt: started });
     await updateTask(taskId, { cycleStartedAt: started });
-    const command = cycleCommand(role, project, agent, cycle.sessionId);
+    const command = cycleCommand(role, project, agent, cycle.sessionId, cycle.container);
     const proc = await start(command.cmd, command.args, cycle.dir);
     cycle.proc = proc;
     if (relay) cycle.model = str(((app.caretaker ? app.caretaker.agents : []).find((a) => a.name === agent.caretakerAgent) || {}).model) || 'caretaker';
@@ -122,9 +134,11 @@ async function finishCycle(done, error) {
   if (app.cycles.get(done.taskId) !== done || done.finishing) return;
   done.finishing = true;
   clearTimeout(done.timer);
-  // The snapshot with the worktree's fields may not have arrived yet.
+  // The snapshot with the worktree's fields may not have arrived yet, nor the one with what the
+  // previous cycle of the same Run wrote: a cycle that fails at once would find the old status
+  // and leave the task where it was.
   const seen = state.tasks.find((t) => t.id === done.taskId);
-  const task = seen ? { ...seen, ...done.gitFields } : seen;
+  const task = seen ? { ...seen, ...pending.get(done.taskId), ...done.gitFields } : seen;
   let end = cycleEnd(done, task, error, new Date().toISOString(), clock(Date.now() - done.startedAt));
   const notes = [];
   if (done.worktree && task) end = await settleGit(done, task, end, notes);
@@ -167,17 +181,24 @@ async function settleGit(done, task, end, notes) {
   const out = gitEnd(end, git);
   notes.push(...out.notes);
   if (out.finalize) {
-    notes.push(...(await releaseWorktree(done.worktree, done.dir, project)));
-    out.patch = { ...out.patch, worktreePath: '', bootstrapped: false };
-    if (out.after) out.after = { ...out.after, worktreePath: '', bootstrapped: false };
+    notes.push(...(await releaseWorktree(done.worktree, done.dir, project, str(task.dockerContainer))));
+    out.patch = { ...out.patch, worktreePath: '', bootstrapped: false, dockerContainer: '' };
+    if (out.after) out.after = { ...out.after, worktreePath: '', bootstrapped: false, dockerContainer: '' };
   }
   return out;
 }
-// Teardown, then removal. Returns the notes for the thread.
-async function releaseWorktree(worktree, dir, project) {
+// Teardown, the task's container, then removal. Returns the notes for the thread. A task with a
+// container has its teardown there or not at all: the project chose isolation, so nothing of it
+// runs on this computer.
+async function releaseWorktree(worktree, dir, project, container) {
   const notes = [];
-  const { failures, total } = await teardown(dir, project);
-  if (failures.length) notes.push(teardownNote(failures, total));
+  const dead = container ? await reviveContainer(container) : '';
+  if (dead) notes.push(teardownSkipped(container, dead));
+  else {
+    const { failures, total } = await teardown(dir, project, container);
+    if (failures.length) notes.push(teardownNote(failures, total));
+  }
+  await removeContainer(container);
   await removeWorktree(worktree);
   return notes;
 }
@@ -197,10 +218,10 @@ export async function discardWorktree(taskId) {
     if (await app.desktop.fs.exists(worktree)) {
       await commitWip(worktree, task);
       if (project.pushEnabled === true) await pushBranch(worktree, str(task.branch));
-      for (const content of await releaseWorktree(worktree, await taskDir(task, project), project)) await addMessage({ taskId, type: 'system', role: 'system', content, createdAt: new Date().toISOString() });
+      for (const content of await releaseWorktree(worktree, await taskDir(task, project), project, str(task.dockerContainer))) await addMessage({ taskId, type: 'system', role: 'system', content, createdAt: new Date().toISOString() });
     }
     const now = new Date().toISOString();
-    await updateTask(taskId, { worktreePath: '', bootstrapped: false, updatedAt: now });
+    await updateTask(taskId, { worktreePath: '', bootstrapped: false, dockerContainer: '', updatedAt: now });
     await addMessage({ taskId, type: 'system', role: 'system', content: `Worktree discarded by the owner from the board. The branch \`${str(task.branch)}\` stays.`, createdAt: now });
     return '';
   } catch (e) {
