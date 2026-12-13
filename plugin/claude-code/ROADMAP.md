@@ -12,13 +12,27 @@ Working in the installed app (Linux), seen by the owner:
 - Desktop app with tray; closing the window hides it.
 - Cycles as headless `claude -p` processes: plan, develop, review, one model
   per role, models read from Claude Code's config.
+- The page as several files (ES modules), and the section navigation (Tasks,
+  Projects, Agents).
 
-Built, not yet seen working: the automatic queue (Auto-run), and failed cycles
-blocking their task; the page as several files (ES modules); the section
-navigation (Tasks, Projects, Agents); agents with a model and their own
-instructions, one per role on a project; agents relayed to an installed
-Caretaker through `caretaker-cli run --dir`, which no released Caretaker has
-yet and no real run has exercised.
+Built, not yet seen working in the installed app:
+
+- The automatic queue (Auto-run), and failed cycles blocking their task.
+- Stop cycle leaving the task as it was.
+- A cycle run by an agent: its model, its own instructions, its name on the
+  thread. The three suggested agents (planner, executor, reviewer) are on the
+  owner's board and on its project, and have not run yet.
+- An agent relayed to an installed Caretaker. `caretaker-cli` 0.43.0 has what
+  it needs (`run --dir`, `--read-only`, `--unattended`, the prompt on stdin),
+  and those were run for real from a terminal; no cycle has gone from the
+  board to Caretaker yet.
+
+## Next
+
+1. See the list above working, one item at a time, and fix what breaks. Start
+   with one task on the suggested agents, then the same task's next cycle on a
+   Caretaker agent.
+2. Phase 1 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
 
@@ -128,7 +142,7 @@ not by the agent.
 ## Later, undecided
 
 - Stepping into a running cycle (`claude --bg` and `claude attach`).
-- Creating and deleting tasks and projects from the board.
+- Creating tasks, and deleting tasks and projects, from the board.
 - Windows.
 - Where this stops: each phase brings the plugin closer to Caretaker itself.
   What it keeps that Caretaker does not is that it needs nothing but Claude.
