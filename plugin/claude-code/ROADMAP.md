@@ -37,9 +37,9 @@ tray, is what remains to see):
 ## Next
 
 1. See the list above working, one item at a time, and fix what breaks: Stop,
-   a cycle on a Caretaker agent, Auto-run, the "Open in Claude" button. (Seen
+   a cycle on a Caretaker agent, Auto-run. (Seen
    on 2026-12-13: a task ran to `done` with its three cycle cards and their
-   transcripts on disk.)
+   transcripts on disk, and "Open in Claude" opened a cycle's session.)
 2. Phase 3 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
@@ -101,8 +101,9 @@ Phases 1 and 2 are built; these are the places the others start from.
   Claude" (`claude://resume?session=<id>`).
 - The app's window refuses a `claude://` link ("cannot open this link here",
   seen 2026-12-13), so the button hands the link to the system (`xdg-open`,
-  `open`). Seen from a terminal on Linux: the desktop app opened the cycle's
-  session. To check: the same from the button in the installed app.
+  `open`), in a session of its own: launched as a plain child of the app's
+  shell, the link never reached the running Claude. Seen working from the
+  installed app on Linux (2026-12-13); macOS not checked.
 
 ## Phase 2: the transcript in the board (built)
 
