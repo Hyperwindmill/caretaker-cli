@@ -159,7 +159,8 @@ Left aside, on purpose:
   allowlist of Caretaker, through `--settings`; `|| exit 2` makes a hook that
   cannot run refuse the command): seen with a real Claude Code and a real
   container outside the app, from a folder with a space in its name, the
-  broken-hook case included; not seen in the installed app. Missing: a
+  broken-hook case included, and in the installed app (2026-12-13: one task
+  to done, the developer's shell answering from the container). Missing: a
   Dockerfile path built into an image, Caretaker agents on ACP, a hook that
   does not need `node`.
 - Remote-backed projects: cloning and pulling the repository, a token of the
