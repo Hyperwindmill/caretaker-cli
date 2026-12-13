@@ -455,6 +455,7 @@ test("a task's container: its name, its mounts, and who may run in it", () => {
   assert.deepEqual(JSON.parse(cc[cc.indexOf('--settings') + 1]), dockerHookSettings(box.hook, 'n', box.dir));
   assert.equal(dockerHookSettings('C:/Users/me/h.mjs', 'n', 'C:\\w\\my app').hooks.PreToolUse[0].hooks[0].command, 'node "C:/Users/me/h.mjs" n "/c/w/my app" || exit 2');
   assert.ok(dockerAllowlist('C:\\w\\app').includes('Edit(//c/w/app/**)'));
+  assert.equal(dockerAllowlist('/w/app')[0], 'Bash');
   // Reviewer and planner on Claude Code have no shell to send anywhere.
   assert.doesNotMatch(cycleCommand('reviewer', docker, null, '', box), /settings/);
   assert.doesNotMatch(cycleCommand('developer', docker, null, ''), /settings/);
