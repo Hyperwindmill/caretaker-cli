@@ -375,8 +375,10 @@ test('a task has a branch and a worktree of its own', () => {
   assert.equal(workDir('/w/web-3', ''), '/w/web-3');
   assert.equal(workDir('/w/web-3', 'packages/app/'), '/w/web-3/packages/app');
   assert.equal(workDir('/w/web-3', '/packages/app'), '/w/web-3/packages/app');
+  assert.equal(workDir('/w/web-3', '/'), '/w/web-3');
   assert.equal(commitMessage({ id: 'web-3', title: ' Fix\nthe page ' }), 'chore(auto): Fix the page');
   assert.equal(commitMessage({ id: 'web-3' }), 'chore(auto): web-3');
+  assert.equal(commitMessage({ id: 'web-3', title: '   ' }), 'chore(auto): web-3');
 });
 
 test('project commands: one per line, and what their failures say', () => {
