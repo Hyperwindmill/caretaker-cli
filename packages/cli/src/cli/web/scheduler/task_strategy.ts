@@ -19,6 +19,7 @@ import {
   resolveSddEnabled,
   resolveMaxRunSeconds,
   filterPlannerTools,
+  plannerSubAgentLimits,
   resolveDockerImage,
   TaskRole,
 } from './task_roles.js';
@@ -496,6 +497,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
           memoryProjectId: task.projectId,
           claudeCode,
           acp,
+          subAgents: planning ? plannerSubAgentLimits(sdd) : undefined,
           dockerContainer,
           signal,
         },

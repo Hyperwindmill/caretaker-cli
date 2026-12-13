@@ -135,9 +135,12 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
     };
   }
 
+  const limits = opts.ctx.subAgents;
   let tools: Tool[];
   try {
     tools = await resolveAgentTools(effective, registry);
+    // A confined caller (planner, read-only run) confines its sub-agents too.
+    if (limits?.filterTools) tools = limits.filterTools(tools);
   } catch (err) {
     return {
       text: '',
@@ -156,6 +159,9 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
       signal: opts.ctx.signal,
       workingDir: effective.workingDir ?? opts.ctx.workingDir,
       dispatchDepth: depth,
+      subAgents: limits,
+      claudeCode: limits?.claudeCode,
+      acp: limits?.acp,
     },
     {
       // Pass the parent's confirm gate down so the user still gates child

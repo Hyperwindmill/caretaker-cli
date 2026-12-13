@@ -3,7 +3,8 @@
 // developer role; planner/reviewer optionally override and degrade onto it.
 import { runQuery, Task, TaskMessage } from '../../../store/db.js';
 import type { AgentConfig, ProjectConfig } from '../../../types.js';
-import type { Tool } from '../../../harness/tools/types.js';
+import type { Tool, SubAgentLimits } from '../../../harness/tools/types.js';
+import { claudeCodeTaskExtras } from '../../../harness/claude_code_runner.js';
 
 export type TaskRole = 'planner' | 'developer' | 'reviewer';
 
@@ -136,4 +137,14 @@ export function filterPlannerTools(tools: Tool[], sdd = false): Tool[] {
   return tools
     .filter((t) => !PLANNER_ALWAYS_DENIED.has(t.name))
     .map((t) => (SDD_WRAPPED_TOOLS.has(t.name) ? markdownOnly(t) : t));
+}
+
+/** The planner's confinement, for the sub-agents it dispatches: the same
+ *  three rules the planner itself runs under, minus the task bridge. */
+export function plannerSubAgentLimits(sdd = false): SubAgentLimits {
+  return {
+    filterTools: (tools) => filterPlannerTools(tools, sdd),
+    claudeCode: claudeCodeTaskExtras({ planning: true, sdd }),
+    acp: { mode: 'planner', sdd },
+  };
 }

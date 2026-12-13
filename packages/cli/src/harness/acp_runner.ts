@@ -28,7 +28,13 @@ import { loadContextFiles, formatContextBlock, resolveFileReferences } from './c
 import { buildMemoriesBlock } from './memory_recall.js';
 import { VOICE_CONVERSATION_PRELUDE } from './prelude.js';
 import { foldHistory } from './claude_code_runner.js';
-import { decidePermission, buildPermissionResponse, type AcpRunExtras } from './acp_policy.js';
+import {
+  decidePermission,
+  buildPermissionResponse,
+  confinedModeId,
+  ASKING_MODES,
+  type AcpRunExtras,
+} from './acp_policy.js';
 import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
 import { readSession, updateAcpSessionId, assistantMessage, toolMessage } from '../session/store.js';
 import { loadMcpServers } from '../store/json.js';
@@ -361,6 +367,21 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
           } catch (err) {
             console.warn(`[acp] session/set_mode "${wantMode}" failed:`, err);
           }
+        }
+      }
+
+      // A confined run needs the agent to ask, or the policy never sees the call.
+      const policyMode = extras.mode ?? 'interactive';
+      if (policyMode === 'planner' || policyMode === 'deny-all') {
+        const confined = confinedModeId(modes);
+        if (confined) {
+          try {
+            await handle.conn.agent.request('session/set_mode', { sessionId: acpSessionId, modeId: confined });
+          } catch (err) {
+            console.warn(`[acp] session/set_mode "${confined}" failed; the agent may not ask before writing:`, err);
+          }
+        } else if (!modes || !ASKING_MODES.includes(modes.currentModeId)) {
+          console.warn(`[acp] agent "${agent.name}" advertises no session mode known to ask before writing; a read-only run relies on its own permission mode`);
         }
       }
 

@@ -210,6 +210,24 @@ describe('dispatchAgent', () => {
     assert.equal(out.text, 'done from child');
   });
 
+  it('applies the caller run\'s sub-agent limits to the invoked agent\'s tools', async () => {
+    await seedConfig();
+    let names: string[] = [];
+    __setFetch(async (_url, init) => {
+      const body = JSON.parse(String((init as RequestInit).body)) as { tools?: { function: { name: string } }[] };
+      names = (body.tools ?? []).map((t) => t.function.name);
+      return sseResponse(SINGLE_TURN('ok'));
+    });
+    const caller = agent({ provider: 'anthropic', model: 'm' });
+    const target = agent({ provider: 'anthropic', model: 'm', allowedTools: ['read_file', 'write', 'bash'] });
+    const limited = { ...ctx(caller), subAgents: { filterTools: (tools) => tools.filter((t) => t.name === 'read_file' || t.name === 'get_agent_context') } };
+    await dispatchAgent({ invoked: target, task: 'go', ctx: limited });
+    assert.ok(names.includes('read_file'));
+    assert.ok(!names.includes('write') && !names.includes('bash'));
+    await dispatchAgent({ invoked: target, task: 'go', ctx: ctx(caller) });
+    assert.ok(names.includes('write') && names.includes('bash'));
+  });
+
   it('inherits provider+model from caller in the actual run', async () => {
     await seedConfig();
     let body: { model?: string } | undefined;

@@ -67,3 +67,13 @@ test('acpTaskExtras shapes the run extras per role', () => {
   assert.equal(plan.sdd, true);
   assert.equal(plan.extraMcpServers, undefined);
 });
+
+test('a confined run switches the agent to a mode that asks', async () => {
+  const { confinedModeId } = await import('./acp_policy.js');
+  const modes = (current: string, ...ids: string[]) => ({ currentModeId: current, availableModes: ids.map((id) => ({ id })) });
+  assert.equal(confinedModeId(modes('auto', 'auto', 'default', 'plan')), 'default');
+  assert.equal(confinedModeId(modes('full-access', 'read-only', 'auto', 'full-access')), 'read-only');
+  assert.equal(confinedModeId(modes('default', 'default', 'auto')), null);
+  assert.equal(confinedModeId(modes('yolo', 'yolo', 'other')), null);
+  assert.equal(confinedModeId(null), null);
+});

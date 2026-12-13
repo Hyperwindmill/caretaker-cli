@@ -94,3 +94,20 @@ export function acpTaskExtras(p: {
     : undefined;
   return { mode: p.planning ? 'planner' : 'unattended', sdd: p.sdd, extraMcpServers, docker: p.docker };
 }
+
+/** Session modes in which an agent asks before it changes anything, by the
+ *  ids the known ACP agents use (Codex `read-only`; Claude Code and Gemini
+ *  `default`), in order of preference. */
+export const ASKING_MODES = ['read-only', 'default'];
+
+/** The session mode a confined run (`planner`, `deny-all`) must switch the
+ *  agent to, or null when it is already there or advertises none we know.
+ *  The policy only answers permission requests: an agent left in a mode that
+ *  never asks (Claude Code `auto`, `bypassPermissions`) writes unseen. */
+export function confinedModeId(
+  modes: { currentModeId: string; availableModes: { id: string }[] } | null | undefined,
+): string | null {
+  if (!modes) return null;
+  const id = ASKING_MODES.find((m) => modes.availableModes.some((a) => a.id === m));
+  return id && id !== modes.currentModeId ? id : null;
+}

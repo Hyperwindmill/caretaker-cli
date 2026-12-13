@@ -90,6 +90,8 @@ export interface RunOptions {
    *  run leaves this undefined (treated as 0). Each dispatched child
    *  passes parent depth + 1. */
   dispatchDepth?: number;
+  /** Restrictions the sub-agents dispatched by this run inherit. */
+  subAgents?: import('./tools/types.js').SubAgentLimits;
   /** The session ID of the current conversation run. */
   sessionId?: string;
   /** Attachments staged with the user's prompt. */
@@ -158,6 +160,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     activePlugins: agent.plugins ?? [],
     callerAgent: agent,
     dispatchDepth: opts.dispatchDepth ?? 0,
+    subAgents: opts.subAgents,
     confirmTool: cb.confirmTool,
     sessionId: opts.sessionId,
     dockerContainer: opts.dockerContainer,

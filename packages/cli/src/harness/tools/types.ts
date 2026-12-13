@@ -28,6 +28,16 @@ export type ConfirmGate = (id: string, name: string, args: unknown) => Promise<C
 // The `Tool` interface intentionally hides the distinction — the loop sees
 // only `{name, description, parameters, execute}`.
 
+/** What a confined run (the planner, `run --read-only`) imposes on the
+ *  sub-agents it dispatches. A sub-agent resolves its tools from its own
+ *  configuration, so without this it would act where its caller may not.
+ *  One entry per runner kind, since the sub-agent may use any provider. */
+export interface SubAgentLimits {
+  filterTools?: (tools: Tool[]) => Tool[];
+  claudeCode?: import('../claude_code_runner.js').ClaudeCodeRunExtras;
+  acp?: import('../acp_policy.js').AcpRunExtras;
+}
+
 export interface ToolContext {
   /** Aborted when the run is cancelled (Esc) or the chat unmounts. Tools
    *  that spawn subprocesses or open network connections MUST honor it. */
@@ -53,6 +63,9 @@ export interface ToolContext {
    *  dispatched child = 1; etc. The dispatch helper rejects calls past a
    *  small cap to prevent runaway recursion. */
   dispatchDepth?: number;
+  /** Restrictions of this run that every `invoke_agent` sub-agent inherits
+   *  (see `SubAgentLimits`). Unset = the sub-agent's own configuration. */
+  subAgents?: SubAgentLimits;
   /** The chat-side confirm callback. The dispatch helper passes it through
    *  to the child run so the user keeps the gate authority for tool calls
    *  inside the sub-agent too. */

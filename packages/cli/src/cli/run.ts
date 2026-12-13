@@ -18,8 +18,8 @@ import type { AgentConfig } from '../types.js';
 import { isEntryOf, mcpServerOf } from '../agents/mcp_policy.js';
 import { claudeCodeTaskExtras, type ClaudeCodeRunExtras } from '../harness/claude_code_runner.js';
 import type { AcpRunExtras } from '../harness/acp_policy.js';
-import { filterPlannerTools } from './web/scheduler/task_roles.js';
-import type { Tool } from '../harness/tools/types.js';
+import { filterPlannerTools, plannerSubAgentLimits } from './web/scheduler/task_roles.js';
+import type { Tool, SubAgentLimits } from '../harness/tools/types.js';
 
 export type OutputFormat = 'plain' | 'json';
 
@@ -36,10 +36,11 @@ export interface RunOptions {
  * What `--read-only` and `--unattended` mean for each kind of agent. They are
  * the same rules the autonomous task cycles use (planner / developer), so a
  * headless caller gets one behaviour whatever the agent's provider:
- * - read-only: native agents lose the writing tools, `bash`
- *   (`filterPlannerTools`) and `invoke_agent`; claude-code runs in `dontAsk` with a read
- *   allowlist; ACP auto-denies the mutating kinds it is asked about (an agent
- *   whose own mode never asks is not confined). Wins over `--unattended`.
+ * - read-only: native agents lose the writing tools and `bash`
+ *   (`filterPlannerTools`), and so do the sub-agents they dispatch;
+ *   claude-code runs in `dontAsk` with a read allowlist; ACP is put in a
+ *   session mode that asks and the mutating kinds are denied. Wins over
+ *   `--unattended`.
  * - unattended: claude-code runs with `bypassPermissions` and ACP auto-allows,
  *   since nobody can answer a prompt. Native agents never prompt in `run`.
  * Neither: the agent's own configuration, as before.
@@ -48,15 +49,16 @@ export function runModeExtras(opts: { readOnly?: boolean; unattended?: boolean }
   claudeCode?: ClaudeCodeRunExtras;
   acp?: AcpRunExtras;
   filterTools: (tools: Tool[]) => Tool[];
+  subAgents?: SubAgentLimits;
 } {
   if (opts.readOnly) {
     return {
       claudeCode: claudeCodeTaskExtras({ planning: true, sdd: false }),
       acp: { mode: 'planner' },
-      // `invoke_agent` goes too: a sub-agent resolves its own tools from the agent's
-      // configuration, unfiltered, so it would write on the read-only agent's behalf
-      // (seen in a real run).
-      filterTools: (tools) => filterPlannerTools(tools).filter((t) => t.name !== 'invoke_agent'),
+      filterTools: (tools) => filterPlannerTools(tools),
+      // A sub-agent resolves its own tools, so it inherits the confinement:
+      // a real run showed a read-only agent writing through one.
+      subAgents: plannerSubAgentLimits(),
     };
   }
   if (opts.unattended) {
@@ -177,6 +179,7 @@ export async function runCommand(prompt: string, opts: RunOptions): Promise<numb
       workingDir,
       claudeCode: mode.claudeCode,
       acp: mode.acp,
+      subAgents: mode.subAgents,
     },
     output === 'json'
       ? {}

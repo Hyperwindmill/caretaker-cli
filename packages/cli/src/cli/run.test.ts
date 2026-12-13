@@ -81,7 +81,7 @@ test('runModeExtras: read-only confines every kind of agent and wins over unatte
   assert.equal(mode.claudeCode?.permissionMode, 'dontAsk');
   assert.ok(mode.claudeCode?.disallowedTools?.includes('Bash'));
   assert.equal(mode.acp?.mode, 'planner');
-  const kept = mode.filterTools(['read_file', 'grep', 'write', 'edit', 'bash', 'delete', 'invoke_agent'].map(named));
+  const kept = mode.filterTools(['read_file', 'grep', 'write', 'edit', 'bash', 'delete'].map(named));
   assert.deepEqual(kept.map((t) => t.name), ['read_file', 'grep']);
 });
 

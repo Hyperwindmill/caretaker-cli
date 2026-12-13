@@ -95,9 +95,7 @@ Settings and limits:
 
 - Planning and review can each be turned off in the project's form, where you
   also pick the three agents.
-- A Caretaker agent's planner can only read and search (not guaranteed for a
-  Caretaker agent on an ACP provider, which is refused only what it asks
-  permission for). Its developer and
+- A Caretaker agent's planner can only read and search. Its developer and
   reviewer cycles run with the tools that agent has in Caretaker: the
   permission mode below does not apply to them, and the reviewer is told not to
   change anything but is not prevented.
