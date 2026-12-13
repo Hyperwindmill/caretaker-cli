@@ -56,16 +56,32 @@ language; the skills match on what you ask.
 
 **As a desktop app.** In the Claude desktop app the board installs as an app
 ("Install as app" in the artifact's menu). Installed, and once you allow it, it
-keeps a tray icon and runs cycles itself: Run cycle on an active task starts a
-headless `claude -p` in the project's directory, Stop cycle (or Pause) ends it,
-and the app writes the handoff, the checklist and the status. A cycle lives
+keeps a tray icon and runs cycles itself: Run starts a headless `claude -p` in
+the project's directory and carries the task on by itself until it stands
+still, Stop cycle (or Pause) ends it, and the app writes every note and status.
+A task goes through three phases, each with its own agent and model:
+
+- **Plan.** An activated task starts in `planning`: a planner that can only
+  read writes the plan, and the task becomes `active`.
+- **Develop.** The developer works cycle after cycle, leaving a handoff note
+  each time, until it reports the objective met.
+- **Review.** The task becomes `reviewing`: a reviewer with no memory of the
+  work, able only to read and to run `git status`, `git diff`, `git log` and
+  `git show`, passes it (`done`) or sends it back with its notes. The third
+  request for changes blocks the task; Unblock grants one more attempt.
+
+Planning and review can each be turned off in the project's form, where you
+also pick the three models (the list includes the ones Claude Code offers on
+your plan). Cycles work in the project's directory itself, so the reviewer sees
+its uncommitted changes. A cycle lives
 only while the app is running: closing its window only hides it (observed on
-Linux with the tray icon present), and Exit in the tray menu quits it. By default it runs with the `acceptEdits`
+Linux with the tray icon present), and Exit in the tray menu quits it. By default the developer runs with the `acceptEdits`
 permission mode, which lets the agent edit files but not run shell commands;
 change it, the model and the time budget in the project's form (Edit next
 to the project's name on the board). Linux and macOS only.
 
-Task statuses are `draft`, `active`, `paused`, `blocked` and `done`. The master
+Task statuses are `draft`, `planning`, `active`, `reviewing`, `paused`, `blocked`
+and `done`. The master
 never marks a task `done` just because the checklist is full: only a cycle or
 you can complete it. You can also post a message to a task; it reaches the agent
 at its next cycle. Pausing, blocking, unblocking, completing and deleting are

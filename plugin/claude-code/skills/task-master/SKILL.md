@@ -33,8 +33,11 @@ Timestamps are ISO 8601 UTC strings. Take them from the system clock
 Optional, read by the installed app when it runs a cycle: `permissionMode`
 (the Claude Code permission mode of the cycle: `acceptEdits` when unset, which
 lets the agent edit files but not run shell commands; `bypassPermissions` lets
-it run anything and is the owner's choice to make, never yours), `model`, and
-`maxRunSeconds` (the cycle's time budget, 900 when unset). An empty string or 0 in
+it run anything and is the owner's choice to make, never yours; it applies to
+the developer only), `model` (the developer's), `plannerModel` and
+`reviewerModel` (each falls back to `model`), `planningEnabled` and
+`reviewEnabled` (both on unless `false`), and `maxRunSeconds` (the cycle's time
+budget, 900 when unset). An empty string or 0 in
 one of these means the same as unset: the board's form stores empty values.
 
 The slug is lowercase letters, digits and hyphens, chosen by the user and never
@@ -54,8 +57,14 @@ so read a project before you use it.
 }
 ```
 
-- `status`: `draft`, `active`, `paused`, `blocked`, `done`. A blocked task also
-  carries `blockedReason`.
+- `status`: `draft`, `planning`, `active`, `reviewing`, `paused`, `blocked`,
+  `done`. A blocked task also carries `blockedReason`. The status says who
+  works next: `planning` the planner, `active` the developer, `reviewing` the
+  reviewer.
+- **Activating** a task (from `draft`, `paused` or `blocked`) sets `planning`
+  when the project's `planningEnabled` is not `false` and the task has no
+  `plan` message yet; otherwise `active`. Unblocking also clears
+  `blockedReason`.
 - `cycleStartedAt`: set (a timestamp) while the installed app runs a cycle on
   the task, empty otherwise. Only the app writes it.
 - `archived: true` hides a task from the board's list and from every "next
@@ -80,8 +89,10 @@ so read a project before you use it.
 { "taskId": "billing-1", "type": "handoff", "role": "assistant", "content": "…", "agentLabel": "developer · sonnet", "createdAt": "…" }
 ```
 
-- `type`: `handoff` (what a cycle leaves for the next one), `chat` (the owner
-  or an agent talking to the task), `system` (a record of what the master did).
+- `type`: `handoff` (what a developer cycle leaves for the next one), `plan`
+  (the planner's plan), `review` (a reviewer's verdict and notes), `chat` (the
+  owner or an agent talking to the task), `system` (a record of what the
+  master, the app or the owner did). Cycles read all but `system`.
 - `role`: `assistant`, `user`, `system`. The board page posts the owner's
   messages as `chat` / `user`.
 - Create with a fresh random id (`uuidgen`). Never edit a message. Keep content
@@ -93,10 +104,19 @@ so read a project before you use it.
 A cycle is one stretch of work on one task, by an agent that starts with no
 memory. There are two ways to run one, and they never overlap:
 
-- **The installed app** runs it when the owner presses Run cycle on the board:
-  a headless Claude Code process in the project's directory. The app writes
-  the handoff, the checklist and the status itself. Nothing for you to do.
-- **You** run it in a subagent, as below, when the owner asks you to.
+- **The installed app** runs it when the owner presses Run on the board: a
+  headless Claude Code process in the project's directory, and then the next
+  ones by itself until the task stands still. It runs all three phases:
+  a read-only planner writes a `plan` message and the task becomes `active`;
+  the developer works, and when it reports the objective met the task becomes
+  `reviewing` (or `done` when `reviewEnabled` is `false`); a reviewer that can
+  only read and run `git status/diff/log/show` passes it (`done`) or sends it
+  back (`active`, with a `review` message), and the third request for changes
+  blocks the task. The app writes every message and status itself. Nothing for
+  you to do.
+- **You** run a developer cycle in a subagent, as below, when the owner asks
+  you to. Planning and review are the app's: leave a `planning` or `reviewing`
+  task to it.
 
 Before you run one, read the task: if `cycleStartedAt` is set, the app is
 already working on it. Do not start a second cycle; tell the owner.
@@ -104,8 +124,9 @@ already working on it. Do not start a second cycle; tell the owner.
 1. Read the task. Run it only when it is `active` and not archived. A `draft` or `paused` task
    needs the user to activate it; a `blocked` one needs them to unblock it.
 2. Read the project for `dir`. Never run two cycles in the same `dir` at once.
-3. Start one subagent with the cycle brief below, filled in. Give it nothing
-   else: it reads the task from the board itself.
+3. Start one subagent with the cycle brief below, filled in. `<DONE STATUS>`
+   is `reviewing`, or `done` when the project's `reviewEnabled` is `false`.
+   Give it nothing else: it reads the task from the board itself.
 4. When it returns, read the task and its newest messages again.
    - No new `handoff` message from this cycle: write one yourself, starting
      `Cycle ended without a handoff note.` followed by the last 2000
@@ -143,7 +164,7 @@ Work only inside <PROJECT DIR>. Use absolute paths.
      commands and paths): the board renders it.
    - Then read the task again. If its status is no longer "active" (the owner
      paused it from the board while you worked), leave the status alone.
-     Otherwise set it: "done" only when the objective is met and verified;
+     Otherwise set it: "<DONE STATUS>" only when the objective is met and verified;
      "blocked" with blockedReason when you cannot go on without the owner;
      otherwise leave it "active".
    Every write to the task merges only the fields you change (checklist,

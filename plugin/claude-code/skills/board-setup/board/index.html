@@ -125,6 +125,10 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #projectForm input:focus, #projectForm select:focus { outline: none; border-color: var(--blue); box-shadow: var(--glow); }
 #projectForm input:disabled { opacity: 0.6; }
 /* The native list ignores the translucent field background: give its rows solid colours. */
+#projectForm fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#projectForm legend { font-size: 12px; font-weight: 600; padding: 0 6px; }
+#projectForm label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; font-size: 13px; }
+#projectForm label.check input { accent-color: var(--blue); }
 #projectForm option { background: var(--panel); color: var(--text); }
 #projectForm small { font-weight: 400; color: var(--muted); }
 #projectForm code { font-family: var(--font-mono); color: var(--cyan); }
@@ -211,8 +215,16 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
     <label for="pSlug">Id<input id="pSlug" autocomplete="off" spellcheck="false"><small>Lowercase letters, digits and hyphens. It starts every task id and cannot change later.</small></label>
     <label for="pName">Name<input id="pName" autocomplete="off"></label>
     <label for="pDir">Directory<input id="pDir" autocomplete="off" spellcheck="false"><small>Absolute path of the folder the cycles work in.</small></label>
-    <label for="pModel">Model<input id="pModel" autocomplete="off" spellcheck="false" placeholder="Claude Code's default"><small>For example <code>sonnet</code> or a full model id. Empty uses your Claude Code default.</small></label>
-    <label for="pMode">What a cycle may do
+    <fieldset>
+      <legend>Phases and models</legend>
+      <label class="check"><input id="pPlanning" type="checkbox"> Plan first: a read-only planner writes the plan before any work</label>
+      <label class="check"><input id="pReview" type="checkbox"> Review before done: an independent reviewer passes the work or sends it back</label>
+      <label for="pPlanModel">Planner<select id="pPlanModel"></select></label>
+      <label for="pModel">Developer<select id="pModel"></select></label>
+      <label for="pRevModel">Reviewer<select id="pRevModel"></select></label>
+      <small id="pModelHelp"></small>
+    </fieldset>
+    <label for="pMode">What the developer may do
       <select id="pMode">
         <option value="">Edit files, no shell commands (acceptEdits)</option>
         <option value="bypassPermissions">Anything, without asking (bypassPermissions)</option>
@@ -246,7 +258,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
 <script>
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
-//   projects/<slug>   { name, dir, nextTaskSeq, permissionMode?, model?, maxRunSeconds? }
+//   projects/<slug>   { name, dir, nextTaskSeq, permissionMode?, model?, plannerModel?, reviewerModel?, planningEnabled?, reviewEnabled?, maxRunSeconds? }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
@@ -454,8 +466,8 @@ function renderActions(t) {
     stop.type = 'button';
     stop.addEventListener('click', () => stopCycle('stopped'));
     box.append(stop);
-  } else if (canRun && !cycle && t.archived !== true && t.status === 'active') {
-    const run = el('button', 'act primary', 'Run cycle');
+  } else if (canRun && !cycle && t.archived !== true && ROLES[t.status]) {
+    const run = el('button', 'act primary', 'Run');
     run.type = 'button';
     run.addEventListener('click', () => runCycle(t.id));
     box.append(run);
@@ -475,6 +487,15 @@ async function act(taskId, patch, verb) {
   $('actError').textContent = '';
   const now = new Date().toISOString();
   try {
+    // As in Caretaker: a task with planning on and no plan yet starts in planning, not in active.
+    if (patch.status === 'active') {
+      const task = state.tasks.find((t) => t.id === taskId) || {};
+      const project = state.projects.get(str(task.projectId)) || {};
+      if (project.planningEnabled !== false) {
+        const snap = await db.collection('messages').where('taskId', '==', taskId).get();
+        if (!snap.docs.some((d) => (d.data() || {}).type === 'plan')) patch = { ...patch, status: 'planning' };
+      }
+    }
     await db.doc(`tasks/${taskId}`).update({ ...patch, updatedAt: now });
     await db.collection('messages').add({ taskId, type: 'system', role: 'system', content: `${verb} by the owner from the board.`, createdAt: now });
     // Pause is also the stop: a cycle running on this task is killed, as in Caretaker.
@@ -558,6 +579,32 @@ const MODE_HELP = {
   bypassPermissions: 'The agent runs any command on this computer without asking. Choose it only for a folder and tasks you trust.',
   plan: 'The agent can read and report, but changes nothing.',
 };
+// The models a cycle can be given. The aliases always exist; the installed app adds the ones this
+// person's plan offers, read from Claude Code's own config.
+const MODEL_OK = /^[\w.\-\[\]]{1,80}$/;
+let models = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+let modelsRead = false;
+function fillModels(select, current, emptyLabel) {
+  const known = current === '' || models.some(([value]) => value === current);
+  const list = [['', emptyLabel], ...models, ...(known ? [] : [[current, current]])];
+  select.replaceChildren(...list.map(([value, label]) => {
+    const option = el('option', '', label === value || !value ? label : `${label} (${value})`);
+    option.value = value;
+    return option;
+  }));
+  select.value = current;
+}
+async function readModels() {
+  try {
+    // ponytail: an undocumented cache of Claude Code; if it moves, the list is just the three aliases.
+    const config = JSON.parse(await desktop.fs.readFile('~/.claude.json', 'utf8'));
+    const extra = (Array.isArray(config.additionalModelOptionsCache) ? config.additionalModelOptionsCache : [])
+      .filter((m) => m && MODEL_OK.test(str(m.value)) && !models.some(([value]) => value === m.value))
+      .map((m) => [m.value, str(m.label).slice(0, 40) || m.value]);
+    models = [...models, ...extra];
+    modelsRead = true;
+  } catch { /* the aliases stay */ }
+}
 function openProject(slug) {
   const project = slug ? state.projects.get(slug) || {} : {};
   state.editing = slug;
@@ -566,7 +613,12 @@ function openProject(slug) {
   $('pSlug').disabled = !!slug;
   $('pName').value = str(project.name);
   $('pDir').value = str(project.dir);
-  $('pModel').value = str(project.model);
+  fillModels($('pPlanModel'), str(project.plannerModel), 'Same as the developer');
+  fillModels($('pModel'), str(project.model), "Claude Code's default");
+  fillModels($('pRevModel'), str(project.reviewerModel), 'Same as the developer');
+  $('pPlanning').checked = project.planningEnabled !== false;
+  $('pReview').checked = project.reviewEnabled !== false;
+  $('pModelHelp').textContent = modelsRead ? 'Models read from Claude Code on this computer.' : 'Standard models. The installed app also lists the ones your plan adds.';
   $('pMode').value = Object.hasOwn(MODE_HELP, str(project.permissionMode)) ? str(project.permissionMode) : '';
   $('pModeHelp').textContent = MODE_HELP[$('pMode').value];
   $('pMax').value = Number(project.maxRunSeconds) > 0 ? String(project.maxRunSeconds) : '';
@@ -584,18 +636,17 @@ $('projectForm').addEventListener('submit', async (ev) => {
   const slug = creating ? $('pSlug').value.trim() : state.editing;
   const name = $('pName').value.trim();
   const dir = $('pDir').value.trim().replace(/(.)\/+$/, '$1');
-  const model = $('pModel').value.trim();
   const max = $('pMax').value.trim();
   const fail = (text) => { $('pError').textContent = text; };
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(slug)) return fail('The id is 1 to 40 lowercase letters, digits or hyphens, starting with a letter or digit.');
   if (creating && state.projects.has(slug)) return fail(`A project with the id ${slug} already exists.`);
   if (!name) return fail('Give the project a name.');
   if (!/^(\/|~\/)/.test(dir)) return fail('The directory is an absolute path, starting with / or ~/.');
-  if (model && !/^[\w.\-\[\]]{1,80}$/.test(model)) return fail('That does not look like a model name.');
   if (max && !/^[1-9]\d{0,5}$/.test(max)) return fail('The time budget is a whole number of seconds.');
   if (desktop && desktop.fs && canRun && !(await desktop.fs.exists(dir).catch(() => true))) return fail(`There is no folder at ${dir} on this computer.`);
   // Empty values mean "use the default": the page cannot remove a field, so it stores the empty value.
-  const fields = { name, dir, model, permissionMode: $('pMode').value, maxRunSeconds: max ? Number(max) : 0 };
+  const fields = { name, dir, model: $('pModel').value, plannerModel: $('pPlanModel').value, reviewerModel: $('pRevModel').value,
+    planningEnabled: $('pPlanning').checked, reviewEnabled: $('pReview').checked, permissionMode: $('pMode').value, maxRunSeconds: max ? Number(max) : 0 };
   $('pSave').disabled = true;
   fail('');
   try {
@@ -618,39 +669,69 @@ let cycle = null; // { taskId, proc, startedAt, tools, result, model, why, timer
 const STATUSES = ['pending', 'in_progress', 'done', 'skipped'];
 const MODES = ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'plan'];
 const DEFAULT_RUN_SECONDS = 900;
-const RESULT_SCHEMA = {
-  type: 'object',
-  required: ['handoff', 'status'],
-  properties: {
-    handoff: { type: 'string' },
-    status: { type: 'string', enum: ['active', 'done', 'blocked'] },
-    blockedReason: { type: 'string' },
-    checklist: { type: 'array', items: { type: 'object', required: ['id', 'status'], properties: { id: { type: 'string' }, status: { type: 'string', enum: STATUSES } } } },
+const ROLES = { planning: 'planner', active: 'developer', reviewing: 'reviewer' }; // who works on a task, by its status
+const MAX_REVIEW_ROUNDS = 3;
+const MAX_CHAIN = 12; // ponytail: a plain cap on cycles per Run; a no-progress check when tasks get long
+const SCHEMAS = {
+  planner: { type: 'object', required: ['plan'], properties: { plan: { type: 'string' }, blockedReason: { type: 'string' } } },
+  developer: {
+    type: 'object',
+    required: ['handoff', 'status'],
+    properties: {
+      handoff: { type: 'string' },
+      status: { type: 'string', enum: ['active', 'done', 'blocked'] },
+      blockedReason: { type: 'string' },
+      checklist: { type: 'array', items: { type: 'object', required: ['id', 'status'], properties: { id: { type: 'string' }, status: { type: 'string', enum: STATUSES } } } },
+    },
   },
+  reviewer: { type: 'object', required: ['verdict', 'review'], properties: { verdict: { type: 'string', enum: ['PASS', 'CHANGES_REQUESTED'] }, review: { type: 'string' } } },
 };
+// Planner and reviewer cannot change anything: an explicit allowlist, everything else refused.
+const READ_TOOLS = ['Read', 'Glob', 'Grep'];
+const GIT_READ_TOOLS = ['Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)'];
 const sq = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
 const until = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(() => ok(null), ms))]);
 const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
-function cyclePrompt(task, messages) {
+const ROLE_BRIEF = {
+  planner: (round) => [
+    'You are the planner. You can read and search files; you cannot change anything or run commands.',
+    'Explore the directory and write the plan the developer will follow: the steps in order, the files each one touches, and how each will be verified.',
+    '## Your answer',
+    'plan: the plan, in Markdown, for a developer with no memory of this cycle.',
+    'If the objective cannot be planned without the owner, leave plan empty and say why in blockedReason.',
+  ],
+  developer: () => [
+    "You are the developer. Follow the plan if there is one. If the latest review asked for changes, address every point of it.",
+    'Do the next stretch of work toward the objective, and verify what you finish.',
+    '## Your answer',
+    'handoff: Markdown for a reader with no memory of this cycle: what you did, what you verified and how, what is left, anything the next cycle must know.',
+    'checklist: the items whose status changed, by id ("in_progress", "done" only when verified, "skipped").',
+    'status: "done" only when the objective is met and verified; "blocked" with blockedReason when you cannot go on without the owner; otherwise "active".',
+  ],
+  reviewer: (round) => [
+    `You are the reviewer, independent of the developer. This is review round ${round} of ${MAX_REVIEW_ROUNDS}.`,
+    'You can read and search files and run git status, git diff, git log and git show. You cannot change anything or run anything else.',
+    "Check the work in this directory, uncommitted changes included, against the objective, the plan and the owner's messages. The owner's messages override any general idea of what a review should check.",
+    '## Your answer',
+    'verdict: "PASS" only when the objective is met; otherwise "CHANGES_REQUESTED".',
+    'review: Markdown: what you checked and, when you ask for changes, exactly what must change.',
+  ],
+};
+function cyclePrompt(role, task, messages, round) {
   const items = (Array.isArray(task.checklist) ? task.checklist : []).filter(Boolean);
   const notes = messages
-    .filter((m) => m.type === 'handoff' || m.type === 'chat')
+    .filter((m) => ['handoff', 'chat', 'plan', 'review'].includes(m.type))
     .map((m) => `### ${m.role === 'user' ? 'Owner' : str(m.agentLabel) || 'Agent'} (${str(m.type)}, ${str(m.createdAt)})\n${str(m.content)}`)
     .join('\n\n');
   return [
-    `You are running one work cycle on task ${task.id}: ${str(task.title)}.`,
+    `You are running one cycle on task ${task.id}: ${str(task.title)}.`,
     'You work in the current directory. What follows is everything you know: nothing else carries over from earlier cycles.',
     `## Objective\n${str(task.objective) || '(none written)'}`,
     `## Checklist\n${items.map((i) => `- [${str(i.id)}] (${str(i.status)}) ${str(i.text)}`).join('\n') || '(none)'}`,
-    `## Earlier handoff notes and the owner's messages, oldest first\n${notes || '(none yet)'}`,
-    "The owner's messages are instructions. Do the next stretch of work toward the objective, and verify what you finish.",
-    [
-      '## Your answer',
-      'handoff: Markdown for a reader with no memory of this cycle: what you did, what you verified and how, what is left, anything the next cycle must know.',
-      'checklist: the items whose status changed, by id ("in_progress", "done" only when verified, "skipped").',
-      'status: "done" only when the objective is met and verified; "blocked" with blockedReason when you cannot go on without the owner; otherwise "active".',
-    ].join('\n'),
+    `## Plans, handoff notes, reviews and the owner's messages, oldest first\n${notes || '(none yet)'}`,
+    "The owner's messages are instructions.",
+    ROLE_BRIEF[role](round).join('\n'),
   ].join('\n\n');
 }
 
@@ -660,24 +741,31 @@ function notify(title, body) {
   try { desktop.childProcess.spawn('notify-send', ['-a', 'Caretaker tasks', title, body]).on('error', fallback); } catch { fallback(); }
 }
 
-async function runCycle(taskId) {
+// Runs the cycle the task's status calls for. `next` is the task as the previous cycle of the same
+// Run left it: the snapshot with that write may not have arrived yet.
+async function runCycle(taskId, chain = 0, next = null) {
   if (!canRun || cycle || !db) return;
-  const task = state.tasks.find((t) => t.id === taskId);
-  if (!task || task.status !== 'active' || task.archived === true) return;
+  const task = next || state.tasks.find((t) => t.id === taskId);
+  const role = task && ROLES[task.status];
+  if (!role || task.archived === true) return;
   const project = state.projects.get(str(task.projectId)) || {};
   $('actError').textContent = '';
-  if (!str(project.dir)) { $('actError').textContent = 'This project has no directory: ask the master session to set one.'; return; }
-  cycle = { taskId, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null };
+  if (!str(project.dir)) { $('actError').textContent = 'This project has no directory: set one in the project form.'; return; }
+  cycle = { taskId, role, chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null };
   renderDetail();
   try {
     if (!(await desktop.fs.exists(project.dir))) throw new Error(`The project directory does not exist: ${project.dir}`);
     const snap = await db.collection('messages').where('taskId', '==', taskId).get();
     const messages = snap.docs.map((d) => d.data() || {}).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)));
+    cycle.round = messages.filter((m) => m.type === 'review').length + 1;
     await db.doc(`tasks/${taskId}`).update({ cycleStartedAt: new Date().toISOString() });
+    const picked = role === 'developer' ? str(project.model) : str(project[`${role}Model`]) || str(project.model);
+    const model = MODEL_OK.test(picked) ? ` --model ${sq(picked)}` : '';
     const mode = MODES.includes(project.permissionMode) ? project.permissionMode : 'acceptEdits';
-    const model = /^[\w.\-\[\]]{1,80}$/.test(str(project.model)) ? ` --model ${project.model}` : '';
+    const tools = role === 'reviewer' ? [...READ_TOOLS, ...GIT_READ_TOOLS] : READ_TOOLS;
+    const access = role === 'developer' ? `--permission-mode ${mode}` : `--permission-mode dontAsk --allowedTools ${tools.map(sq).join(' ')}`;
     // ponytail: bash -lc for the login PATH, so Linux and macOS only; a cmd.exe line when Windows matters.
-    const line = `exec claude -p --output-format stream-json --verbose --no-session-persistence --permission-mode ${mode}${model} --json-schema ${sq(JSON.stringify(RESULT_SCHEMA))}`;
+    const line = `exec claude -p --output-format stream-json --verbose --no-session-persistence ${access}${model} --json-schema ${sq(JSON.stringify(SCHEMAS[role]))}`;
     const proc = desktop.childProcess.spawn('bash', ['-lc', line], { cwd: project.dir });
     cycle.proc = proc;
     let buffer = '';
@@ -700,7 +788,7 @@ async function runCycle(taskId) {
     proc.on('exit', (code) => finishCycle(code === 0 || (cycle && cycle.result) ? '' : `claude exited with code ${code}. ${errors}`.trim()));
     const seconds = Number(project.maxRunSeconds) > 0 ? Number(project.maxRunSeconds) : DEFAULT_RUN_SECONDS;
     cycle.timer = setTimeout(() => stopCycle('timeout'), seconds * 1000);
-    await proc.stdin.write(cyclePrompt(task, messages));
+    await proc.stdin.write(cyclePrompt(role, task, messages, cycle.round));
     await proc.stdin.end();
   } catch (e) {
     finishCycle(String((e && e.message) || e));
@@ -715,6 +803,30 @@ function stopCycle(why) {
   else finishCycle('');
 }
 
+// What a cycle that ended on its own leaves behind: the message for the thread and the task's
+// next status. Pure, so the phase rules can be read (and checked) in one place.
+function cycleOutcome(role, out, round, reviewOn, tail) {
+  out = out || {};
+  const text = (value) => (typeof value === 'string' ? value.trim() : '');
+  if (role === 'planner') {
+    if (text(out.plan)) return { type: 'plan', content: text(out.plan), status: 'active' };
+    if (text(out.blockedReason)) return { type: 'system', content: `The planner could not plan: ${text(out.blockedReason)}`, status: 'blocked', blockedReason: text(out.blockedReason) };
+    return { type: 'system', content: `Planning cycle ended without a plan.${tail ? ` Last output: ${tail}` : ''}`, stop: true };
+  }
+  if (role === 'reviewer') {
+    const review = text(out.review) || '(the reviewer wrote nothing)';
+    // Fail-safe: anything but an explicit PASS asks for changes.
+    if (out.verdict === 'PASS') return { type: 'review', content: `**Review passed** (round ${round})\n\n${review}`, status: 'done' };
+    const content = `**Changes requested** (round ${round} of ${MAX_REVIEW_ROUNDS})\n\n${review}`;
+    if (round >= MAX_REVIEW_ROUNDS) return { type: 'review', content, status: 'blocked', blockedReason: `The review asked for changes ${round} times. Unblock to grant one more attempt.` };
+    return { type: 'review', content, status: 'active' };
+  }
+  const content = text(out.handoff) || `Cycle ended without a handoff note.${tail ? ` Last output: ${tail}` : ''}`;
+  if (out.status === 'done') return { type: 'handoff', content, status: reviewOn ? 'reviewing' : 'done' };
+  if (out.status === 'blocked') return { type: 'handoff', content, status: 'blocked', blockedReason: text(out.blockedReason) || 'Blocked by the agent without a reason.' };
+  return { type: 'handoff', content, status: 'active', stop: !text(out.handoff) };
+}
+
 async function finishCycle(error) {
   const done = cycle;
   if (!done || done.finishing) return;
@@ -723,33 +835,45 @@ async function finishCycle(error) {
   const out = (done.result && done.result.structured_output) || null;
   const task = state.tasks.find((t) => t.id === done.taskId);
   const now = new Date().toISOString();
-  let handoff = out && typeof out.handoff === 'string' ? out.handoff.trim() : '';
-  const tail = str(done.result && done.result.result).slice(-2000);
-  if (done.why === 'stopped' || done.why === 'paused') handoff = `Cycle stopped by the owner after ${clock(Date.now() - done.startedAt)}.${handoff ? `\n\n${handoff}` : ''}`;
-  else if (done.why === 'timeout') handoff = `Cycle stopped: it ran past its time budget (${clock(Date.now() - done.startedAt)}).`;
-  else if (error) handoff = `Cycle failed: ${error}`.slice(0, 4000);
-  else if (!handoff) handoff = `Cycle ended without a handoff note.${tail ? ` Last output: ${tail}` : ''}`;
+  const ran = clock(Date.now() - done.startedAt);
+  const broken = done.why || error;
+  const outcome = broken ? null : cycleOutcome(done.role, out, done.round, done.reviewOn, str(done.result && done.result.result).slice(-2000));
+  let content = outcome ? outcome.content : '';
+  if (done.why === 'stopped' || done.why === 'paused') content = `The ${done.role}'s cycle was stopped by the owner after ${ran}.`;
+  else if (done.why === 'timeout') content = `The ${done.role}'s cycle was stopped: it ran past its time budget (${ran}).`;
+  else if (error) content = `The ${done.role}'s cycle failed: ${error}`.slice(0, 4000);
   const denials = (done.result && Array.isArray(done.result.permission_denials) ? done.result.permission_denials : []).length;
-  if (denials) handoff += `\n\n_${denials} tool call${denials === 1 ? ' was' : 's were'} denied by the project's permission mode._`;
+  if (denials && done.role === 'developer') content += `\n\n_${denials} tool call${denials === 1 ? ' was' : 's were'} denied by the project's permission mode._`;
   const patch = { cycleStartedAt: '', updatedAt: now };
-  if (task && out && Array.isArray(out.checklist) && !done.why && !error) {
+  if (task && outcome && done.role === 'developer' && Array.isArray(out && out.checklist)) {
     const changes = new Map(out.checklist.filter((c) => c && STATUSES.includes(c.status)).map((c) => [String(c.id), c.status]));
     patch.checklist = (Array.isArray(task.checklist) ? task.checklist : []).map((i) => (i && changes.has(String(i.id)) ? { ...i, status: changes.get(String(i.id)) } : i));
   }
   // The task on the board is the truth: a status the owner changed while the cycle ran is left alone.
-  if (task && task.status === 'active' && out && !done.why && !error) {
-    if (out.status === 'done') patch.status = 'done';
-    if (out.status === 'blocked') { patch.status = 'blocked'; patch.blockedReason = str(out.blockedReason) || 'Blocked by the agent without a reason.'; }
+  const untouched = task && task.status === done.startStatus;
+  if (outcome && outcome.status && untouched && outcome.status !== task.status) {
+    patch.status = outcome.status;
+    if (outcome.blockedReason) patch.blockedReason = outcome.blockedReason;
   }
-  const failed = !!error || done.why === 'timeout';
+  const type = outcome ? outcome.type : 'system';
+  let saved = true;
   try {
-    await db.collection('messages').add({ taskId: done.taskId, type: failed ? 'system' : 'handoff', role: failed ? 'system' : 'assistant', agentLabel: `developer · ${done.model || 'claude'}`, content: handoff.slice(0, 100000), createdAt: now });
+    await db.collection('messages').add({ taskId: done.taskId, type, role: type === 'system' ? 'system' : 'assistant', agentLabel: `${done.role} · ${done.model || 'claude'}`, content: content.slice(0, 100000), createdAt: now });
     await db.doc(`tasks/${done.taskId}`).update(patch);
   } catch (e) {
+    saved = false;
     $('actError').textContent = `The cycle ended but its result was not saved (${(e && e.code) || 'error'}).`;
   }
-  notify(`Task ${done.taskId}`, failed ? 'Cycle failed' : done.why ? 'Cycle stopped' : `Cycle ended: ${patch.status || 'active'}`);
   cycle = null;
+  // One Run carries the task to a standstill: the next phase starts by itself.
+  const after = task ? { ...task, ...patch } : null;
+  const goOn = saved && outcome && !outcome.stop && untouched && after && ROLES[after.status] && canRun;
+  if (goOn && done.chain + 1 < MAX_CHAIN) {
+    runCycle(done.taskId, done.chain + 1, after);
+    return;
+  }
+  if (goOn) await db.collection('messages').add({ taskId: done.taskId, type: 'system', role: 'system', content: `Stopped after ${MAX_CHAIN} cycles in a row. Press Run to go on.`, createdAt: new Date().toISOString() }).catch(() => {});
+  notify(`Task ${done.taskId}`, broken ? (error ? `The ${done.role}'s cycle failed` : 'Stopped') : `Now ${(after && after.status) || 'unchanged'}`);
   renderDetail();
   setTray();
 }
@@ -757,7 +881,7 @@ async function finishCycle(error) {
 function renderCycleLine() {
   const t = state.tasks.find((x) => x.id === state.selected);
   let text = '';
-  if (cycle && t && cycle.taskId === t.id) text = `Cycle running · ${clock(Date.now() - cycle.startedAt)} · ${cycle.tools} tool call${cycle.tools === 1 ? '' : 's'}`;
+  if (cycle && t && cycle.taskId === t.id) text = `${cycle.role[0].toUpperCase()}${cycle.role.slice(1)} running · ${clock(Date.now() - cycle.startedAt)} · ${cycle.tools} tool call${cycle.tools === 1 ? '' : 's'}`;
   else if (t && str(t.cycleStartedAt)) text = `Cycle running since ${when(t.cycleStartedAt)}`;
   if ($('tCycle').textContent !== text) $('tCycle').textContent = text;
 }
@@ -799,12 +923,12 @@ function appIcon(size, dot) {
 let traySig = null; // null until the first set: an empty signature is a real state (no cycle)
 async function setTray() {
   if (!desktop || !desktop.tray) return;
-  const sig = cycle ? cycle.taskId : '';
+  const sig = cycle ? `${cycle.taskId}|${cycle.role}` : '';
   if (sig === traySig) return;
   const menu = [
     { label: 'Open Caretaker tasks', click: () => desktop.window.show().catch(() => {}) },
     { type: 'separator' },
-    cycle ? { label: `Cycle running on ${cycle.taskId}`, enabled: false } : { label: 'No cycle running', enabled: false },
+    cycle ? { label: `${cycle.role} running on ${cycle.taskId}`, enabled: false } : { label: 'No cycle running', enabled: false },
     ...(cycle ? [{ label: 'Stop cycle', click: () => stopCycle('stopped') }] : []),
   ];
   try {
@@ -829,6 +953,7 @@ async function enableApp() {
   if (access === 'granted') {
     canRun = true;
     appBar('');
+    readModels();
     renderDetail();
     setTray();
     releaseInterrupted();
