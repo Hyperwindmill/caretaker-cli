@@ -303,6 +303,16 @@ $('cvCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(`cd ${JSON.stringify(str(m.dir))} && claude --resume ${m.sessionId}`); $('cvNote').textContent = 'Copied.'; }
   catch { $('cvNote').textContent = `claude --resume ${m.sessionId}`; }
 });
+// The app's window refuses a claude:// link, so the link goes to the system, which hands it to
+// the Claude desktop app. The id is checked as a UUID: nothing else reaches the shell.
+$('cvOpen').addEventListener('click', () => {
+  const m = state.cycleOpen;
+  if (!m || !UUID.test(str(m.sessionId)) || !app.desktop) return;
+  const link = `'claude://resume?session=${m.sessionId}'`;
+  const proc = app.desktop.childProcess.spawn('bash', ['-lc', `if command -v xdg-open >/dev/null; then xdg-open ${link}; else open ${link}; fi`]);
+  proc.on('error', () => { $('cvNote').textContent = 'Could not open Claude.'; });
+  proc.on('exit', (code) => { if (code) $('cvNote').textContent = 'Could not open Claude.'; });
+});
 // Called on every event of the running cycle too, so it draws at most once per frame and only
 // when something changed.
 let frame = 0;
@@ -324,8 +334,7 @@ function drawCycle() {
   // A Claude Code cycle is a session of its own: it can be continued in a terminal or in Claude.
   const resumable = m.runner !== 'caretaker' && UUID.test(str(m.sessionId)) && !live;
   $('cvCopy').hidden = !resumable;
-  $('cvOpen').hidden = !resumable;
-  if (resumable) $('cvOpen').href = `claude://resume?session=${m.sessionId}`;
+  $('cvOpen').hidden = !resumable || !app.canRun;
   const events = live ? live.events : loaded.sessionId === m.sessionId ? loaded.events : [];
   const note = live ? '' : loaded.sessionId === m.sessionId ? loaded.note : '';
   const key = `${m.sessionId}|${events.length}|${note}|${outcome}`;

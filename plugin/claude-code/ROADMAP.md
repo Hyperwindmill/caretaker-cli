@@ -98,8 +98,10 @@ Phases 1 and 2 are built; these are the places the others start from.
   `aborted` at the next start.
 - In the opened cycle: the `claude --resume` command to copy, and "Open in
   Claude" (`claude://resume?session=<id>`).
-- To check in the installed app: that "Open in Claude" opens the session. If
-  it does not, the link goes and the command stays.
+- The app's window refuses a `claude://` link ("cannot open this link here",
+  seen 2026-12-13), so the button hands the link to the system (`xdg-open`,
+  `open`). To check: that the desktop app then imports the session. If it does
+  not, the button goes and the command stays.
 
 ## Phase 2: the transcript in the board (built)
 

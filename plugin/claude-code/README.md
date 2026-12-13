@@ -96,7 +96,7 @@ call with its result, live while the cycle runs. A task you open while its
 cycle is running opens on that cycle. The app keeps these transcripts in
 `~/.claude/caretaker-tasks/cycles/`, so they are read on the computer that ran
 the cycle. A Claude Code cycle is also a session of its own: the view has the
-`claude --resume` command to copy and a link that opens it in Claude. A
+`claude --resume` command to copy and a button that hands it to the Claude desktop app. A
 Caretaker agent's cycle shows only its final answer.
 
 With **Auto-run** on (the switch at the bottom of the task list, or in the tray
