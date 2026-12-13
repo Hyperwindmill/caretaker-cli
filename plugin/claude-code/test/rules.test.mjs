@@ -82,6 +82,8 @@ test('the prompt carries the task, the notes in order given, and the role brief'
   // Only bypassPermissions lets a Claude Code developer run commands; a Caretaker agent has its own tools.
   assert.match(cyclePrompt('developer', {}, [], 1, null, { permissionMode: '' }), /shell commands are refused/);
   assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, null, { permissionMode: 'bypassPermissions' }), /shell commands are refused/);
+  assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, null, { permissionMode: 'auto' }), /shell commands are refused/);
+  assert.match(cycleCommand('developer', { permissionMode: 'auto' }, null), /--permission-mode auto/);
   assert.doesNotMatch(cyclePrompt('developer', {}, [], 1, { runner: 'caretaker' }, {}), /shell commands are refused/);
   // Its own task tools know nothing of a board task.
   assert.match(cyclePrompt('developer', {}, [], 1, { runner: 'caretaker' }, {}), /not in your task store/);

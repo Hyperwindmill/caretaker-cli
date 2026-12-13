@@ -7,6 +7,7 @@ import { renderRail, renderDetail } from './render.js';
 
 const MODE_HELP = {
   '': 'The agent can read and edit files in the directory. A task that needs tests or a build will stop and say so.',
+  auto: "The agent edits files and runs commands; Claude Code's own check looks at each action first and refuses the risky ones, which the cycle's card then counts as denied. Needs a Claude Code where auto mode is available.",
   bypassPermissions: 'The agent runs any command on this computer without asking. Choose it only for a folder and tasks you trust.',
   plan: 'The agent can read and report, but changes nothing.',
 };

@@ -13,7 +13,9 @@ export function progress(task) {
 }
 
 export const STATUSES = ['pending', 'in_progress', 'done', 'skipped'];
-export const MODES = ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'plan'];
+export const MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions', 'dontAsk', 'plan'];
+// The modes in which a developer with no window to ask in can still run commands.
+const SHELL_MODES = ['auto', 'bypassPermissions'];
 export const DEFAULT_RUN_SECONDS = 900;
 export const ROLES = { planning: 'planner', active: 'developer', reviewing: 'reviewer' }; // who works on a task, by its status
 export const MAX_REVIEW_ROUNDS = 3;
@@ -115,7 +117,7 @@ const ROLE_BRIEF = {
 };
 // `agent` matters only for a Caretaker agent: its instructions and the answer's format have no
 // command-line flag there, so they travel in the prompt.
-// `project` tells a Claude Code developer whether it may run commands (only `bypassPermissions` lets it).
+// `project` tells a Claude Code developer whether it may run commands (`auto` and `bypassPermissions` let it).
 export function cyclePrompt(role, task, messages, round, agent, project) {
   const items = (Array.isArray(task.checklist) ? task.checklist : []).filter(Boolean);
   const notes = messages
@@ -129,7 +131,7 @@ export function cyclePrompt(role, task, messages, round, agent, project) {
     `## Checklist\n${items.map((i) => `- [${str(i.id)}] (${str(i.status)}) ${str(i.text)}`).join('\n') || '(none)'}`,
     `## Plans, handoff notes, reviews and the owner's messages, oldest first\n${notes || '(none yet)'}`,
     "The owner's messages are instructions.",
-    ROLE_BRIEF[role](round, !isCaretaker(agent) && (project || {}).permissionMode !== 'bypassPermissions', task).join('\n'),
+    ROLE_BRIEF[role](round, !isCaretaker(agent) && !SHELL_MODES.includes((project || {}).permissionMode), task).join('\n'),
     ...(isCaretaker(agent) ? [
       // A Caretaker agent may hold Caretaker's own task tools: this task is not in that store.
       'This task is kept by the board that started you, not in your task store: do not look it up, create or update it with task tools. Everything you know about it is above, and your answer below is how you report.',

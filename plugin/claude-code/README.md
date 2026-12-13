@@ -165,7 +165,10 @@ Settings and limits:
   it (observed on Linux with the tray icon present), and Exit in the tray menu
   quits it.
 - By default the developer runs with the `acceptEdits` permission mode, which
-  lets the agent edit files but not run shell commands; change it and the time
+  lets the agent edit files but not run shell commands. `auto` lets it run
+  commands too, each action checked first by Claude Code's own classifier
+  (where that mode is available); `bypassPermissions` checks nothing. Change
+  it and the time
   budget in the project's form (Projects, or Edit next to the project's name
   in the task list).
 - Seen working on Linux. macOS takes the same path and has not been tried.
