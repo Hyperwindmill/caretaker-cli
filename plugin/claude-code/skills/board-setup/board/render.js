@@ -309,9 +309,12 @@ $('cvOpen').addEventListener('click', () => {
   const m = state.cycleOpen;
   if (!m || !UUID.test(str(m.sessionId)) || !app.desktop) return;
   const link = `'claude://resume?session=${m.sessionId}'`;
-  const proc = app.desktop.childProcess.spawn('bash', ['-lc', `if command -v xdg-open >/dev/null; then xdg-open ${link}; else open ${link}; fi`]);
+  // On Linux the launcher runs in a session of its own and the shell waits a little: a process
+  // this app started dies with it, and the link must first reach the running Claude.
+  const proc = app.desktop.childProcess.spawn('bash', ['-lc', `if command -v xdg-open >/dev/null; then setsid -f xdg-open ${link} >/dev/null 2>&1; sleep 3; else open ${link}; fi`]);
+  $('cvNote').textContent = 'Opening in Claude…';
   proc.on('error', () => { $('cvNote').textContent = 'Could not open Claude.'; });
-  proc.on('exit', (code) => { if (code) $('cvNote').textContent = 'Could not open Claude.'; });
+  proc.on('exit', (code) => { $('cvNote').textContent = code ? 'Could not open Claude.' : 'Sent to Claude.'; });
 });
 // Called on every event of the running cycle too, so it draws at most once per frame and only
 // when something changed.
