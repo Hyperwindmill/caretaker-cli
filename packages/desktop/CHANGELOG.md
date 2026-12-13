@@ -1,5 +1,13 @@
 # caretaker-desktop
 
+## 0.44.0
+
+### Patch Changes
+
+- Updated dependencies [fabfac7]
+  - @hyperwindmill/caretaker-cli@0.44.0
+  - webview-ui@0.44.0
+
 ## 0.43.0
 
 ### Patch Changes
