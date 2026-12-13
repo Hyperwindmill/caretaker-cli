@@ -150,6 +150,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #tProgress { font-size: 12px; color: var(--muted); }
 #checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 #checklist li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start; padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+#checklist li.empty { display: block; }
 #checklist .box { width: 16px; height: 16px; margin-top: 2px; border-radius: 3px; border: 1.5px solid var(--muted); display: grid; place-items: center; font-size: 11px; line-height: 1; color: #fff; }
 #checklist li[data-item="done"] .box { background: var(--blue); border-color: var(--blue); }
 #checklist li[data-item="done"] .text, #checklist li[data-item="skipped"] .text { color: var(--muted); text-decoration: line-through; }
