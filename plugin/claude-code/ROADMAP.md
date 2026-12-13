@@ -33,6 +33,36 @@ Probed on 2026-12-13 with Claude Code 2.1.337:
   its code, not yet opened.
 - No artifact capability starts a desktop session: only a session can.
 
+## Where each phase plugs in
+
+The board's code is split by concern (see the README's Development section).
+Nothing below is built; these are the places each phase starts from.
+
+- **Phase 1.** `cycleCommand` in `rules.js` builds the `claude -p` line and
+  today passes `--no-session-persistence`: the session id goes there.
+  `runCycle` in `cycle.js` creates the cycle record (`app.cycle`), which is
+  where the id is chosen. `cycleEnd` in `rules.js` returns the message a cycle
+  leaves on the thread: the cycle's record (session id, role, model, start,
+  end, outcome) is written with it, and `renderThread` in `render.js` draws it.
+- **Phase 2.** `select` in `render.js` is where a task opens and its messages
+  start being followed (`watchMessages` in `data.js`), and where they stop. A
+  transcript reader starts and stops at the same point, reading through
+  `app.desktop.fs`. Turning transcript records into thread items is a pure
+  function, so it belongs in `rules.js` with tests.
+- **Phase 3.** In `runCycle`, `cwd: project.dir` is the one place a cycle's
+  directory is chosen: the worktree is created before it. In `finishCycle`,
+  between `cycleEnd` and the two writes, is where commit and push go; a failed
+  push changes the patch to `blocked` there. The reviewer's brief and tools are
+  `ROLE_BRIEF` and `GIT_READ_TOOLS` in `rules.js`. New project settings are
+  fields of the form in `project-form.js`, saved by `saveProject`.
+- **Phase 4.** "One cycle at a time" is the single slot `app.cycle` in
+  `state.js`. It is read by `runCycle`, `stopCycle` and `finishCycle`, by
+  `pump` in `queue.js`, by the buttons and the cycle line in `render.js`, and
+  by `setTray` in `desktop.js`. It becomes a map keyed by directory, and
+  `nextTask` in `rules.js` takes the busy directories as one more argument.
+- **Phase 5.** `data.js` is the only module that talks to the database: the
+  planner's envelopes are applied through it.
+
 ## Phase 1: cycles are real sessions
 
 A cycle stops being a process that leaves only a note.

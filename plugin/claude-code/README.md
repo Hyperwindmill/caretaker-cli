@@ -31,7 +31,7 @@ working directory, in `~/.claude/caretaker-tasks/boards.json`. Ask in plain
 language; the skills match on what you ask.
 
 1. **Create a board.** Ask the master session to set up the task board
-   (`board-setup`). It publishes the ready-made `board/index.html` unchanged as
+   (`board-setup`). It publishes the ready-made page (every file of `board/`) unchanged as
    an artifact titled `Caretaker tasks`, declares its database, records the entry in
    `boards.json` and gives you the URL. The board starts empty and private to
    you. If this directory already has a board, it tells you instead of making a
@@ -145,5 +145,37 @@ as written. `system` messages are plain notices.
 - Never run two cycles in the same project directory at once.
 - Do not put secrets on the board: its database is stored on claude.ai.
 - Sharing the board is up to you, from the artifact's page.
+
+## Development
+
+The board is the folder `skills/board-setup/board/`, published as it sits:
+there is no build step. `index.html` holds the markup and loads the rest by
+relative path.
+
+| File | What it holds |
+| --- | --- |
+| `index.html` | Markup, the desktop manifest tag, the Markdown libraries |
+| `board.css` | All the styles |
+| `rules.js` | The rules, with no DOM or platform dependency: roles, prompt, command line, phase outcomes, the end of a cycle, queue order, model list |
+| `state.js` | Shared state (`state` from the store, `app` for the run) and DOM helpers |
+| `data.js` | The database: subscriptions and writes. No other module touches it |
+| `markdown.js` | Sanitized Markdown blocks |
+| `render.js` | Task list, open task, buttons, thread, composer |
+| `project-form.js` | The project form and its model lists |
+| `cycle.js` | Launching, watching, stopping and saving a cycle |
+| `queue.js` | Auto-run: the next task when the app is free |
+| `desktop.js` | Permissions, tray, icon, notifications |
+| `main.js` | Start-up and what happens on each change in the store |
+
+The scripts are ES modules, so Node imports `rules.js` unchanged:
+
+```bash
+node --test plugin/claude-code/test/rules.test.mjs
+```
+
+The tests cover the rules only. The page itself, and the installed app, are
+checked by hand: a new rule goes in `rules.js` with a test, and anything that
+needs the DOM, the database or the desktop API stays out of it. `ROADMAP.md`
+says where each planned phase plugs into these files.
 
 License: FSL-1.1-MIT, see the `LICENSE` file at the repository root.
