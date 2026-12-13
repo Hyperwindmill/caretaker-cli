@@ -1,5 +1,17 @@
 # caretaker-cli
 
+## 0.43.0
+
+### Minor Changes
+
+- cabe544: `caretaker-cli run` can be driven by another program: `--dir <path>` runs in that directory instead of the agent's own, `-` as the prompt reads it from standard input, `--read-only` lets the agent read and search but not write or run commands, and `--unattended` lets agents on an external runner (Claude Code, ACP) approve their own tool calls.
+
+### Patch Changes
+
+- b1244fe: The `bash` tool now runs each host command in its own process group: a timeout or a Pause ends everything the command started, and the call returns even when a leftover process still holds its output (a test runner left behind used to keep a task cycle running for hours). Members that ignore SIGTERM get SIGKILL after 2 s, and commands still running are killed when caretaker exits.
+- 3daa38a: The planning phase is read-only in two cases where it was not: a planner on an ACP agent whose own permission mode never asks (Claude Code with `auto` as default mode) is now switched to a mode that asks, and a sub-agent dispatched by a planner inherits the planner's restrictions instead of using its own tools. `caretaker-cli run --read-only` follows the same rules.
+- ff15561: A task whose cycle was interrupted by a stop (shutdown, crash, killed process) no longer stays locked forever: when the web server starts, the scheduler releases it, marks the interrupted cycle aborted and notes it on the task, and the task resumes on the next tick.
+
 ## 0.42.0
 
 ### Minor Changes
