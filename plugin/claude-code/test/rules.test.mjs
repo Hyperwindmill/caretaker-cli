@@ -342,6 +342,7 @@ test('a task has a branch and a worktree of its own', () => {
   assert.equal(worktreePath('C:\\Users\\me\\', 'web-3'), 'C:\\Users\\me/.caretaker-tasks/worktrees/web-3');
   assert.equal(workDir('/w/web-3', ''), '/w/web-3');
   assert.equal(workDir('/w/web-3', 'packages/app/'), '/w/web-3/packages/app');
+  assert.equal(workDir('/w/web-3', '/packages/app'), '/w/web-3/packages/app');
   assert.equal(commitMessage({ id: 'web-3', title: ' Fix\nthe page ' }), 'chore(auto): Fix the page');
   assert.equal(commitMessage({ id: 'web-3' }), 'chore(auto): web-3');
 });
