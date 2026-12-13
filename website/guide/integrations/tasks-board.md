@@ -1,6 +1,6 @@
-# Task board for Claude Code
+# Task board for the Claude desktop app
 
-`caretaker-tasks` is a Claude Code plugin that brings caretaker's task system to Claude itself, with no caretaker install. Projects, tasks, checklists and handoff notes live on a **board**: a private page with its own database, published from your Claude session. Installed as a desktop app, the board runs the work too: plan, develop, review, one cycle after another.
+`caretaker-tasks` is a plugin for the Claude desktop app that brings caretaker's task system to Claude itself, with no caretaker install. Projects, tasks, checklists and handoff notes live on a **board**: a private page with its own database, published from your Claude session. Installed as a desktop app, the board runs the work too: plan, develop, review, one cycle after another.
 
 ![A finished task on the board: checklist, plan, handoff and review](/screenshots/tasks-board.png)
 
@@ -8,14 +8,14 @@ It is the same flow as [projects and tasks](../autonomous/projects-and-tasks) in
 
 ## Install
 
-This repository is a Claude Code marketplace:
+The board is an artifact, and it runs cycles once installed as an app, so its home is the Claude desktop app. This repository is a plugin marketplace; in a Code session of the desktop app:
 
 ```text
 /plugin marketplace add Hyperwindmill/caretaker-cli
 /plugin install caretaker-tasks@caretaker
 ```
 
-Then ask Claude to **set up the task board**. It publishes the page as a private artifact and gives you the link. The session needs the artifacts connector.
+Then ask Claude to **set up the task board**. It publishes the page as a private artifact and gives you the link.
 
 ## Use it
 
@@ -26,7 +26,7 @@ Then ask Claude to **set up the task board**. It publishes the page as a private
 
 ## As a desktop app
 
-In the Claude desktop app, choose **Install as app** in the board's menu. Once you allow it, the board keeps a tray icon and runs each cycle itself, as a headless `claude -p` in the project folder.
+Choose **Install as app** in the board's menu. Once you allow it, the board keeps a tray icon and runs each cycle itself, as a headless `claude -p` in the project folder.
 
 - **One Run carries the task on** until it stands still: planner, developer, reviewer. Anything but an explicit pass from the reviewer reopens the task; the third request for changes blocks it.
 - **Auto-run** takes the next runnable task whenever a slot is free, several at once.

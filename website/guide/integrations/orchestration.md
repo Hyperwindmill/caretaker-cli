@@ -40,4 +40,4 @@ curl -X POST http://127.0.0.1:4000/instances/<instanceId>/messages \
 
 To build your own orchestrator, see the [orchestration protocol](./orchestration-protocol).
 
-The [task board for Claude Code](./tasks-board) speaks the same protocol, so one orchestrator can drive both.
+The [task board for the Claude desktop app](./tasks-board) speaks the same protocol, so one orchestrator can drive both.
