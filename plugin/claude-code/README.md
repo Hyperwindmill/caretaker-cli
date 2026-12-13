@@ -38,7 +38,7 @@ language; the skills match on what you ask.
    second one. To move an existing board to the page shipped with the plugin,
    ask it to update the board: the data is kept, because it lives in the
    database.
-2. **Add a project.** Press New project on the board, or ask for a project with a slug (lowercase letters, digits
+2. **Add a project.** Open Projects on the board and press New project, or ask for a project with a slug (lowercase letters, digits
    and hyphens, chosen by you and never changed), a name, and the directory
    where its cycles work. It is stored as `projects/<slug>`.
 3. **Create a task.** Give a title and an objective that says what done looks
@@ -70,6 +70,21 @@ A task goes through three phases, each with its own agent and model:
   `git show`, passes it (`done`) or sends it back with its notes. The third
   request for changes blocks the task; Unblock grants one more attempt.
 
+**Agents.** The Agents section of the board holds who does the work. An agent
+is a name, what it runs on, and its own instructions, which are added to every
+cycle it runs:
+
+- **Claude Code**, with a model (the list includes the ones Claude Code offers
+  on your plan).
+- **Caretaker**, when `caretaker-cli` is installed on the computer: the cycle
+  is relayed to one of your Caretaker agents, which keeps its own model, tools
+  and prompt. This choice appears only in the installed app, and only where
+  Caretaker is found. It needs a `caretaker-cli` that has `run --dir`.
+
+A project picks an agent for each phase in its form (Projects); planner and
+reviewer fall back to the developer's. A phase with no agent runs on Claude
+Code's default model.
+
 With **Auto-run** on (the switch at the bottom of the task list, or in the tray
 menu), the app does not wait for Run: whenever it is free it takes the runnable
 task that has waited longest. A cycle that fails, runs out of time or leaves no
@@ -79,17 +94,22 @@ leaves its task alone until you press Run on it.
 Settings and limits:
 
 - Planning and review can each be turned off in the project's form, where you
-  also pick the three models (the list includes the ones Claude Code offers on
-  your plan).
+  also pick the three agents.
+- A Caretaker agent's planner can only read and search. Its developer and
+  reviewer cycles run with the tools that agent has in Caretaker: the
+  permission mode below does not apply to them, and the reviewer is told not to
+  change anything but is not prevented.
+- A Caretaker agent's cycle shows no progress while it runs: its result
+  arrives at the end.
 - Cycles work in the project's directory itself, so the reviewer sees its
   uncommitted changes.
 - A cycle lives only while the app is running: closing its window only hides
   it (observed on Linux with the tray icon present), and Exit in the tray menu
   quits it.
 - By default the developer runs with the `acceptEdits` permission mode, which
-  lets the agent edit files but not run shell commands; change it, the model
-  and the time budget in the project's form (Edit next to the project's name
-  on the board).
+  lets the agent edit files but not run shell commands; change it and the time
+  budget in the project's form (Projects, or Edit next to the project's name
+  in the task list).
 - Linux and macOS only.
 
 Task statuses are `draft`, `planning`, `active`, `reviewing`, `paused`, `blocked`
@@ -156,12 +176,13 @@ relative path.
 | --- | --- |
 | `index.html` | Markup, the desktop manifest tag, the Markdown libraries |
 | `board.css` | All the styles |
-| `rules.js` | The rules, with no DOM or platform dependency: roles, prompt, command line, phase outcomes, the end of a cycle, queue order, model list |
+| `rules.js` | The rules, with no DOM or platform dependency: roles, agents, prompt, command line, phase outcomes, the end of a cycle, a Caretaker agent's answer, queue order, model list |
 | `state.js` | Shared state (`state` from the store, `app` for the run) and DOM helpers |
 | `data.js` | The database: subscriptions and writes. No other module touches it |
 | `markdown.js` | Sanitized Markdown blocks |
-| `render.js` | Task list, open task, buttons, thread, composer |
-| `project-form.js` | The project form and its model lists |
+| `render.js` | Section navigation, the list of each section, open task, buttons, thread, composer |
+| `project-form.js` | The project form and its agent selectors |
+| `agents.js` | The agent form, the model list, finding Caretaker and its agents |
 | `cycle.js` | Launching, watching, stopping and saving a cycle |
 | `queue.js` | Auto-run: the next task when the app is free |
 | `desktop.js` | Permissions, tray, icon, notifications |

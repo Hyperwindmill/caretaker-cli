@@ -30,20 +30,43 @@ Timestamps are ISO 8601 UTC strings. Take them from the system clock
 { "name": "Billing service", "dir": "/abs/path/to/repo", "nextTaskSeq": 1 }
 ```
 
-Optional, read by the installed app when it runs a cycle: `permissionMode`
-(the Claude Code permission mode of the cycle: `acceptEdits` when unset, which
-lets the agent edit files but not run shell commands; `bypassPermissions` lets
-it run anything and is the owner's choice to make, never yours; it applies to
-the developer only), `model` (the developer's), `plannerModel` and
-`reviewerModel` (each falls back to `model`), `planningEnabled` and
-`reviewEnabled` (both on unless `false`), and `maxRunSeconds` (the cycle's time
-budget, 900 when unset). An empty string or 0 in
-one of these means the same as unset: the board's form stores empty values.
+Optional, read by the installed app when it runs a cycle: `agentId` (the
+developer's agent, an id of `agents/`), `plannerAgentId` and `reviewerAgentId`
+(each falls back to `agentId`; an id whose agent was deleted counts as unset),
+`permissionMode` (the Claude Code permission mode of the cycle: `acceptEdits`
+when unset, which lets the agent edit files but not run shell commands;
+`bypassPermissions` lets it run anything and is the owner's choice to make,
+never yours; it applies to the developer only, and only to an agent that runs
+on Claude Code), `planningEnabled` and `reviewEnabled` (both on unless
+`false`), and `maxRunSeconds` (the cycle's time budget, 900 when unset). An
+empty string or 0 in one of these means the same as unset: the board's form
+stores empty values. A project made before agents existed may carry `model`,
+`plannerModel` and `reviewerModel`: they apply to a role only while it has no
+agent, and the form no longer writes them.
 
 The slug is lowercase letters, digits and hyphens, chosen by the user and never
 changed. `dir` is where the project's cycles work. The owner also adds and edits
 projects on the board itself (New project, and Edit next to a project's name),
 so read a project before you use it.
+
+### `agents/<id>`
+
+```json
+{ "name": "Careful developer", "runner": "claude", "model": "sonnet", "caretakerAgent": "", "prompt": "Extra instructions, in Markdown.", "updatedAt": "…" }
+```
+
+Who runs a role's cycles. The owner creates and edits agents on the board
+(Agents); create or change one only when they ask. The id is any fresh string
+and never changes.
+
+- `runner`: `claude` (a Claude Code cycle) or `caretaker` (the cycle is relayed
+  to an agent of the Caretaker installed on the owner's computer).
+- `model`: for `claude`, a Claude Code model alias or id; empty means Claude
+  Code's default. Unused for `caretaker`.
+- `caretakerAgent`: for `caretaker`, the name of the Caretaker agent, which
+  keeps its own model, tools and prompt. Empty for `claude`.
+- `prompt`: the agent's own instructions, added to every cycle it runs. At most
+  20 000 characters.
 
 ### `tasks/<projectSlug>-<seq>`
 
@@ -117,8 +140,9 @@ A cycle is one stretch of work on one task, by an agent that starts with no
 memory. There are two ways to run one, and they never overlap:
 
 - **The installed app** runs it when the owner presses Run on the board: a
-  headless Claude Code process in the project's directory, and then the next
-  ones by itself until the task stands still. It runs all three phases:
+  headless process in the project's directory (Claude Code, or `caretaker-cli
+  run` for an agent whose `runner` is `caretaker`), and then the next ones by
+  itself until the task stands still. It runs all three phases:
   a read-only planner writes a `plan` message and the task becomes `active`;
   the developer works, and when it reports the objective met the task becomes
   `reviewing` (or `done` when `reviewEnabled` is `false`); a reviewer that can
@@ -137,9 +161,14 @@ already working on it. Do not start a second cycle; tell the owner.
 1. Read the task. Run it only when it is `active` and not archived. A `draft` or `paused` task
    needs the user to activate it; a `blocked` one needs them to unblock it.
 2. Read the project for `dir`. Never run two cycles in the same `dir` at once.
-3. Start one subagent with the cycle brief below, filled in. `<DONE STATUS>`
+3. Read the project's developer agent (`agents/<agentId>`), if it has one. If
+   its `runner` is `caretaker`, stop: only the installed app can run that
+   cycle, so tell the owner. Otherwise start one subagent with the cycle brief
+   below, filled in, on the agent's `model` when it has one. `<DONE STATUS>`
    is `reviewing`, or `done` when the project's `reviewEnabled` is `false`.
-   Give it nothing else: it reads the task from the board itself.
+   When the agent has a `prompt`, add it at the end of the brief under the
+   heading `Your own instructions`. Give the subagent nothing else: it reads
+   the task from the board itself.
 4. When it returns, read the task and its newest messages again.
    - No new `handoff` message from this cycle: write one yourself, starting
      `Cycle ended without a handoff note.` followed by the last 2000

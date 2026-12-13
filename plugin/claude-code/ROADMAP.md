@@ -14,7 +14,11 @@ Working in the installed app (Linux), seen by the owner:
   per role, models read from Claude Code's config.
 
 Built, not yet seen working: the automatic queue (Auto-run), and failed cycles
-blocking their task.
+blocking their task; the page as several files (ES modules); the section
+navigation (Tasks, Projects, Agents); agents with a model and their own
+instructions, one per role on a project; agents relayed to an installed
+Caretaker through `caretaker-cli run --dir`, which no released Caretaker has
+yet and no real run has exercised.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
 
@@ -39,7 +43,10 @@ The board's code is split by concern (see the README's Development section).
 Nothing below is built; these are the places each phase starts from.
 
 - **Phase 1.** `cycleCommand` in `rules.js` builds the `claude -p` line and
-  today passes `--no-session-persistence`: the session id goes there.
+  today passes `--no-session-persistence`: the session id goes there. A
+  Caretaker agent's line is built by the same function and has no session to
+  resume: phases 1 and 2 are for Claude Code cycles unless `caretaker-cli run`
+  gains a session of its own.
   `runCycle` in `cycle.js` creates the cycle record (`app.cycle`), which is
   where the id is chosen. `cycleEnd` in `rules.js` returns the message a cycle
   leaves on the thread: the cycle's record (session id, role, model, start,
@@ -121,7 +128,6 @@ not by the agent.
 ## Later, undecided
 
 - Stepping into a running cycle (`claude --bg` and `claude attach`).
-- Caretaker CLI as a runner for agents of other providers, per role.
 - Creating and deleting tasks and projects from the board.
 - Windows.
 - Where this stops: each phase brings the plugin closer to Caretaker itself.
