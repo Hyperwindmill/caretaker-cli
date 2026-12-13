@@ -99,6 +99,36 @@ the cycle. A Claude Code cycle is also a session of its own: the view has the
 `claude --resume` command to copy and a button that hands it to the Claude desktop app. A
 Caretaker agent's cycle shows only its final answer.
 
+**Git.** When a project's directory is in a git repository, the app works as
+Caretaker does, with its own git commands (the agent never commits):
+
+- Each task gets a worktree of its own, on its own branch
+  (`caretaker/task-<id>-<title>`), made at its first cycle under
+  `~/.caretaker-tasks/worktrees/`. Your working tree is not touched. The branch
+  is shown in the task's header.
+- After every cycle the app commits what the cycle left (`chore(auto): <title>`,
+  no hooks, everything that is not ignored). The reviewer reads the branch's
+  diff since the commit the task started from.
+- With **Push** on in the project's form, the branch is pushed to `origin`
+  after every commit, with your own git credentials. A task is not `done`
+  until its branch is pushed: a push that fails then blocks the task and keeps
+  its worktree.
+- **Bootstrap commands** run once in a new worktree, before the first cycle
+  (`pnpm install`, say). Each line is a shell of its own in the same directory,
+  so chain dependent steps with `&&`. The first failure blocks the task; they
+  run again when you unblock it.
+- **Teardown commands** run before a worktree is removed, to release what
+  bootstrap set up (a database, say). Every line runs, a failure never stops
+  the removal and is noted on the thread, and they may run after a bootstrap
+  that failed half way: make them safe to repeat.
+- When the task is `done` the worktree is removed and the branch stays, for
+  you to merge. **Discard worktree** in a waiting task's header does the same
+  by hand: commit, push if the project pushes, teardown, remove; the next
+  cycle makes a new worktree from the branch.
+
+A project outside a git repository works in its directory, as before. There is
+no Docker isolation, and the app does not clone or pull a repository for you.
+
 With **Auto-run** on (the switch at the bottom of the task list, or in the tray
 menu), the app does not wait for Run: whenever it is free it takes the runnable
 task that has waited longest. A cycle that fails, runs out of time or leaves no
@@ -146,6 +176,8 @@ to be told to it.
   is running a cycle on that task, Pause also stops it.
 - **Unblock** on a `blocked` task sets `status` to `active` and clears
   `blockedReason`.
+- **Discard worktree**, in the installed app, on a task that has a worktree and
+  no running cycle: see Git above.
 - **Archive** sets `archived` to `true`; on an archived task **Unarchive** sets
   it back to `false`. An archived task gets no status button, whatever its
   status, and a `done` task has none either.
@@ -190,14 +222,15 @@ relative path.
 | --- | --- |
 | `index.html` | Markup, the desktop manifest tag, the Markdown libraries |
 | `board.css` | All the styles |
-| `rules.js` | The rules, with no DOM or platform dependency: roles, agents, prompt, command line, phase outcomes, the end of a cycle, a Caretaker agent's answer, a cycle's transcript, queue order, model list |
+| `rules.js` | The rules, with no DOM or platform dependency: roles, agents, prompt, command line, phase outcomes, the end of a cycle, a Caretaker agent's answer, a cycle's transcript, a task's branch and worktree, the git step's outcome, queue order, model list |
 | `state.js` | Shared state (`state` from the store, `app` for the run) and DOM helpers |
 | `data.js` | The database: subscriptions and writes. No other module touches it |
 | `markdown.js` | Sanitized Markdown blocks |
 | `render.js` | Section navigation, the list of each section, open task, buttons, thread, the cycle view, composer |
 | `project-form.js` | The project form and its agent selectors |
 | `agents.js` | The agent form, the model list, finding Caretaker and its agents |
-| `cycle.js` | Launching, watching, stopping and saving a cycle, and keeping its transcript |
+| `cycle.js` | Launching, watching, stopping and saving a cycle, keeping its transcript, the git step after it, discarding a worktree |
+| `git.js` | The git and shell commands of a task's worktree: create, bootstrap, commit, push, teardown, remove |
 | `queue.js` | Auto-run: the next task when the app is free |
 | `desktop.js` | Permissions, tray, icon, notifications |
 | `main.js` | Start-up and what happens on each change in the store |

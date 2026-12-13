@@ -38,7 +38,10 @@ when unset, which lets the agent edit files but not run shell commands;
 `bypassPermissions` lets it run anything and is the owner's choice to make,
 never yours; it applies to the developer only, and only to an agent that runs
 on Claude Code), `planningEnabled` and `reviewEnabled` (both on unless
-`false`), and `maxRunSeconds` (the cycle's time budget, 900 when unset). An
+`false`), `maxRunSeconds` (the cycle's time budget, 900 when unset),
+`pushEnabled` (the app pushes each task's branch to `origin`), and
+`bootstrapCommands` / `teardownCommands` (lists of shell commands the app runs
+in a task's new worktree, and before it removes one). An
 empty string or 0 in one of these means the same as unset: the board's form
 stores empty values. A project made before agents existed may carry `model`,
 `plannerModel` and `reviewerModel`: they apply to a role only while it has no
@@ -90,6 +93,12 @@ and never changes.
   `blockedReason`.
 - `cycleStartedAt`: set (a timestamp) while the installed app runs a cycle on
   the task, empty otherwise. Only the app writes it.
+- `branch`, `worktreePath`, `baseRef`, `bootstrapped`: when the project's
+  `dir` is in a git repository, the installed app gives the task a worktree of
+  its own on its own branch (`caretaker/task-<id>-<title>`, started from the
+  commit `baseRef`), commits there after every cycle, and removes the worktree
+  when the task is `done` (the branch stays; `worktreePath` is then empty).
+  Only the app writes these, and only the app runs git on a task's branch.
 - `archived: true` hides a task from the board's list and from every "next
   task" choice. It is independent of `status`.
 - The owner changes a task from the board too: the page's Activate, Pause,
@@ -168,6 +177,13 @@ already working on it. Do not start a second cycle; tell the owner.
 1. Read the task. Run it only when it is `active` and not archived. A `draft` or `paused` task
    needs the user to activate it; a `blocked` one needs them to unblock it.
 2. Read the project for `dir`. Never run two cycles in the same `dir` at once.
+   If the task has a non-empty `worktreePath`, the cycle works there instead
+   (in the same sub-directory, when `dir` is below the repository's root), and
+   it must not commit, push or switch branch: the app commits at its next
+   cycle. If `dir` is in a git repository and the task has no worktree yet,
+   leave the cycle to the app's Run and tell the owner why: the app starts the
+   task's worktree from the last commit, so work left uncommitted in `dir`
+   would not be in it.
 3. Read the project's developer agent (`agents/<agentId>`), if it has one. If
    its `runner` is `caretaker`, stop: only the installed app can run that
    cycle, so tell the owner. Otherwise start one subagent with the cycle brief

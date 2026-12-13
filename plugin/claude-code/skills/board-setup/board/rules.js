@@ -83,19 +83,22 @@ const ROLE_BRIEF = {
     'plan: the plan, in Markdown, for a developer with no memory of this cycle.',
     'If the objective cannot be planned without the owner, leave plan empty and say why in blockedReason.',
   ],
-  developer: (round, noShell) => [
+  developer: (round, noShell, task) => [
     "You are the developer. Follow the plan if there is one. If the latest review asked for changes, address every point of it.",
     'Do the next stretch of work toward the objective, and verify what you finish.',
     // Seen in a real run: without this, a developer that may not run commands blocks on its first test.
     ...(noShell ? ['In this project you can edit files, but shell commands are refused: do not try them. Verify by reading the code closely, and name in your handoff the exact commands the owner should run. Here that counts as verified: not being able to run a command is not a reason to block.'] : []),
+    ...(str(task.branch) && str(task.worktreePath) ? [`You work in a git worktree on the task's own branch, \`${task.branch}\`. The app commits your work after the cycle: do not commit, push, or switch branch.`] : []),
     '## Your answer',
     'handoff: Markdown for a reader with no memory of this cycle: what you did, what you verified and how, what is left, anything the next cycle must know.',
     'checklist: the items whose status changed, by id ("in_progress", "done" only when verified, "skipped").',
     'status: "done" only when the objective is met and verified; "blocked" with blockedReason when you cannot go on without the owner; otherwise "active".',
   ],
-  reviewer: (round) => [
+  reviewer: (round, noShell, task) => [
     `You are the reviewer, independent of the developer. This is review round ${round} of ${MAX_REVIEW_ROUNDS}.`,
     'You can read and search files and run git status, git diff, git log and git show. You cannot change anything or run anything else.',
+    // The app commits after every cycle: in a worktree the working tree is clean and the work is the branch's diff.
+    ...(str(task.branch) && str(task.baseRef) ? [`The task's work is committed on its own branch, \`${task.branch}\`, which started from commit ${task.baseRef}. What you review is \`git diff ${task.baseRef}..HEAD\` (\`git log ${task.baseRef}..HEAD\` lists its commits): the working tree itself is clean.`] : []),
     "Check the work in this directory, uncommitted changes included, against the objective, the plan and the owner's messages. The owner's messages override any general idea of what a review should check.",
     '## Your answer',
     'verdict: "PASS" only when the objective is met; otherwise "CHANGES_REQUESTED".',
@@ -118,7 +121,7 @@ export function cyclePrompt(role, task, messages, round, agent, project) {
     `## Checklist\n${items.map((i) => `- [${str(i.id)}] (${str(i.status)}) ${str(i.text)}`).join('\n') || '(none)'}`,
     `## Plans, handoff notes, reviews and the owner's messages, oldest first\n${notes || '(none yet)'}`,
     "The owner's messages are instructions.",
-    ROLE_BRIEF[role](round, !isCaretaker(agent) && (project || {}).permissionMode !== 'bypassPermissions').join('\n'),
+    ROLE_BRIEF[role](round, !isCaretaker(agent) && (project || {}).permissionMode !== 'bypassPermissions', task).join('\n'),
     ...(isCaretaker(agent) ? [
       ...(str(agent.prompt).trim() ? [`## Your own instructions\n${str(agent.prompt).trim().slice(0, MAX_AGENT_PROMPT)}`] : []),
       `## Format of your answer\nEnd your reply with the answer as one JSON object in a \`\`\`json block, with the fields described above, matching this JSON Schema:\n${JSON.stringify(SCHEMAS[role])}`,
@@ -144,6 +147,41 @@ export function parseAnswer(text) {
 }
 // The final blob of `caretaker-cli run --output json`, in the shape of Claude Code's result event.
 export const caretakerResult = (blob) => ({ structured_output: parseAnswer(blob.text), result: str(blob.text) });
+
+// ---------- git: a task's own worktree and branch, as in Caretaker
+// The app runs the git commands (git.js); what they are called and what follows from them is here.
+const titleSlug = (title) => str(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'task';
+// A branch the task already has is kept: deriving it again from a changed title would orphan its commits.
+export const taskBranch = (task) => str(task.branch) || `caretaker/task-${task.id}-${titleSlug(task.title)}`;
+// Not under ~/.claude: Claude Code refuses to edit files there.
+export const worktreePath = (home, taskId) => `${str(home).replace(/\/+$/, '')}/.caretaker-tasks/worktrees/${taskId}`;
+// Where the cycle works inside the worktree: the project's own place in its repository.
+export const workDir = (worktree, prefix) => { const rel = str(prefix).replace(/^\/+|\/+$/g, ''); return rel ? `${worktree}/${rel}` : worktree; };
+// "chore(auto):", as Caretaker: "wip" is not a conventional-commits type.
+export const commitMessage = (task) => `chore(auto): ${str(task.title).replace(/\s+/g, ' ').trim() || task.id}`;
+// The commands of a project setting: one per line in the form, a list of strings in the store.
+export const commandList = (value) => (Array.isArray(value) ? value : str(value).split('\n')).map((c) => str(c).trim()).filter(Boolean);
+const OUTPUT_TAIL = 2000;
+const exitText = (f) => (f.code === null || f.code === undefined ? 'timed out' : `exit ${f.code}`);
+export const bootstrapError = (failure) => `Bootstrap command failed: \`${failure.command}\` (${exitText(failure)})\n${str(failure.output).trim().slice(-OUTPUT_TAIL)}`;
+// Teardown never stops the worktree's removal: its failures are one note on the thread.
+export const teardownNote = (failures, total) => `Teardown: ${failures.length} of ${total} command(s) failed. The worktree is removed anyway.\n${failures.map((f) => `\n\`${f.command}\` (${exitText(f)})\n\`\`\`\n${str(f.output).trim().slice(-OUTPUT_TAIL)}\n\`\`\``).join('')}`;
+// What the git step after a cycle changes in the cycle's end. `git`: { commitError, pushed (tried),
+// pushError }. A commit that failed blocks the task: its work is not on the branch. A push that
+// failed blocks only a task about to be done (the gate); earlier it is a note, and the next cycle
+// tries again. `finalize`: the task is done and its work is safe, so the worktree goes.
+export function gitEnd(end, git) {
+  const notes = [];
+  let patch = end.patch;
+  const block = (reason) => { patch = { ...patch, status: 'blocked', blockedReason: reason.slice(0, 600) }; };
+  const finishing = !!end.after && end.after.status === 'done';
+  if (git.commitError) block(`The cycle's work could not be committed: ${git.commitError}`);
+  else if (git.pushError && finishing) block(`The task's branch could not be pushed, so the task is not done: ${git.pushError}`);
+  else if (git.pushError) notes.push(`The task's branch could not be pushed (the next cycle tries again): ${str(git.pushError).slice(0, 600)}`);
+  const blocked = patch !== end.patch;
+  const after = end.after ? { ...end.after, ...patch } : null;
+  return { ...end, patch, after, goOn: end.goOn && !blocked, broken: end.broken || blocked, notes, finalize: finishing && !blocked };
+}
 
 // ---------- a cycle's transcript
 // The app keeps what a cycle said and did, as it hears it from the process: the events below,

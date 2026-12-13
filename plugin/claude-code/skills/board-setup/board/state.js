@@ -2,10 +2,10 @@
 // and the small DOM and date helpers. No imports besides the rules, so it is always ready first.
 //
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
-//   projects/<slug>   { name, dir, nextTaskSeq, agentId?, plannerAgentId?, reviewerAgentId?, permissionMode?, planningEnabled?, reviewEnabled?, maxRunSeconds? }
+//   projects/<slug>   { name, dir, nextTaskSeq, agentId?, plannerAgentId?, reviewerAgentId?, permissionMode?, planningEnabled?, reviewEnabled?, maxRunSeconds?, pushEnabled?, bootstrapCommands?: string[], teardownCommands?: string[] }
 //                     (model?, plannerModel?, reviewerModel? from before agents: used while the project has no agent)
 //   agents/<id>       { name, runner: 'claude'|'caretaker', model, caretakerAgent, prompt, updatedAt }
-//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, checklist: [{id, text, status}], createdAt, updatedAt }
+//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, branch?, worktreePath?, baseRef?, bootstrapped?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   settings/board    { autoRun }   the installed app takes the next runnable task by itself
 //   messages/<auto>   { taskId, type: 'handoff'|'plan'|'review'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
 //   messages/c-<id>   { taskId, type: 'cycle', role: 'system', sessionId, cycleRole, runner, dir, cycleOutcome, agentLabel?, createdAt, endedAt?, ran?, tools? }
@@ -27,6 +27,7 @@ export const app = {
   desktop: null, // the desktop API, in the installed app only
   canRun: false, // the installed app was allowed to run cycles
   cycle: null, // the running cycle: { taskId, role, agentName, chain, startStatus, round, reviewOn, proc, startedAt, tools, result, model, why, timer, sessionId, events }
+  discarding: '', // the task whose worktree is being discarded: no cycle starts meanwhile
   autoRun: false, // settings/board.autoRun
   confirmed: false, // a read the store has answered in full, not a cached copy
   released: false, // the interrupted tasks are released: the queue may start

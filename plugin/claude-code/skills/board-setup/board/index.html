@@ -54,6 +54,13 @@
       </select>
       <small id="pModeHelp"></small>
     </label>
+    <fieldset>
+      <legend>Git</legend>
+      <small>When the directory is in a git repository, each task works in a worktree of its own, on its own branch, and the app commits after every cycle.</small>
+      <label class="check"><input id="pPush" type="checkbox"> Push the task's branch to origin after every cycle; a task is not done until its branch is pushed</label>
+      <label for="pBoot">Bootstrap commands<textarea id="pBoot" spellcheck="false" placeholder="pnpm install"></textarea><small>One per line, run once in a new worktree before the first cycle. Each line is a shell of its own: chain dependent steps with &amp;&amp;. A failure blocks the task.</small></label>
+      <label for="pTear">Teardown commands<textarea id="pTear" spellcheck="false"></textarea><small>One per line, run before a worktree is removed (task done, or discarded). A failure never stops the removal, and they may run after a bootstrap that failed half way: make them safe to repeat.</small></label>
+    </fieldset>
     <label for="pMax">Time budget per cycle, in seconds<input id="pMax" inputmode="numeric" autocomplete="off" placeholder="900"></label>
     <div class="bar"><button class="act primary" id="pSave" type="submit">Save project</button><button class="act" id="pCancel" type="button">Cancel</button><span id="pError" role="alert"></span></div>
   </form>
@@ -76,7 +83,7 @@
   </section>
   <div id="head" hidden>
     <h2 id="tTitle"></h2>
-    <div class="sub"><span id="actions"></span><span class="badge" id="tStatus"></span><span id="tUpdated"></span><span id="tCycle"></span><span id="actError" role="alert"></span></div>
+    <div class="sub"><span id="actions"></span><span class="badge" id="tStatus"></span><span id="tUpdated"></span><code id="tBranch"></code><span id="tCycle"></span><span id="actError" role="alert"></span></div>
   </div>
   <div id="body" hidden>
     <aside id="side">

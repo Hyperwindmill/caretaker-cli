@@ -6,6 +6,7 @@ import {
   cyclePrompt, cycleCommand, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
   parseAnswer, caretakerResult, caretakerAgents,
   slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
+  taskBranch, worktreePath, workDir, commitMessage, commandList, bootstrapError, teardownNote, gitEnd,
 } from '../skills/board-setup/board/rules.js';
 
 test('the status picks the role', () => {
@@ -309,4 +310,57 @@ test('every cycle outcome has a label', () => {
     assert.equal(typeof OUTCOME_LABELS[outcome], 'string', outcome);
     assert.notEqual(OUTCOME_LABELS[outcome].trim(), '', outcome);
   }
+});
+
+test('a task has a branch and a worktree of its own', () => {
+  assert.equal(taskBranch({ id: 'web-3', title: 'Fix the  Login: page!' }), 'caretaker/task-web-3-fix-the-login-page');
+  assert.equal(taskBranch({ id: 'web-3', title: '' }), 'caretaker/task-web-3-task');
+  // The branch a task already has survives a change of title.
+  assert.equal(taskBranch({ id: 'web-3', title: 'New title', branch: 'caretaker/task-web-3-old' }), 'caretaker/task-web-3-old');
+  assert.equal(worktreePath('/home/me/', 'web-3'), '/home/me/.caretaker-tasks/worktrees/web-3');
+  assert.equal(workDir('/w/web-3', ''), '/w/web-3');
+  assert.equal(workDir('/w/web-3', 'packages/app/'), '/w/web-3/packages/app');
+  assert.equal(commitMessage({ id: 'web-3', title: ' Fix\nthe page ' }), 'chore(auto): Fix the page');
+  assert.equal(commitMessage({ id: 'web-3' }), 'chore(auto): web-3');
+});
+
+test('project commands: one per line, and what their failures say', () => {
+  assert.deepEqual(commandList(' pnpm install \n\n  pnpm build && pnpm db:seed\n'), ['pnpm install', 'pnpm build && pnpm db:seed']);
+  assert.deepEqual(commandList(['a ', '', null, 'b']), ['a', 'b']);
+  assert.deepEqual(commandList(undefined), []);
+  assert.equal(bootstrapError({ command: 'pnpm install', code: 1, output: ' no lockfile \n' }), 'Bootstrap command failed: `pnpm install` (exit 1)\nno lockfile');
+  assert.match(bootstrapError({ command: 'sleep 999', code: null, output: '' }), /\(timed out\)/);
+  const note = teardownNote([{ command: 'dropdb x', code: 2, output: 'no such db' }], 3);
+  assert.match(note, /^Teardown: 1 of 3 command\(s\) failed\. The worktree is removed anyway\./);
+  assert.match(note, /`dropdb x` \(exit 2\)\n```\nno such db\n```/);
+});
+
+test('the git step after a cycle: the push gates done, a failed commit blocks', () => {
+  const end = (status, goOn) => ({ patch: { status }, after: { id: 't-1', status }, goOn, broken: false, failed: false });
+  const clean = gitEnd(end('reviewing', true), { commitError: '', pushError: '' });
+  assert.deepEqual([clean.patch.status, clean.goOn, clean.finalize, clean.notes.length], ['reviewing', true, false, 0]);
+  // Done, committed and pushed: the worktree can go.
+  assert.equal(gitEnd(end('done', false), { commitError: '', pushError: '' }).finalize, true);
+  // A push that fails on the way is a note; the task goes on.
+  const late = gitEnd(end('reviewing', true), { commitError: '', pushError: 'no route' });
+  assert.deepEqual([late.patch.status, late.goOn, late.finalize], ['reviewing', true, false]);
+  assert.match(late.notes[0], /could not be pushed .*no route/);
+  // A push that fails at the gate blocks the task and keeps the worktree.
+  const gate = gitEnd(end('done', false), { commitError: '', pushError: 'rejected' });
+  assert.deepEqual([gate.patch.status, gate.after.status, gate.finalize, gate.broken], ['blocked', 'blocked', false, true]);
+  assert.match(gate.patch.blockedReason, /not done: rejected/);
+  // Work that is not on the branch never goes on, and never loses its worktree.
+  const lost = gitEnd(end('done', true), { commitError: 'index.lock', pushError: '' });
+  assert.deepEqual([lost.patch.status, lost.goOn, lost.finalize], ['blocked', false, false]);
+  // A task with no document left has nothing to finalize.
+  assert.equal(gitEnd({ patch: {}, after: null, goOn: false, broken: true }, { commitError: '', pushError: '' }).finalize, false);
+});
+
+test('the briefs of a task in a worktree', () => {
+  const task = { id: 't-1', title: 'T', checklist: [], branch: 'caretaker/task-t-1-t', worktreePath: '/w/t-1', baseRef: 'abc123' };
+  assert.match(cyclePrompt('developer', task, [], 1, null, {}), /on the task's own branch, `caretaker\/task-t-1-t`\. The app commits your work after the cycle: do not commit/);
+  assert.match(cyclePrompt('reviewer', task, [], 1, null, {}), /git diff abc123\.\.HEAD/);
+  assert.doesNotMatch(cyclePrompt('developer', { id: 't-1', title: 'T' }, [], 1, null, {}), /worktree/);
+  assert.doesNotMatch(cyclePrompt('reviewer', { id: 't-1', title: 'T', branch: 'b' }, [], 1, null, {}), /git diff \S+\.\.HEAD/);
+  assert.doesNotMatch(cyclePrompt('planner', task, [], 1, null, {}), /do not commit/);
 });

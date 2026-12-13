@@ -1,7 +1,7 @@
 // Projects: the form is static markup filled once when it opens, so a live update never rewrites
 // a field the owner is typing in.
 import { $, el, state, app } from './state.js';
-import { str } from './rules.js';
+import { str, commandList } from './rules.js';
 import { saveProject } from './data.js';
 import { renderRail, renderDetail } from './render.js';
 
@@ -39,6 +39,9 @@ export function openProject(slug) {
     : legacy.length ? `A role without an agent keeps the model saved on this project earlier (${[...new Set(legacy)].join(', ')}).` : 'A role without an agent runs on Claude Code\'s default model.';
   $('pMode').value = Object.hasOwn(MODE_HELP, str(project.permissionMode)) ? str(project.permissionMode) : '';
   $('pModeHelp').textContent = MODE_HELP[$('pMode').value];
+  $('pPush').checked = project.pushEnabled === true;
+  $('pBoot').value = commandList(project.bootstrapCommands).join('\n');
+  $('pTear').value = commandList(project.teardownCommands).join('\n');
   $('pMax').value = Number(project.maxRunSeconds) > 0 ? String(project.maxRunSeconds) : '';
   $('pError').textContent = '';
   renderRail();
@@ -66,7 +69,8 @@ $('projectForm').addEventListener('submit', async (ev) => {
   if (desktop && desktop.fs && app.canRun && !(await desktop.fs.exists(dir).catch(() => true))) return fail(`There is no folder at ${dir} on this computer.`);
   // Empty values mean "use the default": the page cannot remove a field, so it stores the empty value.
   const fields = { name, dir, agentId: $('pAgent').value, plannerAgentId: $('pPlanAgent').value, reviewerAgentId: $('pRevAgent').value,
-    planningEnabled: $('pPlanning').checked, reviewEnabled: $('pReview').checked, permissionMode: $('pMode').value, maxRunSeconds: max ? Number(max) : 0 };
+    planningEnabled: $('pPlanning').checked, reviewEnabled: $('pReview').checked, permissionMode: $('pMode').value, maxRunSeconds: max ? Number(max) : 0,
+    pushEnabled: $('pPush').checked, bootstrapCommands: commandList($('pBoot').value), teardownCommands: commandList($('pTear').value) };
   $('pSave').disabled = true;
   fail('');
   try {

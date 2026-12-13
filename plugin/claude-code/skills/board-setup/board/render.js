@@ -4,7 +4,7 @@ import { $, el, when, day, state, app } from './state.js';
 import { str, progress, clock, ROLES, activationStatus, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID } from './rules.js';
 import { md } from './markdown.js';
 import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
-import { runCycle, stopCycle } from './cycle.js';
+import { runCycle, stopCycle, discardWorktree } from './cycle.js';
 import { held } from './queue.js';
 import { openProject } from './project-form.js';
 import { openAgent } from './agents.js';
@@ -166,6 +166,8 @@ export function renderDetail() {
   renderCycleLine();
   $('tProgress').textContent = progress(t);
   $('tUpdated').textContent = when(t.updatedAt) ? `Updated ${when(t.updatedAt)}` : '';
+  $('tBranch').textContent = str(t.branch);
+  $('tBranch').title = str(t.worktreePath) ? `Worktree: ${t.worktreePath}` : 'The worktree is gone; the branch stays.';
   $('tBlocked').textContent = str(t.blockedReason);
   if ($('tObjective').dataset.src !== str(t.objective)) {
     $('tObjective').dataset.src = str(t.objective);
@@ -201,7 +203,7 @@ function renderActions(t) {
   const box = $('actions');
   const cycle = app.cycle;
   const running = cycle && cycle.taskId === t.id;
-  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${!!cycle}|${running}`;
+  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${!!cycle}|${running}|${str(t.worktreePath)}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.replaceChildren();
@@ -217,6 +219,19 @@ function renderActions(t) {
     run.type = 'button';
     run.addEventListener('click', () => { held.delete(t.id); runCycle(t.id); });
     box.append(run);
+  }
+  // As in Caretaker: the worktree can go while the task waits; its branch stays.
+  if (app.canRun && !running && str(t.worktreePath)) {
+    const discard = el('button', 'act', 'Discard worktree');
+    discard.type = 'button';
+    discard.title = `Commits what is in the worktree and removes it. The branch ${str(t.branch)} stays.`;
+    discard.addEventListener('click', async () => {
+      discard.disabled = true;
+      $('actError').textContent = '';
+      const error = await discardWorktree(t.id);
+      if (error) { $('actError').textContent = error; discard.disabled = false; }
+    });
+    box.append(discard);
   }
   list.push(t.archived === true ? ['Unarchive', { archived: false }, 'Unarchived'] : ['Archive', { archived: true }, 'Archived']);
   for (const [label, patch, verb, primary] of list) {

@@ -99,6 +99,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #showArchived[aria-pressed="true"], #autoBtn[aria-pressed="true"] { color: var(--cyan); }
 .task.archived { opacity: 0.55; }
 #about { font-size: 11px; color: var(--muted); text-decoration: none; }
+#tBranch { font: 11px var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
+#tBranch:empty { display: none; }
 #tCycle { color: var(--cyan); font-variant-numeric: tabular-nums; }
 #tCycle:empty { display: none; }
 #about:hover { color: var(--blue); text-decoration: underline; }
@@ -136,6 +138,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 .form code { font-family: var(--font-mono); color: var(--cyan); }
 .form .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .form textarea { min-height: 180px; resize: vertical; line-height: 1.5; }
+#pBoot, #pTear { min-height: 64px; font-family: var(--font-mono); font-size: 13px; }
 #pError, #aError { font-size: 12px; color: #f97316; }
 #aDelete { margin-left: auto; }
 .project .label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

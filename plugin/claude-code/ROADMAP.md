@@ -40,7 +40,9 @@ tray, is what remains to see):
    a cycle on a Caretaker agent, Auto-run. (Seen
    on 2026-12-13: a task ran to `done` with its three cycle cards and their
    transcripts on disk, and "Open in Claude" opened a cycle's session.)
-2. Phase 3 below.
+2. See phase 3 working in the installed app: a task in a git project, with
+   bootstrap and teardown commands, to `done`; then Discard worktree.
+3. Phase 4 below.
 
 Not checked by anyone: installing the plugin from the marketplace; macOS.
 
@@ -72,14 +74,8 @@ Probed on 2026-12-13 with Claude Code 2.1.337:
 ## Where each phase plugs in
 
 The board's code is split by concern (see the README's Development section).
-Phases 1 and 2 are built; these are the places the others start from.
+Phases 1 to 3 are built; these are the places the others start from.
 
-- **Phase 3.** In `runCycle`, `cwd: project.dir` is the one place a cycle's
-  directory is chosen: the worktree is created before it. In `finishCycle`,
-  between `cycleEnd` and the two writes, is where commit and push go; a failed
-  push changes the patch to `blocked` there. The reviewer's brief and tools are
-  `ROLE_BRIEF` and `GIT_READ_TOOLS` in `rules.js`. New project settings are
-  fields of the form in `project-form.js`, saved by `saveProject`.
 - **Phase 4.** "One cycle at a time" is the single slot `app.cycle` in
   `state.js`. It is read by `runCycle`, `stopCycle` and `finishCycle`, by
   `pump` in `queue.js`, by the buttons and the cycle line in `render.js`, and
@@ -127,19 +123,41 @@ cycle runs opens on that cycle.
   removes the cycle sessions; archiving keeps them.
 - Left aside: reading a transcript on another computer (the files are local).
 
-## Phase 3: worktree, branch, push
+## Phase 3: worktree, branch, push (built)
 
-Parity with Caretaker's isolation. Done by the app with its own git commands,
-not by the agent.
+Caretaker's isolation, reduced. The app runs the git commands (`git.js`), never
+the agent; names, timeouts and order are Caretaker's (`lib/task_git.ts`).
 
-- One worktree and branch per task, created at the first cycle when the
-  project directory is a git repository.
-- A commit after every cycle.
-- Push when the project is configured for it: after each commit, and required
-  before `done`. A failed push blocks the task.
-- The reviewer reads the branch's diff, not the working tree's.
-- Discard and delete remove the worktree; the branch stays.
-- Project settings: setup and teardown commands, as in Caretaker.
+- One worktree and branch per task, made at the first cycle when the project
+  directory is in a git repository, under `~/.caretaker-tasks/worktrees/`
+  (not under `~/.claude/`: Claude Code refuses to edit files there, seen in a
+  real run). A project below the repository's root works in the same
+  sub-directory of the worktree.
+- Bootstrap commands once in a new worktree (each entry its own shell, stop at
+  the first failure, which blocks the task; run again after a failure).
+- A commit after every cycle, stopped and failed ones included.
+- Push to `origin` when the project says so: after each commit a failure is a
+  note, before `done` it blocks the task and keeps the worktree.
+- The reviewer is told to read `git diff <base>..HEAD`.
+- At `done`: teardown commands (all run, failures are a note), then the
+  worktree is removed; the branch stays. Discard worktree does the same by
+  hand, and stops at a failed push.
+- Checked: the rules by tests; `git.js` against a real repository, a real
+  origin and real commands, outside the app; the whole flow in a browser with a
+  fake app. Not yet seen in the installed app.
+
+Left aside, on purpose:
+
+- Docker isolation (`dockerImage`).
+- Remote-backed projects: cloning and pulling the repository, a token of the
+  project's own. The directory is the repository as the owner keeps it, and a
+  push uses the owner's own git credentials.
+- A reused branch is taken as it is; Caretaker also fast-forwards it to
+  `origin`'s and refuses a diverged one.
+- Teardown on task deletion, which comes with deleting tasks.
+- The settings in the repository (`.caretaker/project.json`).
+- A cycle run by the master session in a git project: the skill sends it to
+  the app's Run when the task has no worktree yet.
 
 ## Phase 4: more than one cycle at a time
 
