@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caretaker tasks</title>
 <meta name="claude:search" content="A task board for autonomous agent work. It lists projects and their tasks with status, objective, checklist progress and the handoff notes each work cycle left behind. The owner can post a message to a task for the next cycle to read. Layout: task list on the left, then the open task with its checklist column and a thread of message bubbles.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "menu-bar"]}</script>
 <style>
 /* Layout: task rail, then the open task as in the Caretaker web GUI: header with status badge,
    checklist column, thread of bubbles with the composer pinned below. Stacks under 900px. */
@@ -91,12 +92,16 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 #rail h1 { font-size: 15px; font-weight: 600; margin: 0; }
 .brand .label { font-size: 10px; color: var(--cyan); }
 #net { font-size: 11px; color: var(--muted); margin-left: auto; }
-#showArchived { margin-top: auto; align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0 6px; cursor: pointer; }
-#showArchived:hover { color: var(--blue); }
+#railFoot { margin-top: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 6px; }
+#appBar { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 12px; }
+#appBar p { margin: 0; color: var(--muted); }
+.link { font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; }
+.link:hover { color: var(--blue); }
 #showArchived[aria-pressed="true"] { color: var(--cyan); }
 .task.archived { opacity: 0.55; }
-#showArchived[hidden] + #about { margin-top: auto; }
-#about { padding: 0 6px; font-size: 11px; color: var(--muted); text-decoration: none; }
+#about { font-size: 11px; color: var(--muted); text-decoration: none; }
+#tCycle { color: var(--cyan); font-variant-numeric: tabular-nums; }
+#tCycle:empty { display: none; }
 #about:hover { color: var(--blue); text-decoration: underline; }
 #about:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .project .label { padding: 0 6px 6px; overflow-wrap: anywhere; }
@@ -178,14 +183,18 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
     <span id="net" role="status">Connecting…</span>
   </header>
   <p class="empty" id="railEmpty" style="padding:0 6px">No tasks yet. Ask the master session to create one.</p>
-  <button id="showArchived" type="button" hidden aria-pressed="false">Show archived</button>
-  <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
+  <div id="railFoot">
+    <div id="appBar" hidden><p id="appText"></p><button class="act primary" id="appBtn" type="button"></button></div>
+    <button class="link" id="showArchived" type="button" hidden aria-pressed="false">Show archived</button>
+    <button class="link" id="hideBtn" type="button" hidden>Hide to tray</button>
+    <a id="about" href="https://hyperwindmill.github.io/caretaker-cli/">Part of Caretaker</a>
+  </div>
 </nav>
 <div id="view">
   <p class="empty" id="viewEmpty">Select a task to see its checklist and handoff notes.</p>
   <div id="head" hidden>
     <h2 id="tTitle"></h2>
-    <div class="sub"><span id="actions"></span><span class="badge" id="tStatus"></span><span id="tUpdated"></span><span id="actError" role="alert"></span></div>
+    <div class="sub"><span id="actions"></span><span class="badge" id="tStatus"></span><span id="tUpdated"></span><span id="tCycle"></span><span id="actError" role="alert"></span></div>
   </div>
   <div id="body" hidden>
     <aside id="side">
@@ -206,8 +215,8 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); o
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
 <script>
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
-//   projects/<slug>   { name, dir, nextTaskSeq }
-//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, checklist: [{id, text, status}], createdAt, updatedAt }
+//   projects/<slug>   { name, dir, nextTaskSeq, permissionMode?, model?, maxRunSeconds? }
+//   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, checklist: [{id, text, status}], createdAt, updatedAt }
 //   messages/<auto>   { taskId, type: 'handoff'|'chat'|'system', role: 'assistant'|'user'|'system', content, agentLabel?, createdAt }
 // Everything read from the store is untrusted: it reaches the DOM through textContent, or, for
 // Markdown bodies, through DOMPurify into a shadow root (plain text when the libraries are missing).
@@ -303,7 +312,7 @@ function keepSelection() {
 function renderRail() {
   const rail = $('rail');
   rail.querySelectorAll('.project').forEach((n) => n.remove());
-  const tail = $('showArchived');
+  const tail = $('railFoot');
   const archived = state.tasks.filter((t) => t.archived === true).length;
   $('showArchived').hidden = archived === 0;
   $('showArchived').textContent = state.showArchived ? 'Hide archived' : `Show archived (${archived})`;
@@ -355,6 +364,7 @@ function renderDetail() {
   $('tStatus').textContent = (str(t.status) || 'draft') + (t.archived === true ? ' · archived' : '');
   $('tStatus').dataset.status = str(t.status);
   renderActions(t);
+  renderCycleLine();
   $('tProgress').textContent = progress(t);
   $('tUpdated').textContent = when(t.updatedAt) ? `Updated ${when(t.updatedAt)}` : '';
   $('tBlocked').textContent = str(t.blockedReason);
@@ -390,12 +400,24 @@ const ACTIONS = {
 };
 function renderActions(t) {
   const box = $('actions');
-  const key = `${t.id}|${str(t.status)}|${t.archived === true}`;
+  const running = cycle && cycle.taskId === t.id;
+  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${canRun}|${!!cycle}|${running}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.replaceChildren();
   $('actError').textContent = '';
   const list = t.archived === true ? [] : [...(ACTIONS[str(t.status)] || [])];
+  if (running) {
+    const stop = el('button', 'act', 'Stop cycle');
+    stop.type = 'button';
+    stop.addEventListener('click', () => stopCycle('stopped'));
+    box.append(stop);
+  } else if (canRun && !cycle && t.archived !== true && t.status === 'active') {
+    const run = el('button', 'act primary', 'Run cycle');
+    run.type = 'button';
+    run.addEventListener('click', () => runCycle(t.id));
+    box.append(run);
+  }
   list.push(t.archived === true ? ['Unarchive', { archived: false }, 'Unarchived'] : ['Archive', { archived: true }, 'Archived']);
   for (const [label, patch, verb, primary] of list) {
     const btn = el('button', primary ? 'act primary' : 'act', label);
@@ -413,6 +435,8 @@ async function act(taskId, patch, verb) {
   try {
     await db.doc(`tasks/${taskId}`).update({ ...patch, updatedAt: now });
     await db.collection('messages').add({ taskId, type: 'system', role: 'system', content: `${verb} by the owner from the board.`, createdAt: now });
+    // Pause is also the stop: a cycle running on this task is killed, as in Caretaker.
+    if (patch.status === 'paused' && cycle && cycle.taskId === taskId) stopCycle('paused');
   } catch (e) {
     $('actError').textContent = e && e.code === 'invalid_argument' ? 'You cannot change this board.' : 'Not saved. Try again.';
     buttons.forEach((b) => { b.disabled = false; });
@@ -482,6 +506,267 @@ $('composer').addEventListener('submit', async (ev) => {
   $('send').disabled = false;
 });
 
+
+// ---------- desktop app: installed as an app, the board runs the cycles itself.
+// One cycle is one headless `claude -p` process in the project's directory. The app is the only
+// writer: it hands the agent the task as text and writes back what the agent reports.
+let desktop = null;
+let canRun = false;
+let cycle = null; // { taskId, proc, startedAt, tools, result, model, why, timer }
+const STATUSES = ['pending', 'in_progress', 'done', 'skipped'];
+const MODES = ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'plan'];
+const DEFAULT_RUN_SECONDS = 900;
+const RESULT_SCHEMA = {
+  type: 'object',
+  required: ['handoff', 'status'],
+  properties: {
+    handoff: { type: 'string' },
+    status: { type: 'string', enum: ['active', 'done', 'blocked'] },
+    blockedReason: { type: 'string' },
+    checklist: { type: 'array', items: { type: 'object', required: ['id', 'status'], properties: { id: { type: 'string' }, status: { type: 'string', enum: STATUSES } } } },
+  },
+};
+const sq = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
+const until = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(() => ok(null), ms))]);
+const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+function cyclePrompt(task, messages) {
+  const items = (Array.isArray(task.checklist) ? task.checklist : []).filter(Boolean);
+  const notes = messages
+    .filter((m) => m.type === 'handoff' || m.type === 'chat')
+    .map((m) => `### ${m.role === 'user' ? 'Owner' : str(m.agentLabel) || 'Agent'} (${str(m.type)}, ${str(m.createdAt)})\n${str(m.content)}`)
+    .join('\n\n');
+  return [
+    `You are running one work cycle on task ${task.id}: ${str(task.title)}.`,
+    'You work in the current directory. What follows is everything you know: nothing else carries over from earlier cycles.',
+    `## Objective\n${str(task.objective) || '(none written)'}`,
+    `## Checklist\n${items.map((i) => `- [${str(i.id)}] (${str(i.status)}) ${str(i.text)}`).join('\n') || '(none)'}`,
+    `## Earlier handoff notes and the owner's messages, oldest first\n${notes || '(none yet)'}`,
+    "The owner's messages are instructions. Do the next stretch of work toward the objective, and verify what you finish.",
+    [
+      '## Your answer',
+      'handoff: Markdown for a reader with no memory of this cycle: what you did, what you verified and how, what is left, anything the next cycle must know.',
+      'checklist: the items whose status changed, by id ("in_progress", "done" only when verified, "skipped").',
+      'status: "done" only when the objective is met and verified; "blocked" with blockedReason when you cannot go on without the owner; otherwise "active".',
+    ].join('\n'),
+  ].join('\n\n');
+}
+
+function notify(title, body) {
+  if (!desktop) return;
+  const fallback = () => desktop.notification.show({ body: `${title}: ${body}`.slice(0, 300) }).catch(() => {});
+  try { desktop.childProcess.spawn('notify-send', ['-a', 'Caretaker tasks', title, body]).on('error', fallback); } catch { fallback(); }
+}
+
+async function runCycle(taskId) {
+  if (!canRun || cycle || !db) return;
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task || task.status !== 'active' || task.archived === true) return;
+  const project = state.projects.get(str(task.projectId)) || {};
+  $('actError').textContent = '';
+  if (!str(project.dir)) { $('actError').textContent = 'This project has no directory: ask the master session to set one.'; return; }
+  cycle = { taskId, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null };
+  renderDetail();
+  try {
+    if (!(await desktop.fs.exists(project.dir))) throw new Error(`The project directory does not exist: ${project.dir}`);
+    const snap = await db.collection('messages').where('taskId', '==', taskId).get();
+    const messages = snap.docs.map((d) => d.data() || {}).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)));
+    await db.doc(`tasks/${taskId}`).update({ cycleStartedAt: new Date().toISOString() });
+    const mode = MODES.includes(project.permissionMode) ? project.permissionMode : 'acceptEdits';
+    const model = /^[\w.\-\[\]]{1,80}$/.test(str(project.model)) ? ` --model ${project.model}` : '';
+    // ponytail: bash -lc for the login PATH, so Linux and macOS only; a cmd.exe line when Windows matters.
+    const line = `exec claude -p --output-format stream-json --verbose --no-session-persistence --permission-mode ${mode}${model} --json-schema ${sq(JSON.stringify(RESULT_SCHEMA))}`;
+    const proc = desktop.childProcess.spawn('bash', ['-lc', line], { cwd: project.dir });
+    cycle.proc = proc;
+    let buffer = '';
+    let errors = '';
+    proc.stdout.on('data', (chunk) => {
+      buffer += chunk;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const text of lines) {
+        let event = null;
+        try { event = JSON.parse(text); } catch { continue; }
+        if (!cycle || !event) continue;
+        if (event.type === 'system' && event.subtype === 'init') cycle.model = str(event.model);
+        if (event.type === 'assistant') cycle.tools += ((event.message && event.message.content) || []).filter((b) => b && b.type === 'tool_use').length;
+        if (event.type === 'result') cycle.result = event;
+      }
+    });
+    proc.stderr.on('data', (chunk) => { errors = (errors + chunk).slice(-2000); });
+    proc.on('error', (e) => finishCycle(String((e && e.message) || e)));
+    proc.on('exit', (code) => finishCycle(code === 0 || (cycle && cycle.result) ? '' : `claude exited with code ${code}. ${errors}`.trim()));
+    const seconds = Number(project.maxRunSeconds) > 0 ? Number(project.maxRunSeconds) : DEFAULT_RUN_SECONDS;
+    cycle.timer = setTimeout(() => stopCycle('timeout'), seconds * 1000);
+    await proc.stdin.write(cyclePrompt(task, messages));
+    await proc.stdin.end();
+  } catch (e) {
+    finishCycle(String((e && e.message) || e));
+  }
+  setTray();
+}
+
+function stopCycle(why) {
+  if (!cycle || cycle.why) return;
+  cycle.why = why;
+  if (cycle.proc) cycle.proc.kill('SIGTERM').catch(() => {});
+  else finishCycle('');
+}
+
+async function finishCycle(error) {
+  const done = cycle;
+  if (!done || done.finishing) return;
+  done.finishing = true;
+  clearTimeout(done.timer);
+  const out = (done.result && done.result.structured_output) || null;
+  const task = state.tasks.find((t) => t.id === done.taskId);
+  const now = new Date().toISOString();
+  let handoff = out && typeof out.handoff === 'string' ? out.handoff.trim() : '';
+  const tail = str(done.result && done.result.result).slice(-2000);
+  if (done.why === 'stopped' || done.why === 'paused') handoff = `Cycle stopped by the owner after ${clock(Date.now() - done.startedAt)}.${handoff ? `\n\n${handoff}` : ''}`;
+  else if (done.why === 'timeout') handoff = `Cycle stopped: it ran past its time budget (${clock(Date.now() - done.startedAt)}).`;
+  else if (error) handoff = `Cycle failed: ${error}`.slice(0, 4000);
+  else if (!handoff) handoff = `Cycle ended without a handoff note.${tail ? ` Last output: ${tail}` : ''}`;
+  const denials = (done.result && Array.isArray(done.result.permission_denials) ? done.result.permission_denials : []).length;
+  if (denials) handoff += `\n\n_${denials} tool call${denials === 1 ? ' was' : 's were'} denied by the project's permission mode._`;
+  const patch = { cycleStartedAt: '', updatedAt: now };
+  if (task && out && Array.isArray(out.checklist) && !done.why && !error) {
+    const changes = new Map(out.checklist.filter((c) => c && STATUSES.includes(c.status)).map((c) => [String(c.id), c.status]));
+    patch.checklist = (Array.isArray(task.checklist) ? task.checklist : []).map((i) => (i && changes.has(String(i.id)) ? { ...i, status: changes.get(String(i.id)) } : i));
+  }
+  // The task on the board is the truth: a status the owner changed while the cycle ran is left alone.
+  if (task && task.status === 'active' && out && !done.why && !error) {
+    if (out.status === 'done') patch.status = 'done';
+    if (out.status === 'blocked') { patch.status = 'blocked'; patch.blockedReason = str(out.blockedReason) || 'Blocked by the agent without a reason.'; }
+  }
+  const failed = !!error || done.why === 'timeout';
+  try {
+    await db.collection('messages').add({ taskId: done.taskId, type: failed ? 'system' : 'handoff', role: failed ? 'system' : 'assistant', agentLabel: `developer · ${done.model || 'claude'}`, content: handoff.slice(0, 100000), createdAt: now });
+    await db.doc(`tasks/${done.taskId}`).update(patch);
+  } catch (e) {
+    $('actError').textContent = `The cycle ended but its result was not saved (${(e && e.code) || 'error'}).`;
+  }
+  notify(`Task ${done.taskId}`, failed ? 'Cycle failed' : done.why ? 'Cycle stopped' : `Cycle ended: ${patch.status || 'active'}`);
+  cycle = null;
+  renderDetail();
+  setTray();
+}
+
+function renderCycleLine() {
+  const t = state.tasks.find((x) => x.id === state.selected);
+  let text = '';
+  if (cycle && t && cycle.taskId === t.id) text = `Cycle running · ${clock(Date.now() - cycle.startedAt)} · ${cycle.tools} tool call${cycle.tools === 1 ? '' : 's'}`;
+  else if (t && str(t.cycleStartedAt)) text = `Cycle running since ${when(t.cycleStartedAt)}`;
+  if ($('tCycle').textContent !== text) $('tCycle').textContent = text;
+}
+setInterval(renderCycleLine, 1000);
+
+// A cycle dies with the app's window, so a task still marked as running when the app starts was
+// interrupted: release it, once, when the first confirmed read arrives.
+let recovered = false;
+let confirmed = false; // a read the store has answered in full, not a cached copy
+async function releaseInterrupted() {
+  if (recovered || !confirmed || !canRun || cycle) return;
+  recovered = true;
+  const now = new Date().toISOString();
+  for (const t of state.tasks.filter((x) => str(x.cycleStartedAt))) {
+    try {
+      await db.doc(`tasks/${t.id}`).update({ cycleStartedAt: '' });
+      await db.collection('messages').add({ taskId: t.id, type: 'system', role: 'system', content: 'The cycle that was running was interrupted: the app was closed.', createdAt: now });
+    } catch { /* the next start tries again */ }
+  }
+}
+
+function appIcon(size, dot) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.fillStyle = '#12161c';
+  g.beginPath(); g.roundRect(0, 0, size, size, size * 0.22); g.fill();
+  const logo = $('logo');
+  if (logo.complete && logo.naturalWidth) {
+    const w = size * 0.8, h = w * (logo.naturalHeight / logo.naturalWidth);
+    g.drawImage(logo, (size - w) / 2, (size - h) / 2, w, h);
+  } else {
+    g.fillStyle = '#38bdf8'; g.font = `700 ${size * 0.6}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('C', size / 2, size / 2 + size * 0.04);
+  }
+  if (dot) { g.fillStyle = '#22c55e'; g.beginPath(); g.arc(size * 0.78, size * 0.22, size * 0.18, 0, 7); g.fill(); }
+  return c.toDataURL('image/png');
+}
+let traySig = '';
+async function setTray() {
+  if (!desktop || !desktop.tray) return;
+  const sig = cycle ? cycle.taskId : '';
+  if (sig === traySig) return;
+  const menu = [
+    { label: 'Open Caretaker tasks', click: () => desktop.window.show().catch(() => {}) },
+    { type: 'separator' },
+    cycle ? { label: `Cycle running on ${cycle.taskId}`, enabled: false } : { label: 'No cycle running', enabled: false },
+    ...(cycle ? [{ label: 'Stop cycle', click: () => stopCycle('stopped') }] : []),
+  ];
+  try {
+    await desktop.tray.set({ icon: appIcon(64, !!cycle), iconIsTemplate: false, toolTip: cycle ? `Cycle running on ${cycle.taskId}` : 'Caretaker tasks', menu });
+    traySig = sig;
+  } catch { /* no tray on this system: the window stays the only way in */ }
+}
+
+function appBar(text, label, onClick) {
+  $('appBar').hidden = !text;
+  $('appText').textContent = text || '';
+  $('appBtn').hidden = !label;
+  $('appBtn').textContent = label || '';
+  $('appBtn').onclick = onClick || null;
+}
+async function enableApp() {
+  const perms = await desktop.permissions.state().catch(() => ({}));
+  const access = perms['full-access'];
+  if (access === 'granted') {
+    canRun = true;
+    appBar('');
+    $('hideBtn').hidden = false;
+    renderDetail();
+    setTray();
+    releaseInterrupted();
+    return;
+  }
+  if (access === 'prompt') {
+    appBar('To run cycles, this app starts Claude Code in your project folders and shows a tray icon.', 'Allow', async () => {
+      await desktop.permissions.request().catch(() => {});
+      enableApp();
+    });
+  } else if (access === 'denied') {
+    appBar('Running cycles is turned off for this app.', 'Permissions…', async () => {
+      await desktop.permissions.manage().catch(() => {});
+      enableApp();
+    });
+  } else {
+    appBar('Cycles cannot run in this window. The board still works.');
+  }
+}
+async function startDesktop() {
+  desktop = await until(window.claude ? window.claude.use('desktop') : null, 70000);
+  if (!desktop) return;
+  if (!desktop.fs) {
+    const install = desktop.install;
+    const st = install ? await install.state().catch(() => 'unavailable') : 'unavailable';
+    const open = st === 'installed' && install.open;
+    if (open || st === 'available') {
+      appBar(open ? 'Cycles run from the installed app.' : 'Install this board as an app to run cycles from it.', open ? 'Open app' : 'Install as app',
+        () => install[open ? 'open' : 'request']().catch(() => {}));
+    }
+    desktop = null;
+    return;
+  }
+  const setIcon = () => desktop.app.dock.setIcon(appIcon(256, false)).catch(() => {});
+  if ($('logo').complete) setIcon(); else $('logo').addEventListener('load', setIcon);
+  // Always the same options: different ones rebuild the window and reload the page.
+  desktop.window.setOptions({ width: 1180, height: 780, minWidth: 720, minHeight: 480 }).catch(() => {});
+  $('hideBtn').addEventListener('click', () => desktop.window.hide().catch(() => {}));
+  enableApp();
+}
+startDesktop();
+
 $('showArchived').addEventListener('click', () => {
   state.showArchived = !state.showArchived;
   renderRail();
@@ -498,8 +783,8 @@ $('showArchived').addEventListener('click', () => {
     renderRail();
   }, fail);
   db.collection('tasks').onSnapshot((snap) => {
-    if (!snap.metadata.fromCache) { clearTimeout(slow); setNet('Live'); }
     state.tasks = snap.docs.map((d) => ({ ...(d.data() || {}), id: d.id }));
+    if (!snap.metadata.fromCache) { clearTimeout(slow); setNet('Live'); confirmed = true; releaseInterrupted(); }
     renderRail();
     renderDetail();
     keepSelection();

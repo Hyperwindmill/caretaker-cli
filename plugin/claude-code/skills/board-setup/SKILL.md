@@ -29,18 +29,24 @@ session's absolute working directory:
    disk, each file's absolute path served under its own name (`index.html`,
    `logo.png`). Only when no such tool exists, read `index.html` and publish
    its content unchanged: the page then shows its name without the logo.
-3. Declare the database on the new artifact: capabilities `{"db": {}}`. Read
-   the stored declaration first if the tool asks for the live version.
+3. Declare the capabilities on the new artifact: `{"db": {}, "desktop": {}}`.
+   Read the stored declaration first if the tool asks for the live version.
 4. Write the entry for the current working directory into `boards.json`
    (create the folder and the file when missing, keep the other entries).
-5. Give the user the url. The board starts empty and private to them.
+5. Give the user the url. The board starts empty and private to them. Tell
+   them the board also installs as a desktop app ("Install as app" in the
+   artifact's menu, in the Claude desktop app): installed, it keeps a tray
+   icon and runs the work cycles itself.
 
 ## Update an existing board
 
 When the user asks to update the board to the version shipped with the plugin:
 read the entry, then republish the files of `board/` to that slug (base version
 from the artifact's current state). The data is kept: it lives in the
-database, not in the page. Keep the declaration as it is.
+database, not in the page. If the stored declaration lacks `desktop`, declare
+`{"db": {}, "desktop": {}}` first, then republish. Warn the user before you
+republish: a new version reloads the installed app, which stops a cycle that is
+running, and the app asks for its permissions again.
 
 ## Rules
 

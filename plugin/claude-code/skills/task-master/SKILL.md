@@ -30,6 +30,12 @@ Timestamps are ISO 8601 UTC strings. Take them from the system clock
 { "name": "Billing service", "dir": "/abs/path/to/repo", "nextTaskSeq": 1 }
 ```
 
+Optional, read by the installed app when it runs a cycle: `permissionMode`
+(the Claude Code permission mode of the cycle: `acceptEdits` when unset, which
+lets the agent edit files but not run shell commands; `bypassPermissions` lets
+it run anything and is the owner's choice to make, never yours), `model`, and
+`maxRunSeconds` (the cycle's time budget, 900 when unset).
+
 The slug is lowercase letters, digits and hyphens, chosen by the user and never
 changed. `dir` is where the project's cycles work.
 
@@ -47,6 +53,8 @@ changed. `dir` is where the project's cycles work.
 
 - `status`: `draft`, `active`, `paused`, `blocked`, `done`. A blocked task also
   carries `blockedReason`.
+- `cycleStartedAt`: set (a timestamp) while the installed app runs a cycle on
+  the task, empty otherwise. Only the app writes it.
 - `archived: true` hides a task from the board's list and from every "next
   task" choice. It is independent of `status`.
 - The owner changes a task from the board too: the page's Activate, Pause,
@@ -79,7 +87,16 @@ changed. `dir` is where the project's cycles work.
 
 ## Running a cycle
 
-A cycle is one subagent doing one stretch of work on one task.
+A cycle is one stretch of work on one task, by an agent that starts with no
+memory. There are two ways to run one, and they never overlap:
+
+- **The installed app** runs it when the owner presses Run cycle on the board:
+  a headless Claude Code process in the project's directory. The app writes
+  the handoff, the checklist and the status itself. Nothing for you to do.
+- **You** run it in a subagent, as below, when the owner asks you to.
+
+Before you run one, read the task: if `cycleStartedAt` is set, the app is
+already working on it. Do not start a second cycle; tell the owner.
 
 1. Read the task. Run it only when it is `active` and not archived. A `draft` or `paused` task
    needs the user to activate it; a `blocked` one needs them to unblock it.

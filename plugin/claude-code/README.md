@@ -54,6 +54,15 @@ language; the skills match on what you ask.
    progress and the first line of the handoff. If a cycle leaves no handoff,
    the master writes one itself.
 
+**As a desktop app.** In the Claude desktop app the board installs as an app
+("Install as app" in the artifact's menu). Installed, and once you allow it, it
+keeps a tray icon and runs cycles itself: Run cycle on an active task starts a
+headless `claude -p` in the project's directory, Stop cycle (or Pause) ends it,
+and the app writes the handoff, the checklist and the status. A cycle lives
+only while the app is open. By default it runs with the `acceptEdits`
+permission mode, which lets the agent edit files but not run shell commands;
+set `permissionMode` on the project to change that. Linux and macOS only.
+
 Task statuses are `draft`, `active`, `paused`, `blocked` and `done`. The master
 never marks a task `done` just because the checklist is full: only a cycle or
 you can complete it. You can also post a message to a task; it reaches the agent
