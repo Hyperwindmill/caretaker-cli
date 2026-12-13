@@ -412,3 +412,8 @@ test('the queue skips what cannot start now', () => {
   assert.equal(pick([{ taskId: 'p-1', dir: '/plain' }, { taskId: 'a-1', dir: '/wt/a-1' }], 2), undefined); // full
   assert.equal(pick([{ taskId: 'p-1', dir: '/plain' }, { taskId: 'a-1', dir: '/wt/a-1' }, { taskId: 'a-2', dir: '/repo' }], 6), undefined);
 });
+
+test('the clock never folds minutes into hours', () => {
+  assert.equal(clock(3600000), '60:00');
+  assert.equal(clock(6005000), '100:05'); // 100 minutes and 5 seconds
+});
