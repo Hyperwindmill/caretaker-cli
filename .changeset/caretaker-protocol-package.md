@@ -1,5 +1,5 @@
 ---
-'@hyperwindmill/caretaker-protocol': major
+'@hyperwindmill/caretaker-protocol': minor
 ---
 
 First release of `@hyperwindmill/caretaker-protocol` (MIT, no dependencies): the remote orchestration protocol v1 (envelope, register and poll types, `parseMessage`, `needsApproval`, endpoint rules), the OpenAPI description of Caretaker's project and task routes with `isDocumentedRoute`, and the task statuses and phase rules (`activationPhase`, `completionPhase`, `reviewTransition`, `parseReviewVerdict`, the transition table). Caretaker and its `caretaker-tasks` board now take all of these from it instead of keeping copies.
