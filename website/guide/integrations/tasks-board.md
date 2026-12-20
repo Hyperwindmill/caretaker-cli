@@ -69,9 +69,70 @@ To try it, run `caretaker-cli orchestrator-demo` as described in [remote orchest
 
 ## Work a project from a Claude Project
 
-A board project can be worked by a Claude Project instead of the desktop app. Tick **Worked on by a Claude Project** in the project form: the app then starts nothing for that project's tasks, by Run or by Auto-run, and each task offers its brief to copy instead.
+A board project can be worked by a Claude Project instead of the desktop app: the project's coordinator runs every cycle as a thread of the project, in the cloud or on your computer through Remote Control, and writes the result on the board as the app would. The board stays the record: you read and edit the same tasks, the same checklists and the same thread of notes, whoever does the work.
 
-In the Claude Project, ask the coordinator to use the plugin's `project-coordinator` skill on the board. It writes the project's brief once (board, repository, phases, the planner, developer and reviewer prompts, and the rules a cycle thread follows), then runs every plan, develop and review cycle as a project thread told its role, with the same phase rules as the app. Threads push the task's branch and open a draft pull request; merging is yours. The coordinator moves only when woken, by you or by a scheduled task of the project.
+Use it when you want the work to happen without the board's window open, or when the tasks belong to a repository that the Claude Project already works on.
+
+### On the board
+
+Open the project on the Projects screen and tick **Worked on by a Claude Project**. From then on the installed app starts nothing for that project's tasks:
+
+- no Run, no Auto-run and no chained cycle, whatever the queue settings;
+- no worktree, branch, container or bootstrap: the project's threads work in clones of their own;
+- the folder may be left empty.
+
+Everything else still works: you create, edit, activate, pause and archive tasks as before. In place of Run each task offers **Copy brief for the project**, what a cycle of the task's role would be told, to paste into a thread by hand.
+
+::: tip Older boards
+The flag is read by the board's page. Update the board to the page shipped with the plugin before you rely on it: a board that does not know the flag, with Auto-run on, would run these tasks itself.
+:::
+
+### In the Claude Project
+
+Ask the project's coordinator to use the plugin's `project-coordinator` skill on the board (give it the board's link). If it cannot load the skill from the marketplace, point it at the skill's [`SKILL.md`](https://github.com/Hyperwindmill/caretaker-cli/blob/main/plugin/claude-code/skills/project-coordinator/SKILL.md) on GitHub.
+
+Once, it sets the project up:
+
+1. **Marks the board project** with the flag, and records the https address of the repository its cloud threads clone. A project's folder is a path on your computer, which a cloud thread cannot reach.
+2. **Takes a prompt per role** from the agents the board project names for planner, developer and reviewer, or else from the plugin's three suggested agents.
+3. **Writes the project's brief**: the board, the repository and its default branch, the phases (planning and review on, SDD off unless the project says otherwise), the three role prompts and the rules a cycle thread follows. It goes in the project's instructions, where every thread reads it; if the coordinator cannot write them, it shows you the brief to paste in the project settings and keeps a copy in the project's memory meanwhile.
+
+### How a cycle runs
+
+The task's status picks the role, as in the app: `planning` the planner, `active` the developer, `reviewing` the reviewer. For each cycle the coordinator:
+
+1. marks the task as running (so no second thread starts on it) and opens a thread titled `<task id> · <role>`, told its role in its first line ("You have the role of reviewer");
+2. leaves the thread to read the task from the board itself, do its work and write its own `plan`, `handoff` or `review` message and the checklist;
+3. when the thread ends, decides the next status from what it left on the board, with the app's phase rules: a plan moves the task to development, a finished developer to review, anything but an explicit pass from the reviewer reopens it, the third request for changes blocks it, and twelve cycles in a row without finishing block it too;
+4. records every status it changes as a `system` message on the task, so the board shows who did what, and starts the next cycle in a new thread.
+
+At most two cycle threads run at once. Each cycle starts with no memory of the previous one: the board is all it knows.
+
+The developer works on the branch `caretaker/task-<id>`, pushes it at the end of every cycle and opens a draft pull request on the first push; its address appears on the task. Merging it is yours.
+
+| Who | Writes |
+| --- | --- |
+| The coordinator | a task's status and block reason, which cycle is running, new tasks, `system` notes |
+| A cycle thread | its one message, the checklist, the task's branch and pull request |
+| You | anything, from the board or by asking the coordinator |
+| The installed app | nothing on these tasks |
+
+If you pause or change a task on the board while its thread works, the coordinator sees it when the thread ends and leaves your status alone. To stop a thread at once, ask the coordinator to pause the task.
+
+### Waking the coordinator
+
+The coordinator moves only when woken. Activating a task on the board wakes nobody. Two ways:
+
+- **Ask it**: write "run the board" in the project chat.
+- **A scheduled task** of the Claude Project that reads the board and, when a task is waiting, messages the coordinator. It spends usage at every run, so pick its interval accordingly.
+
+A finished thread wakes the coordinator on its own, so one wake carries a task through all its cycles.
+
+### Limits
+
+- The phases are instructions to the threads, not the app's state machine: a thread is told what it may change, not prevented from changing more.
+- A thread's model is the project's, not the role agent's: the brief notes each agent's model, and the coordinator switches a thread's model only where its tools allow.
+- Git isolation is the branch and its pull request; there is no worktree or Docker container per task, and no bootstrap or teardown commands.
 
 ## More
 
