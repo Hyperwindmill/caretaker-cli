@@ -71,7 +71,18 @@ To try it, run `caretaker-cli orchestrator-demo` as described in [remote orchest
 
 A board project can be worked by a Claude Project instead of the desktop app. Tick **Worked on by a Claude Project** in the project form: the app then starts nothing for that project's tasks, by Run or by Auto-run, and each task offers its brief to copy instead.
 
-The coordinator runs in the cloud, where the plugins installed on your computer do not exist. First, in a session on your computer, ask Claude to set up caretaker-tasks for a Claude Project: the `project-setup` skill builds a small plugin, `caretaker-tasks-coordinator`, with only the coordinator's skill, and saves it to your claude.ai account after asking you. Run it again after each update of the plugin. Then, in the Claude Project, ask the coordinator to use the `project-coordinator` skill on the board. It writes the project's brief once (board, repository, phases, the planner, developer and reviewer prompts, and the rules a cycle thread follows), then runs every plan, develop and review cycle as a project thread told its role, with the same phase rules as the app. Threads push the task's branch and open a draft pull request; merging is yours. The coordinator moves only when woken, by you or by a scheduled task of the project.
+The project's coordinator and its threads run in the cloud, where the plugins installed on your computer do not exist. So the setup has one step on your computer and the rest in the Claude Project:
+
+1. **On your computer**, in a Claude session with the plugin installed, ask Claude to set up caretaker-tasks for a Claude Project. The `project-setup` skill builds a small plugin, `caretaker-tasks-coordinator`, that holds only the coordinator's skill and the suggested role prompts, and saves it to your claude.ai account. It asks you before anything is sent.
+2. **On the board**, tick **Worked on by a Claude Project** on the project, as above.
+3. **In the Claude Project**, ask the coordinator to use the `project-coordinator` skill on the board. Once, it records the repository its threads clone and writes the project's brief: the board, the repository, the phases, the planner, developer and reviewer prompts, and the rules a cycle thread follows.
+
+From then on the coordinator runs every plan, develop and review cycle as a project thread told its role, with the same phase rules as the app. Threads push the task's branch and open a draft pull request; merging is yours.
+
+Two things to know:
+
+- The coordinator moves only when woken, by you ("run the board") or by a scheduled task of the project. Activating a task on the board wakes nobody.
+- The copy on your account does not follow the installed plugin. After each update of the plugin, repeat step 1.
 
 ## More
 
