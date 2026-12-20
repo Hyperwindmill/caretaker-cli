@@ -252,8 +252,14 @@ starts nothing for it (`isClaudeProject` and `runBlock` in `rules.js`, so Run,
 the queue and the chain refuse its tasks before any worktree, container or
 bootstrap), and the task offers its brief to copy (`projectBrief`, the role's
 `cyclePrompt` without this computer's worktree, container or permission mode).
-The coordinator's side, writing the board's documents from the project, is its
-own skill.
+The coordinator's side is the `project-coordinator` skill: the project's
+brief and role prompts, one thread per cycle told its role, the coordinator as
+the only writer of a task's status (`cycleThread`, `cycleChain`), the phase
+rules of `cycleOutcome` restated as instructions. Built on 2026-12-20 after a
+trial in which a project thread wrote a task from `draft` to `done` by hand.
+To see: a coordinator setting up the brief, and one task through plan, develop
+and review in threads; whether a coordinator loads the plugin's skill. To
+decide: whether the board shows a task's `cycleThread` and `pullRequestUrl`.
 
 ## Nice to have
 

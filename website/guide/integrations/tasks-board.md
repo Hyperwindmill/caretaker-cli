@@ -67,6 +67,12 @@ The routes are caretaker's project and task routes. The board registers with car
 
 To try it, run `caretaker-cli orchestrator-demo` as described in [remote orchestration](./orchestration#try-it-locally) and point the Remote screen at it.
 
+## Work a project from a Claude Project
+
+A board project can be worked by a Claude Project instead of the desktop app. Tick **Worked on by a Claude Project** in the project form: the app then starts nothing for that project's tasks, by Run or by Auto-run, and each task offers its brief to copy instead.
+
+In the Claude Project, ask the coordinator to use the plugin's `project-coordinator` skill on the board. It writes the project's brief once (board, repository, phases, the planner, developer and reviewer prompts, and the rules a cycle thread follows), then runs every plan, develop and review cycle as a project thread told its role, with the same phase rules as the app. Threads push the task's branch and open a draft pull request; merging is yours. The coordinator moves only when woken, by you or by a scheduled task of the project.
+
 ## More
 
 The plugin's [README](https://github.com/Hyperwindmill/caretaker-cli/tree/main/plugin/claude-code) has the full reference: every project setting, the data model, and what is planned next.
