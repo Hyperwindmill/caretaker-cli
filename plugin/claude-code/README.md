@@ -10,6 +10,8 @@ The plugin has two skills:
   private artifact and records which board belongs to the master session.
 - `task-master` holds the board's data model and the cycle procedure: adding
   projects, creating and changing tasks, and running cycles.
+- `project-coordinator` lets a Claude Project's coordinator work a board
+  project in the app's place, running each cycle in a thread of the project.
 
 ## Install
 
@@ -209,6 +211,24 @@ bootstrap, since the project's threads work in clones of their own. The board
 still shows and edits everything. In place of Run a task offers **Copy brief
 for the project**: what a cycle of the task's role would be told, to paste into
 a thread of the Claude Project. The directory may be left empty.
+
+The Claude Project's side is the `project-coordinator` skill. Ask the
+project's coordinator to use it on the board: once, it marks the board project,
+records the repository its cloud threads clone (`repository`), takes each
+role's prompt from the project's agents (or the three suggested agents), and
+writes the project's brief: the board, the repository, the phases, the role
+prompts and the rules a cycle thread follows. Then, whenever it is woken (by
+you, or by a scheduled task of the project), it runs each cycle as a thread
+told its role ("You have the role of reviewer"), applies the app's phase rules
+(plan, develop, review, the third request for changes blocks, at most 12
+cycles in a row) and records each status change as a `system` message. A
+thread writes its own `plan`, `handoff` or `review` message and the checklist,
+works on the branch `caretaker/task-<id>`, pushes it every cycle and opens a
+draft pull request; merging it is yours. The phases there are instructions,
+not the app's state machine; nothing wakes the coordinator when you activate a
+task on the board; and whether a coordinator loads a skill from this
+marketplace has not been checked (if not, point it at the skill's `SKILL.md`
+on GitHub).
 
 Settings and limits:
 
