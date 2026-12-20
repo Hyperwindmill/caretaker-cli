@@ -4,7 +4,7 @@ A task manager for autonomous work in Claude. A master session keeps tasks,
 checklists and handoff notes on a board artifact and runs each work cycle in a
 subagent.
 
-The plugin has two skills:
+The plugin has four skills:
 
 - `board-setup` publishes the board, a page plus a document database, as a
   private artifact and records which board belongs to the master session.
@@ -12,6 +12,8 @@ The plugin has two skills:
   projects, creating and changing tasks, and running cycles.
 - `project-coordinator` lets a Claude Project's coordinator work a board
   project in the app's place, running each cycle in a thread of the project.
+- `project-setup` saves that one skill to your claude.ai account, where a
+  Claude Project's coordinator can load it.
 
 ## Install
 
@@ -212,7 +214,13 @@ still shows and edits everything. In place of Run a task offers **Copy brief
 for the project**: what a cycle of the task's role would be told, to paste into
 a thread of the Claude Project. The directory may be left empty.
 
-The Claude Project's side is the `project-coordinator` skill. Ask the
+The Claude Project's side is the `project-coordinator` skill. The coordinator
+runs in the cloud, where the plugins installed on your computer do not exist:
+first, in a session on your computer, ask Claude to set up caretaker-tasks for
+a Claude Project (the `project-setup` skill). It builds a small plugin,
+`caretaker-tasks-coordinator`, holding only that skill and the suggested role
+prompts, from the installed plugin, and saves it to your claude.ai account
+after asking you. Do it again after each update of the plugin. Then ask the
 project's coordinator to use it on the board: once, it marks the board project,
 records the repository its cloud threads clone (`repository`), takes each
 role's prompt from the project's agents (or the three suggested agents), and
