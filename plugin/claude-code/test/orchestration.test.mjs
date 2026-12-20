@@ -8,9 +8,10 @@ import {
   parseMessage, needsApproval, isDocumentedRoute, recoverLedger, trimLedger, summarizeLedger, LEDGER_SIZE,
   createClient, createLoop, EARLY_POLL_MS, handle, buildChecklist, parsePaging, MAX_MESSAGE_CHARS,
 } from '../skills/board-setup/board/orchestration-rules.js';
-import openapi from '../skills/board-setup/board/openapi.js';
+import { openApiDocument } from '../skills/board-setup/board/openapi.js';
 
-const documented = (method, pathname) => isDocumentedRoute(openapi.paths, method, pathname);
+const openapi = openApiDocument('0.0.0');
+const documented = (method, pathname) => isDocumentedRoute(method, pathname);
 
 // ---------- fakes
 // A store shaped like the board's database.
@@ -75,9 +76,9 @@ const post = (id, path = '/api/tasks/web-1/status') => ({ id, method: 'POST', pa
 
 // ---------- the settings and the protocol's small rules
 test('endpoint: https anywhere, http on loopback only, never with credentials', () => {
-  assert.equal(validateEndpoint('https://planner.example/base'), '');
-  assert.equal(validateEndpoint('http://127.0.0.1:4000'), '');
-  assert.equal(validateEndpoint('http://localhost:4000'), '');
+  assert.equal(validateEndpoint('https://planner.example/base'), null);
+  assert.equal(validateEndpoint('http://127.0.0.1:4000'), null);
+  assert.equal(validateEndpoint('http://localhost:4000'), null);
   assert.match(validateEndpoint('http://planner.example'), /Only https/);
   assert.match(validateEndpoint('https://me:pw@planner.example'), /credentials/);
   assert.match(validateEndpoint('ftp://planner.example'), /Only https/);

@@ -3,7 +3,7 @@
   "version": "0.47.0",
   "type": "module",
   "description": "Caretaker — in-process agent harness, TUI, file-based state.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "author": "Hyperwindmill <hyperwindmill@gmail.com>",
   "homepage": "https://github.com/Hyperwindmill/caretaker-cli/tree/main/packages/cli",
   "repository": {
@@ -107,6 +107,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.1.0",
     "@hono/node-server": "^2.1.5",
+    "@hyperwindmill/caretaker-protocol": "workspace:^",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@morphql/store": "^0.1.46",
     "commander": "^15.0.0",

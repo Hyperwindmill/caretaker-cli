@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@hyperwindmill/caretaker-cli"><img src="https://img.shields.io/npm/v/@hyperwindmill/caretaker-cli?color=1FA3E5&label=npm" alt="npm version" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--MIT-blue" alt="license" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="license" /></a>
 </p>
 
 # caretaker
@@ -74,7 +74,7 @@ Package manager: **pnpm** (≥10). The repo is a pnpm workspaces monorepo; `npm 
 
 ## Layout
 
-pnpm workspaces monorepo, five packages plus the documentation site (`website/`):
+pnpm workspaces monorepo, six packages plus the documentation site (`website/`):
 
 ```
 packages/cli/                the Caretaker CLI/TUI, headless `run`, and the Hono web server.
@@ -101,6 +101,7 @@ packages/webview-ui/         shared React webview (used by both the web server a
 packages/vscode-extension/   VSCode sidebar — embeds caretaker-cli as an ESM library
 packages/desktop/            Electron wrapper that forks the web server (caretaker-desktop)
 packages/types/              shared TypeScript definitions (caretaker-types)
+packages/protocol/           orchestration protocol, task API description and phase rules (@hyperwindmill/caretaker-protocol, MIT)
 ```
 
 ## Contributing
@@ -113,7 +114,7 @@ For the security model, non-goals, and how to report a vulnerability, see [SECUR
 
 ## License
 
-[FSL-1.1-MIT](LICENSE) — the Functional Source License: the source is public and you may use, modify, and self-host it, but you may not use it to build a competing product or service. Two years after each release, that version converts to the MIT License. See [LICENSE](LICENSE) for the exact terms.
+[MIT](LICENSE). Releases up to 0.47.0 were published under FSL-1.1-MIT, which still applies to those versions as published.
 
 ## Status
 

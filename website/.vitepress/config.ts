@@ -96,7 +96,7 @@ export default defineConfig({
     },
     footer: {
       message:
-        'Released under the FSL-1.1-MIT license.<br>' +
+        'Released under the MIT license.<br>' +
         'Caretaker is an independent project, not affiliated with, endorsed or sponsored by Anthropic or any other company named on this site. ' +
         'Claude and Claude Code are trademarks of Anthropic, PBC; all other product names and brands are the property of their respective owners.',
     },

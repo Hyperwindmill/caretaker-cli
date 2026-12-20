@@ -1,6 +1,10 @@
 // The board's rules: who works on a task, what a cycle is told, what it leaves behind, which task
 // goes next. Pure: no DOM, no database, no desktop API, so Node runs them in the tests
 // (plugin/claude-code/test/). Everything that reaches these functions from the store is untrusted.
+// The task phase rules shared with Caretaker and with orchestrators come from phases.js, a byte
+// for byte copy of @hyperwindmill/caretaker-protocol's (scripts/sync-plugin-protocol.mjs).
+import { CHECKLIST_STATUSES, ROLES, MAX_REVIEW_ROUNDS, activationPhase, completionPhase, reviewTransition } from './phases.js';
+export { ROLES, MAX_REVIEW_ROUNDS };
 
 export const str = (v) => (typeof v === 'string' ? v : '');
 export const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -12,13 +16,11 @@ export function progress(task) {
   return open.length ? `${open.filter((i) => i.status === 'done').length}/${open.length} done` : '';
 }
 
-export const STATUSES = ['pending', 'in_progress', 'done', 'skipped'];
+export const STATUSES = CHECKLIST_STATUSES;
 export const MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions', 'dontAsk', 'plan'];
 // The modes in which a developer with no window to ask in can still run commands.
 const SHELL_MODES = ['auto', 'bypassPermissions'];
 export const DEFAULT_RUN_SECONDS = 900;
-export const ROLES = { planning: 'planner', active: 'developer', reviewing: 'reviewer' }; // who works on a task, by its status
-export const MAX_REVIEW_ROUNDS = 3;
 export const MAX_CHAIN = 12; // ponytail: a plain cap on cycles per Run; a no-progress check when tasks get long
 export const SCHEMAS = {
   planner: {
@@ -79,7 +81,7 @@ export function caretakerAgents(list) {
 // ---------- activation
 // As in Caretaker: a task with planning on and no plan yet starts in planning, not in active.
 export function activationStatus(project, messages) {
-  return project.planningEnabled !== false && !messages.some((m) => m.type === 'plan') ? 'planning' : 'active';
+  return activationPhase(project.planningEnabled !== false, messages.some((m) => m.type === 'plan'));
 }
 export const reviewRound = (messages) => messages.filter((m) => m.type === 'review').length + 1;
 
@@ -418,14 +420,15 @@ export function cycleOutcome(role, out, round, reviewOn, tail) {
   if (role === 'reviewer') {
     const review = text(out.review) || '(the reviewer wrote nothing)';
     // Fail-safe: anything but an explicit PASS asks for changes.
-    if (out.verdict === 'PASS') return { type: 'review', content: `**Review passed** (round ${round})\n\n${review}`, status: 'done' };
+    const next = reviewTransition(out.verdict === 'PASS' ? 'pass' : 'changes', round);
+    if (next === 'done') return { type: 'review', content: `**Review passed** (round ${round})\n\n${review}`, status: 'done' };
     const content = `**Changes requested** (round ${round} of ${MAX_REVIEW_ROUNDS})\n\n${review}`;
-    if (round >= MAX_REVIEW_ROUNDS) return { type: 'review', content, status: 'blocked', blockedReason: `The review asked for changes ${round} times. Unblock to grant one more attempt.` };
+    if (next === 'block') return { type: 'review', content, status: 'blocked', blockedReason: `The review asked for changes ${round} times. Unblock to grant one more attempt.` };
     return { type: 'review', content, status: 'active' };
   }
   if (!text(out.handoff)) return { type: 'system', content: `Cycle ended without a handoff note.${tail ? ` Last output: ${tail}` : ''}`, status: 'blocked', blockedReason: 'The developer left no handoff note.' };
   const content = text(out.handoff);
-  if (out.status === 'done') return { type: 'handoff', content, status: reviewOn ? 'reviewing' : 'done' };
+  if (out.status === 'done') return { type: 'handoff', content, status: completionPhase(!!reviewOn) };
   if (out.status === 'blocked') return { type: 'handoff', content, status: 'blocked', blockedReason: text(out.blockedReason) || 'Blocked by the agent without a reason.' };
   return { type: 'handoff', content, status: 'active' };
 }

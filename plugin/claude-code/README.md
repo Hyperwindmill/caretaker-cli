@@ -388,4 +388,4 @@ checked by hand: a new rule goes in `rules.js` with a test, and anything that
 needs the DOM, the database or the desktop API stays out of it. `ROADMAP.md`
 says where each planned phase plugs into these files.
 
-License: FSL-1.1-MIT, see the `LICENSE` file at the repository root.
+License: MIT, see the `LICENSE` file at the repository root.

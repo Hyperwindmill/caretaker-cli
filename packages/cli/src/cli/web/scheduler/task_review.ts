@@ -7,22 +7,15 @@ import { dockerDevAllowlist } from '../../../lib/docker.js';
 import { getTaskBridgeUrl, issueBridgeToken, revokeBridgeToken } from '../mcp_bridge.js';
 import { resolveCycleOutcome, type CycleRecorder } from './task_cycle.js';
 
-export const MAX_REVIEW_ROUNDS = 3;
-
-/**
- * What a review verdict does to the task. Rounds are counted from the `review`
- * message stream, so a task unblocked after exhausting them comes back at
- * round MAX+1: each manual unblock grants exactly one more round.
- */
-export function reviewTransition(verdict: 'pass' | 'changes', round: number): 'done' | 'reopen' | 'block' {
-  if (verdict === 'pass') return 'done';
-  return round < MAX_REVIEW_ROUNDS ? 'reopen' : 'block';
-}
-
-/** `2/3` within the automatic rounds, the bare number for one granted by an unblock. */
-export function reviewRoundLabel(round: number): string {
-  return round <= MAX_REVIEW_ROUNDS ? `${round}/${MAX_REVIEW_ROUNDS}` : String(round);
-}
+// The round rules and the verdict line are the task phase rules of
+// @hyperwindmill/caretaker-protocol, shared with the caretaker-tasks board.
+import { MAX_REVIEW_ROUNDS, parseReviewVerdict } from '@hyperwindmill/caretaker-protocol';
+export {
+  MAX_REVIEW_ROUNDS,
+  reviewTransition,
+  reviewRoundLabel,
+  parseReviewVerdict,
+} from '@hyperwindmill/caretaker-protocol';
 
 /** What the task owner wrote in the task thread (the GUI's task composer and
  *  `POST /api/tasks/:id/messages`): user-role `chat` messages. Agents always
@@ -68,14 +61,6 @@ ${
 End your response with EXACTLY ONE of these two lines, and nothing after it:
 REVIEW_RESULT: PASS
 REVIEW_RESULT: CHANGES_REQUESTED`;
-}
-
-export function parseReviewVerdict(text: string): 'pass' | 'changes' {
-  // Fail-safe: anything that is not an explicit trailing PASS counts as changes-requested.
-  const matches = text.match(/REVIEW_RESULT:\s*(PASS|CHANGES_REQUESTED)/gi);
-  if (!matches || matches.length === 0) return 'changes';
-  const last = matches[matches.length - 1]!.toUpperCase();
-  return /:\s*PASS/.test(last) ? 'pass' : 'changes';
 }
 
 export async function runDoneReview(opts: {

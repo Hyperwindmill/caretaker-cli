@@ -7,7 +7,7 @@ const LOGO_ANS = readFileSync(ANS_PATH, 'utf8');
 
 // Static banner (figlet "ANSI Shadow", MIT) embedded at authoring time.
 // This used to be ink-big-text at runtime, but that pulls in cfonts, which is
-// GPL-3.0 — not shippable inside the FSL-licensed Electron installers. A
+// GPL-3.0 — not shippable inside the MIT-licensed Electron installers. A
 // banner never changes; it does not need a rendering library in the prod tree.
 const WORDMARK = ` ██████╗ █████╗ ██████╗ ███████╗████████╗ █████╗ ██╗  ██╗███████╗██████╗
 ██╔════╝██╔══██╗██╔══██╗██╔════╝╚══██╔══╝██╔══██╗██║ ██╔╝██╔════╝██╔══██╗

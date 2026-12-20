@@ -1,17 +1,23 @@
 import { decrypt, encrypt } from '../../lib/encryption.js';
 import type { LedgerRecord, OrchestratorConfig, OrchestratorPolicy } from '../../store/orchestrator.js';
 import { sameHost } from './voice_proxy.js';
+import { validateEndpoint, clampPollSeconds } from '@hyperwindmill/caretaker-protocol';
 
-export const PROTOCOL_VERSION = 1;
-export const MAX_BODY_BYTES = 1_048_576;
+// The protocol itself (envelopes, endpoint rules) lives in @hyperwindmill/caretaker-protocol,
+// shared with the caretaker-tasks board and with orchestrators; this module keeps the ledger
+// and the settings, which are this executor's own.
+export {
+  PROTOCOL_VERSION,
+  MAX_BODY_BYTES,
+  validateEndpoint,
+  clampPollSeconds,
+  endpointUrl,
+  parseMessage,
+  needsApproval,
+} from '@hyperwindmill/caretaker-protocol';
+export type { RemoteMessage } from '@hyperwindmill/caretaker-protocol';
+
 export const LEDGER_SIZE = 500;
-
-export interface RemoteMessage {
-  id: string;
-  method: string;
-  path: string;
-  body?: unknown;
-}
 
 export interface ConfigInput {
   enabled: boolean;
@@ -34,109 +40,6 @@ export interface MessageSummary {
   delivered: boolean;
   /** Present on pending records only; any `repositoryToken` key is masked. */
   body?: unknown;
-}
-
-const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
-
-function isLoopbackHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1';
-}
-
-/**
- * Validates an orchestrator base URL: `https` anywhere, `http` only on loopback,
- * and never with embedded userinfo. Returns null when valid, or an error string.
- */
-export function validateEndpoint(endpoint: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    return 'Endpoint must be a valid URL.';
-  }
-  if (url.username || url.password) {
-    return 'Endpoint URL must not contain credentials.';
-  }
-  if (url.protocol === 'https:') return null;
-  if (url.protocol === 'http:') {
-    return isLoopbackHost(url.hostname)
-      ? null
-      : 'Only https:// endpoints are allowed (http:// is allowed only for localhost, 127.0.0.1, or [::1]).';
-  }
-  return 'Endpoint must use https:// (or http:// on loopback).';
-}
-
-/**
- * Clamps poll interval in seconds to 5..3600, defaulting to 15.
- */
-export function clampPollSeconds(value: unknown): number {
-  const n =
-    typeof value === 'number'
-      ? value
-      : typeof value === 'string' && value.trim() !== ''
-        ? Number(value)
-        : NaN;
-  if (!Number.isFinite(n)) return 15;
-  return Math.min(3600, Math.max(5, Math.round(n)));
-}
-
-/**
- * Builds `${endpoint without trailing slashes}/${call}`.
- */
-export function endpointUrl(endpoint: string, call: 'health' | 'register' | 'poll'): string {
-  return `${endpoint.replace(/\/+$/, '')}/${call}`;
-}
-
-/**
- * Parses and normalizes an incoming orchestrator message.
- * - `null`: no usable id (drop, not ledgered).
- * - `{ id, error }`: ledger a 400 result.
- * - `RemoteMessage`: `path` rewritten to normalized pathname + query.
- */
-export function parseMessage(raw: unknown): RemoteMessage | { id: string; error: string } | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.id !== 'string' || r.id.length === 0) return null;
-  const id = r.id;
-
-  if (typeof r.method !== 'string') {
-    return { id, error: 'Message method must be a string.' };
-  }
-  const method = r.method.toUpperCase();
-  if (!ALLOWED_METHODS.has(method)) {
-    return { id, error: `Unsupported HTTP method: ${method}` };
-  }
-
-  if (typeof r.path !== 'string' || !r.path.startsWith('/') || r.path.startsWith('//')) {
-    return { id, error: 'Message path must start with a single /.' };
-  }
-
-  let normalized: URL;
-  try {
-    normalized = new URL(r.path, 'http://x');
-  } catch {
-    return { id, error: 'Invalid message path.' };
-  }
-  if (normalized.origin !== 'http://x' || !normalized.pathname.startsWith('/')) {
-    return { id, error: 'Invalid message path.' };
-  }
-
-  const msg: RemoteMessage = {
-    id,
-    method,
-    path: `${normalized.pathname}${normalized.search}`,
-  };
-  if ('body' in r && r.body !== undefined) {
-    msg.body = r.body;
-  }
-  return msg;
-}
-
-/**
- * True when the policy requires manual approval for this HTTP method.
- */
-export function needsApproval(policy: OrchestratorPolicy, method: string): boolean {
-  return policy === 'approve' && method.toUpperCase() !== 'GET';
 }
 
 /**

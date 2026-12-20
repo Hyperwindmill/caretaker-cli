@@ -20,6 +20,6 @@ State (providers, agents, sessions, plugins, MCP, scheduler) lives under `~/.car
 
 ## License
 
-[FSL-1.1-MIT](./LICENSE) — Functional Source License, converts to MIT.
+[MIT](./LICENSE).
 
 Source, issues, and full docs: <https://github.com/Hyperwindmill/caretaker-cli>

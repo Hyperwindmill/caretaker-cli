@@ -1,7 +1,6 @@
 # Third-party notices
 
-Caretaker is distributed under the Functional Source License 1.1 (MIT Future
-License); see LICENSE. It redistributes the following third-party components,
+Caretaker is distributed under the MIT License; see LICENSE. It redistributes the following third-party components,
 whose own notices are reproduced as their licenses require.
 
 ## @ricky0123/vad-web — ISC License
