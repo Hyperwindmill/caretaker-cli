@@ -45,7 +45,10 @@ files), `planningEnabled` and `reviewEnabled` (both on unless
 in a task's new worktree, and before it removes one), and `dockerImage` (an
 image name, or the path of a Dockerfile starting with `./` or `/`: the app gives each task a container, kept in the task's
 `dockerContainer`, and runs those commands and a Caretaker agent's shell
-inside it). An
+inside it). `executor: "claude-project"` marks a project worked on by a Claude Project:
+the installed app runs no cycle for its tasks and makes no worktree for them
+(the project's own threads do the work and write the tasks here), and `dir`
+may be empty. An
 empty string or 0 in one of these means the same as unset: the board's form
 stores empty values. A project made before agents existed may carry `model`,
 `plannerModel` and `reviewerModel`: they apply to a role only while it has no
@@ -165,7 +168,9 @@ write one yourself.
 ## Running a cycle
 
 A cycle is one stretch of work on one task, by an agent that starts with no
-memory. There are two ways to run one, and they never overlap:
+memory. There are two ways to run one, and they never overlap. Neither applies
+to a task of a project whose `executor` is `"claude-project"`: its Claude
+Project does that work, so do not run a cycle on it.
 
 - **The installed app** runs it when the owner presses Run on the board: a
   headless process in the project's directory (Claude Code, or `caretaker-cli

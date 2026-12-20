@@ -2,7 +2,7 @@
 // and the small DOM and date helpers. No imports besides the rules, so it is always ready first.
 //
 // Data model (written by the master session and its cycle subagents, see the plugin's skills):
-//   projects/<slug>   { name, dir, nextTaskSeq, agentId?, plannerAgentId?, reviewerAgentId?, permissionMode?, planningEnabled?, reviewEnabled?, maxRunSeconds?, pushEnabled?, bootstrapCommands?: string[], teardownCommands?: string[] }
+//   projects/<slug>   { name, dir, nextTaskSeq, executor?: 'claude-project', agentId?, plannerAgentId?, reviewerAgentId?, permissionMode?, planningEnabled?, reviewEnabled?, maxRunSeconds?, pushEnabled?, bootstrapCommands?: string[], teardownCommands?: string[] }
 //                     (model?, plannerModel?, reviewerModel? from before agents: used while the project has no agent)
 //   agents/<id>       { name, runner: 'claude'|'caretaker', model, caretakerAgent, prompt, updatedAt }
 //   tasks/<slug>-<n>  { projectId, seq, title, objective, status, blockedReason?, archived?, cycleStartedAt?, branch?, worktreePath?, baseRef?, bootstrapped?, checklist: [{id, text, status}], createdAt, updatedAt }

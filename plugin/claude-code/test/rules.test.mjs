@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ROLES, MAX_CHAIN, MAX_REVIEW_ROUNDS, progress, clock, byCreated, activationStatus, reviewRound, extraModels, BASE_MODELS,
   cyclePrompt, cycleCommand as cycleArgv, startPlan, winArg, pickProgram, runSeconds, cycleOutcome, cycleEnd, nextTask, roleAgent,
-  maxCycles, busyNow, runBlock, holdDir,
+  maxCycles, busyNow, runBlock, holdDir, isClaudeProject, projectBrief, CLAUDE_PROJECT,
   parseAnswer, caretakerResult, caretakerAgents, plannedChecklist,
   dockerImage, containerName, containerPath, dockerRunArgs, dockerExecArgs, dockerBlock, dockerHookSettings, dockerAllowlist, DOCKER_HOOK_SCRIPT,
   slimEvent, transcriptItems, parseTranscript, toolSummary, transcriptPath, MAX_RESULT, OUTCOME_LABELS,
@@ -587,4 +587,36 @@ test('the task form: a checklist as text keeps the items whose line is unchanged
   assert.equal(nextSeq({ nextTaskSeq: 4 }, [{ seq: 7 }]), 8);
   assert.equal(nextSeq({}, []), 1);
   assert.deepEqual([cycleRunning({}, false), cycleRunning({ cycleStartedAt: 'T' }, false), cycleRunning({}, true)], [false, true, true]);
+});
+
+test('the board starts nothing for a project worked on by a Claude Project', () => {
+  const claude = { dir: '/repo', executor: CLAUDE_PROJECT };
+  const own = { dir: '/plain' };
+  assert.equal(isClaudeProject(claude), true);
+  assert.equal(isClaudeProject({ dir: '/repo', executor: '' }), false);
+  assert.equal(isClaudeProject(undefined), false);
+  // Run is refused whatever is free, and the queue (and so Auto-run and the chain) never takes it.
+  assert.match(runBlock({ id: 'c-1' }, claude, busyNow([], 3)), /Claude Project/);
+  const projects = new Map([['c', claude], ['p', own]]);
+  const tasks = [
+    { id: 'c-1', projectId: 'c', status: 'active', updatedAt: '2026-01-01' },
+    { id: 'c-2', projectId: 'c', status: 'planning', updatedAt: '2026-01-02' },
+    { id: 'p-1', projectId: 'p', status: 'active', updatedAt: '2026-01-03' },
+  ];
+  assert.equal((nextTask(tasks, projects, new Map(), new Set()) || {}).id, 'p-1');
+  assert.equal(nextTask(tasks.slice(0, 2), projects, new Map(), new Set()), undefined);
+});
+
+test("a Claude Project's brief is the role's cycle prompt, without this computer's setup", () => {
+  const project = { dir: '/repo', executor: CLAUDE_PROJECT, dockerImage: 'node:22', permissionMode: '' };
+  const task = { id: 'c-1', projectId: 'c', title: 'Fix it', objective: 'It works', status: 'reviewing', branch: 'caretaker/task-c-1-fix-it', baseRef: 'abc', worktreePath: '/wt', checklist: [{ id: 'c1', text: 'Step', status: 'done' }] };
+  const messages = [{ type: 'review', role: 'agent', content: 'Fix the test', createdAt: '2026-01-01' }];
+  const brief = projectBrief(task, messages, project);
+  assert.match(brief, /^Brief for task c-1 of the board's project c, for the reviewer\./);
+  assert.match(brief, /review round 2 of 3/);
+  assert.match(brief, /\[c1\] \(done\) Step/);
+  assert.match(brief, /Fix the test/);
+  // Nothing of this computer's worktree, container or permission mode.
+  assert.doesNotMatch(brief, /node:22|\/wt|abc\.\.HEAD|shell commands are refused/);
+  assert.match(projectBrief({ ...task, status: 'active' }, [], project), /for the developer\./);
 });

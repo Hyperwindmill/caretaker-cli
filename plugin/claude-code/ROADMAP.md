@@ -245,6 +245,16 @@ give two messages of a thread the same number.
   `scripts/sync-plugin-version.mjs` into `plugin.json` and into the board's
   `version.js`, which the board shows.
 
+## Projects worked on by a Claude Project (built)
+
+A project with `executor: "claude-project"` is the Claude Project's: the app
+starts nothing for it (`isClaudeProject` and `runBlock` in `rules.js`, so Run,
+the queue and the chain refuse its tasks before any worktree, container or
+bootstrap), and the task offers its brief to copy (`projectBrief`, the role's
+`cyclePrompt` without this computer's worktree, container or permission mode).
+The coordinator's side, writing the board's documents from the project, is its
+own skill.
+
 ## Nice to have
 
 - A Caretaker agent's cycle seen as it runs. Today `caretaker-cli run` prints

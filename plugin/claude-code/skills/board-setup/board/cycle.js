@@ -24,10 +24,11 @@ export async function runCycle(taskId, chain = 0, next = null) {
   const role = task && ROLES[task.status];
   if (!role || task.archived === true) return '';
   const project = state.projects.get(str(task.projectId)) || {};
-  if (!str(project.dir)) return 'This project has no directory: set one in the project form.';
-  if (app.discarding === taskId) return 'Its worktree is being discarded.';
+  // A Claude Project's task is refused here, before anything else: runBlock says why.
   const blocked = runBlock(task, project, busy());
   if (blocked) return blocked;
+  if (!str(project.dir)) return 'This project has no directory: set one in the project form.';
+  if (app.discarding === taskId) return 'Its worktree is being discarded.';
   const agent = roleAgent(role, project, state.agents);
   const cycle = { taskId, role, agentName: agent ? str(agent.name) : '', chain, startStatus: task.status, round: 1, reviewOn: project.reviewEnabled !== false, proc: null, startedAt: Date.now(), tools: 0, result: null, model: '', why: '', timer: null, sessionId: crypto.randomUUID(), events: [], saving: Promise.resolve(), dir: holdDir(task, project), worktree: '', gitFields: null, container: '' };
   app.cycles.set(taskId, cycle);
