@@ -170,7 +170,8 @@ write one yourself.
 A cycle is one stretch of work on one task, by an agent that starts with no
 memory. There are two ways to run one, and they never overlap. Neither applies
 to a task of a project whose `executor` is `"claude-project"`: its Claude
-Project does that work, so do not run a cycle on it.
+Project does that work (the `project-coordinator` skill), so do not run a
+cycle on it.
 
 - **The installed app** runs it when the owner presses Run on the board: a
   headless process in the project's directory (Claude Code, or `caretaker-cli
