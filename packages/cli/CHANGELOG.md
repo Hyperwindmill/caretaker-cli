@@ -1,5 +1,17 @@
 # caretaker-cli
 
+## 0.48.0
+
+### Minor Changes
+
+- edb5759: Caretaker is now released under the MIT license (previous releases, up to 0.47.0, were FSL-1.1-MIT). The orchestration protocol, the project and task API description and the task phase rules moved to the new `@hyperwindmill/caretaker-protocol` package, which the CLI and the `caretaker-tasks` board now use; behaviour is unchanged except that an orchestrator message under an unknown approval policy now waits for approval, as the board already did.
+
+### Patch Changes
+
+- 2d9cba1: caretaker-tasks plugin: a new `project-setup` skill gets the `project-coordinator` skill to a Claude Project's coordinator, whose cloud session has no locally installed plugin. Run on your computer, it builds a small `caretaker-tasks-coordinator` plugin from the installed one and saves it to your claude.ai account.
+- Updated dependencies [edb5759]
+  - @hyperwindmill/caretaker-protocol@1.0.0
+
 ## 0.47.0
 
 ### Minor Changes
