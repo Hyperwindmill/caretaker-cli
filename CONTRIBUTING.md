@@ -27,7 +27,7 @@ wires up the Husky git hooks via the `prepare` script.
 
 ## Repository layout
 
-Five packages, versioned together as one fixed group (see
+Six packages, versioned together as one fixed group (see
 [Changesets](#changesets-are-mandatory)):
 
 - `packages/cli/` — the Caretaker CLI/TUI, harness, store, plugins, MCP,
@@ -38,6 +38,8 @@ Five packages, versioned together as one fixed group (see
   an ESM library.
 - `packages/desktop/` — the Electron desktop shell (`caretaker-desktop`).
 - `packages/types/` — shared type definitions (`caretaker-types`).
+- `packages/protocol/` — `@hyperwindmill/caretaker-protocol`, the protocol and task
+  rules an executor and an orchestrator share, published to npm.
 
 `CLAUDE.md` at the repo root is the deepest reference for architecture and
 conventions — read it before touching the harness, tools, prompt assembly,
@@ -104,7 +106,7 @@ that matches your change:
 - **minor** — new, backward-compatible functionality.
 - **major** — breaking changes to a public surface.
 
-The five packages (`caretaker-cli`, `caretaker-desktop`, `caretaker-vscode`,
+The six packages (`caretaker-cli`, `caretaker-protocol`, `caretaker-desktop`, `caretaker-vscode`,
 `webview-ui`, `caretaker-types`) are a **fixed group** in `.changeset/config.json`:
 they always version and release together, so a bump to one bumps all of them to
 the same version. Write the changeset summary as a user-facing changelog entry,

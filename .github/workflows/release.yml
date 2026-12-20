@@ -139,8 +139,8 @@ jobs:
         run: pnpm build
 
       - name: Publish the protocol package to npm
-        # Versioned on its own by Changesets (not in the fixed group): published only when its
-        # version is not on npm yet. Before the CLI, which depends on it.
+        # In the fixed group, so it shares the CLI's version: published only when that version
+        # is not on npm yet. Before the CLI, which depends on it.
         run: |
           PKG=@hyperwindmill/caretaker-protocol
           VER=$(node -p "require('./packages/protocol/package.json').version")

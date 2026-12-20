@@ -1,6 +1,6 @@
 {
   "name": "@hyperwindmill/caretaker-protocol",
-  "version": "0.0.0",
+  "version": "0.48.0",
   "type": "module",
   "description": "Caretaker's remote orchestration protocol: message types, the task API description and the task phase rules, with no runtime dependencies.",
   "license": "MIT",
