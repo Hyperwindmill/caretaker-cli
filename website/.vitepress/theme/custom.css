@@ -59,14 +59,22 @@
   line-height: 1.3;
   font-weight: 700;
 }
-.home-callout-link {
-  display: inline-block;
+/* `.vp-doc a` would otherwise win: brand-coloured, underlined text on the brand background. */
+.vp-doc a.home-callout-link {
+  display: inline-flex;
+  align-items: center;
   margin: 4px 0 8px;
-  padding: 8px 18px;
+  padding: 0 20px;
+  height: 40px;
   border-radius: 20px;
   background: var(--vp-c-brand-3);
   color: var(--vp-c-white);
+  font-size: 15px;
   font-weight: 600;
+  line-height: 1;
   text-decoration: none;
 }
-.home-callout-link:hover { background: var(--vp-c-brand-2); }
+.vp-doc a.home-callout-link:hover {
+  background: var(--vp-c-brand-2);
+  color: var(--vp-c-white);
+}
