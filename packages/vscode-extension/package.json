@@ -6,7 +6,7 @@
   "private": true,
   "publisher": "Hyperwindmill",
   "author": "Hyperwindmill <hyperwindmill@gmail.com>",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "icon": "icon.png",
   "repository": {
     "type": "git",

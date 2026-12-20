@@ -148,6 +148,10 @@ Messages may only target Caretaker's documented project/task REST routes (plus `
 
 Everything else — including `/api/fs`, voice, settings, token management, and `/api/orchestrator` — is refused with `404` without touching the server.
 
+## Shared package
+
+The protocol's message types, the OpenAPI description of the allowed routes with its allowlist (`isDocumentedRoute`), and the task statuses and phase rules are published on npm as [`@hyperwindmill/caretaker-protocol`](https://www.npmjs.com/package/@hyperwindmill/caretaker-protocol) (MIT, no dependencies). Caretaker and the `caretaker-tasks` board both use it, so an orchestrator or another executor written against it decides the same way they do.
+
 ## Reference Implementation
 
 Caretaker ships an in-memory reference orchestrator implementing Protocol v1:

@@ -7,6 +7,7 @@ import { releaseTaskEnv } from '../../../cli/web/scheduler/task_teardown.js';
 import { runningTasks } from '../../../cli/web/scheduler/locks.js';
 import { resolveReviewEnabled, resolvePlanningEnabled, activationStatus } from '../../../cli/web/scheduler/task_roles.js';
 import { filterHandoffMessages } from '../../../cli/web/scheduler/task_cycle.js';
+import { completionPhase } from '@hyperwindmill/caretaker-protocol';
 
 function ok(data: Record<string, unknown> = {}): ToolResult {
   return { content: JSON.stringify({ ok: true, ...data }) };
@@ -284,7 +285,7 @@ export const completeTaskTool: Tool = {
     const config = await loadConfig();
     const project = (config.projects || []).find((p) => p.id === task.projectId);
     const reviewOn = resolveReviewEnabled(task, project);
-    task.status = task.worktreePath && reviewOn ? 'reviewing' : 'done';
+    task.status = completionPhase(!!task.worktreePath && reviewOn);
     task.lockedAt = null;
     task.updatedAt = new Date().toISOString();
 

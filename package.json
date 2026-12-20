@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "packageManager": "pnpm@11.15.0",
   "description": "Caretaker — a multi-surface AI agent harness: CLI/TUI, local web GUI, Electron desktop app, and VSCode sidebar.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "author": "Hyperwindmill <hyperwindmill@gmail.com>",
   "homepage": "https://github.com/Hyperwindmill/caretaker-cli",
   "repository": {
@@ -30,7 +30,7 @@
     "vscode:package": "pnpm build && pnpm -F caretaker-vscode package",
     "changeset": "changeset",
     "version-packages": "changeset version && node scripts/sync-plugin-version.mjs --commit",
-    "prepare": "husky && pnpm -F caretaker-types build"
+    "prepare": "husky && pnpm -F caretaker-types -F @hyperwindmill/caretaker-protocol build"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",

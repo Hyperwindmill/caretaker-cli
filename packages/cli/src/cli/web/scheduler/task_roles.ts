@@ -5,6 +5,7 @@ import { runQuery, Task, TaskMessage } from '../../../store/db.js';
 import type { AgentConfig, ProjectConfig } from '../../../types.js';
 import type { Tool, SubAgentLimits } from '../../../harness/tools/types.js';
 import { claudeCodeTaskExtras } from '../../../harness/claude_code_runner.js';
+import { activationPhase } from '@hyperwindmill/caretaker-protocol';
 
 export type TaskRole = 'planner' | 'developer' | 'reviewer';
 
@@ -84,9 +85,9 @@ export async function activationStatus(
   task: Task,
   project: ProjectConfig | undefined,
 ): Promise<'planning' | 'active'> {
-  if (!resolvePlanningEnabled(task, project)) return 'active';
+  if (!resolvePlanningEnabled(task, project)) return activationPhase(false, false);
   const messages = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as TaskMessage[];
-  return messages.some((m) => m.messageType === 'plan') ? 'active' : 'planning';
+  return activationPhase(true, messages.some((m) => m.messageType === 'plan'));
 }
 
 /** Builtins the planner must not have: everything that mutates the workspace.

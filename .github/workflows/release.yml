@@ -138,6 +138,19 @@ jobs:
       - name: Build workspace
         run: pnpm build
 
+      - name: Publish the protocol package to npm
+        # Versioned on its own by Changesets (not in the fixed group): published only when its
+        # version is not on npm yet. Before the CLI, which depends on it.
+        run: |
+          PKG=@hyperwindmill/caretaker-protocol
+          VER=$(node -p "require('./packages/protocol/package.json').version")
+          if npm view "$PKG@$VER" version >/dev/null 2>&1; then
+            echo "$PKG@$VER already published — skipping."
+          else
+            (cd packages/protocol && pnpm pack --pack-destination "$RUNNER_TEMP")
+            npm publish "$RUNNER_TEMP/hyperwindmill-caretaker-protocol-$VER.tgz" --provenance --access public
+          fi
+
       - name: Publish CLI to npm
         # Idempotent: skip if this version is already on npm (also safe on re-runs).
         # pnpm pack produces a clean tarball (workspace: specifiers resolved);
@@ -185,7 +198,7 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           : > release_notes.md
-          for pkg in cli desktop vscode-extension webview-ui types; do
+          for pkg in cli protocol desktop vscode-extension webview-ui types; do
             f="packages/$pkg/CHANGELOG.md"
             [ -f "$f" ] || continue
             section=$(awk -v ver="$VERSION" '$0 == "## " ver {flag=1; next} /^## / {flag=0} flag' "$f")

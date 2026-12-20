@@ -3,10 +3,13 @@
 // Caretaker instance would, and answers on the next poll. Pure: no DOM, no database, no process.
 // What touches the world comes in as `deps` / `io` (see orchestration.js), so everything here is
 // tested with fakes, as Caretaker's own orchestrator_core and orchestrator tests do.
+// The protocol itself (envelope.js, openapi.js) is @hyperwindmill/caretaker-protocol's, copied
+// here byte for byte by scripts/sync-plugin-protocol.mjs; re-exported for the board's other modules.
 import { str, activationStatus, dockerImage } from './rules.js';
+import { PROTOCOL_VERSION, MAX_BODY_BYTES, validateEndpoint, clampPollSeconds, endpointUrl, parseMessage, needsApproval } from './envelope.js';
+import { isDocumentedRoute } from './openapi.js';
+export { PROTOCOL_VERSION, MAX_BODY_BYTES, validateEndpoint, clampPollSeconds, endpointUrl, parseMessage, needsApproval, isDocumentedRoute };
 
-export const PROTOCOL_VERSION = 1;
-export const MAX_BODY_BYTES = 1_048_576;
 export const LEDGER_SIZE = 500;
 export const EARLY_POLL_MS = 250;
 export const MAX_MESSAGE_CHARS = 100000;
@@ -14,21 +17,6 @@ export const MAX_MESSAGE_CHARS = 100000;
 export const VERSION_SUFFIX = '-tasks';
 
 // ---------- the settings
-const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]', '::1'];
-// https anywhere, http on this computer only, never with a name and password in it. '' when valid.
-export function validateEndpoint(endpoint) {
-  let url;
-  try { url = new URL(endpoint); } catch { return 'The address must be a valid URL.'; }
-  if (url.username || url.password) return 'The address must not contain credentials.';
-  if (url.protocol === 'https:') return '';
-  if (url.protocol === 'http:' && LOOPBACK.includes(url.hostname.toLowerCase())) return '';
-  return 'Only https:// addresses are allowed (http:// only for localhost, 127.0.0.1 or [::1]).';
-}
-export function clampPollSeconds(value) {
-  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
-  return Number.isFinite(n) ? Math.min(3600, Math.max(5, Math.round(n))) : 15;
-}
-export const endpointUrl = (endpoint, call) => `${str(endpoint).replace(/\/+$/, '')}/${call}`;
 // Scheme, host and port: a changed path is the same server.
 export function sameHost(a, b) {
   try { return new URL(a).origin === new URL(b).origin; } catch { return false; }
@@ -71,35 +59,6 @@ export function curlConfig(url, token, body) {
 export function curlAnswer(output) {
   const m = /^([\s\S]*)\n(\d{3})$/.exec(str(output));
   return m ? { status: Number(m[2]), text: m[1] } : null;
-}
-
-// ---------- the messages
-const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-// null: no usable id (dropped). { id, error }: answered 400. Else the message, its path normalized.
-export function parseMessage(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.id !== 'string' || !raw.id) return null;
-  const id = raw.id;
-  if (typeof raw.method !== 'string') return { id, error: 'Message method must be a string.' };
-  const method = raw.method.toUpperCase();
-  if (!METHODS.includes(method)) return { id, error: `Unsupported HTTP method: ${method}` };
-  if (typeof raw.path !== 'string' || !raw.path.startsWith('/') || raw.path.startsWith('//')) return { id, error: 'Message path must start with a single /.' };
-  let url;
-  try { url = new URL(raw.path, 'http://x'); } catch { return { id, error: 'Invalid message path.' }; }
-  if (url.origin !== 'http://x' || !url.pathname.startsWith('/')) return { id, error: 'Invalid message path.' };
-  return { id, method, path: `${url.pathname}${url.search}`, ...(raw.body !== undefined ? { body: raw.body } : {}) };
-}
-export const needsApproval = (policy, method) => policy !== 'auto' && str(method).toUpperCase() !== 'GET';
-// A documented route of Caretaker's API (`paths` of its OpenAPI document), or the document itself.
-export function isDocumentedRoute(paths, method, pathname) {
-  if (!pathname || pathname.includes('?')) return false;
-  const m = str(method).toLowerCase();
-  if (m === 'get' && pathname === '/api/openapi.json') return true;
-  const segs = pathname.split('/');
-  return Object.entries(paths || {}).some(([template, ops]) => {
-    if (!Object.prototype.hasOwnProperty.call(ops, m)) return false;
-    const t = template.split('/');
-    return t.length === segs.length && t.every((part, i) => (part.startsWith('{') && part.endsWith('}') ? segs[i].length > 0 : part === segs[i]));
-  });
 }
 
 // ---------- the ledger: every message received, by id, so that none is applied twice

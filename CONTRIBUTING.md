@@ -146,5 +146,4 @@ not a commit message.
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-project's **FSL-1.1-MIT** license (Functional Source License 1.1, with an MIT
-future grant). Make sure you have the right to submit any code you contribute.
+project's **MIT** license. Make sure you have the right to submit any code you contribute.

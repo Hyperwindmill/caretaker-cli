@@ -1,0 +1,64 @@
+{
+  "name": "@hyperwindmill/caretaker-protocol",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Caretaker's remote orchestration protocol: message types, the task API description and the task phase rules, with no runtime dependencies.",
+  "license": "MIT",
+  "author": "Hyperwindmill <hyperwindmill@gmail.com>",
+  "homepage": "https://github.com/Hyperwindmill/caretaker-cli/tree/main/packages/protocol",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hyperwindmill/caretaker-cli.git",
+    "directory": "packages/protocol"
+  },
+  "bugs": {
+    "url": "https://github.com/Hyperwindmill/caretaker-cli/issues"
+  },
+  "keywords": [
+    "caretaker",
+    "orchestration",
+    "protocol",
+    "openapi",
+    "agents",
+    "tasks"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false,
+  "files": [
+    "src/*.js",
+    "README.md",
+    "!src/*.test.js",
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./envelope": {
+      "types": "./dist/envelope.d.ts",
+      "default": "./src/envelope.js"
+    },
+    "./openapi": {
+      "types": "./dist/openapi.d.ts",
+      "default": "./src/openapi.js"
+    },
+    "./phases": {
+      "types": "./dist/phases.d.ts",
+      "default": "./src/phases.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.js\""
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

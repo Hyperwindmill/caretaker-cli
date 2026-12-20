@@ -36,6 +36,9 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.5
         version: 2.1.5(hono@4.13.14)
+      '@hyperwindmill/caretaker-protocol':
+        specifier: workspace:^
+        version: link:../protocol
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
@@ -167,6 +170,12 @@ importers:
       electron-builder:
         specifier: ^26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@7.2.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/protocol:
+    devDependencies:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

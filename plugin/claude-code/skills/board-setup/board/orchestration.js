@@ -11,7 +11,7 @@ import { pipe, run } from './platform.js';
 import { stopCycle, discardWorktree } from './cycle.js';
 import { renderRail } from './render.js';
 import { VERSION } from './version.js';
-import openapi from './openapi.js';
+import { openApiDocument } from './openapi.js';
 
 const DIR = '.claude/caretaker-tasks';
 const BLANK = { enabled: false, name: '', endpoint: '', token: '', pollSeconds: 15, policy: 'approve', instanceId: '' };
@@ -42,6 +42,13 @@ async function request(url, token, body) {
   return answer;
 }
 
+// Caretaker's API description as this board serves it: its own version and words, and none of
+// the full server's ports and tokens.
+function apiDocument(version, description) {
+  const { servers: _servers, security: _security, ...doc } = openApiDocument(version);
+  return { ...doc, info: { ...doc.info, description } };
+}
+
 // The routes' world: the board's database, and what a route may ask of the running app.
 const io = {
   get: getDoc, list: listDocs, set: setDoc, update: updateDoc, remove: removeDoc, add: addDoc,
@@ -50,7 +57,7 @@ const io = {
   discard: discardWorktree,
   forget: async (sessionIds) => { for (const id of sessionIds) if (/^[\w-]+$/.test(id)) await app.desktop.fs.rm(file(`cycles/${id}.jsonl`), { force: true }).catch(() => {}); },
   now: () => new Date().toISOString(),
-  openapi: () => ({ ...openapi, info: { ...openapi.info, version: `${VERSION}${VERSION_SUFFIX}`, description: 'The project and task routes of a Caretaker instance, served by a caretaker-tasks board to its planner. Agents, phase gates and the time budget belong to the project here: setting them on a task answers 400, as do remote-backed projects and SDD mode.' } }),
+  openapi: () => apiDocument(`${VERSION}${VERSION_SUFFIX}`, 'The project and task routes of a Caretaker instance, served by a caretaker-tasks board to its planner. Agents, phase gates and the time budget belong to the project here: setting them on a task answers 400, as do remote-backed projects and SDD mode.'),
 };
 
 // ---------- the screen
@@ -155,7 +162,7 @@ export async function startOrchestration() {
     loadLedger: () => readJson('orchestrator-ledger.json', []),
     saveLedger: (records) => writeJson('orchestrator-ledger.json', records),
     request,
-    documented: (method, pathname) => isDocumentedRoute(openapi.paths, method, pathname),
+    documented: isDocumentedRoute,
     apply: (message) => handle(io, message),
     version: `${VERSION}${VERSION_SUFFIX}`,
   });
