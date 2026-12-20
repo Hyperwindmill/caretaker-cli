@@ -1,7 +1,7 @@
 // Projects: the form is static markup filled once when it opens, so a live update never rewrites
 // a field the owner is typing in.
 import { $, el, state, app } from './state.js';
-import { str, commandList, dockerImage } from './rules.js';
+import { str, commandList, dockerImage, isClaudeProject, CLAUDE_PROJECT } from './rules.js';
 import { saveProject } from './data.js';
 import { renderRail, renderDetail } from './render.js';
 
@@ -30,6 +30,7 @@ export function openProject(slug) {
   $('pSlug').disabled = !!slug;
   $('pName').value = str(project.name);
   $('pDir').value = str(project.dir);
+  $('pClaude').checked = isClaudeProject(project);
   fillAgents($('pPlanAgent'), str(project.plannerAgentId), 'Same as the developer');
   fillAgents($('pAgent'), str(project.agentId), 'No agent');
   fillAgents($('pRevAgent'), str(project.reviewerAgentId), 'Same as the developer');
@@ -67,13 +68,14 @@ $('projectForm').addEventListener('submit', async (ev) => {
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(slug)) return fail('The id is 1 to 40 lowercase letters, digits or hyphens, starting with a letter or digit.');
   if (creating && state.projects.has(slug)) return fail(`A project with the id ${slug} already exists.`);
   if (!name) return fail('Give the project a name.');
-  if (!/^(\/|~\/|[A-Za-z]:[\\/])/.test(dir)) return fail('The directory is an absolute path: it starts with /, ~/ or a drive letter.');
+  const claude = $('pClaude').checked;
+  if ((dir || !claude) && !/^(\/|~\/|[A-Za-z]:[\\/])/.test(dir)) return fail('The directory is an absolute path: it starts with /, ~/ or a drive letter.');
   const image = $('pDocker').value.trim();
   if (image && !dockerImage({ dockerImage: image })) return fail('The Docker image is an image name, like node:22-slim, or the path of a Dockerfile, like ./Dockerfile.');
   if (max && !/^[1-9]\d{0,5}$/.test(max)) return fail('The time budget is a whole number of seconds.');
-  if (desktop && desktop.fs && app.canRun && !(await desktop.fs.exists(dir).catch(() => true))) return fail(`There is no folder at ${dir} on this computer.`);
+  if (!claude && desktop && desktop.fs && app.canRun && !(await desktop.fs.exists(dir).catch(() => true))) return fail(`There is no folder at ${dir} on this computer.`);
   // Empty values mean "use the default": the page cannot remove a field, so it stores the empty value.
-  const fields = { name, dir, agentId: $('pAgent').value, plannerAgentId: $('pPlanAgent').value, reviewerAgentId: $('pRevAgent').value,
+  const fields = { name, dir, executor: claude ? CLAUDE_PROJECT : '', agentId: $('pAgent').value, plannerAgentId: $('pPlanAgent').value, reviewerAgentId: $('pRevAgent').value,
     planningEnabled: $('pPlanning').checked, reviewEnabled: $('pReview').checked, sddEnabled: $('pSdd').checked, permissionMode: $('pMode').value, maxRunSeconds: max ? Number(max) : 0,
     pushEnabled: $('pPush').checked, bootstrapCommands: commandList($('pBoot').value), teardownCommands: commandList($('pTear').value), dockerImage: $('pDocker').value.trim() };
   $('pSave').disabled = true;

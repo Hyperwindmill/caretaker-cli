@@ -200,6 +200,16 @@ runnable task that has waited longest, among those that can start. A cycle that 
 note blocks its task, so nothing is retried in a loop; a cycle you stop by hand
 leaves its task alone until you press Run on it.
 
+**A project worked on by a Claude Project.** Tick *Worked on by a Claude
+Project* in the project's form (stored as `executor: "claude-project"`) when a
+Claude Project's coordinator and threads do the work and write the tasks on
+this board themselves. The app then starts nothing for that project's tasks:
+no Run, no Auto-run, no chained cycle, and no worktree, branch, container or
+bootstrap, since the project's threads work in clones of their own. The board
+still shows and edits everything. In place of Run a task offers **Copy brief
+for the project**: what a cycle of the task's role would be told, to paste into
+a thread of the Claude Project. The directory may be left empty.
+
 Settings and limits:
 
 - Planning and review can each be turned off in the project's form, where you

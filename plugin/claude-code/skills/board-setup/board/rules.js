@@ -517,8 +517,29 @@ export const maxCycles = (settings) => { const n = Number((settings || {}).maxCy
 export const holdDir = (task, project) => str(task.worktreePath) || str((project || {}).dir);
 // What the running cycles hold: `cycles` are { taskId, dir }.
 export const busyNow = (cycles, max = Infinity) => ({ tasks: new Set(cycles.map((c) => c.taskId)), dirs: new Set(cycles.map((c) => str(c.dir))), full: cycles.length >= max, count: cycles.length });
+// ---------- a project worked on by a Claude Project
+// A project whose `executor` is "claude-project" belongs to a Claude Project: its coordinator and
+// threads write the tasks on this board, and work in clones of their own. The app starts nothing
+// for it (no Run, no queue, no chain, no worktree, container or bootstrap) and only shows and edits
+// the data. Any other value, or none, is the app's own cycles.
+export const CLAUDE_PROJECT = 'claude-project';
+export const isClaudeProject = (project) => !!project && project.executor === CLAUDE_PROJECT;
+// What the owner copies into the Claude Project for a task: the brief a cycle of its role would
+// get. A project thread has a shell and a clone of its own, so the brief says nothing of this
+// computer's permission mode, container or worktree.
+export function projectBrief(task, messages, project) {
+  const role = ROLES[str(task.status)] || 'developer';
+  const own = { ...(project || {}), permissionMode: 'bypassPermissions', dockerImage: '' };
+  const bare = { ...task, branch: '', worktreePath: '', baseRef: '' };
+  return [
+    `Brief for task ${task.id} of the board's project ${str(task.projectId)}, for the ${role}. The board runs no cycle for this project: work in your own clone of the repository, on a branch of your own, and report back as below.`,
+    cyclePrompt(role, bare, messages, reviewRound(messages), null, own),
+  ].join('\n\n');
+}
+
 // Why a cycle on this task cannot start now, or ''.
 export function runBlock(task, project, busy) {
+  if (isClaudeProject(project)) return 'This project is worked on by a Claude Project: the board runs no cycle for it. Copy the brief for the project instead.';
   if (busy.tasks.has(task.id)) return 'A cycle is already running on this task.';
   if (busy.full) return `${busy.count} cycle${busy.count === 1 ? ' is' : 's are'} running, which is the limit set under the task list.`;
   if (busy.dirs.has(holdDir(task, project))) return 'Another cycle is working in this project\'s directory. It can start when that one ends, or, in a git project, once that one has its worktree.';

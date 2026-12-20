@@ -1,7 +1,7 @@
 // What the owner sees and presses: the section navigation, the rail (tasks, projects or agents),
 // the open task (header, buttons, checklist, objective), its thread and the composer.
 import { $, el, when, day, state, app, liveCycle } from './state.js';
-import { str, progress, clock, ROLES, activationStatus, cycleRunning, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID } from './rules.js';
+import { str, progress, clock, ROLES, activationStatus, cycleRunning, transcriptItems, parseTranscript, transcriptPath, toolSummary, OUTCOME_LABELS, UUID, isClaudeProject, projectBrief } from './rules.js';
 import { md } from './markdown.js';
 import { taskMessages, watchMessages, updateTask, addMessage } from './data.js';
 import { openLink } from './platform.js';
@@ -215,7 +215,9 @@ const ACTIONS = {
 function renderActions(t) {
   const box = $('actions');
   const running = app.cycles.has(t.id);
-  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${running}|${str(t.worktreePath)}|${str(t.cycleStartedAt)}`;
+  const project = state.projects.get(str(t.projectId));
+  const claude = isClaudeProject(project);
+  const key = `${t.id}|${str(t.status)}|${t.archived === true}|${app.canRun}|${running}|${str(t.worktreePath)}|${str(t.cycleStartedAt)}|${claude}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.replaceChildren();
@@ -226,6 +228,22 @@ function renderActions(t) {
     stop.type = 'button';
     stop.addEventListener('click', () => stopCycle(t.id, 'stopped'));
     box.append(stop);
+  } else if (claude && t.archived !== true && ROLES[t.status]) {
+    // A Claude Project works on this task: the board starts nothing, and hands over the brief its
+    // role's cycle would get, read fresh at the press (messages and checklist may have moved).
+    const copy = el('button', 'act primary', 'Copy brief for the project');
+    copy.type = 'button';
+    copy.title = 'Copies what a cycle of this task would be told, to paste into a thread of the Claude Project.';
+    copy.addEventListener('click', async () => {
+      $('actError').textContent = '';
+      try {
+        const now = state.tasks.find((x) => x.id === t.id) || t;
+        await navigator.clipboard.writeText(projectBrief(now, await taskMessages(t.id), state.projects.get(str(now.projectId))));
+        copy.textContent = 'Brief copied';
+        setTimeout(() => { copy.textContent = 'Copy brief for the project'; }, 2000);
+      } catch { $('actError').textContent = 'The brief was not copied: this page may not write to the clipboard here.'; }
+    });
+    box.append(copy);
   } else if (app.canRun && t.archived !== true && ROLES[t.status]) {
     const run = el('button', 'act primary', 'Run');
     run.type = 'button';
