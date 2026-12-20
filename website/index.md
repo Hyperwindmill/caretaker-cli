@@ -57,7 +57,7 @@ features:
     linkText: Services
   - icon: 🔌
     title: Integrations
-    details: A token-protected REST API with OpenAPI docs, remote orchestration, and the task tools inside Claude Code.
+    details: A token-protected REST API with OpenAPI docs, remote orchestration — ready to use with Caretaker Platform — and the task tools inside Claude Code.
     link: /guide/integrations/api
     linkText: Integrations
 ---

@@ -27,6 +27,8 @@ All of them share the same agents, providers, plugins and conversations under `~
 
 Scheduled and autonomous work runs only while the web app or the desktop app is up. See [Surfaces](https://hyperwindmill.github.io/caretaker-cli/guide/introduction/surfaces).
 
+**Need a ready-to-use orchestrator?** Check out [Caretaker Platform](https://github.com/Hyperwindmill/caretaker-platform), an open-source issue tracker that drives caretaker instances (and the task board) through the [remote orchestration protocol](https://hyperwindmill.github.io/caretaker-cli/guide/integrations/orchestration).
+
 ## Install
 
 

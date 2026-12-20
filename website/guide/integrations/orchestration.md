@@ -2,6 +2,10 @@
 
 A caretaker instance (web app or desktop app) can register with a remote **orchestrator**, poll it for commands against the project and task API, and send back the results. caretaker opens every connection itself, so it works behind NAT and proxies with no inbound port.
 
+::: tip Need a ready-to-use orchestrator?
+Check out [Caretaker Platform](https://github.com/Hyperwindmill/caretaker-platform), an open-source issue tracker and task manager that speaks this protocol: it registers your caretaker instances and drives their projects and tasks from one place.
+:::
+
 ## Set it up
 
 In **Settings → Orchestration**, set:
@@ -38,6 +42,6 @@ curl -X POST http://127.0.0.1:4000/instances/<instanceId>/messages \
   -d '{"method":"GET","path":"/api/projects"}'
 ```
 
-To build your own orchestrator, see the [orchestration protocol](./orchestration-protocol).
+To build your own orchestrator, see the [orchestration protocol](./orchestration-protocol). For one that is ready to use, see [Caretaker Platform](https://github.com/Hyperwindmill/caretaker-platform).
 
 The [task board for the Claude desktop app](./tasks-board) speaks the same protocol, so one orchestrator can drive both.

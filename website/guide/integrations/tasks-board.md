@@ -39,7 +39,7 @@ Every cycle is a card on the task's thread; opening it shows what the agent did,
 
 ## Take work from a planner
 
-The installed board speaks caretaker's [orchestration protocol](./orchestration-protocol), so the same planner can drive a caretaker instance and a board: create tasks, read their threads, send messages, pause, archive. The board calls the planner, never the other way round, so nothing on your computer has to be reachable.
+The installed board speaks caretaker's [orchestration protocol](./orchestration-protocol), so the same planner can drive a caretaker instance and a board: create tasks, read their threads, send messages, pause, archive. The board calls the planner, never the other way round, so nothing on your computer has to be reachable. Need a ready-to-use planner? Check out [Caretaker Platform](https://github.com/Hyperwindmill/caretaker-platform).
 
 ![The Remote screen: connected to a planner, with a task waiting for approval](/screenshots/tasks-board-remote.png)
 
