@@ -522,10 +522,11 @@ test('how each system starts a program', () => {
   // Windows: an .exe directly, with the arguments as they are.
   assert.deepEqual(startPlan('win32', 'git', ['status'], 'C:\\Program Files\\Git\\cmd\\git.exe'), { command: 'C:\\Program Files\\Git\\cmd\\git.exe', args: ['status'], options: {} });
   assert.deepEqual(startPlan('win32', 'git', ['status']), { command: 'git', args: ['status'], options: {} });
-  // Windows: a script through cmd.exe, every argument escaped.
+  // Windows: a script through cmd.exe, its path quoted, every argument escaped.
   const shim = startPlan('win32', 'claude', ['-p', 'a b', '{"x":1}', 'two\nlines & more'], 'C:\\npm\\claude.cmd');
   assert.equal(shim.options.shell, true);
-  assert.equal(shim.command, '^^^"C:\\npm\\claude.cmd^^^"');
+  assert.equal(shim.command, '"C:\\npm\\claude.cmd"');
+  assert.equal(startPlan('win32', 'claude', [], 'C:\\Program Files (x86)\\npm\\claude.cmd').command, '"C:\\Program Files (x86)\\npm\\claude.cmd"');
   assert.deepEqual(shim.args, ['^^^"-p^^^"', '^^^"a^^^ b^^^"', '^^^"{\\^^^"x\\^^^":1}^^^"', '^^^"two^^^ lines^^^ ^^^&^^^ more^^^"']);
   assert.equal(winArg('end\\'), '^^^"end\\\\^^^"');
   assert.equal(pickProgram('C:\\npm\\claude\r\nC:\\npm\\claude.cmd\r\n'), 'C:\\npm\\claude.cmd');
