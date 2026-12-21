@@ -398,10 +398,12 @@ export function pickProgram(whereOutput) {
 // What to hand to the desktop API's spawn. Elsewhere than Windows the program starts from a login
 // shell, for the PATH of the owner's version managers, and gets its arguments as they are
 // ("$@"). On Windows an .exe starts directly and a script through cmd.exe; `found` is
-// pickProgram's answer for the program.
+// pickProgram's answer for the program. The script's path is only quoted, not escaped like its
+// arguments: cmd.exe reads the program name once, and a caret-escaped name is not found, so
+// every cycle failed at once (reported on Windows with claude.cmd).
 export function startPlan(platform, cmd, args, found = '') {
   if (!isWin(platform)) return { command: 'bash', args: ['-lc', 'exec "$0" "$@"', cmd, ...args], options: {} };
-  if (/\.(cmd|bat)$/i.test(found)) return { command: winArg(found), args: args.map(winArg), options: { shell: true } };
+  if (/\.(cmd|bat)$/i.test(found)) return { command: `"${found}"`, args: args.map(winArg), options: { shell: true } };
   return { command: found || cmd, args, options: {} };
 }
 export const runSeconds = (project) => (Number(project.maxRunSeconds) > 0 ? Number(project.maxRunSeconds) : DEFAULT_RUN_SECONDS);
