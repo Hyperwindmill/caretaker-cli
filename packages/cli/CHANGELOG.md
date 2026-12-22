@@ -1,5 +1,12 @@
 # caretaker-cli
 
+## 0.49.1
+
+### Patch Changes
+
+- 8e240fb: caretaker-tasks board: on Windows, a cycle started through an npm `.cmd` script (such as `claude.cmd`) no longer fails at once. The script's path is now quoted instead of escaped, so `cmd.exe` finds it.
+- @hyperwindmill/caretaker-protocol@0.49.1
+
 ## 0.48.0
 
 ### Minor Changes
