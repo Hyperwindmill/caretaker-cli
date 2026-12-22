@@ -1,7 +1,7 @@
 {
   "name": "caretaker-tasks",
   "description": "A task manager for autonomous work in Claude: a master session keeps tasks, checklists and handoff notes on a board artifact and runs each work cycle in a subagent.",
-  "version": "0.48.0",
+  "version": "0.49.1",
   "author": {
     "name": "Hyperwindmill"
   },
