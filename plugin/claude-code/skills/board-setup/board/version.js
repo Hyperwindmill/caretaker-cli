@@ -1,2 +1,2 @@
 // Written by scripts/sync-plugin-version.mjs at release: Caretaker's version, which is the plugin's too.
-export const VERSION = '0.48.0';
+export const VERSION = '0.49.1';
