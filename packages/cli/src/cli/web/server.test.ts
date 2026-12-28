@@ -69,6 +69,25 @@ describe('GET /api/tasks/:id/messages paging', () => {
   });
 });
 
+describe('GET /api/tasks', () => {
+  test("lists every project's tasks, archived ones only on request", async () => {
+    const app = createApp({ webPort: 0, host: '127.0.0.1' });
+    const make = (projectId: string) =>
+      createTask({ projectId, title: 't', objective: '', checklist: [], status: 'draft' } as any);
+    const ids = [(await make('all-a')).id, (await make('all-b')).id];
+    const archived = (await make('all-b')).id;
+    await app.request(`/api/tasks/${archived}/archive`, { method: 'POST' });
+
+    const list = async (query = '') => {
+      const res = await app.request(`/api/tasks${query}`);
+      assert.equal(res.status, 200);
+      return ((await res.json()) as any[]).map((t) => t.id).filter((id) => id.startsWith('all-')).sort();
+    };
+    assert.deepEqual(await list(), ids);
+    assert.deepEqual(await list('?archived=true'), [...ids, archived].sort());
+  });
+});
+
 describe('GET /api/projects/:id/tasks paging', () => {
   const app = createApp({ webPort: 0, host: '127.0.0.1' });
   const post = (url: string, body: unknown) =>
