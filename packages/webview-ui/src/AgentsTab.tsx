@@ -425,7 +425,7 @@ export function AgentsTab({
               </label>
               <p style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                 Off (default): merge your native ~/.claude MCP servers with caretaker's — e.g. add a{' '}
-                <code>caretaker-cli mcp</code> stdio server to ~/.claude for task tools in chat. On: use only
+                <code>caretaker mcp</code> stdio server to ~/.claude for task tools in chat. On: use only
                 caretaker's servers (--strict-mcp-config).
               </p>
             </div>

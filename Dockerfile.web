@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Image that SERVES `caretaker-cli web` (the local web GUI + scheduler).
+# Image that SERVES `caretaker web` (the local web GUI + scheduler).
 #
 # This is NOT the per-project task-isolation image — that is the sibling
 # `./Dockerfile`, which a project's "Docker image" setting points at and which

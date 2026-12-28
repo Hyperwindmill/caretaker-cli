@@ -3,7 +3,7 @@
 Beyond chat, caretaker can work on its own. You register a **project** (a folder, usually a git repository), write a **task** with an objective and a checklist, and activate it. The scheduler then advances the task one cycle at a time, in the background, until it is done, blocked or paused. Each cycle is an agent run with a time budget that reads the task's history, does a piece of work and leaves a handoff note for the next cycle.
 
 ::: tip Needs the web server
-Tasks only advance while `caretaker-cli web` or the desktop app is running. See [Surfaces](../introduction/surfaces).
+Tasks only advance while `caretaker web` or the desktop app is running. See [Surfaces](../introduction/surfaces).
 :::
 
 ![A task with its checklist, plan, handoff and review](/screenshots/task.png)
@@ -78,4 +78,4 @@ Set a **repository URL** (`https://…`, optionally with an access token) and ca
 
 ## Tools agents use
 
-Agents drive the task system through the `mcp__task__*` tools: `task_create`, `task_get_state`, `task_update_checklist_item`, `task_add_message`, `task_complete`, `task_block`, `task_yield`, `task_submit_plan` and others (see [Built-in tools](../reference/built-in-tools)). The same tools are available to other programs through `caretaker-cli mcp` ([Use from Claude Code](../integrations/claude-code-mcp)) and the [REST API](../integrations/api).
+Agents drive the task system through the `mcp__task__*` tools: `task_create`, `task_get_state`, `task_update_checklist_item`, `task_add_message`, `task_complete`, `task_block`, `task_yield`, `task_submit_plan` and others (see [Built-in tools](../reference/built-in-tools)). The same tools are available to other programs through `caretaker mcp` ([Use from Claude Code](../integrations/claude-code-mcp)) and the [REST API](../integrations/api).

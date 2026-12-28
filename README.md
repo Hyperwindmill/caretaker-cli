@@ -19,11 +19,11 @@ A terminal-native home for your agents that you can also drive from a local web 
 
 All of them share the same agents, providers, plugins and conversations under `~/.caretaker/`.
 
-- **Web app** (`caretaker-cli web`): the full feature set, including the scheduler, autonomous tasks, services and voice.
+- **Web app** (`caretaker web`): the full feature set, including the scheduler, autonomous tasks, services and voice.
 - **Desktop app**: the web app in its own window, with a tray icon. Installers on every [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases).
-- **TUI** (`caretaker-cli`): the terminal app.
+- **TUI** (`caretaker`): the terminal app.
 - **VSCode sidebar**: chat and configuration inside the editor.
-- **Headless** (`caretaker-cli run`): one-shot runs for scripts and CI.
+- **Headless** (`caretaker run`): one-shot runs for scripts and CI.
 
 Scheduled and autonomous work runs only while the web app or the desktop app is up. See [Surfaces](https://hyperwindmill.github.io/caretaker-cli/guide/introduction/surfaces).
 
@@ -40,16 +40,16 @@ npm install -g @hyperwindmill/caretaker-cli
 Then run it:
 
 ```bash
-caretaker-cli                          # launch the TUI
-caretaker-cli web                      # local web GUI (http://127.0.0.1:3000)
-caretaker-cli run "…" --agent <name>   # headless one-shot dispatch
-caretaker-cli mcp                      # stdio MCP server: task/project tools for an external client
-caretaker-cli config claude            # register the MCP server in your Claude Code (user scope)
+caretaker                          # launch the TUI
+caretaker web                      # local web GUI (http://127.0.0.1:3000)
+caretaker run "…" --agent <name>   # headless one-shot dispatch
+caretaker mcp                      # stdio MCP server: task/project tools for an external client
+caretaker config claude            # register the MCP server in your Claude Code (user scope)
 ```
 
 Requires Node ≥ 22.12. Electron desktop and VSCode sidebar builds are attached to each [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases).
 
-**Staying up to date.** When a newer release is published, the web GUI and the desktop app show a banner at the top with a **Download** button (the release page) and **Dismiss** (hides it until the next release). If a `caretaker-cli` on your `PATH` is older than the release, the banner also offers **Update CLI**, which runs `npm i -g @hyperwindmill/caretaker-cli@latest` for you (`pnpm add -g …` when you installed it with pnpm), and **Copy command**. With a system-wide Node that command may need admin rights; the banner then shows the error and you run it yourself. Restart open `caretaker-cli` sessions afterwards. The TUI prints one line under the logo instead. The check asks GitHub at most every 6 hours; set `"updateCheck": false` in `~/.caretaker/caretaker.json` to turn it off.
+**Staying up to date.** When a newer release is published, the web GUI and the desktop app show a banner at the top with a **Download** button (the release page) and **Dismiss** (hides it until the next release). If a `caretaker` on your `PATH` is older than the release, the banner also offers **Update CLI**, which runs `npm i -g @hyperwindmill/caretaker-cli@latest` for you (`pnpm add -g …` when you installed it with pnpm), and **Copy command**. With a system-wide Node that command may need admin rights; the banner then shows the error and you run it yourself. Restart open `caretaker` sessions afterwards. The TUI prints one line under the logo instead. The check asks GitHub at most every 6 hours; set `"updateCheck": false` in `~/.caretaker/caretaker.json` to turn it off.
 
 On first run: pick **Providers → + Add Provider**, paste your base URL and key, save. Then **Agents → + Add Agent**, choose a model, name the agent, set a working directory, pick your tools, write a system prompt, and start chatting.
 

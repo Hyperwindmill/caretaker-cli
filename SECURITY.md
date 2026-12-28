@@ -98,7 +98,7 @@ control is the optional **Allowed Chat IDs** whitelist. Without it configured,
 **anyone who knows or obtains the bot token can drive every tool the agent has
 enabled** — including `bash` and filesystem writes — with your privileges. If
 you use the Telegram strategy, set the whitelist, and treat the bot token as a
-high-value secret. The scheduler itself only runs while the `caretaker-cli web`
+high-value secret. The scheduler itself only runs while the `caretaker web`
 process is up.
 
 ### Out of scope

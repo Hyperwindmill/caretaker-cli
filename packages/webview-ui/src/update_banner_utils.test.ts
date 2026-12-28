@@ -29,7 +29,7 @@ test('shouldShowBanner: hidden for the dismissed version, back for a newer one',
 test('cliUpdateMessage: done / failed / stale', () => {
   assert.deepEqual(cliUpdateMessage({ ok: true, output: '', cliVersion: '0.38.0', cliOutdated: false }), {
     kind: 'done',
-    text: 'CLI updated — restart open caretaker-cli sessions to use it.',
+    text: 'CLI updated — restart open caretaker sessions to use it.',
   });
   assert.deepEqual(cliUpdateMessage({ ok: false, output: 'EACCES', cliVersion: '0.36.0', cliOutdated: true }), {
     kind: 'failed',
@@ -37,11 +37,11 @@ test('cliUpdateMessage: done / failed / stale', () => {
   });
   assert.deepEqual(cliUpdateMessage({ ok: true, output: '', cliVersion: '0.36.0', cliOutdated: true }), {
     kind: 'stale',
-    text: 'The update finished, but the caretaker-cli on your PATH is still 0.36.0 (installed another way?).',
+    text: 'The update finished, but the caretaker CLI on your PATH is still 0.36.0 (installed another way?).',
   });
   assert.equal(
     cliUpdateMessage({ ok: true, output: '', cliOutdated: true }).text,
-    'The update finished, but the caretaker-cli on your PATH is still unknown (installed another way?).',
+    'The update finished, but the caretaker CLI on your PATH is still unknown (installed another way?).',
   );
 });
 
@@ -60,7 +60,7 @@ test('bannerHeadline: app behind vs only the terminal CLI behind', () => {
   assert.equal(bannerHeadline(base), '⬆ Caretaker 0.38.0 is available — you have 0.37.0');
   assert.equal(
     bannerHeadline({ ...base, current: '0.38.0', appOutdated: false, cliOutdated: true, cliVersion: '0.36.0' }),
-    '⬆ Your terminal caretaker-cli is 0.36.0 — Caretaker 0.38.0 is available',
+    '⬆ Your terminal caretaker is 0.36.0 — Caretaker 0.38.0 is available',
   );
 });
 

@@ -36,6 +36,7 @@
     "assets/logo.ans"
   ],
   "bin": {
+    "caretaker": "dist/index.js",
     "caretaker-cli": "dist/index.js"
   },
   "exports": {

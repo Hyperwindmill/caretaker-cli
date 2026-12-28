@@ -30,8 +30,8 @@ Only the documented project and task routes are accepted. Anything else is refus
 ## Try it locally
 
 ```bash
-caretaker-cli orchestrator-demo --token my-secret --port 4000
-caretaker-cli web --port 3000
+caretaker orchestrator-demo --token my-secret --port 4000
+caretaker web --port 3000
 ```
 
 In **Settings → Orchestration** set endpoint `http://127.0.0.1:4000` and token `my-secret`, enable and save. Then queue a command for the instance id listed by `GET http://127.0.0.1:4000/instances`:
