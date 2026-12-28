@@ -36,10 +36,10 @@ export function cliUpdateMessage(r: CliUpdateResult): { kind: 'done' | 'failed' 
   if (r.cliOutdated) {
     return {
       kind: 'stale',
-      text: `The update finished, but the caretaker-cli on your PATH is still ${r.cliVersion ?? 'unknown'} (installed another way?).`,
+      text: `The update finished, but the caretaker CLI on your PATH is still ${r.cliVersion ?? 'unknown'} (installed another way?).`,
     };
   }
-  return { kind: 'done', text: 'CLI updated — restart open caretaker-cli sessions to use it.' };
+  return { kind: 'done', text: 'CLI updated — restart open caretaker sessions to use it.' };
 }
 
 /** Visible while there is something to update, and after a CLI update ran —
@@ -51,5 +51,5 @@ export function bannerVisible(s: UpdateStatus | null, r: CliUpdateResult | null)
 
 export function bannerHeadline(s: UpdateStatus): string {
   if (s.appOutdated) return `⬆ Caretaker ${s.latest} is available — you have ${s.current}`;
-  return `⬆ Your terminal caretaker-cli is ${s.cliVersion} — Caretaker ${s.latest} is available`;
+  return `⬆ Your terminal caretaker is ${s.cliVersion} — Caretaker ${s.latest} is available`;
 }

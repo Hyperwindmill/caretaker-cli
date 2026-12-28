@@ -16,7 +16,7 @@ const TSX_CLI = createRequire(import.meta.url).resolve('tsx/cli');
 // Spawns the real entry via tsx through StdioClientTransport under an isolated
 // CARETAKER_HOME. This proves stdout hygiene (any stray write corrupts the
 // JSON-RPC wire and this handshake would fail) and the full subcommand path.
-test('caretaker-cli mcp serves task tools over stdio', async () => {
+test('caretaker mcp serves task tools over stdio', async () => {
   const home = mkdtempSync(path.join(os.tmpdir(), 'ct-mcp-cli-'));
   const transport = new StdioClientTransport({
     command: process.execPath, // node

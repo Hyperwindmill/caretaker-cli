@@ -38,11 +38,11 @@ RUN corepack enable pnpm
 
 ## Outside a task
 
-The same isolation is available to a one-shot run: `caretaker-cli run … --docker-container <name>` sends the agent's shell commands into a container that **you** created and keep running. caretaker neither starts nor removes it. Mount the working directory at the same absolute path as on the host, as a task's container does:
+The same isolation is available to a one-shot run: `caretaker run … --docker-container <name>` sends the agent's shell commands into a container that **you** created and keep running. caretaker neither starts nor removes it. Mount the working directory at the same absolute path as on the host, as a task's container does:
 
 ```bash
 docker run -d --entrypoint sleep --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" --name my-box node:22-slim infinity
-caretaker-cli run "run the tests" --agent Dev --dir "$PWD" --unattended --docker-container my-box
+caretaker run "run the tests" --agent Dev --dir "$PWD" --unattended --docker-container my-box
 ```
 
 A native agent's `bash` runs through `docker exec`. A Claude Code agent gets the same rewrite of its Bash tool and its file tools are limited to the working directory. With `--read-only` there is no shell to contain and the option changes nothing. ACP agents are refused: their shell goes through a bridge that only the web server has.

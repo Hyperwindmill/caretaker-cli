@@ -584,6 +584,18 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     }
   });
 
+  // Every project's tasks, for the "All" entry of the Projects screen's filter.
+  // GUI-internal, so not in the OpenAPI document (nor in the orchestrator's
+  // allowlist, which follows it).
+  app.get('/api/tasks', async (c) => {
+    try {
+      const rows = (await runQuery('SELECT * FROM tasks')) as Task[];
+      return c.json(c.req.query('archived') === 'true' ? rows : rows.filter((t) => !t.archived));
+    } catch (err) {
+      return c.json({ error: String(err) }, 500);
+    }
+  });
+
   app.post('/api/projects/:id/tasks', async (c) => {
     const projectId = c.req.param('id');
     if (!/^[a-z0-9][a-z0-9-]*$/.test(projectId)) return c.json({ error: 'Invalid id' }, 400);

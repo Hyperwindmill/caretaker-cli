@@ -157,7 +157,7 @@ The protocol's message types, the OpenAPI description of the allowed routes with
 Caretaker ships an in-memory reference orchestrator implementing Protocol v1:
 
 ```bash
-caretaker-cli orchestrator-demo --token my-secret --port 4000
+caretaker orchestrator-demo --token my-secret --port 4000
 ```
 
 The demo accepts an optional `onResult(instanceId, result)` hook (for in-process tests), called when a result is first recorded, before the poll response is built.

@@ -54,7 +54,7 @@ test('configureClaude: adds the server when missing', async () => {
     '-s',
     'user',
     '--',
-    'caretaker-cli',
+    'caretaker',
     'mcp',
   ]);
 });

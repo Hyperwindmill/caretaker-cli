@@ -27,6 +27,6 @@ There is no email poller. Use a [heartbeat](./services#heartbeat) with the cron 
 
 ## Where it works
 
-The email tools work for native agents through the tool picker, and they are also served by `caretaker-cli mcp` and by the bridge that autonomous tasks give external agents, so a task can mail you a report. The read-only planning phase may read mail but never send it.
+The email tools work for native agents through the tool picker, and they are also served by `caretaker mcp` and by the bridge that autonomous tasks give external agents, so a task can mail you a report. The read-only planning phase may read mail but never send it.
 
 `docker-compose.mail.yml` in the repository starts a local GreenMail server (SMTP on `127.0.0.1:3025`, IMAP on `3143`, no authentication) to try everything without a real mailbox.

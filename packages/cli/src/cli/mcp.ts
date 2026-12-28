@@ -1,4 +1,4 @@
-// `caretaker-cli mcp` — serve the built-in mcp__task__* / mcp__email__* tools
+// `caretaker mcp` — serve the built-in mcp__task__* / mcp__email__* tools
 // over stdio so an external MCP client (e.g. Claude Code) can steer caretaker's
 // task/project system symmetrically and send mail through a configured account. No auth: the trust boundary is local process access to
 // CARETAKER_HOME (the caller could edit the folder DB directly). stdout carries

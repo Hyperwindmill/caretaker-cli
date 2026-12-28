@@ -128,7 +128,8 @@ async function shimPackageJson(bin: string, dir: string): Promise<string | null>
   return path.join(path.resolve(dir, rel), 'package.json');
 }
 
-/** The `caretaker-cli` the shell would run: version (from that install's
+/** The CLI the shell would run, looked up by its `caretaker-cli` alias (every
+ *  release installs it, those before `caretaker` only it): version (from that install's
  *  package.json) and owning package manager. Never executes the binary:
  *  `caretaker-cli --version` would fire index.ts's boot side-effects. */
 export async function findPathCli(

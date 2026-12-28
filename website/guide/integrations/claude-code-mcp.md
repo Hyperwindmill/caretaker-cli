@@ -1,20 +1,20 @@
 # Use from Claude Code
 
-`caretaker-cli mcp` serves caretaker's task and project tools over stdio to any MCP client. A Claude Code session editing your repository can then read and steer your autonomous tasks the same way caretaker's own agents do: create a task, check its state, add a note, unblock it.
+`caretaker mcp` serves caretaker's task and project tools over stdio to any MCP client. A Claude Code session editing your repository can then read and steer your autonomous tasks the same way caretaker's own agents do: create a task, check its state, add a note, unblock it.
 
 ## Register it
 
 The quickest way:
 
 ```bash
-caretaker-cli config claude
+caretaker config claude
 ```
 
 It checks that the `claude` CLI is installed and registers the server in your user-level Claude Code configuration. Running it again changes nothing. Or by hand:
 
 ```json
-// .mcp.json — or: claude mcp add caretaker -- caretaker-cli mcp
-{ "mcpServers": { "caretaker": { "command": "caretaker-cli", "args": ["mcp"] } } }
+// .mcp.json — or: claude mcp add caretaker -- caretaker mcp
+{ "mcpServers": { "caretaker": { "command": "caretaker", "args": ["mcp"] } } }
 ```
 
 ## What it exposes

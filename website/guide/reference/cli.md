@@ -1,10 +1,10 @@
 # CLI commands
 
 ```bash
-caretaker-cli [command] [options]
+caretaker [command] [options]
 ```
 
-With no command, `caretaker-cli` starts the terminal app (TUI).
+With no command, `caretaker` starts the terminal app (TUI). `caretaker-cli`, the command's name up to 0.49, is an alias of it.
 
 ## `run [prompt...]`
 

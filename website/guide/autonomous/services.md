@@ -12,7 +12,7 @@
 ![The Services settings tab](/screenshots/services.png)
 
 ::: tip Needs the web server
-The scheduler lives in the web server: `caretaker-cli web` or the desktop app. It never runs under the TUI or VSCode.
+The scheduler lives in the web server: `caretaker web` or the desktop app. It never runs under the TUI or VSCode.
 :::
 
 ## Heartbeat
