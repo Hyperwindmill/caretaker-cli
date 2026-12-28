@@ -1,5 +1,9 @@
 # webview-ui
 
+## 0.49.2
+
+No changes in this release.
+
 ## 0.49.1
 
 No changes in this release.
