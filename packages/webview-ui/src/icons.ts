@@ -40,5 +40,6 @@ export {
   Circle as StatusIcon,
   Archive as ArchiveIcon,
   Mic as MicIcon,
+  Puzzle as PluginIcon,
 
 } from 'lucide-react';

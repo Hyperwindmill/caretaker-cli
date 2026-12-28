@@ -104,6 +104,8 @@ export interface RunOptions {
   acp?: import('./acp_policy.js').AcpRunExtras;
   /** Native-loop only: run `bash` commands inside this docker container. */
   dockerContainer?: string;
+  /** What the plugins the user turned on add to the system prompt of this turn. */
+  pluginInstructions?: string;
   /** The turn came from voice conversation mode; append the spoken-reply
    *  block to the system prompt so the agent writes speakable prose. */
   voiceConversation?: boolean;
@@ -202,6 +204,10 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     if (memoriesBlock) {
       effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${memoriesBlock}`.trim();
     }
+  }
+
+  if (opts.pluginInstructions) {
+    effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${opts.pluginInstructions}`.trim();
   }
 
   // Voice-conversation block is appended last (strongest recency) and only

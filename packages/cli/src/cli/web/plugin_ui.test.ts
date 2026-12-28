@@ -53,7 +53,7 @@ after(() => {
 
 test('nothing is served until the user turns the extensions on', async () => {
   assert.deepEqual(await listPluginPages(), []);
-  assert.equal((await get(`/plugin-ui/${id}/page/ui.backdrop/a`)).status, 404);
+  assert.equal((await get(`/plugin-ui/${id}/page/a`)).status, 404);
   assert.equal((await get(`/plugin-ui/${id}/files/ui/a%20b.js`)).status, 404);
   assert.equal(await setPluginExtensions('nope', []), false);
   assert.equal(await setPluginExtensions(id, []), true);
@@ -71,7 +71,7 @@ test('a page is sandboxed and can reach its own files only', async () => {
   const html = await res.text();
   assert.ok(html.includes(`content="/plugin-ui/${id}/files/ui/a%20b.js"`));
   assert.match(html, /"react":"\/plugin-ui\/_runtime\/react\.js"/);
-  assert.equal((await get(`/plugin-ui/${id}/page/ui.backdrop/other`)).status, 404);
+  assert.equal((await get(`/plugin-ui/${id}/page/other`)).status, 404);
 });
 
 test('files: only known types inside the plugin, none hidden, no link out', async () => {
@@ -99,13 +99,37 @@ test('an update that asks for more stops the page until it is approved again', a
   assert.deepEqual(await listPluginPages(), []);
 });
 
+test('the files route answers for the page that is on, and only what it was granted', async () => {
+  const home = process.env.HOME;
+  process.env.HOME = path.join(root, 'user');
+  try {
+    mkdirSync(path.join(root, 'user/notes'), { recursive: true });
+    const ask = async (body: unknown) => {
+      const res = await app.request(`http://127.0.0.1:3000/plugin-ui/${id}/page/a/files`, { method: 'POST', body: JSON.stringify(body) });
+      return [res.status, await res.json()];
+    };
+    assert.equal((await ask({ op: 'list', path: '~/notes' }))[0], 404); // off
+    declare(['write:~/notes']);
+    await refreshSource(source);
+    await setPluginExtensions(id, ['write:~/notes']);
+    const [status, { result }] = await ask({ op: 'write', path: '~/notes/a.txt', content: 'hi', version: null });
+    assert.equal(status, 200);
+    assert.deepEqual(await ask({ op: 'read', path: '~/notes/a.txt' }), [200, { result: { content: 'hi', version: result.version } }]);
+    assert.equal((await ask({ op: 'write', path: '~/notes/a.txt', content: 'x', version: null }))[0], 409);
+    assert.equal((await ask({ op: 'read', path: '~/other.txt' }))[0], 403);
+    assert.equal((await ask({ op: 'boom', path: '~/notes' }))[0], 400);
+  } finally {
+    process.env.HOME = home;
+  }
+});
+
 test('the origin guard lets a page without an origin read plugin files, and nothing else', async () => {
   const guarded = guardWebFetch(() => new Response('ok'));
   const status = async (url: string, init: RequestInit = {}, host = '127.0.0.1:3000') =>
     (await guarded(new Request(`http://${host}${url}`, { ...init, headers: { host, origin: 'null' } }))).status;
   assert.equal(await status('/plugin-ui/_runtime/react.js'), 200);
   assert.equal(await status('/plugin-ui/_runtime/react.js', {}, 'evil.com:3000'), 403);
-  assert.equal(await status('/plugin-ui/x', { method: 'POST' }), 403);
+  assert.equal(await status('/plugin-ui/p/page/a/files', { method: 'POST' }), 403);
   assert.equal(await status('/api/projects'), 403);
   assert.equal(isApiPath('/plugin-ui/_runtime/react.js'), false);
 });

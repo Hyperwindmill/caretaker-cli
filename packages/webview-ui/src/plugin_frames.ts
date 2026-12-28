@@ -1,6 +1,7 @@
 // The app's side of the plugin pages: who may speak to it, and what they hear.
 // Pure TypeScript, no React.
 
+import type { PluginPage } from './bridge.js';
 import type { State } from './chat_state.js';
 
 export type SessionState = 'idle' | 'working' | 'waiting' | 'error';
@@ -11,6 +12,71 @@ export interface PageContext {
   type: 'context';
   /** Absent without the `session:state` permission. */
   session?: { state: SessionState };
+  /** What is chosen in each of the page's menus, by menu id. */
+  choices: Record<string, string>;
+  /** Changes when the files the page reads may have changed. */
+  files: number;
+}
+
+/** A call of the agent to one of the plugin's tools. */
+export interface PageToolCall {
+  caretaker: 1;
+  type: 'tool';
+  tool: string;
+  args: unknown;
+}
+
+/** The answer to a `files` request. */
+export interface PageReply {
+  caretaker: 1;
+  type: 'reply';
+  id: number;
+  result?: unknown;
+  error?: { code: string; message: string };
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/** What a page may say, checked: it is the plugin's code. */
+export type PageMessage =
+  | { type: 'ready' }
+  | { type: 'options'; select: string; options: SelectOption[] }
+  | { type: 'instructions'; text: string }
+  | { type: 'files'; id: number; request: Record<string, unknown> };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const MAX_OPTIONS = 200;
+const MAX_TEXT = 100;
+
+export function readPageMessage(data: unknown): PageMessage | null {
+  if (!isRecord(data) || data.caretaker !== 1) return null;
+  switch (data.type) {
+    case 'ready':
+      return { type: 'ready' };
+    case 'options': {
+      if (typeof data.select !== 'string' || !Array.isArray(data.options)) return null;
+      const options = data.options
+        .filter((o): o is SelectOption => isRecord(o) && typeof o.value === 'string' && typeof o.label === 'string')
+        .slice(0, MAX_OPTIONS)
+        .map(({ value, label }) => ({ value, label: label.slice(0, MAX_TEXT) }));
+      return { type: 'options', select: data.select, options };
+    }
+    case 'instructions':
+      return typeof data.text === 'string' ? { type: 'instructions', text: data.text } : null;
+    case 'files':
+      return typeof data.id === 'number' && isRecord(data.request) ? { type: 'files', id: data.id, request: data.request } : null;
+    default:
+      return null;
+  }
+}
+
+/** What a menu shows: the choice, or the first option when there is none or it
+ *  is gone. */
+export function chosenOption(options: SelectOption[] | undefined, choice: string | undefined): string | undefined {
+  return options?.find((o) => o.value === choice)?.value ?? options?.[0]?.value;
 }
 
 export function sessionStateOf(chat: Pick<State, 'status' | 'pendingConfirms'>): SessionState {
@@ -19,8 +85,22 @@ export function sessionStateOf(chat: Pick<State, 'status' | 'pendingConfirms'>):
   return chat.status === 'error' ? 'error' : 'idle';
 }
 
-export function pageContext(permissions: string[], state: SessionState): PageContext {
-  return { caretaker: 1, type: 'context', ...(permissions.includes('session:state') ? { session: { state } } : {}) };
+export function pageContext(
+  page: Pick<PluginPage, 'permissions' | 'selects'>,
+  now: { state: SessionState; options: Record<string, SelectOption[]>; choices: Record<string, string>; files: number },
+): PageContext {
+  const choices: Record<string, string> = {};
+  for (const { id, key } of page.selects) {
+    const value = chosenOption(now.options[key], now.choices[key]);
+    if (value !== undefined) choices[id] = value;
+  }
+  return {
+    caretaker: 1,
+    type: 'context',
+    ...(page.permissions.includes('session:state') ? { session: { state: now.state } } : {}),
+    choices,
+    files: now.files,
+  };
 }
 
 const frames = new Map<unknown, (data: unknown) => void>();
@@ -46,4 +126,18 @@ export function gateFrameMessage(
 /** Must run before any other `message` listener is added. */
 export function installFrameGate(): void {
   window.addEventListener('message', (e) => gateFrameMessage(e, window), true);
+}
+
+const pages = new Map<string, Set<(call: PageToolCall) => void>>();
+
+/** Take the tool calls for a page that is on screen; returns the way to stop. */
+export function takeToolCalls(key: string, deliver: (call: PageToolCall) => void): () => void {
+  const takers = pages.get(key) ?? new Set();
+  pages.set(key, takers.add(deliver));
+  return () => takers.delete(deliver);
+}
+
+/** A page that is not on screen misses the call: it is for what is seen now. */
+export function deliverToolCall(key: string, tool: string, args: unknown): void {
+  pages.get(key)?.forEach((deliver) => deliver({ caretaker: 1, type: 'tool', tool, args }));
 }

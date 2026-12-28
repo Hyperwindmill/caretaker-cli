@@ -14,6 +14,9 @@ test('a valid file gives its pages and requirements', () => {
   assert.deepEqual(parseExtensions(file([avatar], { requirements: { react: '19' } })), {
     requirements: { react: '19' },
     pages: [{ point: 'ui.backdrop', ...avatar }],
+    selects: [],
+    tools: [],
+    permissions: ['session:state'],
     warnings: [],
   });
   assert.deepEqual(parseExtensions(file([{ id: 'a', entry: './a.mjs' }])).pages[0].permissions, []);
@@ -55,6 +58,35 @@ test('an entry that cannot work is skipped with a warning, the others stay', () 
   assert.equal(found.warnings.length, 9);
 });
 
+test('menus, tools and views, each tied to a page of the plugin', () => {
+  const select = { id: 'who', type: 'select', label: 'Companion', page: 'avatar' };
+  const tool = { id: 'pose', description: 'Strike a pose.', parameters: { type: 'object' }, page: 'avatar' };
+  const view = { id: 'edit', entry: './ui/edit.js', label: 'Companions', permissions: ['write:~/.claude/companions'] };
+  const found = parseExtensions({
+    version: 1,
+    extensions: {
+      'ui.backdrop': [avatar],
+      'ui.view': [view, { ...view, id: 'avatar' }, { ...view, id: 'b', label: 'A label that is too long' }],
+      'ui.composer': [select, { ...select, id: 'x', type: 'button' }, { ...select, id: 'y', page: 'nope' }],
+      'agent.tool': [tool, { ...tool, id: 'z', parameters: { type: 'string' } }, { ...tool, id: 'w', description: '' }],
+    },
+  });
+  assert.deepEqual(found.pages.map((p) => [p.point, p.id, p.label]), [
+    ['ui.backdrop', 'avatar', undefined],
+    ['ui.view', 'edit', 'Companions'],
+  ]);
+  assert.deepEqual(found.selects, [{ id: 'who', label: 'Companion', page: 'avatar' }]);
+  assert.deepEqual(found.tools, [tool]);
+  assert.deepEqual(found.permissions, ['session:state', 'write:~/.claude/companions', 'agent:tool']);
+  assert.equal(found.warnings.length, 6);
+});
+
+test('file permissions name a plain path of the home', () => {
+  const asks = (permission: string) => parseExtensions(file([{ ...avatar, permissions: [permission] }])).pages.length === 1;
+  for (const good of ['read:~/.claude/companions', 'write:~/notes/a b.json']) assert.ok(asks(good), good);
+  for (const bad of ['read:~', 'read:~/', 'write:/etc', 'read:~/a/../b', 'read:~/a//b', 'read:~/a\\b', 'delete:~/a', 'read:~me/a']) assert.ok(!asks(bad), bad);
+});
+
 test('discovery: no file, broken JSON, missing entry, caretaker-only plugin', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ext-'));
   try {
@@ -85,4 +117,7 @@ test('extensions run only when on, and only with what was approved', () => {
   assert.equal(extensionsActive(plugin([])), false);
   assert.equal(extensionsActive(plugin(['session:state'])), true);
   assert.equal(extensionsActive({} as PluginRecord), false);
+  const old = plugin(['session:state']);
+  delete (old.extensions as { permissions?: unknown }).permissions;
+  assert.equal(extensionsActive(old), false); // stored before the field existed
 });

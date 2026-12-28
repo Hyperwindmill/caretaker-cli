@@ -318,20 +318,46 @@ export type CaretakerConfig = {
 
 export type PluginManifestKind = 'cc-marketplace' | 'cc-plugin' | 'caretaker-plugin' | 'skill-glob';
 
-/** What a plugin page may read or do; the user approves the list. */
-export type ExtensionPermission = 'session:state';
+/** What a plugin page may read or do; the user approves the list.
+ *  `read:~/<path>` and `write:~/<path>` give it one file or folder of the
+ *  user's home; `write` includes reading. */
+export type ExtensionPermission =
+  | 'session:state'
+  | 'session:instructions'
+  | `read:~/${string}`
+  | `write:~/${string}`;
 
 /** The places of the UI a plugin page can fill. */
-export type PluginPagePoint = 'ui.backdrop';
+export type PluginPagePoint = 'ui.backdrop' | 'ui.view';
 
 /** A page of a plugin, shown in an isolated iframe. */
 export type PluginPageSpec = {
   point: PluginPagePoint;
-  /** Unique within its point. */
+  /** Unique among the plugin's pages. */
   id: string;
   /** JavaScript module, relative to the plugin root. */
   entry: string;
   permissions: ExtensionPermission[];
+  /** Its entry in caretaker's menu (`ui.view`). */
+  label?: string;
+};
+
+/** A menu above the message box (`ui.composer`): caretaker draws it, the page
+ *  gives its options and hears what is chosen. */
+export type PluginSelectSpec = {
+  id: string;
+  label: string;
+  /** Id of the page it belongs to. */
+  page: string;
+};
+
+/** A tool the agent can call (`agent.tool`); the call goes to the page. */
+export type PluginToolSpec = {
+  id: string;
+  description: string;
+  /** JSON Schema of the arguments. */
+  parameters: Record<string, unknown>;
+  page: string;
 };
 
 /** A plugin's `.caretaker-plugin/extensions.json`, validated. */
@@ -339,6 +365,11 @@ export type PluginExtensions = {
   /** Libraries caretaker supplies to the plugin's pages, name -> version. */
   requirements: Record<string, string>;
   pages: PluginPageSpec[];
+  selects: PluginSelectSpec[];
+  tools: PluginToolSpec[];
+  /** All the user is asked to approve: what the pages ask for, plus
+   *  `agent:tool` when there are tools. */
+  permissions: string[];
   /** Entries that were skipped, for the plugin's author. */
   warnings: string[];
   /** Why none of the extensions can load. */

@@ -23,7 +23,7 @@ import {
   discoverPluginCommands,
   discoverPluginSkills,
 } from './manifest.js';
-import { discoverPluginExtensions, requestedPermissions } from './extensions.js';
+import { discoverPluginExtensions } from './extensions.js';
 import { fetchGit } from './fetchers/git.js';
 import { fetchPath, validatePathInput } from './fetchers/path.js';
 import type { DiscoveredPlugin } from './types.js';
@@ -144,8 +144,7 @@ export async function setPluginExtensions(id: string, approved: string[] | null)
   const plugin = file.plugins.find((p) => p.id === id);
   if (!plugin?.extensions) return false;
   if (approved) {
-    const asked = requestedPermissions(plugin.extensions);
-    plugin.approvedPermissions = asked.filter((p) => approved.includes(p));
+    plugin.approvedPermissions = plugin.extensions.permissions.filter((p) => approved.includes(p));
   } else {
     delete plugin.approvedPermissions;
   }

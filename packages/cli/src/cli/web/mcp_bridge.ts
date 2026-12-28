@@ -18,6 +18,7 @@ import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildBuiltinMcpServer, builtinMcpTools } from '../../mcp/builtin_server.js';
 import { makeRunCommandTool } from '../../mcp/run_command_tool.js';
+import { pluginTools } from '../../plugins/extension_tools.js';
 import { loadAgents } from '../../store/json.js';
 
 type TokenInfo = {
@@ -28,6 +29,8 @@ type TokenInfo = {
   execOnly?: boolean;
   /** Serve ONLY these builtin tools (full mcp__… names). Overrides exec. */
   only?: string[];
+  /** Serve ONLY the plugins' tools, bound to this chat session. */
+  pluginTools?: { sessionId: string };
 };
 /** token → token info (agent id, exec binding, exec-only mode). */
 const activeTokens = new Map<string, TokenInfo>();
@@ -49,6 +52,18 @@ export function issueBridgeToken(
   });
   return token;
 }
+
+/** The token of a chat session for the plugins' tools. One for each session and
+ *  kept: an ACP agent is given its servers once and lives across turns. */
+export function pluginToolsToken(agentId: string, sessionId: string): string {
+  for (const [token, info] of activeTokens) {
+    if (info.pluginTools?.sessionId === sessionId && info.agentId === agentId) return token;
+  }
+  const token = randomBytes(24).toString('hex');
+  activeTokens.set(token, { agentId, pluginTools: { sessionId } });
+  return token;
+}
+
 export function revokeBridgeToken(token: string): void {
   activeTokens.delete(token);
 }
@@ -76,7 +91,9 @@ export function registerTaskBridge(app: Hono): void {
       ? (await loadAgents().catch(() => [])).find((a) => a.id === agentId)
       : undefined;
     const extraTools = tokenInfo.exec ? [makeRunCommandTool(tokenInfo.exec)] : [];
-    const tools = tokenInfo.only
+    const tools = tokenInfo.pluginTools
+      ? await pluginTools(tokenInfo.pluginTools.sessionId)
+      : tokenInfo.only
       ? builtinMcpTools().filter((t) => tokenInfo.only!.includes(t.name))
       : tokenInfo.execOnly
         ? extraTools

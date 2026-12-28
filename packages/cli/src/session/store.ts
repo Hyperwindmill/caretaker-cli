@@ -109,6 +109,7 @@ export interface CreateSessionInput {
   taskId?: string;
   projectId?: string;
   taskRole?: SessionMetaRecord['taskRole'];
+  pluginChoices?: Record<string, string>;
 }
 
 /** Create a new session: writes the initial meta line. Returns the meta. */
@@ -123,6 +124,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionM
     ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
     ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
     ...(input.taskRole !== undefined ? { taskRole: input.taskRole } : {}),
+    ...(input.pluginChoices ? { pluginChoices: input.pluginChoices } : {}),
   };
   await ensureDir(agentDir(input.agentId));
   const path = sessionPath(input.agentId, meta.id);
@@ -288,6 +290,15 @@ export async function updateSessionWorkspace(
   const record: SessionMetaRecord = ws ? { ...rest, workingDir: ws.workingDir, projectId: ws.projectId } : rest;
   const path = sessionPath(meta.agentId, meta.id);
   await appendFile(path, serialize(record), { mode: 0o600 });
+}
+
+/** Persist the choices made in the plugins' menus, same pattern. */
+export async function updateSessionPluginChoices(
+  meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
+  pluginChoices: Record<string, string>,
+): Promise<void> {
+  const current = await readSession(meta.agentId, meta.id);
+  await appendFile(sessionPath(meta.agentId, meta.id), serialize({ ...current.meta, pluginChoices }), { mode: 0o600 });
 }
 
 export async function updateAcpSessionId(

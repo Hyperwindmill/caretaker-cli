@@ -129,12 +129,22 @@ export type VoiceClientConfig = {
 
 /** A plugin page the user turned on (web server only). */
 export interface PluginPage {
-  point: 'ui.backdrop';
-  /** Plugin id, point and page id: unique across plugins. */
+  point: 'ui.backdrop' | 'ui.view';
+  /** `<plugin id>/<page id>` */
   key: string;
   plugin: string;
+  /** Menu entry of a `ui.view`. */
+  label?: string;
   src: string;
   permissions: string[];
+  /** Its menus above the message box; `key` is `<plugin id>/<menu id>`. */
+  selects: { id: string; label: string; key: string }[];
+}
+
+/** What a page adds to the system prompt; `page` is its key. */
+export interface PageInstructions {
+  page: string;
+  text: string;
 }
 
 export type HostToView =
@@ -183,6 +193,9 @@ export type HostToView =
       error?: string;
     }
   | { type: 'pluginPagesLoaded'; pages: PluginPage[] }
+  /** What the open session has chosen in the plugins' menus, by menu key. */
+  | { type: 'pluginChoices'; choices: Record<string, string> }
+  | { type: 'pluginToolCall'; page: string; tool: string; args: unknown }
   | { type: 'refreshingPlugin'; sourceId: string }
   | { type: 'refreshPluginOutcome'; outcome: RefreshOutcome }
   | { type: 'taskRunsLoaded'; taskId: string; runs: any[] }
@@ -196,7 +209,7 @@ export type HostToView =
 
 
 export type ViewToHost =
-  | { type: 'start'; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean }
+  | { type: 'start'; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[] }
   | { type: 'abort' }
   | { type: 'permission_response'; id: string; decision: ConfirmDecision }
   | { type: 'selectAgent'; agentId: string }
@@ -213,6 +226,7 @@ export type ViewToHost =
   | { type: 'refreshPluginSource'; sourceId: string }
   /** `approved`: the permissions shown to the user, or null to turn the extensions off. */
   | { type: 'setPluginExtensions'; pluginId: string; approved: string[] | null }
+  | { type: 'setPluginChoice'; key: string; value: string }
   | { type: 'saveMcpServer'; server: any }
   | { type: 'deleteMcpServer'; serverId: string }
   | { type: 'fetchModels'; endpoint: string; apiKey?: string }
@@ -261,6 +275,11 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       if (value.voice === true) {
         res.voice = true;
       }
+      if ('pluginInstructions' in value) {
+        const given = value.pluginInstructions;
+        if (!Array.isArray(given) || !given.every((g) => isRecord(g) && typeof g.page === 'string' && typeof g.text === 'string')) return null;
+        res.pluginInstructions = given.map(({ page, text }) => ({ page, text }));
+      }
       return res;
     }
     case 'abort':
@@ -295,6 +314,10 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       return typeof value.sourceId === 'string' ? { type, sourceId: value.sourceId } : null;
     case 'refreshPluginSource':
       return typeof value.sourceId === 'string' ? { type, sourceId: value.sourceId } : null;
+    case 'setPluginChoice':
+      return typeof value.key === 'string' && typeof value.value === 'string'
+        ? { type, key: value.key, value: value.value }
+        : null;
     case 'setPluginExtensions': {
       const { pluginId, approved } = value;
       if (typeof pluginId !== 'string') return null;

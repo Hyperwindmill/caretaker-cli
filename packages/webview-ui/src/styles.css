@@ -475,6 +475,34 @@ body {
   scroll-behavior: smooth;
 }
 
+.plugin-menus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 16px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.plugin-menus label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plugin-menus__note {
+  opacity: 0.8;
+}
+
+.plugin-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
 /* The messages with, behind them, the scenes of the plugins (ui.backdrop). */
 .chat-stage {
   flex: 1;
@@ -2859,6 +2887,22 @@ button.tool-policy__group--server:hover {
   margin: 2px 0 6px;
 }
 
+.plugin-extensions__confirm {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+}
+
+.plugin-extensions__confirm ul {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+
+.plugin-extensions__confirm .btn {
+  margin-right: 6px;
+}
+
 .plugin-extensions__warning {
   color: var(--vscode-editorWarning-foreground, #cca700);
 }
@@ -3107,6 +3151,13 @@ button.tool-policy__group--server:hover {
   color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.55));
   cursor: pointer;
   transition: var(--transition-smooth);
+}
+
+.app__nav-btn > span:not(.app__nav-badge) {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app__nav-btn:hover {
