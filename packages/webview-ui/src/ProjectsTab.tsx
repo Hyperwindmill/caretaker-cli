@@ -89,6 +89,10 @@ function saveShowArchived(v: boolean): void {
 
 const PAGE_SIZE = 20;
 
+/** Filter value of the "All" entry. Not a valid project slug, so it can never
+ *  clash with a project; persisted as lastProjectId like any other pick. */
+const ALL_PROJECTS = '*';
+
 export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTabProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -112,6 +116,8 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
     plannerAgentId: '',
     reviewerAgentId: '',
   });
+  // Project of the new task, asked only while the filter is on "All".
+  const [newTaskProjectId, setNewTaskProjectId] = useState('');
 
   const [isSending, setIsSending] = useState(false);
   const [showArchived, setShowArchived] = useState<boolean>(loadShowArchived);
@@ -123,6 +129,8 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
   const [taskError, setTaskError] = useState<string | null>(null);
 
   const threadIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  // Latest task-list request: an older, slower answer must not replace it.
+  const tasksRequestRef = useRef(0);
 
   useEffect(() => {
     // The saved project is applied before the list arrives, so the "default to
@@ -150,7 +158,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
       setSelectedProjectId(projects[0].id);
     }
     // If the saved project no longer exists, fall back to the first.
-    if (projects.length > 0 && selectedProjectId !== null && !projects.some((p) => p.id === selectedProjectId)) {
+    if (projects.length > 0 && selectedProjectId !== null && selectedProjectId !== ALL_PROJECTS && !projects.some((p) => p.id === selectedProjectId)) {
       setSelectedProjectId(projects[0].id);
     }
     if (projects.length === 0) {
@@ -199,13 +207,15 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
     }
   };
 
-  const fetchTasks = async (projectId: string) => {
+  /** Loads the task list of a filter value: one project, or ALL_PROJECTS. */
+  const fetchTasks = async (filter: string) => {
+    const request = ++tasksRequestRef.current;
     try {
       const qs = showArchived ? '?archived=true' : '';
-      const res = await fetch(`/api/projects/${projectId}/tasks${qs}`);
+      const res = await fetch(filter === ALL_PROJECTS ? `/api/tasks${qs}` : `/api/projects/${filter}/tasks${qs}`);
       if (res.ok) {
         const data = await res.json();
-        setTasks(data);
+        if (request === tasksRequestRef.current) setTasks(data);
       }
     } catch (err) {
       console.error('Failed to fetch tasks:', err);
@@ -244,7 +254,8 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTask.title || selectedProjectId === null) return;
+    const projectId = selectedProjectId === ALL_PROJECTS ? newTaskProjectId : selectedProjectId;
+    if (!newTask.title || !projectId || selectedProjectId === null) return;
 
     const checklistItems = newTask.checklistText
       .split('\n')
@@ -253,7 +264,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
       .map((text) => ({ text }));
 
     try {
-      const res = await fetch(`/api/projects/${selectedProjectId}/tasks`, {
+      const res = await fetch(`/api/projects/${projectId}/tasks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -286,7 +297,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         body: JSON.stringify({ status: newStatus }),
       });
       if (res.ok) {
-        fetchTasks(task.projectId);
+        if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       }
     } catch (err) {
       console.error('Failed to toggle status:', err);
@@ -317,7 +328,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
           stopThreadPolling();
           setView('list');
         }
-        fetchTasks(task.projectId);
+        if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       }
     } catch (err) {
       setTaskError(`Failed to ${action} task: ${String(err)}`);
@@ -352,7 +363,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
             stopThreadPolling();
             setView('list');
           }
-          fetchTasks(task.projectId);
+          if (selectedProjectId !== null) fetchTasks(selectedProjectId);
         }
       } catch (err) {
         setTaskError(`Failed to delete task: ${String(err)}`);
@@ -364,7 +375,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
           const body = await res.json().catch(() => ({}));
           setTaskError(body.error || 'Failed to discard worktree');
         } else {
-          fetchTasks(task.projectId);
+          if (selectedProjectId !== null) fetchTasks(selectedProjectId);
           if (selectedTaskId === task.id) {
             fetchTaskMessages(task.id);
           }
@@ -409,7 +420,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         body: JSON.stringify({ itemId: item.id, status: newStatus }),
       });
       if (res.ok) {
-        fetchTasks(task.projectId);
+        if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       }
     } catch (err) {
       console.error('Failed to toggle checklist item:', err);
@@ -537,8 +548,10 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
     stopThreadPolling();
   };
 
-  const selectedProject = projects.find((p) => p.id === selectedProjectId);
   const selectedTask = tasks.find((t) => t.id === selectedTaskId);
+  // Under "All" the project is the open task's own (none in the list view).
+  const showsAll = selectedProjectId === ALL_PROJECTS;
+  const selectedProject = projects.find((p) => p.id === (showsAll ? selectedTask?.projectId : selectedProjectId));
   const selectedProjectAgentName = agents.find((a) => a.id === selectedProject?.agentId)?.name || 'Default Agent';
 
   // Resolve the agent identity (name · model) behind each assistant bubble in the
@@ -616,7 +629,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               to get started.
             </p>
           </div>
-        ) : selectedProject ? (
+        ) : selectedProject || showsAll ? (
           view === 'list' ? (
             <TaskListView
               projects={projects}
@@ -635,7 +648,11 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               onPageChange={setPage}
               showArchived={showArchived}
               onToggleArchived={() => setShowArchived(!showArchived)}
-              onNewTask={() => setIsNewTaskOpen(true)}
+              onNewTask={() => {
+                // Preselected only when there is nothing to choose.
+                setNewTaskProjectId(projects.length === 1 ? projects[0].id : '');
+                setIsNewTaskOpen(true);
+              }}
               onOpenLog={openTaskLog}
               onOpenEdit={openTaskEdit}
               onArchive={handleArchiveFromList}
@@ -715,6 +732,35 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {showsAll && (
+                <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  Project
+                  <select
+                    required
+                    value={newTaskProjectId}
+                    onChange={(e) => setNewTaskProjectId(e.target.value)}
+                    style={{
+                      background: 'var(--vscode-input-background, #252526)',
+                      color: 'var(--vscode-input-foreground)',
+                      border: '1px solid var(--vscode-input-border, #3c3c3c)',
+                      borderRadius: '4px',
+                      padding: '6px 8px',
+                      fontSize: '12px',
+                      outline: 'none',
+                    }}
+                  >
+                    <option value="" disabled>
+                      Choose a project
+                    </option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
               <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 Task Title
                 <input
@@ -922,7 +968,8 @@ interface TaskListViewProps {
   projects: Project[];
   selectedProjectId: string | null;
   onProjectChange: (id: string) => void;
-  project: Project;
+  /** Unset while the filter is on "All". */
+  project?: Project;
   agentName: string;
   agents: AgentSummary[];
   tasks: Task[];
@@ -980,13 +1027,14 @@ function TaskListView({
               cursor: 'pointer',
             }}
           >
+            <option value={ALL_PROJECTS}>All</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
-          <span style={{ fontSize: '10px', opacity: 0.6 }}>Agent: {agentName}</span>
+          {project && <span style={{ fontSize: '10px', opacity: 0.6 }}>Agent: {agentName}</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <label className="task-view__archived-toggle">
@@ -1008,7 +1056,7 @@ function TaskListView({
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 16px' }}>
         {allTasksCount === 0 ? (
           <div className="app__empty-state">
-            <p>No tasks created for {project.name}. Click "+ New Task" to start.</p>
+            <p>No tasks created{project ? ` for ${project.name}` : ''}. Click "+ New Task" to start.</p>
           </div>
         ) : (
           <table className="task-table">
