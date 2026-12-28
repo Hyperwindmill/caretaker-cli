@@ -1,5 +1,16 @@
 # webview-ui
 
+## 0.50.0
+
+### Minor Changes
+
+- 9fc09c3: The project dropdown of the Projects screen has an "All" entry that lists the tasks of every project together. Creating a task from there asks for its project.
+- d13d866: Plugins can now extend caretaker's own interface. A plugin declares its extensions in `.caretaker-plugin/extensions.json`: a scene behind the chat (`ui.backdrop`), a page with its entry in the menu (`ui.view`), a choice above the message box (`ui.composer`) and a tool the agent can call (`agent.tool`). Its pages can also follow the state of the session, add instructions for the agent, and read or change the files they declare. Pages run isolated in a sandboxed iframe, caretaker supplies React to those that ask for it, and nothing runs until you confirm what the plugin may do in Settings → Plugins. Web GUI and desktop app only.
+
+### Patch Changes
+
+- ca44b22: The command is now `caretaker`. `caretaker-cli` stays as an alias, so existing scripts, MCP configurations and the caretaker-tasks board keep working. `caretaker config claude` registers `caretaker mcp` for new setups. If another program already installed a `caretaker` command, npm refuses the install with `EEXIST`: remove that program first.
+
 ## 0.49.2
 
 No changes in this release.
