@@ -1,9 +1,10 @@
 # Plugins, skills & commands
 
-A plugin source is a git repository or a local folder. Add sources in **Settings → Plugins** (or in the TUI), then let each agent opt in to the plugins it should see. caretaker understands three layouts:
+A plugin source is a git repository or a local folder. Add sources in **Settings → Plugins** (or in the TUI), then let each agent opt in to the plugins it should see. caretaker understands four layouts:
 
 - a Claude Code **marketplace** (`.claude-plugin/marketplace.json`)
 - a Claude Code **plugin** (`.claude-plugin/plugin.json`)
+- a plugin made only for caretaker (`.caretaker-plugin/extensions.json` with a `name`)
 - a plain folder of skills (every `**/SKILL.md`)
 
 So the plugins you already use with Claude Code work here too.
@@ -14,6 +15,7 @@ So the plugins you already use with Claude Code work here too.
 - **Slash commands**: type `/name args` in the chat. Arguments expand into `$1…$9` or `$ARGUMENTS`. The agent can call them too, with `list_commands` and `invoke_command`.
 - **Agents**: extra agents that appear next to the ones you created.
 - **MCP servers**: see [MCP servers](./mcp).
+- **Extensions**: additions to caretaker's own interface, off until you turn them on. See [Extensions](./extensions).
 
 The skill and command tools appear on an agent automatically, but only when it has at least one active plugin.
 

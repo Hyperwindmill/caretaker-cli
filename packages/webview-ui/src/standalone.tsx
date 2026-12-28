@@ -1,7 +1,12 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
+import { installFrameGate } from './plugin_frames.js';
 import './styles.css';
+
+// Before any other `message` listener: a plugin's iframe must not be able to
+// speak to the app as if it were the server.
+installFrameGate();
 
 function StandaloneApp() {
   const [ws, setWs] = useState<WebSocket | null>(null);

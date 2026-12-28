@@ -30,9 +30,12 @@ import type {
   VoiceClientConfig,
   VoiceCatalogResult,
   AcpRegistryResult,
+  PluginPage,
 } from './bridge.js';
 
 import { MessageList } from './MessageList.js';
+import { PluginFrame } from './PluginFrame.js';
+import { sessionStateOf } from './plugin_frames.js';
 import { Composer } from './Composer.js';
 import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
@@ -115,6 +118,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   // `target` back on `voiceModelsFetched` for exactly this.
   const [sttCatalogResult, setSttCatalogResult] = useState<VoiceCatalogResult | null>(null);
   const [ttsCatalogResult, setTtsCatalogResult] = useState<VoiceCatalogResult | null>(null);
+  const [pluginPages, setPluginPages] = useState<PluginPage[]>([]);
   const [composerDraft, setComposerDraft] = useState('');
   // Desktop assistant activation in flight (see assistant_activation.ts).
   const [activation, setActivation] = useState<Activation>(null);
@@ -213,6 +217,9 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
         case 'voiceModelsFetched':
           if (msg.target === 'tts') setTtsCatalogResult(msg.result);
           else setSttCatalogResult(msg.result);
+          return;
+        case 'pluginPagesLoaded':
+          setPluginPages(msg.pages);
           return;
         case 'refreshingPlugin':
           setRefreshingSourceId(msg.sourceId);
@@ -673,13 +680,25 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                   </span>
                 </div>
               </header>
-              <MessageList
-                items={chatState.items}
-                sessionId={selectedSessionId}
-                isStreaming={chatState.status === 'streaming'}
-                agentName={selectedAgentName}
-                trailing={confirmCards}
-              />
+              <div className="chat-stage">
+                {pluginPages
+                  .filter((page) => page.point === 'ui.backdrop')
+                  .map((page) => (
+                    <PluginFrame
+                      key={`${page.key} ${page.src}`}
+                      page={page}
+                      className="chat-stage__backdrop"
+                      sessionState={sessionStateOf(chatState)}
+                    />
+                  ))}
+                <MessageList
+                  items={chatState.items}
+                  sessionId={selectedSessionId}
+                  isStreaming={chatState.status === 'streaming'}
+                  agentName={selectedAgentName}
+                  trailing={confirmCards}
+                />
+              </div>
               {(chatState.errorText || voice.error) && (
                 <div className="app__error"><WarningIcon size={14} /> {chatState.errorText || voice.error}</div>
               )}

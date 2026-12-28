@@ -316,7 +316,34 @@ export type CaretakerConfig = {
 
 
 
-export type PluginManifestKind = 'cc-marketplace' | 'cc-plugin' | 'skill-glob';
+export type PluginManifestKind = 'cc-marketplace' | 'cc-plugin' | 'caretaker-plugin' | 'skill-glob';
+
+/** What a plugin page may read or do; the user approves the list. */
+export type ExtensionPermission = 'session:state';
+
+/** The places of the UI a plugin page can fill. */
+export type PluginPagePoint = 'ui.backdrop';
+
+/** A page of a plugin, shown in an isolated iframe. */
+export type PluginPageSpec = {
+  point: PluginPagePoint;
+  /** Unique within its point. */
+  id: string;
+  /** JavaScript module, relative to the plugin root. */
+  entry: string;
+  permissions: ExtensionPermission[];
+};
+
+/** A plugin's `.caretaker-plugin/extensions.json`, validated. */
+export type PluginExtensions = {
+  /** Libraries caretaker supplies to the plugin's pages, name -> version. */
+  requirements: Record<string, string>;
+  pages: PluginPageSpec[];
+  /** Entries that were skipped, for the plugin's author. */
+  warnings: string[];
+  /** Why none of the extensions can load. */
+  blocked?: string;
+};
 
 /** A plugin source — a fetchable place that contains one or more plugins
  *  (discovered via the manifest layer). `git` sources are cached under
@@ -372,6 +399,11 @@ export type PluginRecord = {
    *  one entry per `**\/SKILL.md` file inside the plugin root.
    *  `list_skills` enumerates these flat across all active plugins. */
   skills?: Record<string, SkillSpec>;
+  /** What the plugin adds to caretaker itself (see plugins/extensions.ts). */
+  extensions?: PluginExtensions;
+  /** Set when the user turned the extensions on: the permissions they saw and
+   *  approved. A refresh that asks for more stops them until approved again. */
+  approvedPermissions?: string[];
 };
 
 /** On-disk shape of plugins.json. */

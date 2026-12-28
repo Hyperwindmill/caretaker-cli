@@ -39,6 +39,7 @@ import {
   deleteSource,
   patchSource,
   refreshSource,
+  setPluginExtensions,
 } from '../../plugins/source_manager.js';
 import {
   createMcpServer,
@@ -82,6 +83,7 @@ import {
 } from './voice_proxy.js';
 import { registerVoiceBackend, maybeAutoStartBackend } from './voice_backend.js';
 import { registerVoiceBuiltin } from './voice_builtin.js';
+import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { registerUpdate } from './update_routes.js';
 import { fetchAcpRegistry, installAcpAgent } from '../../acp/index.js';
 
@@ -265,12 +267,14 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   registerVoiceBuiltin(app);
   registerOrchestrator(app, fetchImpl);
   registerUpdate(app);
+  registerPluginUi(app, path.join(webviewDistPath, 'plugin-runtime'));
 
 
   // Pure-Node static serving with absolute path validation and fallback
   app.get('/', (c) => {
     try {
       const html = fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8');
+      c.header('Content-Security-Policy', appPageCsp(c.req.raw.headers));
       return c.html(html);
     } catch {
       return c.text(
@@ -1210,6 +1214,14 @@ export async function startServer(
       }
     };
 
+    const sendPluginPages = async () => {
+      try {
+        post({ type: 'pluginPagesLoaded', pages: await listPluginPages() });
+      } catch (err) {
+        console.warn('[web] failed to load plugin pages:', err);
+      }
+    };
+
     // Set up file watcher to sync state changes live, just like in VSCode
     const dir = dataDir();
     if (!existsSync(dir)) {
@@ -1225,6 +1237,7 @@ export async function startServer(
         void loadAgentsAndSend();
         void sendSettingsData();
       }
+      if (filename === 'plugins.json') void sendPluginPages();
     });
 
     ws.on('close', () => {
@@ -1240,6 +1253,7 @@ export async function startServer(
         switch (msg.type) {
           case 'webviewReady':
             post({ type: 'ready' });
+            void sendPluginPages();
             await loadAgentsAndSend();
             return;
           case 'start': {
@@ -1439,6 +1453,16 @@ export async function startServer(
               void sendSettingsData();
             } catch (err) {
               post({ type: 'error', message: `Failed to delete plugin source: ${err}` });
+            }
+            return;
+          case 'setPluginExtensions':
+            // The plugins.json watcher sends the new pages to every open window.
+            try {
+              await setPluginExtensions(msg.pluginId, msg.approved);
+              void sendSettingsData();
+              void sendPluginPages();
+            } catch (err) {
+              post({ type: 'error', message: `Failed to change the plugin's extensions: ${err}` });
             }
             return;
           case 'refreshPluginSource':

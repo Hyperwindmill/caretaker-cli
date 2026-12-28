@@ -49,6 +49,7 @@ export default defineConfig({
         text: 'Extending',
         items: [
           { text: 'Plugins, skills & commands', link: guide('extending', 'plugins') },
+          { text: 'Extensions', link: guide('extending', 'extensions') },
           { text: 'MCP servers', link: guide('extending', 'mcp') },
           { text: 'Sub-agents', link: guide('extending', 'sub-agents') },
         ],

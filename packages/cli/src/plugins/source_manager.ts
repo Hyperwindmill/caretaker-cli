@@ -23,6 +23,7 @@ import {
   discoverPluginCommands,
   discoverPluginSkills,
 } from './manifest.js';
+import { discoverPluginExtensions, requestedPermissions } from './extensions.js';
 import { fetchGit } from './fetchers/git.js';
 import { fetchPath, validatePathInput } from './fetchers/path.js';
 import type { DiscoveredPlugin } from './types.js';
@@ -136,6 +137,22 @@ export async function patchSource(
   return src;
 }
 
+/** Turn a plugin's UI extensions on (`approved` = the permissions the user was
+ *  shown) or off (null). Only what the plugin asks for is recorded. */
+export async function setPluginExtensions(id: string, approved: string[] | null): Promise<boolean> {
+  const file = await loadPlugins();
+  const plugin = file.plugins.find((p) => p.id === id);
+  if (!plugin?.extensions) return false;
+  if (approved) {
+    const asked = requestedPermissions(plugin.extensions);
+    plugin.approvedPermissions = asked.filter((p) => approved.includes(p));
+  } else {
+    delete plugin.approvedPermissions;
+  }
+  await savePlugins(file);
+  return true;
+}
+
 async function runRefresh(id: string): Promise<RefreshOutcome> {
   const initialFile = await loadPlugins();
   const src = initialFile.sources.find((s) => s.id === id);
@@ -171,6 +188,8 @@ async function runRefresh(id: string): Promise<RefreshOutcome> {
       if (commands) d.commands = commands;
       const skills = await discoverPluginSkills(pluginRoot, d.manifestKind, d.name);
       if (skills) d.skills = skills;
+      const extensions = await discoverPluginExtensions(pluginRoot);
+      if (extensions) d.extensions = extensions;
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -203,14 +222,15 @@ async function runRefresh(id: string): Promise<RefreshOutcome> {
   // syncManagedAgents would drop the old rows + create new ones, and
   // pruneAgentMcpRefs / the agent-sync equivalent would silently strip
   // those refs from every agent that had them wired.
-  const previousIdByName = new Map<string, string>();
+  const previousByName = new Map<string, PluginRecord>();
   for (const p of latest.plugins) {
-    if (p.sourceId === id) previousIdByName.set(p.name, p.id);
+    if (p.sourceId === id) previousByName.set(p.name, p);
   }
   latest.plugins = latest.plugins.filter((p) => p.sourceId !== id);
   for (const d of discovered) {
+    const previous = previousByName.get(d.name);
     latest.plugins.push({
-      id: previousIdByName.get(d.name) ?? randomUUID(),
+      id: previous?.id ?? randomUUID(),
       sourceId: id,
       name: d.name,
       description: d.description,
@@ -221,6 +241,10 @@ async function runRefresh(id: string): Promise<RefreshOutcome> {
       ...(d.agents ? { agents: d.agents } : {}),
       ...(d.commands ? { commands: d.commands } : {}),
       ...(d.skills ? { skills: d.skills } : {}),
+      ...(d.extensions ? { extensions: d.extensions } : {}),
+      ...(d.extensions && previous?.approvedPermissions
+        ? { approvedPermissions: previous.approvedPermissions }
+        : {}),
     });
   }
   ourSrc.lastFetchedAt = new Date().toISOString();

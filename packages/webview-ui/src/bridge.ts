@@ -127,6 +127,16 @@ export type VoiceClientConfig = {
 };
 
 
+/** A plugin page the user turned on (web server only). */
+export interface PluginPage {
+  point: 'ui.backdrop';
+  /** Plugin id, point and page id: unique across plugins. */
+  key: string;
+  plugin: string;
+  src: string;
+  permissions: string[];
+}
+
 export type HostToView =
   | { type: 'ready' }
   | { type: 'agentsLoaded'; agents: AgentSummary[] }
@@ -172,6 +182,7 @@ export type HostToView =
       env?: Record<string, string>;
       error?: string;
     }
+  | { type: 'pluginPagesLoaded'; pages: PluginPage[] }
   | { type: 'refreshingPlugin'; sourceId: string }
   | { type: 'refreshPluginOutcome'; outcome: RefreshOutcome }
   | { type: 'taskRunsLoaded'; taskId: string; runs: any[] }
@@ -200,6 +211,8 @@ export type ViewToHost =
   | { type: 'savePluginSource'; source: any }
   | { type: 'deletePluginSource'; sourceId: string }
   | { type: 'refreshPluginSource'; sourceId: string }
+  /** `approved`: the permissions shown to the user, or null to turn the extensions off. */
+  | { type: 'setPluginExtensions'; pluginId: string; approved: string[] | null }
   | { type: 'saveMcpServer'; server: any }
   | { type: 'deleteMcpServer'; serverId: string }
   | { type: 'fetchModels'; endpoint: string; apiKey?: string }
@@ -282,6 +295,14 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       return typeof value.sourceId === 'string' ? { type, sourceId: value.sourceId } : null;
     case 'refreshPluginSource':
       return typeof value.sourceId === 'string' ? { type, sourceId: value.sourceId } : null;
+    case 'setPluginExtensions': {
+      const { pluginId, approved } = value;
+      if (typeof pluginId !== 'string') return null;
+      if (approved === null) return { type, pluginId, approved };
+      return Array.isArray(approved) && approved.every((p) => typeof p === 'string')
+        ? { type, pluginId, approved }
+        : null;
+    }
     case 'saveMcpServer':
       return isRecord(value.server) ? { type, server: value.server } : null;
     case 'deleteMcpServer':

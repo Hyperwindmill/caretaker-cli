@@ -89,13 +89,24 @@ export function originRefusal(facts: OriginFacts, allowedHosts: string[] = []): 
   return origin.protocol === 'https:' || trustedName(origin.hostname) ? null : unknownHost(origin.hostname);
 }
 
+/** Plugin pages run in an iframe without an origin of its own, so the browser
+ *  names it "null" when it loads their files. Those files are read-only and
+ *  sit under an unguessable plugin id (see plugin_ui.ts); Host is still checked. */
+function isPluginPageLoad(req: Request): boolean {
+  return (
+    req.method === 'GET' &&
+    req.headers.get('origin') === 'null' &&
+    new URL(req.url).pathname.startsWith('/plugin-ui/')
+  );
+}
+
 export function guardWebFetch(appFetch: Fetch, allowedHosts?: string[]): Fetch {
   return (req, ...rest) => {
     const refusal = originRefusal(
       {
         host: req.headers.get('host'),
         forwardedHost: req.headers.get('x-forwarded-host'),
-        origin: req.headers.get('origin'),
+        origin: isPluginPageLoad(req) ? null : req.headers.get('origin'),
         secFetchSite: req.headers.get('sec-fetch-site'),
       },
       allowedHosts,

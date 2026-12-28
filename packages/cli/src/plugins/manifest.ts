@@ -1,21 +1,24 @@
 // Plugin discovery: given a fetched source root, identify the plugins it
-// contains. Three manifest kinds, tried in order:
+// contains. Four manifest kinds, tried in order:
 //   1. cc-marketplace — `.claude-plugin/marketplace.json` lists multiple
 //      plugins by name + relative source path
 //   2. cc-plugin      — `.claude-plugin/plugin.json` defines a single plugin
 //      whose root is the entire source
-//   3. skill-glob     — fallback: every `**/SKILL.md` is its own plugin,
+//   3. caretaker-plugin — `.caretaker-plugin/extensions.json` with a `name`:
+//      a plugin made only for caretaker
+//   4. skill-glob     — fallback: every `**/SKILL.md` is its own plugin,
 //      named from frontmatter or its containing directory
 //
 // Returns the first kind that matches; throws NoPluginsFoundError if none
-// of the three turn up anything. Ports server src/plugins/manifest.ts
-// behavior 1-for-1 so a source authored for caretaker server discovers
+// of the four turn up anything. Apart from caretaker-plugin it ports server
+// src/plugins/manifest.ts behavior 1-for-1 so a source authored for caretaker server discovers
 // identically here.
 
 import { readFile, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 import fg from 'fast-glob';
 import { parse as parseYaml } from 'yaml';
+import { EXTENSIONS_REL } from './extensions.js';
 import { NoPluginsFoundError, type DiscoveredPlugin } from './types.js';
 import type {
   AgentSpec,
@@ -173,6 +176,27 @@ async function readSinglePlugin(root: string): Promise<DiscoveredPlugin[] | null
   ];
 }
 
+async function readCaretakerPlugin(root: string): Promise<DiscoveredPlugin[] | null> {
+  const abs = path.join(root, EXTENSIONS_REL);
+  if (!(await fileExists(abs))) return null;
+  let raw: { name?: unknown; description?: unknown } | null;
+  try {
+    raw = JSON.parse(await readFile(abs, 'utf-8'));
+  } catch {
+    return null;
+  }
+  if (typeof raw?.name !== 'string' || !raw.name.trim()) return null;
+  return [
+    {
+      name: raw.name.trim(),
+      description: typeof raw.description === 'string' ? raw.description : null,
+      manifestKind: 'caretaker-plugin',
+      relPath: '.',
+      rawManifest: raw,
+    },
+  ];
+}
+
 async function readSkillGlob(root: string): Promise<DiscoveredPlugin[] | null> {
   const matches = await fg('**/SKILL.md', {
     cwd: root,
@@ -213,6 +237,8 @@ export async function discoverPlugins(root: string): Promise<DiscoveredPlugin[]>
   if (fromMarketplace) return fromMarketplace;
   const fromSingle = await readSinglePlugin(root);
   if (fromSingle) return fromSingle;
+  const fromCaretaker = await readCaretakerPlugin(root);
+  if (fromCaretaker) return fromCaretaker;
   const fromGlob = await readSkillGlob(root);
   if (fromGlob) return fromGlob;
   throw new NoPluginsFoundError();

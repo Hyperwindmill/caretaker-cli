@@ -475,6 +475,29 @@ body {
   scroll-behavior: smooth;
 }
 
+/* The messages with, behind them, the scenes of the plugins (ui.backdrop). */
+.chat-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.chat-stage > .messages {
+  position: relative;
+}
+
+.chat-stage__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
 /* Custom scrollbar aesthetics */
 .messages::-webkit-scrollbar {
   width: 6px;
@@ -2828,6 +2851,16 @@ button.tool-policy__group--server:hover {
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
+}
+
+.plugin-extensions {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  margin: 2px 0 6px;
+}
+
+.plugin-extensions__warning {
+  color: var(--vscode-editorWarning-foreground, #cca700);
 }
 
 .plugin-name {
