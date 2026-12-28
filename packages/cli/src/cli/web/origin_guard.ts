@@ -11,7 +11,8 @@ import { isIP } from 'node:net';
  *    the address the request was sent to.
  *  - DNS rebinding: the page's own domain is made to resolve to this machine,
  *    so `Origin` and `Host` agree. A public domain name is therefore refused
- *    over plain http unless `--allowed-host` names it. Over https the
+ *    over plain http unless `--allowed-host` (or `CARETAKER_ALLOWED_HOSTS`, for
+ *    the Docker image) names it. Over https the
  *    certificate already proves the name, so a reverse proxy needs nothing.
  *
  * Clients that are not browsers send no `Origin` and are not affected.
@@ -47,13 +48,22 @@ function cannotBeRebound(hostname: string): boolean {
   );
 }
 
+/** Host names from `--allowed-host` and `CARETAKER_ALLOWED_HOSTS` (separated by
+ *  commas or spaces). A pasted address counts too: scheme, port and path go. */
+export function parseAllowedHosts(flag: string[] = [], env = process.env.CARETAKER_ALLOWED_HOSTS): string[] {
+  return [...flag, env ?? '']
+    .flatMap((v) => v.split(/[\s,]+/))
+    .map((v) => hostUrl(v.replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, ''))?.hostname ?? '')
+    .filter(Boolean);
+}
+
 /** Why the request is refused, or null when it may pass. `allowedHosts` are
  *  host names, without scheme or port. */
 export function originRefusal(facts: OriginFacts, allowedHosts: string[] = []): string | null {
   const allowed = (hostname: string) => allowedHosts.some((h) => h.toLowerCase() === hostname);
   const trustedName = (hostname: string) => allowed(hostname) || cannotBeRebound(hostname);
   const unknownHost = (hostname: string) =>
-    `Host "${hostname}" is not allowed. If this is your server, start it with --allowed-host ${hostname}`;
+    `Host "${hostname}" is not allowed. If this is your server, start it with --allowed-host ${hostname} or CARETAKER_ALLOWED_HOSTS=${hostname}`;
 
   if (!facts.origin) {
     const host = hostUrl(facts.host);
@@ -74,7 +84,7 @@ export function originRefusal(facts: OriginFacts, allowedHosts: string[] = []): 
   // cross-site page cannot add that header without a preflight, never granted.
   const sameHost = [facts.host, facts.forwardedHost].some((h) => hostUrl(h, origin.protocol)?.host === origin.host);
   if (!sameHost) {
-    return `Origin "${facts.origin}" is not allowed. If this is your server, start it with --allowed-host ${origin.hostname}`;
+    return `Origin "${facts.origin}" is not allowed. If this is your server, start it with --allowed-host ${origin.hostname} or CARETAKER_ALLOWED_HOSTS=${origin.hostname}`;
   }
   return origin.protocol === 'https:' || trustedName(origin.hostname) ? null : unknownHost(origin.hostname);
 }

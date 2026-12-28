@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guardWebFetch, originRefusal, upgradeRefusal } from './origin_guard.js';
+import { guardWebFetch, originRefusal, parseAllowedHosts, upgradeRefusal } from './origin_guard.js';
 
 const passes = (facts: Parameters<typeof originRefusal>[0], allowed?: string[]) =>
   assert.equal(originRefusal(facts, allowed), null, JSON.stringify(facts));
@@ -53,6 +53,12 @@ describe('originRefusal', () => {
     refused({ host: '127.0.0.1:3000', origin: 'https://evil.com' }, allowed);
     refused({ host: 'x.care.example.com' }, allowed);
   });
+});
+
+test('parseAllowedHosts joins the flag and the environment, and takes a pasted address', () => {
+  assert.deepEqual(parseAllowedHosts(['a.example.com'], 'B.example.com, c.example.com'), ['a.example.com', 'b.example.com', 'c.example.com']);
+  assert.deepEqual(parseAllowedHosts(undefined, 'http://care.example.com:3000/'), ['care.example.com']);
+  assert.deepEqual(parseAllowedHosts(undefined, ''), []);
 });
 
 test('guardWebFetch answers 403 without calling the app; upgradeRefusal agrees', async () => {

@@ -28,7 +28,7 @@ Start the web server and the app on `http://127.0.0.1:3000`. Also starts the sch
 | `--api-host <string>` | Address of the API listener, default the same as `--host`. |
 | `--allowed-host <names...>` | Extra host names the app may be opened from. See below. |
 
-The web port has no authentication, so it refuses requests and WebSocket connections made by other web sites open in your browser. The address the server is opened on works by itself: `localhost`, an IP address, a LAN name, or an `https` name behind a reverse proxy that passes on `Host` (or `X-Forwarded-Host`). Two cases need `--allowed-host care.example.com`: a public domain name over plain `http`, and a proxy that passes on neither header. A refused page answers `403` with the option to add; a refused WebSocket is logged by the server.
+The web port has no authentication, so it refuses requests and WebSocket connections made by other web sites open in your browser. The address the server is opened on works by itself: `localhost`, an IP address, a LAN name, or an `https` name behind a reverse proxy that passes on `Host` (or `X-Forwarded-Host`). Two cases need `--allowed-host care.example.com` (or the variable `CARETAKER_ALLOWED_HOSTS`): a public domain name over plain `http`, and a proxy that passes on neither header. A refused page answers `403` with the option to add; a refused WebSocket is logged by the server.
 
 ## `mcp`
 
@@ -54,6 +54,7 @@ Run an in-memory demo orchestrator for trying [remote orchestration](../integrat
 | Variable | Meaning |
 |---|---|
 | `CARETAKER_HOME` | Folder for all of caretaker's state, default `~/.caretaker`. |
+| `CARETAKER_ALLOWED_HOSTS` | Same as `--allowed-host` for `web`, comma-separated. Handy with Docker. |
 | `ENCRYPTION_KEY` | A 64-character hex key that encrypts stored secrets, used instead of the `encryption.key` file. |
 
 The desktop app accepts `--assistant` to open the [desktop assistant](../voice-desktop/desktop-assistant).

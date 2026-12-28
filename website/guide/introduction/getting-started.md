@@ -47,11 +47,12 @@ docker compose -f docker-compose.web.yml up -d --build
 # open http://127.0.0.1:3000
 ```
 
-If `/srv` is not writable, point `CARETAKER_DATA` and `WORKSPACES_DIR` at folders you own. Four things to know:
+If `/srv` is not writable, point `CARETAKER_DATA` and `WORKSPACES_DIR` at folders you own. Five things to know:
 
 - **The Docker socket is optional.** Mount it (with your host `docker` group id) and caretaker can run each autonomous task in a sibling container on the host. Leave it out and only that isolation is off.
 - **Both volumes keep the same path inside and outside** (`source == target`): the caretaker home holds task worktrees, the workspaces folder holds your project repositories. Sibling containers mount them by absolute path, so the paths must match on both sides.
 - **The web port has no authentication**, so it is published on `127.0.0.1` only. Put an authenticating reverse proxy in front of it to expose it.
+- **Opening it by domain name over plain `http`** (behind a VPN, for example) needs `CARETAKER_ALLOWED_HOSTS=care.example.com`, or it answers `403`. An IP address needs nothing. See [`web`](../reference/cli#web).
 - **The API port is separate.** To let other programs call the REST API, set an API port in **Settings → API** and publish it too. It asks for a token on every request. See [REST API & tokens](../integrations/api).
 
 ## From source

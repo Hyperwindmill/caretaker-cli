@@ -46,6 +46,8 @@
 # The web GUI port has NO auth. The CMD binds 0.0.0.0 (127.0.0.1 would be
 # unreachable from outside the container), so keep the HOST publish on loopback
 # (`-p 127.0.0.1:3000:3000`) or put an authenticating reverse proxy in front.
+# Opened over plain http on a domain name (a VPN, say), the GUI answers 403 until
+# `-e CARETAKER_ALLOWED_HOSTS=<that name>` is given; an IP address needs nothing.
 # The optional API port (Settings → API) requires a token on every request and
 # can be published as it is.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -62,6 +64,8 @@ COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 # it during `pnpm install` (it is a type-only package whose exports point at
 # dist/), so its sources must exist before the install layer.
 COPY packages/types                      packages/types
+# protocol too, for the same reason: a runtime dependency of the cli.
+COPY packages/protocol                   packages/protocol
 COPY packages/webview-ui/package.json    packages/webview-ui/package.json
 COPY packages/cli/package.json           packages/cli/package.json
 COPY packages/vscode-extension/package.json packages/vscode-extension/package.json
@@ -73,17 +77,18 @@ COPY packages/desktop/package.json       packages/desktop/package.json
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --filter @hyperwindmill/caretaker-cli...
 
-# Now the sources for the other two packages we build (types is already in).
+# Now the sources for the other two packages we build (types and protocol are
+# already in).
 COPY packages/webview-ui packages/webview-ui
 COPY packages/cli        packages/cli
 
-# Build topologically (types -> webview-ui -> cli). The cli build's
+# Build topologically (types, protocol -> webview-ui -> cli). The cli build's
 # copy-webview.mjs folds the UI bundle into dist/webview.
 RUN pnpm --filter @hyperwindmill/caretaker-cli... build
 
 # Self-contained deploy: /app gets the package `files` (dist + assets) and a
-# real (non-symlinked) node_modules of PROD deps only. Clean here because the
-# cli's runtime deps contain no workspace packages.
+# real node_modules of PROD deps only; the one workspace package among them,
+# caretaker-protocol, is copied in as well.
 RUN pnpm --filter @hyperwindmill/caretaker-cli deploy --prod --legacy /app
 
 # ── runtime ───────────────────────────────────────────────────────────────────

@@ -45,6 +45,9 @@ services:
       # - '4000:4000'
     environment:
       - CARETAKER_HOME=${CARETAKER_DATA:-/srv/caretaker}
+      # Only when you open the GUI over plain http on a domain name, e.g. behind
+      # a VPN: that name (several: comma-separated). An IP address needs nothing.
+      - CARETAKER_ALLOWED_HOSTS=${CARETAKER_ALLOWED_HOSTS:-}
     volumes:
       # Identical-path (source == target) — required, see header.
       - ${CARETAKER_DATA:-/srv/caretaker}:${CARETAKER_DATA:-/srv/caretaker}
