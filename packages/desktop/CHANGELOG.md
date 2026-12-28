@@ -1,5 +1,19 @@
 # caretaker-desktop
 
+## 0.50.0
+
+### Minor Changes
+
+- 9fc09c3: The project dropdown of the Projects screen has an "All" entry that lists the tasks of every project together. Creating a task from there asks for its project.
+
+### Patch Changes
+
+- Updated dependencies [9fc09c3]
+- Updated dependencies [ca44b22]
+- Updated dependencies [d13d866]
+  - @hyperwindmill/caretaker-cli@0.50.0
+  - webview-ui@0.50.0
+
 ## 0.49.2
 
 ### Patch Changes
