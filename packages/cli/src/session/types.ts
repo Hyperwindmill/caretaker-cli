@@ -45,6 +45,9 @@ export interface SessionMetaRecord {
    *  controller; absent ⇒ the agent's own workingDir (clearing it appends a
    *  record without the key). */
   workingDir?: string;
+  /** What was chosen in the plugins' menus above the message box, by
+   *  `<plugin id>/<menu id>`. Written by the web server only. */
+  pluginChoices?: Record<string, string>;
 }
 
 export type Role = 'user' | 'assistant' | 'tool';

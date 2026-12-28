@@ -39,6 +39,7 @@ import {
   deleteSource,
   patchSource,
   refreshSource,
+  setPluginExtensions,
 } from '../../plugins/source_manager.js';
 import {
   createMcpServer,
@@ -63,11 +64,12 @@ import {
   type SessionMetaRecord,
   type ToolAttachmentRecord,
 } from '../../session/index.js';
+import { updateSessionPluginChoices } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
 import { guardTurnCallbacks } from './turn_guard.js';
 import type { AgentConfig, ProviderConfig, PluginsFile, McpServerConfig } from '../../types.js';
-import type { ChatMessage, ConfirmDecision, HostToView, ViewToHost } from 'webview-ui/bridge';
+import type { ChatMessage, ConfirmDecision, HostToView, PageInstructions, ViewToHost } from 'webview-ui/bridge';
 import { watchCycleStream } from './scheduler/cycle_events.js';
 import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNow } from './scheduler.js';
 import { activeServiceRun } from './scheduler/service_runs.js';
@@ -82,6 +84,10 @@ import {
 } from './voice_proxy.js';
 import { registerVoiceBackend, maybeAutoStartBackend } from './voice_backend.js';
 import { registerVoiceBuiltin } from './voice_builtin.js';
+import { onPluginToolCall, pluginTools } from '../../plugins/extension_tools.js';
+import { pluginInstructionsBlock } from '../../plugins/extension_instructions.js';
+import { pluginTurnExtras } from './plugin_turn.js';
+import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { registerUpdate } from './update_routes.js';
 import { fetchAcpRegistry, installAcpAgent } from '../../acp/index.js';
 
@@ -151,6 +157,7 @@ export class WebSessionController {
     cb: ChatCallbacks,
     rawAttachments?: Array<{ name: string; mime: string; base64: string }>,
     voiceConversation?: boolean,
+    plugins: { choices?: Record<string, string>; instructions?: PageInstructions[] } = {},
   ): Promise<void> {
     if (this.inflight) {
       cb.onError('A turn is already in progress.');
@@ -167,7 +174,11 @@ export class WebSessionController {
           this.history = sessionData.messages;
         } else {
           const title = prompt.length > 50 ? `${prompt.slice(0, 50)}…` : prompt;
-          const metaRec = await createSession({ agentId: this.opts.agent.id, title });
+          const metaRec = await createSession({
+            agentId: this.opts.agent.id,
+            title,
+            pluginChoices: plugins.choices,
+          });
           this.metaRecord = metaRec;
           cb.onSessionCreated?.(metaRec.id);
           this.history = [];
@@ -198,11 +209,15 @@ export class WebSessionController {
       const priorHistory = [...this.history];
       this.history.push(userMsg);
 
+      const fromPlugins = await pluginTurnExtras(this.opts.agent, this.opts.provider.type, meta.id);
       await harness.run(
         {
           agent: this.opts.agent,
           provider: this.opts.provider,
-          tools: this.opts.tools,
+          tools: [...this.opts.tools, ...fromPlugins.tools],
+          claudeCode: fromPlugins.claudeCode,
+          acp: fromPlugins.acp,
+          pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
           prompt,
           history: priorHistory,
           signal: ac.signal,
@@ -218,7 +233,7 @@ export class WebSessionController {
           onToolCall: cb.onToolCall,
           onToolResult: cb.onToolResult,
           confirmTool: async (id, name, args) => {
-            if (!this.confirmGate.needsAsk(name)) return 'once';
+            if (!this.confirmGate.needsAsk(name) || fromPlugins.approved.has(name)) return 'once';
             const decision = await cb.askConfirm(id, name, args);
             this.confirmGate.remember(name, decision);
             return decision;
@@ -265,12 +280,14 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   registerVoiceBuiltin(app);
   registerOrchestrator(app, fetchImpl);
   registerUpdate(app);
+  registerPluginUi(app, path.join(webviewDistPath, 'plugin-runtime'));
 
 
   // Pure-Node static serving with absolute path validation and fallback
   app.get('/', (c) => {
     try {
       const html = fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8');
+      c.header('Content-Security-Policy', appPageCsp(c.req.raw.headers));
       return c.html(html);
     } catch {
       return c.text(
@@ -1068,6 +1085,16 @@ export async function startServer(
     let currentTools: harness.Tool[] | null = null;
     let currentSessionId: string | null = null;
     let agents: AgentConfig[] = [];
+    // The plugins' menus: what the open session has chosen, or a new one will.
+    let pluginChoices: Record<string, string> = {};
+    const setPluginChoices = (choices: Record<string, string>) => {
+      pluginChoices = choices;
+      post({ type: 'pluginChoices', choices });
+    };
+    const resetPluginChoices = async () => setPluginChoices((await loadUiState()).pluginChoices ?? {});
+    const stopPluginToolCalls = onPluginToolCall((call) => {
+      if (call.sessionId === currentSessionId) post({ type: 'pluginToolCall', page: call.page, tool: call.tool, args: call.args });
+    });
     const pendingConfirms = new Map<string, (d: ConfirmDecision) => void>();
     // Task cycles this socket is following, by session id (see scheduler/cycle_events.ts).
     const cycleWatchers = new Map<string, () => void>();
@@ -1155,6 +1182,7 @@ export async function startServer(
       currentSessionId = null;
       controller = null;
       post({ type: 'contextUsage', usage: null });
+      await resetPluginChoices();
 
       await loadSessionsAndSend(agent.id);
       // Ack: the switch is complete server-side. The desktop assistant waits
@@ -1181,6 +1209,7 @@ export async function startServer(
       try {
         const sessionData = await readSession(agentId, sessionId);
         const messages = sessionData.messages.map(toChatMessage);
+        setPluginChoices(sessionData.meta.pluginChoices ?? {});
         post({ type: 'sessionLoaded', messages });
 
         const usage = computeContextUsage(sessionData.messages, currentAgent?.model ?? null);
@@ -1199,7 +1228,10 @@ export async function startServer(
           loadPlugins(),
           loadMcpServers(),
         ]);
-        const availableTools = harness.pickerToolNames(harness.tools.list());
+        const availableTools = [
+          ...harness.pickerToolNames(harness.tools.list()),
+          ...(await pluginTools('')).map((t) => t.name),
+        ];
         const enrichedServers = mcpServersFile.servers.map((server) => {
           let hasMcpTokens = false;
           try {
@@ -1222,6 +1254,14 @@ export async function startServer(
       }
     };
 
+    const sendPluginPages = async () => {
+      try {
+        post({ type: 'pluginPagesLoaded', pages: await listPluginPages() });
+      } catch (err) {
+        console.warn('[web] failed to load plugin pages:', err);
+      }
+    };
+
     // Set up file watcher to sync state changes live, just like in VSCode
     const dir = dataDir();
     if (!existsSync(dir)) {
@@ -1237,12 +1277,14 @@ export async function startServer(
         void loadAgentsAndSend();
         void sendSettingsData();
       }
+      if (filename === 'plugins.json') void sendPluginPages();
     });
 
     ws.on('close', () => {
       resolveAllPending('reject');
       controller?.abort();
       watcher.close();
+      stopPluginToolCalls();
       for (const sessionId of [...cycleWatchers.keys()]) unwatchCycle(sessionId);
     });
 
@@ -1252,6 +1294,8 @@ export async function startServer(
         switch (msg.type) {
           case 'webviewReady':
             post({ type: 'ready' });
+            await resetPluginChoices();
+            void sendPluginPages();
             await loadAgentsAndSend();
             return;
           case 'start': {
@@ -1313,6 +1357,7 @@ export async function startServer(
               }, () => controller === turnController),
               msg.attachments,
               msg.voice,
+              { choices: pluginChoices, instructions: msg.pluginInstructions },
             );
             return;
           }
@@ -1351,6 +1396,7 @@ export async function startServer(
             currentSessionId = null;
             controller = null;
             post({ type: 'contextUsage', usage: null });
+            await resetPluginChoices();
             return;
           }
           case 'deleteSession': {
@@ -1451,6 +1497,25 @@ export async function startServer(
               void sendSettingsData();
             } catch (err) {
               post({ type: 'error', message: `Failed to delete plugin source: ${err}` });
+            }
+            return;
+          case 'setPluginChoice': {
+            setPluginChoices({ ...pluginChoices, [msg.key]: msg.value });
+            if (currentAgent && currentSessionId) {
+              await updateSessionPluginChoices({ agentId: currentAgent.id, id: currentSessionId }, pluginChoices);
+            }
+            const state = await loadUiState();
+            await saveUiState({ ...state, pluginChoices: { ...state.pluginChoices, [msg.key]: msg.value } });
+            return;
+          }
+          case 'setPluginExtensions':
+            // The plugins.json watcher sends the new pages to every open window.
+            try {
+              await setPluginExtensions(msg.pluginId, msg.approved);
+              void sendSettingsData();
+              void sendPluginPages();
+            } catch (err) {
+              post({ type: 'error', message: `Failed to change the plugin's extensions: ${err}` });
             }
             return;
           case 'refreshPluginSource':

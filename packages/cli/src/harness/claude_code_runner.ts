@@ -358,6 +358,7 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
     sys,
     ctxEntries.length ? formatContextBlock(ctxEntries) : '',
     memoriesBlock,
+    opts.pluginInstructions ?? '',
     opts.voiceConversation ? VOICE_CONVERSATION_PRELUDE : '',
   ]
     .filter(Boolean)

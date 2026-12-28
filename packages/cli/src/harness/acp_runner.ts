@@ -208,7 +208,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   const memoriesBlock = opts.skipMemoryRecall
     ? ''
     : await buildMemoriesBlock(opts.prompt, workingDir, opts.memoryProjectId);
-  const volatileBlock = [memoriesBlock, opts.voiceConversation ? VOICE_CONVERSATION_PRELUDE : '']
+  const volatileBlock = [memoriesBlock, opts.pluginInstructions ?? '', opts.voiceConversation ? VOICE_CONVERSATION_PRELUDE : '']
     .filter(Boolean)
     .join('\n\n');
 

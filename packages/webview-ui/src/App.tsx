@@ -30,15 +30,19 @@ import type {
   VoiceClientConfig,
   VoiceCatalogResult,
   AcpRegistryResult,
+  PluginPage,
 } from './bridge.js';
 
 import { MessageList } from './MessageList.js';
+import { PluginFrame } from './PluginFrame.js';
+import { PluginMenus } from './PluginMenus.js';
+import { deliverToolCall, sessionStateOf, type SelectOption } from './plugin_frames.js';
 import { Composer } from './Composer.js';
 import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { ChatIcon, SettingsIcon, ChevronDownIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon } from './icons.js';
+import { ChatIcon, SettingsIcon, ChevronDownIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -88,7 +92,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   const [showAllAgents, setShowAllAgents] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ sessionId: string; title: string } | null>(null);
 
-  const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects'>('chat');
+  const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects' | `plugin:${string}`>('chat');
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
   const [orchestrationPending, setOrchestrationPending] = useState(0);
   const [settingsData, setSettingsData] = useState<{
@@ -115,6 +119,12 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   // `target` back on `voiceModelsFetched` for exactly this.
   const [sttCatalogResult, setSttCatalogResult] = useState<VoiceCatalogResult | null>(null);
   const [ttsCatalogResult, setTtsCatalogResult] = useState<VoiceCatalogResult | null>(null);
+  const [pluginPages, setPluginPages] = useState<PluginPage[]>([]);
+  // By menu key, by menu key, and by page key: see PluginPage.
+  const [pluginOptions, setPluginOptions] = useState<Record<string, SelectOption[]>>({});
+  const [pluginChoices, setPluginChoices] = useState<Record<string, string>>({});
+  const [pluginInstructions, setPluginInstructions] = useState<Record<string, string>>({});
+  const [pluginFiles, setPluginFiles] = useState(0);
   const [composerDraft, setComposerDraft] = useState('');
   // Desktop assistant activation in flight (see assistant_activation.ts).
   const [activation, setActivation] = useState<Activation>(null);
@@ -214,6 +224,16 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
           if (msg.target === 'tts') setTtsCatalogResult(msg.result);
           else setSttCatalogResult(msg.result);
           return;
+        case 'pluginPagesLoaded':
+          // Kept as it is when nothing changed, so that the pages are not told anew.
+          setPluginPages((prev) => (JSON.stringify(prev) === JSON.stringify(msg.pages) ? prev : msg.pages));
+          return;
+        case 'pluginChoices':
+          setPluginChoices(msg.choices);
+          return;
+        case 'pluginToolCall':
+          deliverToolCall(msg.page, msg.tool, msg.args);
+          return;
         case 'refreshingPlugin':
           setRefreshingSourceId(msg.sourceId);
           setRefreshOutcome(null);
@@ -276,6 +296,10 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
     dispatch({ kind: 'send-user', text: trimmed, attachments: localAttachments });
     const msg: Extract<ViewToHost, { type: 'start' }> = { type: 'start', prompt: trimmed, attachments };
     if (voice) msg.voice = true;
+    const instructions = pluginPages
+      .filter((page) => pluginInstructions[page.key]?.trim())
+      .map((page) => ({ page: page.key, text: pluginInstructions[page.key] }));
+    if (instructions.length > 0) msg.pluginInstructions = instructions;
     postMessage(msg);
   };
 
@@ -416,6 +440,36 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
     setActivation(null);
   }, [activation, voice.mode, voice.phase]);
 
+  const onPluginOptions = useCallback((key: string, options: SelectOption[]) => {
+    setPluginOptions((prev) => ({ ...prev, [key]: options }));
+  }, []);
+  const onPluginInstructions = useCallback((page: string, text: string) => {
+    setPluginInstructions((prev) => (prev[page] === text ? prev : { ...prev, [page]: text }));
+  }, []);
+  const onPluginFilesChanged = useCallback(() => setPluginFiles((n) => n + 1), []);
+  // An agent may have changed those files in its turn, and other programs while
+  // the user was away.
+  useEffect(onPluginFilesChanged, [chatState.status, onPluginFilesChanged]);
+  useEffect(() => {
+    window.addEventListener('focus', onPluginFilesChanged);
+    return () => window.removeEventListener('focus', onPluginFilesChanged);
+  }, [onPluginFilesChanged]);
+  const pluginFrame = (page: PluginPage, className: string) => (
+    <PluginFrame
+      key={`${page.key} ${page.src}`}
+      page={page}
+      className={className}
+      sessionState={sessionStateOf(chatState)}
+      options={pluginOptions}
+      choices={pluginChoices}
+      filesVersion={pluginFiles}
+      onOptions={onPluginOptions}
+      onInstructions={onPluginInstructions}
+      onFilesChanged={onPluginFilesChanged}
+    />
+  );
+  const pluginViews = pluginPages.filter((page) => page.point === 'ui.view');
+
   const composerDisabled =
     chatState.status === 'streaming' || chatState.pendingConfirms.length > 0 || !selectedAgentId;
 
@@ -471,10 +525,11 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   // scheduler-driven, so — like the Services settings tab — it never shows in
   // the compact/VSCode surface, which keeps its header buttons instead.
   const navItems = [
-    { id: 'chat', label: 'Chat', Icon: ChatIcon },
-    { id: 'projects', label: 'Projects', Icon: ProjectsIcon },
-    { id: 'settings', label: 'Settings', Icon: SettingsIcon },
-  ] as const;
+    { id: 'chat' as const, label: 'Chat', Icon: ChatIcon },
+    { id: 'projects' as const, label: 'Projects', Icon: ProjectsIcon },
+    ...pluginViews.map((page) => ({ id: `plugin:${page.key}` as const, label: page.label ?? page.plugin, Icon: PluginIcon })),
+    { id: 'settings' as const, label: 'Settings', Icon: SettingsIcon },
+  ];
   const navRail = (
     <nav className="app__nav">
       <img src={logo} alt="Caretaker" className="app__logo app__nav-logo" />
@@ -507,6 +562,17 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
         <div className="app__screen">
           <ProjectsTab agents={agents} onOpenSettings={() => openScreen('settings', 'projects')} postMessage={postMessage} />
         </div>
+      </div>,
+    );
+  }
+
+  // One that was turned off in the meantime leaves the chat on screen.
+  const openView = pluginViews.find((page) => activeScreen === `plugin:${page.key}`);
+  if (openView && layout === 'sidebar') {
+    return withShell(
+      <div className="app app--with-sidebar">
+        {navRail}
+        <div className="app__screen">{pluginFrame(openView, 'plugin-view')}</div>
       </div>,
     );
   }
@@ -673,16 +739,31 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                   </span>
                 </div>
               </header>
-              <MessageList
-                items={chatState.items}
-                sessionId={selectedSessionId}
-                isStreaming={chatState.status === 'streaming'}
-                agentName={selectedAgentName}
-                trailing={confirmCards}
-              />
+              <div className="chat-stage">
+                {pluginPages
+                  .filter((page) => page.point === 'ui.backdrop')
+                  .map((page) => pluginFrame(page, 'chat-stage__backdrop'))}
+                <MessageList
+                  items={chatState.items}
+                  sessionId={selectedSessionId}
+                  isStreaming={chatState.status === 'streaming'}
+                  agentName={selectedAgentName}
+                  trailing={confirmCards}
+                />
+              </div>
               {(chatState.errorText || voice.error) && (
                 <div className="app__error"><WarningIcon size={14} /> {chatState.errorText || voice.error}</div>
               )}
+              <PluginMenus
+                pages={pluginPages}
+                options={pluginOptions}
+                choices={pluginChoices}
+                instructions={pluginInstructions}
+                onChoose={(key, value) => {
+                  setPluginChoices((prev) => ({ ...prev, [key]: value }));
+                  postMessage({ type: 'setPluginChoice', key, value });
+                }}
+              />
               <Composer
                 disabled={composerDisabled}
                 focusToken={composerFocusToken}

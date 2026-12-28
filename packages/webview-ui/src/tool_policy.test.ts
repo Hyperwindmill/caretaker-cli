@@ -118,3 +118,12 @@ test('externalRunnerFields: drops entries of servers no longer mounted', () => {
   );
   assert.deepEqual(out, { allowedTools: ['read_file', `mcp__${B}__*`], confirmTools: [] });
 });
+
+test("a plugin's tool that cannot be offered here is kept", () => {
+  const previous = { allowedTools: ['ext__pets__pose', 'read_file'], confirmTools: ['ext__pets__pose'], mcpServers: [] };
+  const state = stateFromAgent(previous.allowedTools, previous.confirmTools);
+  const save = (builtinTools: string[], s = state) => toAgentFields(s, { builtinTools, displayedServers: [], previous });
+  assert.deepEqual(save(['read_file']).allowedTools, ['read_file', 'ext__pets__pose']);
+  assert.deepEqual(save(['read_file']).confirmTools, ['ext__pets__pose']);
+  assert.deepEqual(save(['read_file', 'ext__pets__pose'], setMode(state, 'ext__pets__pose', 'off')).allowedTools, ['read_file']);
+});

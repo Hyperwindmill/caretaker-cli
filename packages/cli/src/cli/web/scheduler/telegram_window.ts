@@ -113,7 +113,7 @@ export function pendingStatePath(taskId: string): string {
  * tmp + rename, with the Windows-style transient lock retry. Shared with
  * saveTelegramOffset so the retry policy lives in one place.
  */
-export async function atomicWriteFile(path: string, contents: string): Promise<void> {
+export async function atomicWriteFile(path: string, contents: string | Uint8Array): Promise<void> {
   const tmpPath = `${path}.tmp.${process.pid}.${Date.now()}`;
   await writeFile(tmpPath, contents, 'utf8');
 

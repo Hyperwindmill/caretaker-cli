@@ -8,6 +8,7 @@ import type {
   AgentSpec,
   CommandSpec,
   McpServerSpec,
+  PluginExtensions,
   PluginManifestKind,
   SkillSpec,
 } from '../types.js';
@@ -48,6 +49,8 @@ export interface DiscoveredPlugin {
    *  entry per file — a cc-plugin pack like superpowers contributes N
    *  entries, one per `skills/<name>/SKILL.md`. */
   skills?: Record<string, SkillSpec>;
+  /** Declared in `.caretaker-plugin/extensions.json` (see extensions.ts). */
+  extensions?: PluginExtensions;
 }
 
 export class NoPluginsFoundError extends Error {

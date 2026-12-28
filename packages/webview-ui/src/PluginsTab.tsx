@@ -3,10 +3,13 @@ import type { PluginsFile, PluginSource, PluginRecord } from 'caretaker-types';
 import type { ViewToHost, RefreshOutcome } from './bridge.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, CloseIcon, GitIcon, FolderIcon, EditIcon, DeleteIcon } from './icons.js';
+import { extensionsView } from './plugin_extensions.js';
 import { secretForSave } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
 
 interface PluginsTabProps {
+  /** Extensions show up only where the web server serves the UI. */
+  showExtensions: boolean;
   pluginsFile: PluginsFile;
   refreshingSourceId: string | null;
   refreshOutcome: RefreshOutcome | null;
@@ -15,6 +18,7 @@ interface PluginsTabProps {
 }
 
 export function PluginsTab({
+  showExtensions,
   pluginsFile,
   refreshingSourceId,
   refreshOutcome,
@@ -303,9 +307,19 @@ export function PluginsTab({
                         <div className="discovered-plugins__title">Discovered Plugins:</div>
                         <ul className="discovered-plugins__list">
                           {discovered.map(p => (
-                            <li key={p.id} className="discovered-plugin-item" title={p.description || ''}>
-                              <span className="plugin-name">{p.name}</span>
-                              {p.manifestKind && <span className="plugin-manifest-badge">{p.manifestKind}</span>}
+                            <li key={p.id}>
+                              <div className="discovered-plugin-item" title={p.description || ''}>
+                                <span className="plugin-name">{p.name}</span>
+                                {p.manifestKind && <span className="plugin-manifest-badge">{p.manifestKind}</span>}
+                              </div>
+                              {showExtensions && p.extensions && (
+                                <PluginExtensionsRow
+                                  plugin={p}
+                                  onChange={(approved) =>
+                                    postMessage({ type: 'setPluginExtensions', pluginId: p.id, approved })
+                                  }
+                                />
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -358,6 +372,61 @@ export function PluginsTab({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function PluginExtensionsRow({
+  plugin,
+  onChange,
+}: {
+  plugin: PluginRecord;
+  onChange: (approved: string[] | null) => void;
+}) {
+  const [isAsking, setIsAsking] = useState(false);
+  const view = extensionsView(plugin);
+  if (!view) return null;
+  const approve = () => {
+    setIsAsking(false);
+    onChange(view.permissions);
+  };
+  return (
+    <div className="plugin-extensions">
+      {view.canToggle && (
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={view.isOn}
+            onChange={(e) => {
+              if (!e.target.checked) onChange(null);
+              else if (view.can.length === 0) approve();
+              else setIsAsking(true);
+            }}
+          />
+          <span>Show in the caretaker UI: {view.adds.join(', ')}</span>
+        </label>
+      )}
+      {isAsking && !view.isOn ? (
+        <div className="plugin-extensions__confirm" role="group" aria-label={`Turn on ${plugin.name}`}>
+          Turn it on? It will be able to:
+          <ul>
+            {view.can.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+          <button type="button" className="btn btn--primary btn--xs" onClick={approve}>
+            Turn on
+          </button>
+          <button type="button" className="btn btn--secondary btn--xs" onClick={() => setIsAsking(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        view.canToggle && <div>It can: {view.can.join('. ') || 'see nothing of your work'}</div>
+      )}
+      {view.notes.map((note) => (
+        <div key={note} className="plugin-extensions__warning">{note}</div>
+      ))}
     </div>
   );
 }

@@ -97,14 +97,59 @@ const copyVadAssets = () => {
   console.log(`[webview-ui] copied ${copied} VAD assets (${mb.toFixed(1)} MB) -> ${dest}`);
 };
 
+// What a plugin page finds ready in its iframe (see src/plugin-runtime): ES
+// modules, named by the import map in the CLI's plugin_ui.ts. Shared code goes
+// in chunks, so the page and caretaker's hooks use one React.
+const RUNTIME_DIR = 'dist/plugin-runtime';
+
+// React is CommonJS: as an ES module it needs its exports named one by one.
+const reactAsModule = {
+  name: 'react-as-module',
+  setup(b) {
+    b.onResolve({ filter: /^as-module:/ }, ({ path }) => ({ path: path.slice(10), namespace: 'as-module' }));
+    b.onLoad({ filter: /.*/, namespace: 'as-module' }, ({ path: name }) => {
+      process.env.NODE_ENV = 'production'; // the exports of the build we ship
+      const names = Object.keys(require(name)).filter((k) => /^[A-Za-z_$][\w$]*$/.test(k) && k !== 'default');
+      return {
+        contents: `import m from ${JSON.stringify(name)}; export default m; export const { ${names.join(', ')} } = m;`,
+        resolveDir: process.cwd(),
+      };
+    });
+  },
+};
+
+const runtimeOpts = {
+  entryPoints: {
+    react: 'as-module:react',
+    'react-jsx-runtime': 'as-module:react/jsx-runtime',
+    'react-dom': 'as-module:react-dom',
+    ui: 'src/plugin-runtime/ui.ts',
+    'boot-react': 'src/plugin-runtime/boot-react.ts',
+    boot: 'src/plugin-runtime/boot.ts',
+  },
+  bundle: true,
+  splitting: true,
+  minify: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  outdir: RUNTIME_DIR,
+  define: { 'process.env.NODE_ENV': '"production"' },
+  plugins: [reactAsModule],
+  logLevel: 'info',
+};
+
 copyHtml();
 copyVadAssets();
+fs.rmSync(RUNTIME_DIR, { recursive: true, force: true }); // chunk names change with their content
 
 if (watch) {
   const ctx = await context(standaloneOpts);
   await ctx.watch();
+  await (await context(runtimeOpts)).watch();
   console.log('[webview-ui] esbuild watching…');
 } else {
   await build(standaloneOpts);
+  await build(runtimeOpts);
   console.log('[webview-ui] esbuild completed.');
 }

@@ -126,6 +126,7 @@ export function SettingsPanel({
       case 'plugins':
         return (
           <PluginsTab
+            showExtensions={layout === 'sidebar'}
             pluginsFile={pluginsFile}
             refreshingSourceId={refreshingSourceId}
             refreshOutcome={refreshOutcome}

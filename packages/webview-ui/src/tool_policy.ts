@@ -85,6 +85,8 @@ export function toAgentFields(
   const serverOf = (k: string) => known.find((id) => k.startsWith(serverPrefix(id))) ?? null;
   const shown = new Set(displayedServers);
   const hidden = (e: string) => {
+    // A plugin's tool, where it cannot be offered (VSCode) or while it is off.
+    if (e.startsWith('ext__')) return !builtinTools.includes(e);
     const id = serverOf(e);
     return id !== null && !shown.has(id);
   };
