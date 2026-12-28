@@ -14,4 +14,4 @@ Every surface drives the same harness against the same `~/.caretaker/` folder: t
 The scheduler, autonomous tasks, email triage and Telegram only run while a web server process is up: `caretaker-cli web` or the desktop app. The TUI and the VSCode sidebar never start it.
 :::
 
-The web server binds `127.0.0.1` and has no authentication. To expose it, put an authenticating reverse proxy in front. To let other programs in, use the separate, token-protected [API port](../integrations/api).
+The web server binds `127.0.0.1` and has no authentication. To expose it, put an authenticating reverse proxy in front (it should pass on the `Host` header, see [`--allowed-host`](../reference/cli#web)). To let other programs in, use the separate, token-protected [API port](../integrations/api).

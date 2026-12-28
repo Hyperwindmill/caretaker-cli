@@ -80,7 +80,8 @@ export async function runCli(argv: string[]): Promise<void> {
     .option('-h, --host <string>', 'Host to bind to', '127.0.0.1')
     .option('--api-port <number>', 'Port of the token-authenticated API listener (overrides the one saved in the settings)')
     .option('--api-host <string>', 'Host the API listener binds to (default: same as --host)')
-    .action(async (opts: { port: string; host: string; apiPort?: string; apiHost?: string }) => {
+    .option('--allowed-host <names...>', 'Extra host names the web GUI may be opened from (only for a public name over plain http, or a proxy that hides it)')
+    .action(async (opts: { port: string; host: string; apiPort?: string; apiHost?: string; allowedHost?: string[] }) => {
       const { startServer } = await import('./web/server.js');
       const { parsePort } = await import('./web/api_access.js');
       const apiPort = opts.apiPort === undefined ? undefined : parsePort(opts.apiPort);
@@ -88,7 +89,7 @@ export async function runCli(argv: string[]): Promise<void> {
         console.error(`Invalid --api-port "${opts.apiPort}".`);
         process.exit(1);
       }
-      await startServer(parseInt(opts.port, 10), opts.host, { port: apiPort, host: opts.apiHost });
+      await startServer(parseInt(opts.port, 10), opts.host, { port: apiPort, host: opts.apiHost }, opts.allowedHost);
     });
 
   program
