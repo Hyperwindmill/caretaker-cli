@@ -15,10 +15,12 @@ pnpm add -g @hyperwindmill/caretaker-cli
 Then pick a surface:
 
 ```bash
-caretaker-cli                          # terminal app (TUI)
-caretaker-cli web                      # local web app on http://127.0.0.1:3000
-caretaker-cli run "…" --agent <name>   # one-shot, headless
+caretaker                          # terminal app (TUI)
+caretaker web                      # local web app on http://127.0.0.1:3000
+caretaker run "…" --agent <name>   # one-shot, headless
 ```
+
+The command was called `caretaker-cli` up to 0.49. That name still works and runs the same program, so existing scripts and MCP configurations need no change. If npm refuses the install with `EEXIST` because another program already owns the `caretaker` command, remove that program first (`npm ls -g` lists what npm installed).
 
 The **desktop app** (Linux `.deb`, Windows installer) and the **VSCode extension** (`.vsix`) are attached to every [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases). The desktop app is the web app in its own window, with a tray icon. See [Surfaces](./surfaces) for what each one can do.
 
@@ -32,11 +34,11 @@ A new agent has no tools at all until you turn them on. That is on purpose: see 
 
 ## Staying up to date
 
-When a newer release is out, the web and desktop apps show a banner with **Download** and **Dismiss**. If the `caretaker-cli` on your `PATH` is older, the banner also offers **Update CLI**, which runs the npm (or pnpm) global install for you, and **Copy command**. The TUI prints one line under its logo instead. The check asks GitHub at most every 6 hours; set `"updateCheck": false` in `~/.caretaker/caretaker.json` to turn it off.
+When a newer release is out, the web and desktop apps show a banner with **Download** and **Dismiss**. If the `caretaker` on your `PATH` is older, the banner also offers **Update CLI**, which runs the npm (or pnpm) global install for you, and **Copy command**. The TUI prints one line under its logo instead. The check asks GitHub at most every 6 hours; set `"updateCheck": false` in `~/.caretaker/caretaker.json` to turn it off.
 
 ## Run the web app in Docker
 
-`Dockerfile.web` and `docker-compose.web.yml` in the repository run `caretaker-cli web` in a container:
+`Dockerfile.web` and `docker-compose.web.yml` in the repository run `caretaker web` in a container:
 
 ```bash
 sudo mkdir -p /srv/caretaker /srv/workspaces

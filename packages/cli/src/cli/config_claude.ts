@@ -1,10 +1,10 @@
-// `caretaker-cli config claude` — one-shot setup that registers caretaker's
-// stdio MCP server (`caretaker-cli mcp`) in the user's Claude Code config, so
+// `caretaker config claude` — one-shot setup that registers caretaker's
+// stdio MCP server (`caretaker mcp`) in the user's Claude Code config, so
 // an external Claude Code session can drive caretaker's task/project tools.
 //
 // This lives in the CLI (not the web/TUI settings) on purpose: the whole
-// feature depends on `caretaker-cli` being installed, and if you can run this
-// command then `caretaker-cli` is on your PATH — so the `caretaker-cli mcp`
+// feature depends on `caretaker` being installed, and if you can run this
+// command then `caretaker` is on your PATH — so the `caretaker mcp`
 // command we register is guaranteed to resolve when Claude Code spawns it.
 //
 // Writing the config is delegated to `claude mcp add` rather than editing
@@ -52,9 +52,9 @@ export async function configureClaude(
   // Best-effort: warn if the command we're about to register won't resolve for
   // Claude Code (e.g. desktop-only users who never installed the CLI globally).
   const whichCmd = process.platform === 'win32' ? 'where' : 'which';
-  const resolved = await run(whichCmd, ['caretaker-cli']);
+  const resolved = await run(whichCmd, ['caretaker']);
   if (resolved.code !== 0) {
-    log('  ⚠ caretaker-cli is not on your PATH — Claude Code may fail to launch the server.');
+    log('  ⚠ caretaker is not on your PATH — Claude Code may fail to launch the server.');
     log('    Install the CLI globally: npm i -g @hyperwindmill/caretaker-cli');
   }
 
@@ -66,7 +66,7 @@ export async function configureClaude(
   }
 
   // 3. Add it (user scope = the standard per-user config).
-  const add = await run('claude', ['mcp', 'add', 'caretaker', '-s', 'user', '--', 'caretaker-cli', 'mcp']);
+  const add = await run('claude', ['mcp', 'add', 'caretaker', '-s', 'user', '--', 'caretaker', 'mcp']);
   if (add.code !== 0) {
     log('✗ Failed to add the caretaker MCP server:');
     log(`  ${add.stderr.trim() || add.stdout.trim() || `exit ${add.code}`}`);

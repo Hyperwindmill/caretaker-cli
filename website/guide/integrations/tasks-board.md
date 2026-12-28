@@ -33,7 +33,7 @@ Choose **Install as app** in the board's menu. Once you allow it, the board keep
 - **Git**: in a repository, each task works in its own worktree and branch, committed after every cycle. Your working tree is never touched.
 - **Docker**: give the project an image name, or the path of a Dockerfile, and each task gets its own container for its shell.
 - **Specs while planning**: a project can let its planner write Markdown files, and nothing else, as caretaker's SDD mode does.
-- **Agents**: one per role, each with its model and instructions. A role can also be handed to a [caretaker agent](../introduction/core-concepts) when `caretaker-cli` is installed.
+- **Agents**: one per role, each with its model and instructions. A role can also be handed to a [caretaker agent](../introduction/core-concepts) when the caretaker CLI is installed.
 
 Every cycle is a card on the task's thread; opening it shows what the agent did, tool call by tool call.
 
@@ -65,7 +65,7 @@ The routes are caretaker's project and task routes. The board registers with car
 | An agent, a phase gate or a time budget on a single task | Set them on the project |
 | A project with a repository URL | Clone it yourself and pass the folder |
 
-To try it, run `caretaker-cli orchestrator-demo` as described in [remote orchestration](./orchestration#try-it-locally) and point the Remote screen at it.
+To try it, run `caretaker orchestrator-demo` as described in [remote orchestration](./orchestration#try-it-locally) and point the Remote screen at it.
 
 ## Work a project from a Claude Project
 

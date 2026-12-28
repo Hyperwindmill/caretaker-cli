@@ -521,7 +521,7 @@ export type AgentConfig = {
   /** claude-code providers only: when true, the per-run MCP config is passed
    *  with --strict-mcp-config so ONLY caretaker's servers are used. Default
    *  (unset/false) merges the user's native ~/.claude MCP servers with
-   *  caretaker's — e.g. so a `caretaker-cli mcp` stdio server in ~/.claude is
+   *  caretaker's — e.g. so a `caretaker mcp` stdio server in ~/.claude is
    *  available in chat. Applies uniformly, autonomous task runs included. */
   strictMcp?: boolean;
   // ─── plugin-managed origin ──────────────────────────────────────────

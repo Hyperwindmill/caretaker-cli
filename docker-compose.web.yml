@@ -1,4 +1,4 @@
-# Runs caretaker's web GUI (`caretaker-cli web`) in a container.
+# Runs caretaker's web GUI (`caretaker web`) in a container.
 #
 #   docker compose -f docker-compose.web.yml up -d --build
 #   open http://127.0.0.1:3000

@@ -11,9 +11,9 @@ npm install -g @hyperwindmill/caretaker-cli
 ## Usage
 
 ```bash
-caretaker-cli                 # launch the TUI
-caretaker-cli web             # local web GUI on http://127.0.0.1:3000
-caretaker-cli run "…" --agent <name>   # headless run
+caretaker                 # launch the TUI
+caretaker web             # local web GUI on http://127.0.0.1:3000
+caretaker run "…" --agent <name>   # headless run
 ```
 
 State (providers, agents, sessions, plugins, MCP, scheduler) lives under `~/.caretaker/` (override with `CARETAKER_HOME`).

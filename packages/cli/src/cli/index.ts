@@ -29,7 +29,7 @@ export async function runCli(argv: string[]): Promise<void> {
 
   const program = new Command();
   program
-    .name('caretaker-cli')
+    .name('caretaker')
     .description('Caretaker — TUI agent harness with subcommands for scripting.')
     .version(cliVersion(), '-v, --version', 'output the CLI version and exit');
 

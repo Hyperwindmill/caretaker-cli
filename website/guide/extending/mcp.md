@@ -12,4 +12,4 @@ caretaker is an MCP client. Configure servers in **Settings → MCP**, or get th
 
 [Claude Code](../providers/claude-code) and [ACP agents](../providers/acp) are different: they run their own tools, so their form keeps a plain list of servers to tick, and the agent's own permission model decides about each tool. ACP agents receive the ticked servers directly when their session starts.
 
-caretaker is also an MCP *server*: `caretaker-cli mcp` exposes its task and project tools to other clients. See [Use from Claude Code](../integrations/claude-code-mcp).
+caretaker is also an MCP *server*: `caretaker mcp` exposes its task and project tools to other clients. See [Use from Claude Code](../integrations/claude-code-mcp).
