@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { watch, existsSync, mkdirSync } from 'node:fs';
 import { Hono } from 'hono';
 import { applyApiListener, registerApiAccess, type ApiListenerOptions } from './api_access.js';
+import { guardWebFetch, upgradeRefusal } from './origin_guard.js';
 import { registerOpenApi } from './openapi.js';
 import { registerOrchestrator, startOrchestrator } from './orchestrator.js';
 import { keepMissingProjects } from './save_config.js';
@@ -996,13 +997,15 @@ export async function startServer(
   port: number,
   host: string,
   api: { port?: number; host?: string } = {},
+  allowedHosts: string[] = [],
 ): Promise<void> {
   // Token-authenticated listener for clients outside the browser (api_access.ts).
   const apiListener = { webPort: port, host: api.host ?? host, portOverride: api.port };
   const app = createApp(apiListener);
 
+  // No authentication here: other web sites are kept out by origin (origin_guard.ts).
   const nodeServer = serve({
-    fetch: app.fetch,
+    fetch: guardWebFetch(app.fetch, allowedHosts),
     port,
     hostname: host,
   });
@@ -1018,6 +1021,12 @@ export async function startServer(
   nodeServer.on('upgrade', (request, socket, head) => {
     const { pathname } = new URL(request.url || '', `http://${host}:${port}`);
     if (pathname === '/api/ws') {
+      const refusal = upgradeRefusal(request.headers, allowedHosts);
+      if (refusal) {
+        console.warn(`[web] WebSocket refused: ${refusal}`);
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        return;
+      }
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
