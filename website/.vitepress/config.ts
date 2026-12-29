@@ -10,7 +10,7 @@ export default defineConfig({
   head: [['link', { rel: 'icon', href: '/caretaker-cli/favicon.png' }]],
   lastUpdated: true,
   // The workspace pins esbuild ^0.28 (security override in pnpm-workspace.yaml).
-  // Vite 5's default target (chrome87/es2020…) asks esbuild 0.28 to lower
+  // Vite's default target (chrome87/es2020…) asks esbuild 0.28 to lower
   // destructuring, which it refuses. A modern target avoids the lowering and
   // keeps the pin. Dev needs the same for esbuild transforms and dep pre-bundling.
   vite: {

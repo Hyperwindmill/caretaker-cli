@@ -19,13 +19,25 @@ allowBuilds:
 # @morphql/core; undici 8 and markdown-it 15 followed the same way).
 overrides:
   undici: '^7.30.1'
+  cross-spawn: '^7.1.2'
   form-data: '^4.0.6'
   tmp: '^0.2.6'
   lodash-es: '^4.18.0'
   markdown-it: '^14.3.3'
-  linkify-it: '^5.0.1'
+  'markdown-it>linkify-it': '^5.0.1'
   qs: '^6.16.0'
   js-yaml: '^4.3.2'
   'read-yaml-file>js-yaml': '^3.15.2'
   esbuild: '^0.28.1'
-  tar: '^7.5.21'
+  tar: '^8.1.12'
+  semver@5: '^5.7.3'
+  semver@6: '^6.3.2'
+  semver@7: '^7.8.6'
+  # Majors above what the parents ask for, because the fix exists only there.
+  # Scoped to the parent, so other copies keep the version they want.
+  'exceljs>unzipper': '^0.12.5'
+  'exceljs>uuid': '^11.1.1'
+  'js-beautify>glob': '^14.0.6'
+  minimatch@9: '^11.0.8'
+  minimatch@10: '^11.0.8'
+  'vitepress>vite': '^6.4.6'
