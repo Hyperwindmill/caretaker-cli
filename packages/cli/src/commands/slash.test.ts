@@ -7,10 +7,11 @@ import * as path from 'node:path';
 import type { AgentConfig, PluginRecord, SlashEntry } from '../types.js';
 import { expandSkill, expandSlashInput, filterSlashEntries, listSlashEntries } from './slash.js';
 import { expandTemplate } from './loader.js';
+import { saveAcpCommands } from '../harness/acp_commands.js';
 import { savePlugins } from '../store/json.js';
 
 const agent = { id: 'a', name: 'a', plugins: ['kit'] } as unknown as AgentConfig;
-const native = { type: undefined };
+const native = { name: 'n', type: undefined };
 
 describe('slash entries', () => {
   let home: string;
@@ -68,9 +69,21 @@ describe('slash entries', () => {
 
   it('offers nothing and expands nothing for external agents', async () => {
     for (const type of ['claude-code', 'acp'] as const) {
-      assert.deepEqual(await listSlashEntries(agent, { type }), []);
-      assert.equal(await expandSlashInput('/release 1', agent, { type }), null);
+      assert.deepEqual(await listSlashEntries(agent, { name: 'n', type }), []);
+      assert.equal(await expandSlashInput('/release 1', agent, { name: 'n', type }), null);
     }
+  });
+
+  it("offers an ACP agent's own commands, as long as it runs on the provider that sent them", async () => {
+    await saveAcpCommands(agent.id, 'codex', [
+      { name: 'review', description: 'Review changes', input: { hint: 'instructions' } },
+      { name: 'not usable', description: '' },
+    ]);
+    assert.deepEqual(await listSlashEntries(agent, { name: 'codex', type: 'acp' }), [
+      { kind: 'command', name: 'review', description: 'Review changes', argumentHint: 'instructions', source: 'codex' },
+    ]);
+    assert.deepEqual(await listSlashEntries(agent, { name: 'other', type: 'acp' }), []);
+    assert.equal(await expandSlashInput('/review it', agent, { name: 'codex', type: 'acp' }), null);
   });
 
   it('expands a command with its arguments', async () => {

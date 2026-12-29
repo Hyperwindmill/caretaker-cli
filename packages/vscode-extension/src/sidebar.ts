@@ -106,7 +106,12 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     };
     view.webview.html = this.renderHtml(view.webview);
 
+    const stopAcpCommands = harness.onAcpCommands((agentId) => {
+      if (agentId === this.currentAgent?.id) void this.sendSlashEntries(view.webview);
+    });
+
     view.onDidDispose(() => {
+      stopAcpCommands();
       this.resolveAllPending('reject');
       this.controller?.abort();
       this.controller = null;

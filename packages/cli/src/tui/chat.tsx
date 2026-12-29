@@ -4,6 +4,7 @@ import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import { run, type ConfirmDecision } from '../harness/loop.js';
 import { ConfirmGateState } from '../harness/confirm_gate.js';
+import { onAcpCommands } from '../harness/acp_commands.js';
 import { tools as toolRegistry } from '../harness/tools/instance.js';
 import { resolveAgentTools } from '../harness/tools/index.js';
 import { parseSlashInvocation } from '../commands/loader.js';
@@ -75,7 +76,11 @@ export default function ChatScreen({
   };
 
   useEffect(() => {
-    void listSlashEntries(agent, provider).then(setSlashEntries);
+    const load = () => void listSlashEntries(agent, provider).then(setSlashEntries);
+    load();
+    return onAcpCommands((agentId) => {
+      if (agentId === agent.id) load();
+    });
   }, [agent, provider]);
 
   useEffect(() => {
@@ -378,7 +383,7 @@ function SlashMenu({ entries, index }: { entries: SlashEntry[]; index: number })
       {entries.slice(first, first + SLASH_ROWS).map((e, i) => (
         <Text key={e.name} color={first + i === index ? 'cyan' : undefined} wrap="truncate-end">
           {`${first + i === index ? '❯' : ' '} /${e.name}${e.argumentHint ? ` ${e.argumentHint}` : ''}`}
-          <Text dimColor>{`  ${e.kind} · ${e.plugin}${e.description ? `  ${e.description.replace(/\s+/g, ' ')}` : ''}`}</Text>
+          <Text dimColor>{`  ${e.kind} · ${e.source}${e.description ? `  ${e.description.replace(/\s+/g, ' ')}` : ''}`}</Text>
         </Text>
       ))}
       <Text dimColor>

@@ -3,6 +3,7 @@
 // expansion of what was typed into the text the model receives.
 
 import { listActiveSkills, readActiveSkill } from '../plugins/loader.js';
+import { loadAcpCommands } from '../harness/acp_commands.js';
 import type { AgentConfig, ProviderConfig, SlashEntry } from '../types.js';
 import { expandTemplate, listActiveCommands, parseSlashInvocation, resolveCommand } from './loader.js';
 
@@ -10,27 +11,29 @@ import { expandTemplate, listActiveCommands, parseSlashInvocation, resolveComman
 const slashName = (skill: string) => skill.trim().replace(/\s+/g, '-');
 
 /** The commands and skills of the agent's active plugins. A command hides a
- *  skill of the same name. Empty for claude-code and ACP agents: caretaker's
- *  plugins do not apply to them, and `/name` is theirs to interpret. */
+ *  skill of the same name. caretaker's plugins do not apply to external agents,
+ *  and `/name` is theirs to interpret: an ACP agent has the commands it last
+ *  advertised, a claude-code one nothing. */
 export async function listSlashEntries(
   agent: AgentConfig,
-  provider: Pick<ProviderConfig, 'type'>,
+  provider: Pick<ProviderConfig, 'type' | 'name'>,
 ): Promise<SlashEntry[]> {
-  if (provider.type === 'claude-code' || provider.type === 'acp') return [];
+  if (provider.type === 'claude-code') return [];
+  if (provider.type === 'acp') return (await loadAcpCommands(agent.id, provider.name)) ?? [];
   const active = agent.plugins ?? [];
   const out: SlashEntry[] = (await listActiveCommands(active)).map((c) => ({
     kind: 'command',
     name: c.name,
     description: c.description,
     argumentHint: c.argumentHint,
-    plugin: c.pluginName,
+    source: c.pluginName,
   }));
   const taken = new Set(out.map((e) => e.name));
   for (const s of await listActiveSkills(active)) {
     const name = slashName(s.name);
     if (taken.has(name)) continue;
     taken.add(name);
-    out.push({ kind: 'skill', name, description: s.description || undefined, plugin: s.plugin });
+    out.push({ kind: 'skill', name, description: s.description || undefined, source: s.plugin });
   }
   return out;
 }
@@ -42,8 +45,9 @@ export async function listSlashEntries(
 export async function expandSlashInput(
   input: string,
   agent: AgentConfig,
-  provider: Pick<ProviderConfig, 'type'>,
+  provider: Pick<ProviderConfig, 'type' | 'name'>,
 ): Promise<string | null> {
+  if (provider.type === 'claude-code' || provider.type === 'acp') return null;
   const slash = parseSlashInvocation(input);
   if (!slash) return null;
   const entry = (await listSlashEntries(agent, provider)).find((e) => e.name === slash.name);

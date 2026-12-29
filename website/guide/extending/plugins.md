@@ -31,7 +31,7 @@ A skill launched this way is loaded at once, without leaving the choice to the m
 
 Text that only looks like a command, such as a path, is sent as it is. The TUI reports an unknown name instead of sending it.
 
-Agents that run on [Claude Code](../providers/claude-code) or on an [ACP agent](../providers/acp) do not use caretaker's plugins, so the menu stays closed for them. What you type after `/` reaches them unchanged, for their own commands.
+External agents do not use caretaker's plugins, and what you type after `/` reaches them unchanged. For an [ACP agent](../providers/acp#the-agent-s-own-commands) the menu lists the agent's own commands. For the [Claude Code](../providers/claude-code) provider it stays closed.
 
 ## Refresh and removal
 

@@ -1125,6 +1125,10 @@ export async function startServer(
       post({ type: 'slashEntriesLoaded', agentId, entries });
     };
 
+    const stopAcpCommands = harness.onAcpCommands((agentId) => {
+      if (agentId === currentAgent?.id) void sendSlashEntries();
+    });
+
     const loadAgentsAndSend = async () => {
       try {
         const [agentsRes, configRes] = await Promise.all([loadAgents(), loadConfig()]);
@@ -1298,6 +1302,7 @@ export async function startServer(
       controller?.abort();
       watcher.close();
       stopPluginToolCalls();
+      stopAcpCommands();
       for (const sessionId of [...cycleWatchers.keys()]) unwatchCycle(sessionId);
     });
 

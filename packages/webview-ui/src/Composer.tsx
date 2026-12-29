@@ -254,7 +254,7 @@ export function Composer({
               {entry.argumentHint && <span className="composer__slash-hint">{entry.argumentHint}</span>}
               <span className="composer__slash-desc">{entry.description}</span>
               <span className="composer__slash-kind">
-                {entry.kind} · {entry.plugin}
+                {entry.kind} · {entry.source}
               </span>
             </div>
           ))}

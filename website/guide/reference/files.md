@@ -20,7 +20,7 @@ All of caretaker's state lives in one folder: `~/.caretaker/`, or the folder nam
 | `plugin-cache/` | Cloned plugin sources. |
 | `acp/` | ACP agent binaries installed from the registry. |
 | `voice/` | Built-in voice runtime and models. |
-| `cache/` | Downloaded lists such as the ACP registry. |
+| `cache/` | Downloaded lists such as the ACP registry, and the commands each ACP agent last offered. |
 | `AGENTS.md` | Optional: rules added to every agent's prompt, in every project. Always read from `~/.caretaker/AGENTS.md`, even when `CARETAKER_HOME` points elsewhere. |
 
 ## What is safe to delete

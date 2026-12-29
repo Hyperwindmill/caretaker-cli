@@ -9,7 +9,8 @@ import { agent as acpAgent, PROTOCOL_VERSION, RequestError } from '@agentclientp
 import type { PromptRequest, RequestPermissionRequest } from '@agentclientprotocol/sdk/unstable';
 import { runAcp } from './acp_runner.js';
 import { __setConnector, __resetConnector, __shutdownAcpPool } from './acp_pool.js';
-import { createSession, readSession } from '../session/store.js';
+import { isAcpCommand, loadAcpCommands, onAcpCommands } from './acp_commands.js';
+import { createSession, readSession, userMessage } from '../session/store.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 
 const provider: ProviderConfig = { name: 'acp', type: 'acp', endpoint: '', command: 'fake' };
@@ -370,4 +371,54 @@ test('auth_required: unattended runs fail with a readable error instead of start
     /requires authentication.*oauth-personal.*interactive chat/,
   );
   assert.deepEqual(authCalls, []);
+});
+
+test('commands sent before the first prompt are kept for the agent and announced', async () => {
+  const app = acpAgent({ name: 'fake' })
+    .onRequest('initialize', () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} }))
+    .onRequest('session/new', async (ctx: any) => {
+      await ctx.client.notify('session/update', {
+        sessionId: 'acp-1',
+        update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'plan', description: 'Plan' }] },
+      });
+      return { sessionId: 'acp-1' };
+    })
+    .onRequest('session/prompt', () => ({ stopReason: 'end_turn' }));
+  __setConnector((_p, clientApp) => {
+    const conn = clientApp.connect(app);
+    return { conn, kill: () => conn.close() };
+  });
+  const cfg = { ...agentCfg, id: 'ag-commands' };
+  const announced = new Promise<string>((resolve) => onAcpCommands(resolve));
+  const s = await createSession({ agentId: cfg.id, title: 't' });
+  await runAcp({ agent: cfg, provider, tools: [], prompt: 'x', sessionId: s.id }, {});
+  assert.equal(await announced, 'ag-commands');
+  assert.deepEqual((await loadAcpCommands('ag-commands', 'acp'))?.map((e) => e.name), ['plan']);
+});
+
+test('a command goes alone; the context and the history wait for the next ordinary turn', async () => {
+  const { prompts } = useFakeAgent(() => ({ stopReason: 'end_turn' }));
+  const s = await createSession({ agentId: 'ag1', title: 't' });
+  const base = { agent: agentCfg, provider, tools: [], sessionId: s.id };
+  const history = [userMessage('before')];
+  await runAcp({ ...base, history, prompt: '/review the diff' }, {});
+  assert.deepEqual(prompts[0].prompt, [{ type: 'text', text: '/review the diff' }]);
+  // Not resumable yet: this session never got its context.
+  assert.equal((await readSession('ag1', s.id)).meta.acpSessionId, undefined);
+
+  await runAcp({ ...base, history: [...history, userMessage('/review the diff')], prompt: 'go on' }, {});
+  const text = prompts[1].prompt.map((b: any) => b.text).join('\n');
+  assert.match(text, /You are A\.[\s\S]*\[user\] before\n<\/conversation-history>\n\ngo on$/);
+  assert.equal((await readSession('ag1', s.id)).meta.acpSessionId, 'acp-1');
+
+  await runAcp({ ...base, history, prompt: 'more' }, {});
+  assert.deepEqual(prompts[2].prompt, [{ type: 'text', text: 'more' }]);
+});
+
+test('isAcpCommand: a known name, or any /name while the list is unknown; never a path', () => {
+  const known = [{ kind: 'command' as const, name: 'mcp:srv:go', source: 'acp' }];
+  assert.equal(isAcpCommand('/mcp:srv:go now', known), true);
+  assert.equal(isAcpCommand('/other', known), false);
+  assert.equal(isAcpCommand('/other', null), true);
+  for (const text of ['/home/me look', 'hi /other', '/', '/ x']) assert.equal(isAcpCommand(text, null), false, text);
 });

@@ -472,13 +472,14 @@ export type SkillSpec = {
 };
 
 /** One entry of the `/` menu of a chat box: a slash command or a skill of the
- *  agent's active plugins. */
+ *  agent's active plugins, or a command an ACP agent advertises. */
 export type SlashEntry = {
   kind: 'command' | 'skill';
   name: string;
   description?: string;
   argumentHint?: string;
-  plugin: string;
+  /** The plugin it comes from; for an ACP agent, the provider's name. */
+  source: string;
 };
 
 /** Plugin-manifest declaration of a slash command (`<plugin-root>/commands/<name>.md`,
