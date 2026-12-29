@@ -1,5 +1,16 @@
 # caretaker-desktop
 
+## 0.51.0
+
+### Patch Changes
+
+- dfd0b4f: Security updates of third-party packages, among them `hono`, `@hono/node-server`, `ws`, `mailparser` and `cross-spawn`. No change in behaviour.
+- Updated dependencies [2b1970f]
+- Updated dependencies [dfd0b4f]
+- Updated dependencies [281a5b0]
+  - @hyperwindmill/caretaker-cli@0.51.0
+  - webview-ui@0.51.0
+
 ## 0.50.0
 
 ### Minor Changes
