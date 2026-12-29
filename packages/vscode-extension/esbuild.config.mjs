@@ -18,7 +18,8 @@ const extensionOpts = {
   target: 'node22',
   format: 'cjs',
   outfile: 'dist/extension.js',
-  external: ['vscode'],
+  // The AWS SDK is an optional require of unzipper (exceljs), never reached here.
+  external: ['vscode', '@aws-sdk/client-s3'],
   sourcemap: true,
   logLevel: 'info',
 };
