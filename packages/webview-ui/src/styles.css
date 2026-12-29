@@ -1164,6 +1164,13 @@ body.vscode-light .confirm__args {
   opacity: 0.65;
 }
 
+.composer__slash-hint {
+  max-width: 35%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .composer__slash-desc {
   flex: 1;
   min-width: 0;
