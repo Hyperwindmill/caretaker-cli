@@ -1,5 +1,19 @@
 # caretaker-cli
 
+## 0.51.0
+
+### Minor Changes
+
+- 281a5b0: Typing `/` in the chat opens a menu with the commands and skills of the agent's active plugins, in the web GUI, the desktop app, the VSCode sidebar and the TUI. Skills can now be launched by hand: `/skill-name request` loads the skill at once instead of leaving the choice to the model. Slash commands, which only the TUI expanded, now work on every chat surface. The conversation keeps what you typed.
+  
+  For an ACP agent the menu lists the commands the agent itself advertises, with their argument hints; a new chat offers the last list that agent sent. Its commands now also work in the first message of a chat, or when caretaker has memories to add: they are sent on their own, because the agent only recognizes a command at the start of the prompt.
+
+### Patch Changes
+
+- 2b1970f: Starting `caretaker` no longer prints YAML warnings about a plugin's skill, agent or command whose frontmatter has an unquoted `{{ placeholder }}`, nor the `[shell-env] Probed …` line, which went to standard output and so also ended up in `caretaker run --output json`. A shell probe that fails is still reported.
+- dfd0b4f: Security updates of third-party packages, among them `hono`, `@hono/node-server`, `ws`, `mailparser` and `cross-spawn`. No change in behaviour.
+- @hyperwindmill/caretaker-protocol@0.51.0
+
 ## 0.50.0
 
 ### Minor Changes
