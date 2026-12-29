@@ -1613,6 +1613,10 @@ body.vscode-light .thinking[open] {
   border-top: 1px dashed oklch(1 0 0 / 0.06);
   font-style: italic;
   line-height: 1.5;
+  /* Unbroken text (a comma-separated tool list) wraps; what cannot wrap (a wide
+     table) scrolls here, so the message list never scrolls sideways. */
+  overflow-wrap: anywhere;
+  overflow-x: auto;
   color: var(--vscode-descriptionForeground, #8c8c8c);
 }
 
