@@ -3,7 +3,7 @@
 //
 // Ported from caretaker server's src/runner/chat_messages.ts
 // (mapRowsToChatMessages). Behavior preserved 1:1:
-//  - user → {role:"user", content}
+//  - user → {role:"user", content} (`expanded` when `/name` was launched)
 //  - assistant with parts → {role:"assistant", content: text-only or null,
 //                            tool_calls?: [...]}
 //  - assistant without parts (legacy) → {role:"assistant", content}
@@ -29,8 +29,9 @@ export function mapMessagesToChat(messages: MessageRecord[], sessionId?: string)
 
   for (const m of messages) {
     if (m.role === 'user') {
+      const text = m.expanded ?? m.content;
       if (m.attachments && m.attachments.length > 0) {
-        let textContent = m.content;
+        let textContent = text;
         const imageParts: any[] = [];
         for (const att of m.attachments) {
           const displayName = att.name || att.id;
@@ -63,7 +64,7 @@ export function mapMessagesToChat(messages: MessageRecord[], sessionId?: string)
           out.push({ role: 'user', content: textContent });
         }
       } else {
-        out.push({ role: 'user', content: m.content });
+        out.push({ role: 'user', content: text });
       }
       continue;
     }

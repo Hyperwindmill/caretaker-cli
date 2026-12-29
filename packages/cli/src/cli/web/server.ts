@@ -167,6 +167,8 @@ export class WebSessionController {
     this.inflight = ac;
 
     try {
+      const expanded = await harness.expandSlashInput(prompt, this.opts.agent, this.opts.provider);
+
       if (!this.metaRecord) {
         if (this.sessionId) {
           const sessionData = await readSession(this.opts.agent.id, this.sessionId);
@@ -204,6 +206,7 @@ export class WebSessionController {
 
       const userMsg = userMessage(prompt, {
         attachments: attachmentRecords.length > 0 ? attachmentRecords : undefined,
+        expanded: expanded ?? undefined,
       });
       await appendMessage(meta, userMsg);
       const priorHistory = [...this.history];
@@ -218,7 +221,8 @@ export class WebSessionController {
           claudeCode: fromPlugins.claudeCode,
           acp: fromPlugins.acp,
           pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
-          prompt,
+          prompt: expanded ?? prompt,
+          typedPrompt: prompt,
           history: priorHistory,
           signal: ac.signal,
           workingDir: scope.workingDir,
@@ -1114,6 +1118,13 @@ export async function startServer(
       pendingConfirms.clear();
     };
 
+    const sendSlashEntries = async () => {
+      if (!currentAgent || !currentProvider) return;
+      const agentId = currentAgent.id;
+      const entries = await harness.listSlashEntries(currentAgent, currentProvider);
+      post({ type: 'slashEntriesLoaded', agentId, entries });
+    };
+
     const loadAgentsAndSend = async () => {
       try {
         const [agentsRes, configRes] = await Promise.all([loadAgents(), loadConfig()]);
@@ -1151,6 +1162,7 @@ export async function startServer(
             }
             currentAgent = r.agent;
             currentProvider = r.provider;
+            await sendSlashEntries();
             if (r.changed) controllerStale = true;
             if (r.toolsChanged) {
               currentTools = await harness.resolveAgentTools(currentAgent, harness.tools);
@@ -1178,6 +1190,7 @@ export async function startServer(
 
       currentAgent = agent;
       currentProvider = provider;
+      await sendSlashEntries();
       currentTools = await harness.resolveAgentTools(agent, harness.tools);
       currentSessionId = null;
       controller = null;

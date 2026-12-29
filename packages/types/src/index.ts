@@ -471,6 +471,16 @@ export type SkillSpec = {
   relPath: string;
 };
 
+/** One entry of the `/` menu of a chat box: a slash command or a skill of the
+ *  agent's active plugins. */
+export type SlashEntry = {
+  kind: 'command' | 'skill';
+  name: string;
+  description?: string;
+  argumentHint?: string;
+  plugin: string;
+};
+
 /** Plugin-manifest declaration of a slash command (`<plugin-root>/commands/<name>.md`,
  *  Markdown with YAML frontmatter). The body is a prompt template; `$1`,
  *  `$2`, …, `$ARGUMENTS` are substituted from the user's invocation at chat

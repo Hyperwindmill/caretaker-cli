@@ -24,6 +24,8 @@ export type {
   OpenAiFunctionTool,
 } from './tools/index.js';
 
+export { listSlashEntries, expandSlashInput } from '../commands/slash.js';
+
 export { tools } from './tools/instance.js';
 
 export { fetchOpenAiStyleModels } from './models.js';

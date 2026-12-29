@@ -220,3 +220,8 @@ test('user message with attachments maps correctly', async () => {
   }
 });
 
+
+test('a launched command or skill is replayed as what the model received', () => {
+  const out = mapMessagesToChat([{ ...user('/debug it'), expanded: 'the skill' }]);
+  assert.deepEqual(out, [{ role: 'user', content: 'the skill' }]);
+});

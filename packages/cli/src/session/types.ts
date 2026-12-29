@@ -67,6 +67,9 @@ export interface MessageRecord {
    *  invariant the server keeps in chat_messages.content. May be empty when
    *  an assistant turn produced only tool_use blocks. */
   content: string;
+  /** User only: what the model received in place of `content`, when the user
+   *  typed `/name args` and it expanded to a command or a skill. */
+  expanded?: string;
   /** Structured assistant blocks (text / thinking / tool_use). Assistant only. */
   parts?: AssistantPart[];
   /** Tool only — links the result back to its assistant tool_use id. */

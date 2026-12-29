@@ -102,6 +102,8 @@ export class ChatSessionController {
     this.inflight = ac;
 
     try {
+      const expanded = await harness.expandSlashInput(prompt, this.opts.agent, this.opts.provider);
+
       if (!this.metaRecord) {
         if (this.sessionId) {
           // Load existing session
@@ -132,6 +134,7 @@ export class ChatSessionController {
 
       const userMsg = deps.userMessage(prompt, {
         attachments: attachmentRecords.length > 0 ? attachmentRecords : undefined,
+        expanded: expanded ?? undefined,
       });
       await deps.appendMessage(meta, userMsg);
       const priorHistory = [...this.history];
@@ -142,7 +145,8 @@ export class ChatSessionController {
           agent: this.opts.agent,
           provider: this.opts.provider,
           tools: this.opts.tools,
-          prompt,
+          prompt: expanded ?? prompt,
+          typedPrompt: prompt,
           history: priorHistory,
           signal: ac.signal,
           workingDir: this.opts.workingDir,

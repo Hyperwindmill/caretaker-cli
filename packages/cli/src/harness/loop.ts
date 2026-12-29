@@ -81,6 +81,9 @@ export interface RunOptions {
   provider: ProviderConfig;
   tools: Tool[];
   prompt: string;
+  /** What the user typed, when `prompt` is the command or skill it expanded to.
+   *  Memory recall matches on this, not on the text of the skill. */
+  typedPrompt?: string;
   /** Prior persisted messages (excluding the new user prompt). */
   history?: MessageRecord[];
   signal?: AbortSignal;
@@ -200,7 +203,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
   // host-side against the user prompt, zero model calls. '' when memory is
   // unconfigured or nothing matches.
   if (!opts.skipMemoryRecall) {
-    const memoriesBlock = await buildMemoriesBlock(prompt, toolCtx.workingDir, opts.memoryProjectId);
+    const memoriesBlock = await buildMemoriesBlock(opts.typedPrompt ?? prompt, toolCtx.workingDir, opts.memoryProjectId);
     if (memoriesBlock) {
       effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${memoriesBlock}`.trim();
     }

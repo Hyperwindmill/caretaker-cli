@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect, type KeyboardEvent, type ClipboardEvent, type DragEvent } from 'react';
+import type { SlashEntry } from 'caretaker-types';
 import type { ContextUsage } from './bridge.js';
 import { DocIcon, CloseIcon, AttachIcon, MicIcon } from './icons.js';
 import { shouldFocusComposer } from './composer_utils.js';
+import { filterSlashEntries, slashQuery } from './slash_menu.js';
 
 export interface ComposerProps {
   disabled: boolean;
@@ -25,6 +27,8 @@ export interface ComposerProps {
   /** Bump to focus the input explicitly (desktop assistant activation without
    *  voice). 0/undefined never focuses; only a change does. */
   focusToken?: number;
+  /** Commands and skills offered when the text starts with `/`. */
+  slashEntries?: SlashEntry[];
 }
 
 export function Composer({
@@ -38,6 +42,7 @@ export function Composer({
   onValueChange: propOnValueChange,
   allowAttachments = true,
   focusToken,
+  slashEntries = [],
 }: ComposerProps) {
   const [internalValue, setInternalValue] = useState('');
   const value = propValue !== undefined ? propValue : internalValue;
@@ -76,6 +81,25 @@ export function Composer({
   useEffect(() => {
     if (focusToken) inputRef.current?.focus();
   }, [focusToken]);
+
+  // The `/` menu. The highlighted row and Esc both belong to one exact text:
+  // typing on resets the first and brings back the second.
+  const query = disabled ? null : slashQuery(value);
+  const slashMatches = query === null ? [] : filterSlashEntries(slashEntries, query);
+  const [slashRow, setSlashRow] = useState({ value: '', index: 0 });
+  const [slashClosed, setSlashClosed] = useState<string | null>(null);
+  const slashOpen = slashMatches.length > 0 && slashClosed !== value;
+  const slashIndex = slashRow.value === value ? Math.min(slashRow.index, slashMatches.length - 1) : 0;
+  const slashListRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (slashOpen) slashListRef.current?.children[slashIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [slashOpen, slashIndex, value]);
+
+  const pickSlash = (entry: SlashEntry): void => {
+    setValue(`/${entry.name} `);
+    inputRef.current?.focus();
+  };
 
   const send = (): void => {
     onSend(value, attachments.length > 0 ? attachments : undefined);
@@ -147,6 +171,26 @@ export function Composer({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (slashOpen && !e.nativeEvent.isComposing) {
+      const picked = slashMatches[slashIndex];
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (step) {
+        e.preventDefault();
+        setSlashRow({ value, index: (slashIndex + step + slashMatches.length) % slashMatches.length });
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSlashClosed(value);
+        return;
+      }
+      // Enter on a name already typed in full sends it.
+      if ((e.key === 'Tab' || (e.key === 'Enter' && picked.name !== query)) && !e.shiftKey) {
+        e.preventDefault();
+        pickSlash(picked);
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       send();
@@ -192,6 +236,30 @@ export function Composer({
           ))}
         </div>
       )}
+      {slashOpen && (
+        <div className="composer__slash" id="composer-slash" role="listbox" aria-label="Commands and skills" ref={slashListRef}>
+          {slashMatches.map((entry, i) => (
+            <div
+              key={entry.name}
+              id={`composer-slash-${i}`}
+              role="option"
+              aria-selected={i === slashIndex}
+              className={`composer__slash-item${i === slashIndex ? ' composer__slash-item--active' : ''}`}
+              title={entry.description}
+              // Keeps the focus in the message box.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pickSlash(entry)}
+            >
+              <span className="composer__slash-name">/{entry.name}</span>
+              {entry.argumentHint && <span className="composer__slash-hint">{entry.argumentHint}</span>}
+              <span className="composer__slash-desc">{entry.description}</span>
+              <span className="composer__slash-kind">
+                {entry.kind} · {entry.plugin}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <textarea
         ref={inputRef}
         className="composer__input"
@@ -199,6 +267,8 @@ export function Composer({
         placeholder={allowAttachments ? 'Message Caretaker (Drop/paste files/images)...' : 'Message Caretaker...'}
         rows={2}
         disabled={disabled}
+        aria-controls={slashOpen ? 'composer-slash' : undefined}
+        aria-activedescendant={slashOpen ? `composer-slash-${slashIndex}` : undefined}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={onKeyDown}
         onPaste={handlePaste}

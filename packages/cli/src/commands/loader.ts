@@ -48,8 +48,8 @@ async function activePluginRecords(activeNames: string[]): Promise<PluginRecord[
 }
 
 /** Catalog of slash commands available to an agent given its active
- *  plugins. Used by the chat input for help-style listing and (future)
- *  autocomplete. Order follows `activePlugins`, then declaration order. */
+ *  plugins. Together with the skills it feeds the `/` menu
+ *  (`slash.ts`). Order follows `activePlugins`, then declaration order. */
 export async function listActiveCommands(activePlugins: string[]): Promise<CommandSummary[]> {
   const records = await activePluginRecords(activePlugins);
   const seen = new Set<string>();
@@ -108,9 +108,10 @@ export function tokenizeArgs(s: string): string[] {
  *  args — the prompt template should be tolerant). `$0`, `$10`+ are not
  *  supported on purpose; commands rarely need more than 9 positionals. */
 export function expandTemplate(body: string, args: string[], rawTail: string): string {
-  return body
-    .replace(/\$ARGUMENTS\b/g, rawTail)
-    .replace(/\$([1-9])\b/g, (_, n: string) => args[Number(n) - 1] ?? '');
+  // One pass, so that a `$1` typed by the user is not expanded in turn.
+  return body.replace(/\$(?:ARGUMENTS|([1-9]))\b/g, (_, n?: string) =>
+    n ? (args[Number(n) - 1] ?? '') : rawTail,
+  );
 }
 
 /** Parse `/cmd-name args…`. Returns null when the input does not start
