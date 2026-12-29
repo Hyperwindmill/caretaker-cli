@@ -35,6 +35,16 @@ const COMMANDS_DIR_REL = 'commands';
 const MARKETPLACE_REL = '.claude-plugin/marketplace.json';
 const PLUGIN_REL = '.claude-plugin/plugin.json';
 
+/**
+ * Parse a frontmatter block; throws on malformed YAML. Warnings are off
+ * (`error` still throws): they reach the user's terminal as node warnings that
+ * name no file. A common trigger is a skill template left with an unquoted
+ * `{{ placeholder }}`, which is valid YAML — a map used as a key.
+ */
+function parseFrontmatter(yaml: string): Record<string, unknown> {
+  return (parseYaml(yaml, { logLevel: 'error' }) ?? {}) as Record<string, unknown>;
+}
+
 async function fileExists(p: string): Promise<boolean> {
   try {
     await stat(p);
@@ -212,7 +222,7 @@ async function readSkillGlob(root: string): Promise<DiscoveredPlugin[] | null> {
     try {
       const text = await readFile(abs, 'utf-8');
       const m = /^---\n([\s\S]*?)\n---/m.exec(text);
-      if (m) frontmatter = (parseYaml(m[1]) ?? {}) as Record<string, unknown>;
+      if (m) frontmatter = parseFrontmatter(m[1]);
     } catch {
       /* ignore parse errors, fall through */
     }
@@ -291,7 +301,7 @@ export async function discoverPluginAgents(
     let body = text;
     if (fmMatch) {
       try {
-        frontmatter = (parseYaml(fmMatch[1]) ?? {}) as Record<string, unknown>;
+        frontmatter = parseFrontmatter(fmMatch[1]);
       } catch {
         // Malformed YAML — drop the frontmatter, keep the body so the
         // user at least gets a usable system prompt.
@@ -358,7 +368,7 @@ export async function discoverPluginCommands(
     let body = text;
     if (fmMatch) {
       try {
-        frontmatter = (parseYaml(fmMatch[1]) ?? {}) as Record<string, unknown>;
+        frontmatter = parseFrontmatter(fmMatch[1]);
       } catch {
         frontmatter = {};
       }
@@ -429,7 +439,7 @@ export async function discoverPluginSkills(
     let frontmatter: Record<string, unknown> = {};
     if (fm) {
       try {
-        frontmatter = (parseYaml(fm[1]) ?? {}) as Record<string, unknown>;
+        frontmatter = parseFrontmatter(fm[1]);
       } catch {
         frontmatter = {};
       }

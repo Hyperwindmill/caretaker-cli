@@ -155,10 +155,6 @@ async function doProbe(): Promise<ShellEnvResult> {
         }
       }
 
-      console.log(
-        `[shell-env] Probed ${shellName} environment, found ${Object.keys(env).length} relevant vars: ${Object.keys(env).join(", ") || "(none)"}`,
-      );
-
       resolve({ env, success: true });
     });
 

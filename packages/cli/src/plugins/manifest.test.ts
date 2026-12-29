@@ -418,3 +418,31 @@ test('discoverPluginSkills returns undefined when no SKILL.md is present', async
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('frontmatter with an unquoted {{ placeholder }} is read without a node warning', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'plug-'));
+  const warnings: string[] = [];
+  const onWarning = (w: Error) => warnings.push(w.message);
+  process.on('warning', onWarning);
+  try {
+    const text = '---\nname: {{ skill }}\ndescription: A template\n---\nbody';
+    mk(dir, 'skills/tpl/SKILL.md', text);
+    mk(dir, 'agents/tpl.md', text);
+    mk(dir, 'commands/tpl.md', text);
+    const found = await discoverPlugins(dir);
+    const skills = await discoverPluginSkills(dir, 'cc-plugin', 'fallback');
+    const agents = await discoverPluginAgents(dir);
+    const commands = await discoverPluginCommands(dir);
+    // 'warning' is emitted on a later tick.
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(warnings, []);
+    // The placeholder is not a usable name: the file or directory name is.
+    assert.equal(found[0].name, 'tpl');
+    assert.equal(skills!.tpl.description, 'A template');
+    assert.equal(agents!.tpl.name, 'tpl');
+    assert.equal(commands!.tpl.description, 'A template');
+  } finally {
+    process.off('warning', onWarning);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
