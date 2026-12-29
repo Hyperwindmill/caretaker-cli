@@ -68,7 +68,7 @@ export interface ContextUsage {
   percent: number | null;
 }
 
-import type { AcpAgentPreset, PronunciationEntry } from 'caretaker-types';
+import type { AcpAgentPreset, PronunciationEntry, SlashEntry } from 'caretaker-types';
 
 export type ModelsResult = { ok: true; ids: string[] } | { ok: false; error: string };
 
@@ -153,6 +153,8 @@ export type HostToView =
   | { type: 'sessionsLoaded'; sessions: SessionSummary[] }
   /** Agent switch finished server-side (tools resolved, sessions sent). Web server only. */
   | { type: 'agentSelected'; agentId: string }
+  /** What the agent's `/` menu offers. */
+  | { type: 'slashEntriesLoaded'; agentId: string; entries: SlashEntry[] }
   /** Desktop assistant trigger. Injected into the page by the Electron main
    *  process (`executeJavaScript`), never sent by a server. */
   | { type: 'assistantActivate'; agentId: string }

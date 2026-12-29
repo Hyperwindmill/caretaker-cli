@@ -322,7 +322,7 @@ export async function deleteSession(agentId: string, sessionId: string): Promise
 
 export function userMessage(
   content: string,
-  opts?: { id?: string; createdAt?: string; attachments?: ToolAttachmentRecord[] },
+  opts?: { id?: string; createdAt?: string; attachments?: ToolAttachmentRecord[]; expanded?: string },
 ): MessageRecord {
   return {
     v: 1,
@@ -330,6 +330,7 @@ export function userMessage(
     id: opts?.id ?? randomUUID(),
     role: 'user',
     content,
+    ...(opts?.expanded != null ? { expanded: opts.expanded } : {}),
     ...(opts?.attachments ? { attachments: opts.attachments } : {}),
     createdAt: opts?.createdAt ?? nowIso(),
   };

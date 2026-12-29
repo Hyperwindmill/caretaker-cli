@@ -4,9 +4,11 @@ import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import { run, type ConfirmDecision } from '../harness/loop.js';
 import { ConfirmGateState } from '../harness/confirm_gate.js';
+import { onAcpCommands } from '../harness/acp_commands.js';
 import { tools as toolRegistry } from '../harness/tools/instance.js';
 import { resolveAgentTools } from '../harness/tools/index.js';
-import { expandTemplate, parseSlashInvocation, resolveCommand } from '../commands/loader.js';
+import { parseSlashInvocation } from '../commands/loader.js';
+import { expandSlashInput, filterSlashEntries, listSlashEntries } from '../commands/slash.js';
 import {
   appendMessage,
   createSession,
@@ -17,7 +19,10 @@ import {
 import { generateTitle } from '../harness/title.js';
 import { computeContextUsage } from '../session/context_usage.js';
 import type { AssistantPart, MessageRecord, SessionMetaRecord } from '../session/types.js';
-import type { AgentConfig, ProviderConfig } from '../types.js';
+import type { AgentConfig, ProviderConfig, SlashEntry } from '../types.js';
+
+/** Rows of the `/` menu shown at once. */
+const SLASH_ROWS = 8;
 
 type ChatMode = 'loading' | 'input' | 'running' | 'error';
 
@@ -54,6 +59,30 @@ export default function ChatScreen({
     resolve: (d: ConfirmDecision) => void;
   } | null>(null);
 
+  // The `/` menu: open while the input is only `/` and the start of a name.
+  const [slashEntries, setSlashEntries] = useState<SlashEntry[]>([]);
+  const [slashRow, setSlashRow] = useState({ prompt: '', index: 0 });
+  const [slashClosed, setSlashClosed] = useState<string | null>(null);
+  // Remounts the input, the only way to move its cursor to the end.
+  const [inputKey, setInputKey] = useState(0);
+  const query = mode === 'input' ? /^\/(\S*)$/.exec(prompt)?.[1] : undefined;
+  const slashMatches = query === undefined ? [] : filterSlashEntries(slashEntries, query);
+  const slashOpen = slashMatches.length > 0 && slashClosed !== prompt;
+  const slashIndex = slashRow.prompt === prompt ? slashRow.index : 0;
+
+  const pickSlash = () => {
+    setPrompt(`/${slashMatches[slashIndex].name} `);
+    setInputKey((k) => k + 1);
+  };
+
+  useEffect(() => {
+    const load = () => void listSlashEntries(agent, provider).then(setSlashEntries);
+    load();
+    return onAcpCommands((agentId) => {
+      if (agentId === agent.id) load();
+    });
+  }, [agent, provider]);
+
   useEffect(() => {
     if (!initialSession) return;
     void readSession(initialSession.agentId, initialSession.id)
@@ -76,6 +105,16 @@ export default function ChatScreen({
   }, []);
 
   useInput((_input, key) => {
+    if (slashOpen) {
+      const step = key.downArrow ? 1 : key.upArrow ? -1 : 0;
+      if (step) {
+        const index = (slashIndex + step + slashMatches.length) % slashMatches.length;
+        setSlashRow({ prompt, index });
+        return;
+      }
+      if (key.tab) return pickSlash();
+      if (key.escape) return setSlashClosed(prompt);
+    }
     if (!key.escape) return;
     if (pendingConfirm) {
       // Esc during a confirm prompt → reject this call without aborting
@@ -99,21 +138,24 @@ export default function ChatScreen({
 
   const startTurn = async (input: string) => {
     // Slash-command resolution runs before any persistence so a typo
-    // doesn't spawn an empty session or pollute history. The user types
-    // `/foo args`; we look it up in the agent's active plugins, expand
-    // `$N`/`$ARGUMENTS`, and use the result as the user message. Unknown
-    // commands surface as an inline error and the chat stays in input
-    // mode.
-    let text = input;
+    // doesn't spawn an empty session or pollute history. `/foo args` is a
+    // command or a skill of the agent's active plugins; the transcript keeps
+    // what was typed, the model gets the expansion. An unknown name is an
+    // inline error, unless it is a path or belongs to an external agent
+    // (claude-code, ACP), which has slash commands of its own.
+    let expanded: string | null;
+    try {
+      expanded = await expandSlashInput(input, agent, provider);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
     const slash = parseSlashInvocation(input);
-    if (slash) {
-      const cmd = await resolveCommand(slash.name, agent.plugins ?? []);
-      if (!cmd) {
-        const active = (agent.plugins ?? []).join(', ') || '(none)';
-        setError(`Unknown command: /${slash.name}  ·  active plugins: ${active}`);
-        return;
-      }
-      text = expandTemplate(cmd.spec.body, slash.args, slash.raw);
+    const external = provider.type === 'claude-code' || provider.type === 'acp';
+    if (expanded === null && slash && !external && !slash.name.includes('/')) {
+      const active = (agent.plugins ?? []).join(', ') || '(none)';
+      setError(`Unknown command: /${slash.name}  ·  active plugins: ${active}`);
+      return;
     }
 
     setMode('running');
@@ -126,7 +168,7 @@ export default function ChatScreen({
     let priorMessages = messages;
     if (!target) {
       try {
-        const fallbackTitle = text.length > 50 ? `${text.slice(0, 50)}…` : text;
+        const fallbackTitle = input.length > 50 ? `${input.slice(0, 50)}…` : input;
         target = await createSession({ agentId: agent.id, title: fallbackTitle });
         setSession(target);
         titlePendingRef.current = true;
@@ -139,7 +181,7 @@ export default function ChatScreen({
     }
 
     // Persist the user message immediately, before running the loop.
-    const userMsg = userMessage(text);
+    const userMsg = userMessage(input, { expanded: expanded ?? undefined });
     try {
       await persist(target, userMsg);
     } catch (err) {
@@ -159,7 +201,8 @@ export default function ChatScreen({
           agent,
           provider,
           tools: await resolveAgentTools(agent, toolRegistry),
-          prompt: text,
+          prompt: expanded ?? input,
+          typedPrompt: input,
           history: priorMessages,
           signal: ac.signal,
           workingDir: agent.workingDir,
@@ -199,7 +242,7 @@ export default function ChatScreen({
           const title = await generateTitle({
             agent,
             provider,
-            firstUserPrompt: text,
+            firstUserPrompt: input,
             firstAssistantText: result.text,
             signal: titleAc.signal,
           });
@@ -270,17 +313,21 @@ export default function ChatScreen({
           <Box>
             <Text color="cyan">› </Text>
             <TextInput
+              key={inputKey}
               value={prompt}
               onChange={setPrompt}
               onSubmit={() => {
+                // Enter on a name already typed in full sends it.
+                if (slashOpen && slashMatches[slashIndex].name !== query) return pickSlash();
                 const p = prompt.trim();
                 if (!p) return;
                 setPrompt('');
                 void startTurn(p);
               }}
-              placeholder="(message — enter to send, esc to leave)"
+              placeholder="(message — enter to send, / for commands and skills, esc to leave)"
             />
           </Box>
+          {slashOpen && <SlashMenu entries={slashMatches} index={slashIndex} />}
         </Box>
       )}
 
@@ -324,6 +371,24 @@ export default function ChatScreen({
       )}
 
       <ContextBar messages={messages} model={agent.model} />
+    </Box>
+  );
+}
+
+function SlashMenu({ entries, index }: { entries: SlashEntry[]; index: number }) {
+  // A window of rows that keeps the highlighted one in view.
+  const first = Math.max(0, index - SLASH_ROWS + 1);
+  return (
+    <Box flexDirection="column" marginLeft={2}>
+      {entries.slice(first, first + SLASH_ROWS).map((e, i) => (
+        <Text key={e.name} color={first + i === index ? 'cyan' : undefined} wrap="truncate-end">
+          {`${first + i === index ? '❯' : ' '} /${e.name}${e.argumentHint ? ` ${e.argumentHint}` : ''}`}
+          <Text dimColor>{`  ${e.kind} · ${e.source}${e.description ? `  ${e.description.replace(/\s+/g, ' ')}` : ''}`}</Text>
+        </Text>
+      ))}
+      <Text dimColor>
+        {`  ${entries.length > SLASH_ROWS ? `${index + 1}/${entries.length} · ` : ''}↑↓ choose · tab or enter complete · esc close`}
+      </Text>
     </Box>
   );
 }

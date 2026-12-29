@@ -43,6 +43,9 @@ export type AcpAgentHandle = {
   binding: { current: TurnBinding | null };
   /** ACP session id once created/loaded — reused across turns of this handle. */
   acpSessionId?: string;
+  /** Set while the session has not received the context block: how many messages
+   *  of the caretaker history it has not seen either. */
+  contextOwed?: number;
   /** Last session-cumulative usage snapshot (per-turn usage is the diff). */
   lastUsage?: Usage;
   kill: () => void;
@@ -115,10 +118,18 @@ function ensureReaper(): void {
   reaper.unref?.();
 }
 
-async function createHandle(provider: ProviderConfig): Promise<AcpAgentHandle> {
+async function createHandle(
+  provider: ProviderConfig,
+  onCommands?: (commands: unknown) => void,
+): Promise<AcpAgentHandle> {
   const binding: { current: TurnBinding | null } = { current: null };
   const app = client({ name: 'caretaker' })
     .onNotification('session/update', async (ctx) => {
+      // Usually sent between session/new and the prompt, when no turn is bound.
+      if (ctx.params.update.sessionUpdate === 'available_commands_update') {
+        onCommands?.(ctx.params.update.availableCommands);
+        return;
+      }
       const b = binding.current;
       if (!b) return;
       if (b.acpSessionId !== null && ctx.params.sessionId !== b.acpSessionId) return;
@@ -162,6 +173,8 @@ async function createHandle(provider: ProviderConfig): Promise<AcpAgentHandle> {
 export async function acquireAcpAgent(
   provider: ProviderConfig,
   poolKey: string | null,
+  /** The commands the agent advertises, for as long as the child lives. */
+  onCommands?: (commands: unknown) => void,
 ): Promise<AcpAgentHandle> {
   if (poolKey) {
     const existing = pool.get(poolKey);
@@ -173,7 +186,7 @@ export async function acquireAcpAgent(
       pool.delete(poolKey); // dead child: recreate below
     }
   }
-  const handle = await createHandle(provider);
+  const handle = await createHandle(provider, onCommands);
   if (poolKey) {
     pool.set(poolKey, handle);
     ensureReaper();

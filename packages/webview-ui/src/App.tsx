@@ -32,6 +32,7 @@ import type {
   AcpRegistryResult,
   PluginPage,
 } from './bridge.js';
+import type { SlashEntry } from 'caretaker-types';
 
 import { MessageList } from './MessageList.js';
 import { PluginFrame } from './PluginFrame.js';
@@ -125,6 +126,8 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   const [pluginChoices, setPluginChoices] = useState<Record<string, string>>({});
   const [pluginInstructions, setPluginInstructions] = useState<Record<string, string>>({});
   const [pluginFiles, setPluginFiles] = useState(0);
+  // What the `/` menu offers, with the agent it belongs to.
+  const [slash, setSlash] = useState<{ agentId: string; entries: SlashEntry[] } | null>(null);
   const [composerDraft, setComposerDraft] = useState('');
   // Desktop assistant activation in flight (see assistant_activation.ts).
   const [activation, setActivation] = useState<Activation>(null);
@@ -254,6 +257,9 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
         case 'assistantActivate':
           takeInjectedActivation();
           setPendingAssistantId(msg.agentId);
+          return;
+        case 'slashEntriesLoaded':
+          setSlash({ agentId: msg.agentId, entries: msg.entries });
           return;
         case 'agentSelected':
           setConfirmedAgentId(msg.agentId);
@@ -473,6 +479,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   const composerDisabled =
     chatState.status === 'streaming' || chatState.pendingConfirms.length > 0 || !selectedAgentId;
 
+  const slashEntries = slash && slash.agentId === selectedAgentId ? slash.entries : undefined;
   const selectedAgentName = agents.find((a) => a.id === selectedAgentId)?.name;
   const activeAgent = agents.find((a) => a.id === selectedAgentId);
 
@@ -782,6 +789,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                       }
                     : null
                 }
+                slashEntries={slashEntries}
                 value={composerDraft}
                 onValueChange={setComposerDraft}
               />
@@ -924,6 +932,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
               }
             : null
         }
+        slashEntries={slashEntries}
         value={composerDraft}
         onValueChange={setComposerDraft}
       />

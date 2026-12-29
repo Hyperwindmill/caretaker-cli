@@ -164,7 +164,7 @@ async function buildMcpConfigFile(
 
 export function foldHistory(history: MessageRecord[] | undefined, prompt: string): string {
   if (!history?.length) return prompt;
-  const lines = history.filter((m) => m.role !== 'tool').map((m) => `[${m.role}] ${m.content}`);
+  const lines = history.filter((m) => m.role !== 'tool').map((m) => `[${m.role}] ${m.expanded ?? m.content}`);
   return `<conversation-history>\n${lines.join('\n')}\n</conversation-history>\n\n${prompt}`;
 }
 

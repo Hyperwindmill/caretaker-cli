@@ -106,7 +106,12 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     };
     view.webview.html = this.renderHtml(view.webview);
 
+    const stopAcpCommands = harness.onAcpCommands((agentId) => {
+      if (agentId === this.currentAgent?.id) void this.sendSlashEntries(view.webview);
+    });
+
     view.onDidDispose(() => {
+      stopAcpCommands();
       this.resolveAllPending('reject');
       this.controller?.abort();
       this.controller = null;
@@ -192,6 +197,13 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  private async sendSlashEntries(webview: vscode.Webview): Promise<void> {
+    if (!this.currentAgent || !this.currentProvider) return;
+    const agentId = this.currentAgent.id;
+    const entries = await harness.listSlashEntries(this.currentAgent, this.currentProvider);
+    this.post(webview, { type: 'slashEntriesLoaded', agentId, entries });
+  }
+
   private async loadAgentsAndSend(webview: vscode.Webview): Promise<void> {
     try {
       const [agentsRes, configRes] = await Promise.all([loadAgents(), loadConfig()]);
@@ -238,6 +250,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           }
           this.currentAgent = r.agent;
           this.currentProvider = r.provider;
+          await this.sendSlashEntries(webview);
           if (r.changed) this.controllerStale = true;
           if (r.toolsChanged) {
             this.currentTools = await harness.resolveAgentTools(this.currentAgent, harness.tools);
@@ -272,6 +285,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
 
     this.currentAgent = agent;
     this.currentProvider = provider;
+    await this.sendSlashEntries(webview);
     this.currentTools = await harness.resolveAgentTools(agent, harness.tools);
     this.currentSessionId = null;
     this.controller = null;

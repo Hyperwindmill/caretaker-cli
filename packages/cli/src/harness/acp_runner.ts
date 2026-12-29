@@ -35,6 +35,7 @@ import {
   ASKING_MODES,
   type AcpRunExtras,
 } from './acp_policy.js';
+import { isAcpCommand, loadAcpCommands, saveAcpCommands } from './acp_commands.js';
 import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
 import { readSession, updateAcpSessionId, assistantMessage, toolMessage } from '../session/store.js';
 import { loadMcpServers } from '../store/json.js';
@@ -216,9 +217,13 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
 
   // 3. Acquire child (pooled per caretaker session; ephemeral otherwise).
   const poolKey = opts.sessionId ? `${agent.id}:${opts.sessionId}` : null;
+  // Only chats teach the menu: a task runs in a worktree, whose commands differ.
+  const onCommands = poolKey
+    ? (commands: unknown) => void saveAcpCommands(agent.id, provider.name, commands)
+    : undefined;
   let handle: AcpAgentHandle;
   try {
-    handle = await acquireAcpAgent(provider, poolKey);
+    handle = await acquireAcpAgent(provider, poolKey, onCommands);
   } catch (err: any) {
     throw new Error(
       `acp runner failed to start the agent for provider "${provider.name}": ${err?.message ?? err} ` +
@@ -311,7 +316,6 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     // 5. Resolve the ACP session: pooled live id → persisted id via
     //    session/load (capability-gated) → session/new (+ folded history).
     let acpSessionId = handle.acpSessionId;
-    let isNewSession = false;
     if (!acpSessionId) {
       let persisted: string | undefined;
       let modes: SessionModeState | null | undefined;
@@ -342,7 +346,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         const res = await newSessionWithAuth(handle, { cwd: workingDir, mcpServers }, provider, extras, cb);
         acpSessionId = res.sessionId;
         modes = res.modes;
-        isNewSession = true;
+        handle.contextOwed = opts.history?.length ?? 0;
       }
       handle.acpSessionId = acpSessionId;
 
@@ -384,8 +388,29 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
           console.warn(`[acp] agent "${agent.name}" advertises no session mode known to ask before writing; a read-only run relies on its own permission mode`);
         }
       }
+    }
 
-      if (opts.sessionId && acpSessionId !== persisted) {
+    // 6. Prompt blocks: stable context on the session's first turn; volatile
+    //    every turn; history folded only into a brand-new session. A command of
+    //    the agent goes alone, because agents look for it at the start of the
+    //    prompt: what the session was owed waits for the next ordinary turn.
+    const blocks: ContentBlock[] = [];
+    if (isAcpCommand(opts.prompt, await loadAcpCommands(agent.id, provider.name))) {
+      blocks.push({ type: 'text', text: opts.prompt });
+    } else {
+      const owed = handle.contextOwed;
+      handle.contextOwed = undefined;
+      if (owed !== undefined && stableBlock) {
+        blocks.push({ type: 'text', text: `<caretaker-context>\n${stableBlock}\n</caretaker-context>` });
+      }
+      if (volatileBlock) blocks.push({ type: 'text', text: volatileBlock });
+      blocks.push({
+        type: 'text',
+        text: owed === undefined ? opts.prompt : foldHistory(opts.history?.slice(0, owed), opts.prompt),
+      });
+      // Saved only now: a session that never got its context must not be
+      // resumed as if it had, should the child go away in the meantime.
+      if (owed !== undefined && opts.sessionId) {
         try {
           await updateAcpSessionId({ agentId: agent.id, id: opts.sessionId }, acpSessionId);
         } catch (err) {
@@ -393,18 +418,6 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         }
       }
     }
-
-    // 6. Prompt blocks: stable context on the session's first turn; volatile
-    //    every turn; history folded only into a brand-new session.
-    const blocks: ContentBlock[] = [];
-    if (isNewSession && stableBlock) {
-      blocks.push({ type: 'text', text: `<caretaker-context>\n${stableBlock}\n</caretaker-context>` });
-    }
-    if (volatileBlock) blocks.push({ type: 'text', text: volatileBlock });
-    blocks.push({
-      type: 'text',
-      text: isNewSession ? foldHistory(opts.history, opts.prompt) : opts.prompt,
-    });
 
     // 7. Arm the binding, wire abort, send the prompt.
     handle.binding.current = { acpSessionId, onUpdate, onPermission };
