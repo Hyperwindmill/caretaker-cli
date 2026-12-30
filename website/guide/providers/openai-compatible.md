@@ -16,4 +16,10 @@ In the agent form, **Fetch** next to the model field reads the endpoint's `/v1/m
 
 caretaker drives the conversation itself: it streams the completion over SSE, runs the tools the agent called, feeds back the results and continues until the agent is done or reaches its **max turns**. Everything in [Core concepts](../introduction/core-concepts) applies: the tool picker, the confirmation cards, plugins, MCP servers, the prelude.
 
+When something goes wrong on the way:
+
+- **The provider is busy** (rate limit, overload, server error): caretaker tries again up to three times, waiting as long as the provider asks, up to a minute.
+- **The connection closes halfway**: the run stops with an error, and no tool of the unfinished answer is run.
+- **The answer reaches the model's output limit**: it ends with a note that says so. A tool call cut at that point is not run, and the model is told.
+
 Claude models have a provider type of their own, the [Anthropic API](./anthropic), with the same loop and the same tools. Agents on [ACP](./acp) providers bring their own loop and tools instead.

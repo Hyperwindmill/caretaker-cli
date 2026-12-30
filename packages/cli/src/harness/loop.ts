@@ -11,6 +11,7 @@
 // persisting the user prompt before calling run(); the loop emits assistant
 // and tool messages via `cb.onMessage` as they are produced.
 
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentConfig, ProviderConfig } from '../types.js';
@@ -19,6 +20,7 @@ import type { AssistantPart, MessageRecord, ToolAttachmentRecord } from '../sess
 import { readStream, type AssistantUsage, type ChatMessage } from './provider.js';
 import { apiUrl, wireFor } from './wire.js';
 import { mapMessagesToChat } from './history.js';
+import { retryDelay, sleep } from './retry.js';
 import {
   type ConfirmGate,
   type ConfirmDecision as ToolConfirmDecision,
@@ -314,6 +316,10 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     return true;
   };
 
+  const usedCallIds = new Set(
+    chat.flatMap((m) => (m.role === 'assistant' ? (m.tool_calls ?? []) : [])).map((tc) => tc.id),
+  );
+
   for (let turn = 0; turn < maxTurns; turn++) {
     // With the results of the tools the previous turn called.
     if (turn > 0) await deliverQueued();
@@ -330,21 +336,31 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
       });
     const errorText = async (r: Response) => (await r.text().catch(() => '')).slice(0, 8192);
 
-    let response = await post(wire.body(request, provider));
-    let errText = response.ok ? '' : await errorText(response);
-    const retry = response.ok ? null : wire.retryBody?.(response.status, errText, request, provider);
-    if (retry) {
-      response = await post(retry);
-      errText = response.ok ? '' : await errorText(response);
-    }
-    if (!response.ok) {
-      throw new Error(`provider ${provider.name} returned ${response.status}: ${errText}`);
+    let body = wire.body(request, provider);
+    let response = await post(body);
+    for (let retries = 0; !response.ok; response = await post(body)) {
+      const errText = await errorText(response);
+      const other = wire.retryBody?.(response.status, errText, request, provider);
+      if (other) {
+        body = other;
+        continue;
+      }
+      const wait = retryDelay(response, errText, retries);
+      if (wait === null) {
+        throw new Error(`provider ${provider.name} returned ${response.status}: ${errText}`);
+      }
+      retries++;
+      await sleep(wait, opts.signal);
+      if (opts.signal?.aborted)
+        return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
     }
 
     let assistantText = '';
     const assistantParts: AssistantPart[] = [];
     let turnUsage: AssistantUsage | undefined;
     let replay: unknown[] | undefined;
+    let ended = false;
+    let finishReason = '';
     const pending = new Map<number, { id: string; name: string; args: string }>();
 
     // Merge consecutive same-kind streamed deltas into a single part. This
@@ -402,13 +418,33 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
         case 'error':
           throw new Error(`provider ${provider.name}: ${evt.message}`);
         case 'finish':
+          finishReason = evt.reason;
+          ended = true;
+          break;
         case 'done':
+          ended = true;
           break;
       }
-    }, wire.parser());
+    }, wire.parser(request), wire.thinkTags);
 
     if (opts.signal?.aborted)
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
+
+    // A connection can close halfway without any error: what arrived is not an
+    // answer, and a tool call in it may lack part of its arguments.
+    if (!ended) {
+      throw new Error(`provider ${provider.name}: the connection closed before the answer was complete`);
+    }
+    const cutOff = CUT_OFF.has(finishReason);
+    if (pending.size === 0 && (cutOff || finishReason === 'content_filter')) {
+      const note = `${assistantText ? '\n\n' : ''}[Answer cut off: ${
+        cutOff ? 'the model reached its output limit' : "stopped by the provider's content filter"
+      }.]`;
+      assistantText += note;
+      fullText += note;
+      cb.onChunk?.(note);
+      pushTextPart(note);
+    }
 
     // Build the model-facing assistant ChatMessage and the persistable
     // assistant MessageRecord in one pass: tool_use parts mirror the
@@ -424,13 +460,23 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
             }))
         : [];
 
+    // Some providers number the calls of each answer from zero, or give no id.
     for (const tc of toolCalls) {
-      let parsedArgs: unknown = {};
-      try {
-        parsedArgs = tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
-      } catch {
-        parsedArgs = {};
-      }
+      if (!replay && (!tc.id || usedCallIds.has(tc.id))) tc.id = `call_${randomUUID().replace(/-/g, '')}`;
+      usedCallIds.add(tc.id);
+    }
+
+    /** Arguments of each call, or null when they are not whole. */
+    const argsOf = new Map<string, object | null>();
+    for (const [i, tc] of toolCalls.entries()) {
+      let whole = parseToolArgs(tc.function.arguments);
+      // The limit can also come before the first argument.
+      const last = i === toolCalls.length - 1;
+      if (whole && cutOff && last && Object.keys(whole).length === 0) whole = null;
+      argsOf.set(tc.id, whole);
+      // Servers refuse a conversation with broken JSON in it.
+      if (!whole) tc.function.arguments = '{}';
+      const parsedArgs = whole ?? {};
       assistantParts.push({
         type: 'tool_use',
         id: tc.id,
@@ -458,13 +504,11 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'done' };
     }
 
+    // Sent after the results of every call: none may come between them.
+    const images: any[] = [];
     for (const tc of toolCalls) {
-      let parsedArgs: unknown = {};
-      try {
-        parsedArgs = tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
-      } catch {
-        parsedArgs = {};
-      }
+      const wholeArgs = argsOf.get(tc.id) ?? null;
+      const parsedArgs = wholeArgs ?? {};
       cb.onToolCall?.(tc.id, tc.function.name, parsedArgs);
       totalToolCalls++;
 
@@ -474,6 +518,10 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
       const t = toolByName.get(tc.function.name);
       if (!t) {
         content = `Error: unknown tool "${tc.function.name}"`;
+      } else if (!wholeArgs) {
+        content = cutOff
+          ? 'Error: not run, because the answer reached the output limit before the arguments were complete. Try again with shorter arguments.'
+          : 'Error: not run, because the arguments are not a valid JSON object. Send the call again.';
       } else {
         let gateOutcome: 'proceed' | 'reject' | string = 'proceed';
         if (cb.confirmTool) {
@@ -518,23 +566,37 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
       chat.push({ role: 'tool', tool_call_id: tc.id, content });
 
       if (attachmentsToPass && attachmentsToPass.length > 0) {
-        const parts: any[] = [{ type: 'text', text: 'Attachment from tool:' }];
+        images.push({ type: 'text', text: 'Attachment from tool:' });
         for (const att of attachmentsToPass) {
-          parts.push({
+          images.push({
             type: 'image_url',
             image_url: {
               url: `data:${att.mime};base64,${att.base64}`,
             },
           });
         }
-        chat.push({ role: 'user', content: parts });
       }
 
       cb.onToolResult?.(tc.id, content);
     }
+    if (images.length > 0) chat.push({ role: 'user', content: images });
   }
 
   return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'max_turns' };
+}
+
+/** The finish reasons that mean the model ran out of tokens, in every format. */
+const CUT_OFF = new Set(['length', 'max_tokens', 'max_output_tokens', 'model_context_window_exceeded']);
+
+/** The arguments of a tool call, or null when they are not a JSON object. */
+function parseToolArgs(json: string): object | null {
+  try {
+    const args = json.trim() ? JSON.parse(json) : {};
+    if (args === null) return {};
+    return typeof args === 'object' && !Array.isArray(args) ? args : null;
+  } catch {
+    return null;
+  }
 }
 
 function mimeToExt(mime: string): string {

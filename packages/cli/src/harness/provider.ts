@@ -1,6 +1,7 @@
 // Ported from caretaker server's src/runner/openai_style.ts.
 // Only the OpenAI-compatible streaming primitives — no DB, no MCP, no plugins.
 
+import { createHash } from 'node:crypto';
 import { ThinkTagSplitter } from './think_tag_splitter.js';
 
 export type AssistantUsage = {
@@ -74,6 +75,19 @@ export type SseEvent =
   | { kind: 'replay'; content: unknown[] }
   | { kind: 'error'; message: string }
   | { kind: 'done' };
+
+/** A tool's name as the native APIs accept it: letters, digits, `_` and `-`, up
+ *  to 128 characters. An MCP server can have any name for its tools. */
+export function apiToolName(name: string): string {
+  if (/^[a-zA-Z0-9_-]{1,128}$/.test(name)) return name;
+  const tag = createHash('sha256').update(name).digest('hex').slice(0, 8);
+  return `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 119)}_${tag}`;
+}
+
+/** The tool a model called by its `apiToolName`. */
+export function toolNameFrom(apiName: string, tools: OpenAiFunctionTool[]): string {
+  return tools.find((t) => apiToolName(t.function.name) === apiName)?.function.name ?? apiName;
+}
 
 /** Parse a single SSE line from an OpenAI-compatible chat completions stream. */
 export function parseSseChunk(rawLine: string): SseEvent[] {
@@ -152,6 +166,8 @@ export async function readStream(
   response: Response,
   onEvent: (e: SseEvent) => void,
   parse: (line: string) => SseEvent[] = parseSseChunk,
+  /** Off for the formats that have thinking of their own: there the tag is text. */
+  thinkTags = true,
 ): Promise<void> {
   if (!response.body) return;
   const reader = response.body.getReader();
@@ -160,7 +176,7 @@ export async function readStream(
   // Intercept `content` events to split inline `<think>...</think>` tags into thinking events.
   const splitter = new ThinkTagSplitter();
   const dispatch = (evt: SseEvent) => {
-    if (evt.kind === 'content') {
+    if (evt.kind === 'content' && thinkTags) {
       for (const s of splitter.push(evt.text)) onEvent(s);
     } else {
       onEvent(evt);
