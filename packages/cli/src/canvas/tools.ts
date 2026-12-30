@@ -23,7 +23,7 @@ export const CANVAS_POLICY = `${CANVAS_PREFIX}*`;
 
 const CONTENT_HELP = [
   'Markdown is right for plans, checklists, notes and reports: write plain elements and nothing about looks, a style matching the app is applied. Task lists (`- [ ]`, `- [x]`) become checkboxes that only you can change, by updating the canvas.',
-  'Use HTML for layouts, charts and interactive pages. Send only the body content; the same style applies to plain elements, and your own <style> and <script> work. CSS variables: --text, --muted, --bg, --panel, --line, --accent, --ok, --warn, --bad (they follow the theme, and print).',
+  'Use HTML for layouts, charts and interactive pages. Send only the body content; the same style applies to plain elements, and your own <style> and <script> work. CSS variables: --text, --muted, --bg, --panel, --line, --accent, --ok, --warn, --bad. Use them for colours instead of fixed ones: they follow the theme, and turn light on paper, where the user may print the canvas.',
   'The page is isolated: no network at all, so no CDN scripts, web fonts, remote images or fetch. Write vanilla JavaScript inline, draw with SVG or <canvas>, embed images as data: URLs. It has no storage, and what the user types in it is not saved and you do not see it.',
 ].join('\n');
 

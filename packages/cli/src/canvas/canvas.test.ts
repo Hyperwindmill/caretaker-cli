@@ -139,8 +139,9 @@ test('a saved canvas stays the same one; a copy is frozen; deleting the conversa
   const copy = (await copyCanvas(saved, 'Copy'))!;
   await use(meta.id, 'update', { id: saved, content: 'later' });
   assert.deepEqual(
-    (await savedCanvases()).map((c) => c.id),
-    [saved, copy.id],
+    // Sorted: the two may have changed in the same millisecond.
+    (await savedCanvases()).map((c) => c.id).sort(),
+    [saved, copy.id].sort(),
   );
   assert.equal((await readCanvas(copy.id))!.content, plan.content);
   assert.ok(!('content' in (await savedCanvases())[0]!));
