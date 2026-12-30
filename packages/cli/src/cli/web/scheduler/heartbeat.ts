@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import * as harness from '../../../harness/index.js';
+import type { RunCallbacks } from '../../../harness/index.js';
 import { loadAgents, loadConfig } from '../../../store/json.js';
 import { userMessage } from '../../../session/store.js';
 import type { MessageRecord } from '../../../session/types.js';
@@ -8,6 +9,8 @@ import type { ServiceConfig } from '../../../types.js';
 import { saveTaskRun } from './logs.js';
 import { runningTasks } from './locks.js';
 import { beginServiceRun, endServiceRun, newRunId, serviceRunCallbacks } from './service_runs.js';
+import { heartbeatSupervisor, refusedNote, supervisedOptions, tooManyRefusals } from './service_supervisor.js';
+import type { UnattendedSupervisor } from './unattended_supervisor.js';
 import type { SchedulerStrategy } from './strategy.js';
 
 /**
@@ -96,6 +99,20 @@ export async function executeTaskRun(task: ServiceConfig, runId: string = newRun
   console.log(`[scheduler] Starting execution run ${runId} for task: "${task.name}"`);
 
   const runMessages: MessageRecord[] = [];
+  let supervisor: UnattendedSupervisor | null = null;
+  const note = (content: string) => ({ id: randomUUID(), role: 'assistant', content, createdAt: new Date().toISOString() });
+  const logged = (): any[] => [
+    ...runMessages.map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      parts: m.parts,
+      toolCallId: m.toolCallId,
+      supervised: m.supervised,
+      createdAt: m.createdAt,
+    })),
+    ...(supervisor?.refusals.length ? [note(refusedNote(supervisor))] : []),
+  ];
 
   try {
     const [agents, config] = await Promise.all([loadAgents(), loadConfig()]);
@@ -115,34 +132,35 @@ export async function executeTaskRun(task: ServiceConfig, runId: string = newRun
     // Track the initial user prompt inside run history
     runMessages.push(startMsg);
 
+    supervisor = await heartbeatSupervisor({ agent, provider, workingDir }, task.prompt);
+    const stop = new AbortController();
+    const callbacks: RunCallbacks = {
+      ...serviceRunCallbacks(runId),
+      onMessage: async (msg) => {
+        runMessages.push(msg);
+      },
+      confirmTool: async () => 'once', // Headless cron triggers auto-approve all tools
+    };
+
     // Invoke headless loop run
     await harness.run(
       {
         agent: { ...agent, permissionMode: 'bypassPermissions' }, // unattended: mirror the auto-approve confirm gate
         provider,
         tools,
-        prompt: effectivePrompt,
+        prompt: effectivePrompt + (supervisor?.promptNote ?? ''),
         history: [],
         workingDir,
+        ...supervisedOptions(supervisor, provider),
+        signal: stop.signal,
       },
-      {
-        ...serviceRunCallbacks(runId),
-        onMessage: async (msg) => {
-          runMessages.push(msg);
-        },
-        confirmTool: async () => 'once', // Headless cron triggers auto-approve all tools
-      },
+      supervisor?.watch(callbacks, { signal: stop.signal, stop: () => stop.abort() }) ?? callbacks,
     );
+    const refused = supervisor?.stoppedAfter();
+    if (refused) throw new Error(tooManyRefusals(refused));
 
     // Map captured MessageRecords to webview ChatMessage schema
-    const chatMessages: any[] = runMessages.map((m) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      parts: m.parts,
-      toolCallId: m.toolCallId,
-      createdAt: m.createdAt,
-    }));
+    const chatMessages = logged();
 
     await saveTaskRun(task.id, {
       runId,
@@ -156,14 +174,7 @@ export async function executeTaskRun(task: ServiceConfig, runId: string = newRun
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.error(`[scheduler] Run ${runId} for task "${task.name}" failed:`, errorMsg);
 
-    const chatMessages: any[] = runMessages.map((m) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      parts: m.parts,
-      toolCallId: m.toolCallId,
-      createdAt: m.createdAt,
-    }));
+    const chatMessages = logged();
 
     // Synthesize user prompt trigger if failed before loop initiation
     if (chatMessages.length === 0) {

@@ -17,7 +17,7 @@ The scheduler lives in the web server: `caretaker web` or the desktop app. It ne
 
 ## Heartbeat
 
-A heartbeat has an agent, a standard 5-field cron expression (lists, ranges and steps work) and a prompt. At each match the agent runs once with that prompt. Nobody is there to confirm, so tool calls are approved automatically: give a heartbeat agent only the tools it should use unattended.
+A heartbeat has an agent, a standard 5-field cron expression (lists, ranges and steps work) and a prompt. At each match the agent runs once with that prompt. Nobody is there to confirm, so tool calls are approved automatically: give a heartbeat agent only the tools it should use unattended. A [supervisor](../introduction/supervisor#in-scheduled-services) can judge the tools set to **Ask** in your place.
 
 Heartbeats are also how you read mail on a schedule: a prompt like *"read the new mail on the Work account and open a task for every order"* plus the email tools.
 

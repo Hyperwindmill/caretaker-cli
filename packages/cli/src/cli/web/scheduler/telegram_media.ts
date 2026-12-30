@@ -35,6 +35,11 @@ export interface TgMessage {
   voice?: unknown;
   sticker?: unknown;
   animation?: unknown;
+  forward_origin?: unknown;
+  /** Before Bot API 7.0. */
+  forward_date?: number;
+  /** The text was made by an inline bot. */
+  via_bot?: unknown;
 }
 
 export interface TgUpdate {
@@ -93,6 +98,11 @@ export function messageText(msg: TgMessage): string | undefined {
 export function senderLabel(msg: TgMessage): string {
   if (msg.from?.username) return `@${msg.from.username}`;
   return msg.from?.first_name || 'unknown';
+}
+
+/** Who wrote the text of the message, when the sender did. */
+export function authorId(msg: TgMessage): number | undefined {
+  return msg.forward_origin || msg.forward_date || msg.via_bot ? undefined : msg.from?.id;
 }
 
 /** Telegram's bot API will not serve a download above this. */

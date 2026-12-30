@@ -11,33 +11,36 @@ export function judges(agents: AgentConfig[], providers: ProviderConfig[]): Agen
   });
 }
 
-export function supervisorConfig(form: { enabled: boolean; tasks: boolean; agentId: string; rules: string }): SupervisorConfig | undefined {
+export function supervisorConfig(form: { enabled: boolean; tasks: boolean; services: boolean; agentId: string; rules: string }): SupervisorConfig | undefined {
   const rules = form.rules.trim();
   const out: SupervisorConfig = {
     ...(form.enabled ? { enabled: true } : {}),
     ...(form.tasks ? { tasks: true } : {}),
+    ...(form.services ? { services: true } : {}),
     ...(form.agentId ? { agentId: form.agentId } : {}),
     ...(rules ? { rules } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** The agent form's three selects. `general` = no choice of its own. */
+/** The agent form's selects. `general` = no choice of its own. */
 type OnOff = 'general' | 'on' | 'off';
-export type OwnChoice = { enabled: OnOff; tasks: OnOff; judge: 'general' | 'same' | `agent:${string}` };
+export type OwnChoice = { enabled: OnOff; tasks: OnOff; services: OnOff; judge: 'general' | 'same' | `agent:${string}` };
 
 const onOff = (v: boolean | undefined): OnOff => (v === undefined ? 'general' : v ? 'on' : 'off');
 
 export const ownChoice = (s: AgentConfig['supervisor']): OwnChoice => ({
   enabled: onOff(s?.enabled),
   tasks: onOff(s?.tasks),
+  services: onOff(s?.services),
   judge: s?.agentId === undefined ? 'general' : s.agentId === '' ? 'same' : `agent:${s.agentId}`,
 });
 
-export function fromOwnChoice({ enabled, tasks, judge }: OwnChoice): { supervisor?: AgentConfig['supervisor'] } {
+export function fromOwnChoice({ enabled, tasks, services, judge }: OwnChoice): { supervisor?: AgentConfig['supervisor'] } {
   const supervisor = {
     ...(enabled === 'general' ? {} : { enabled: enabled === 'on' }),
     ...(tasks === 'general' ? {} : { tasks: tasks === 'on' }),
+    ...(services === 'general' ? {} : { services: services === 'on' }),
     ...(judge === 'general' ? {} : { agentId: judge === 'same' ? '' : judge.slice('agent:'.length) }),
   };
   return Object.keys(supervisor).length > 0 ? { supervisor } : {};

@@ -20,6 +20,8 @@ export interface PendingEntry {
   fromLabel: string;
   /** msg.text ?? msg.caption, trimmed; absent when empty. */
   text?: string;
+  /** The Telegram user who wrote the text; absent when it is forwarded, or an inline bot's. */
+  authorId?: number;
   attachments: ToolAttachmentRecord[];
 }
 

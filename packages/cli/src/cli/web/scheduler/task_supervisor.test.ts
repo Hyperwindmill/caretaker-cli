@@ -15,7 +15,8 @@ import { saveAgents, saveConfig } from '../../../store/json.js';
 import { addTaskMessage, createTask, getTaskById, runQuery, type TaskMessage } from '../../../store/db.js';
 import { runDoneReview } from './task_review.js';
 import { runTaskHeartbeatTick } from './task_strategy.js';
-import { runBudget, taskSupervisor } from './task_supervisor.js';
+import { runBudget } from './run_budget.js';
+import { taskSupervisor } from './task_supervisor.js';
 
 const home = process.env.CARETAKER_HOME!;
 const native: ProviderConfig = { name: 'p', endpoint: 'http://localhost:1', apiKey: '' };

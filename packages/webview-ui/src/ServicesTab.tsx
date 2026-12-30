@@ -71,7 +71,7 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
         );
         if (idx !== -1) {
           const toolItem = items[idx] as ToolItem;
-          items[idx] = { ...toolItem, result: msg.content };
+          items[idx] = { ...toolItem, result: msg.content, ...(msg.supervised ? { supervised: msg.supervised } : {}) };
         } else {
           items.push({
             kind: 'tool',

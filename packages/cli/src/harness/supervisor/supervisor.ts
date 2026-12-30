@@ -20,7 +20,7 @@ export type PastCall = {
   subAgent?: true;
   /** The user said no to it. */
   refused?: true;
-  /** The supervisor did not let it run, in a task. */
+  /** The supervisor did not let it run, where nobody was there to ask. */
   notRun?: true;
 };
 export type Entry = { user: string } | PastCall;

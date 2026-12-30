@@ -15,6 +15,7 @@ export function SupervisorTab({ config, agents, onSave }: SupervisorTabProps) {
   const current = config.supervisor;
   const [enabled, setEnabled] = useState(current?.enabled ?? false);
   const [tasks, setTasks] = useState(current?.tasks ?? false);
+  const [services, setServices] = useState(current?.services ?? false);
   const [agentId, setAgentId] = useState(current?.agentId ?? '');
   const [rules, setRules] = useState(current?.rules ?? '');
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -33,7 +34,7 @@ export function SupervisorTab({ config, agents, onSave }: SupervisorTabProps) {
 
   const save = () => {
     const { supervisor: _previous, ...rest } = config;
-    submitted.current = supervisorConfig({ enabled, tasks, agentId, rules });
+    submitted.current = supervisorConfig({ enabled, tasks, services, agentId, rules });
     setSaveState('saving');
     onSave(submitted.current ? { ...rest, supervisor: submitted.current } : rest);
   };
@@ -57,6 +58,13 @@ export function SupervisorTab({ config, agents, onSave }: SupervisorTabProps) {
             {t('supervisor.enableTasks')}
           </label>
           <small>{t('supervisor.enableTasksHint')}</small>
+        </div>
+        <div className="form-group form-group--checkbox">
+          <label htmlFor="supervisor-services">
+            <input id="supervisor-services" type="checkbox" checked={services} onChange={(e) => setServices(e.target.checked)} />
+            {t('supervisor.enableServices')}
+          </label>
+          <small>{t('supervisor.enableServicesHint')}</small>
         </div>
         <div className="form-group">
           <label htmlFor="supervisor-agent">{t('supervisor.who')}</label>

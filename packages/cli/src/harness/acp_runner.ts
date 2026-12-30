@@ -218,11 +218,14 @@ async function chooseModel(handle: AcpAgentHandle, session: NewSessionResponse, 
 }
 
 /** A confined run needs the agent to ask, or the policy never sees the call. */
-async function confine({ conn, modes, acpSessionId }: AcpAgentHandle, agentName: string): Promise<void> {
+async function confine(handle: AcpAgentHandle, agentName: string): Promise<void> {
+  const { conn, acpSessionId } = handle;
+  const modes = handle.modes && { ...handle.modes, currentModeId: handle.modeId ?? handle.modes.currentModeId };
   const confined = confinedModeId(modes);
   if (confined) {
     try {
       await conn.agent.request('session/set_mode', { sessionId: acpSessionId!, modeId: confined });
+      handle.modeId = confined;
     } catch (err) {
       console.warn(`[acp] session/set_mode "${confined}" failed; the agent may not ask before writing:`, err);
     }
@@ -494,10 +497,11 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       handle.modes = modes;
       handle.modeId = modes?.currentModeId;
 
-      const policyMode = extras.mode ?? 'interactive';
-      const unattended = policyMode === 'unattended' && extras.supervised;
-      if (policyMode === 'planner' || policyMode === 'deny-all' || unattended) await confine(handle, agent.name);
+      if (extras.mode === 'planner' || extras.mode === 'deny-all') await confine(handle, agent.name);
     }
+    // At every turn: a Telegram conversation keeps its child, whose mode may be
+    // the one of a turn without supervisor.
+    if (extras.mode === 'unattended' && extras.supervised) await confine(handle, agent.name);
 
     // Agent-level session mode (AgentConfig.acpMode): pin the agent to one of its
     // OWN permission modes. Only for interactive-policy runs — task runs' policy
