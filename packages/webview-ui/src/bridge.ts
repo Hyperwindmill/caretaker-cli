@@ -27,7 +27,7 @@ export interface AgentSummary {
 /** Why the supervisor left a call to the user: its reason, or why it has none. */
 export interface SupervisorDoubt {
   reason: string;
-  failed?: 'timeout' | 'unreadable' | 'too-long' | 'error' | 'unavailable' | 'no-args';
+  failed?: 'timeout' | 'unreadable' | 'too-long' | 'tool' | 'error' | 'unavailable' | 'no-args';
 }
 
 export interface SessionSummary {

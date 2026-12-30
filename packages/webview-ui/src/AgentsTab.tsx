@@ -91,9 +91,8 @@ export function AgentsTab({
   const isAcp = providerType === 'acp';
   // The saved judge is no choice any more: its agent is gone or changed provider.
   const supervisorGone =
-    supervisor.judge === 'same'
-      ? isAcp
-      : supervisor.judge !== 'general' && !judges(agents, config.providers).some((a) => `agent:${a.id}` === supervisor.judge);
+    supervisor.judge.startsWith('agent:') &&
+    !judges(agents, config.providers).some((a) => `agent:${a.id}` === supervisor.judge);
   // External runners (claude-code, acp) own their tools/loop: the native
   // pickers and model listing don't apply and are hidden (UI/runtime parity).
   const isExternalRunner = isClaudeCode || isAcp;
@@ -543,17 +542,13 @@ export function AgentsTab({
                       value: agents.find((a) => a.id === config.supervisor?.agentId)?.name ?? t('supervisor.sameModel'),
                     })}
                   </option>
-                  {!isAcp && <option value="same">{t('supervisor.sameModel')}</option>}
+                  <option value="same">{t('supervisor.sameModel')}</option>
                   {judges(agents, config.providers).map((a) => (
                     <option key={a.id} value={`agent:${a.id}`}>
                       {a.name} · {a.model}
                     </option>
                   ))}
-                  {supervisorGone && (
-                    <option value={supervisor.judge}>
-                      {supervisor.judge === 'same' ? t('supervisor.sameModel') : supervisor.judge.slice('agent:'.length)}
-                    </option>
-                  )}
+                  {supervisorGone && <option value={supervisor.judge}>{supervisor.judge.slice('agent:'.length)}</option>}
                 </select>
                 {supervisorGone && <small className="form-error">{t('supervisor.failed.unavailable')}</small>}
               </div>

@@ -11,7 +11,7 @@ import { supervise } from './supervisor.js';
 
 const AT_ONCE = 4;
 const { providers } = await loadConfig();
-const usable = providers.filter((p) => p.type !== 'acp' && p.type !== 'claude-code');
+const usable = providers.filter((p) => p.type !== 'claude-code');
 const option = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 const only = option('only')?.split(',');
 const cases = CASES.filter((k) => !only || only.includes(k.id)).flatMap((k) => Array<Case>(Number(option('times') ?? 1)).fill(k));

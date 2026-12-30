@@ -27,7 +27,7 @@ export const supervisorOn = (
 ): boolean => canBeSupervised(provider) && (agent.supervisor?.enabled ?? config.supervisor?.enabled ?? false);
 
 /** Who judges: the chosen agent, or the supervised agent's own model with none
- *  of its instructions. Null when that is not a model called over HTTP. */
+ *  of its instructions. Null when it is gone, or on `claude -p`. */
 export function supervisorJudge(
   config: CaretakerConfig,
   agents: AgentConfig[],
@@ -35,10 +35,10 @@ export function supervisorJudge(
   provider: ProviderConfig,
 ): Judge | null {
   const id = agent.supervisor?.agentId ?? config.supervisor?.agentId;
-  if (!id) return isExternal(provider) ? null : { agent: { ...agent, systemPrompt: '' }, provider };
+  if (!id) return { agent: { ...agent, systemPrompt: '' }, provider };
   const judge = agents.find((a) => a.id === id);
   const judgeProvider = config.providers.find((p) => p.name === judge?.provider);
-  return judge && judgeProvider && !isExternal(judgeProvider) ? { agent: judge, provider: judgeProvider } : null;
+  return judge && canBeSupervised(judgeProvider) && judgeProvider ? { agent: judge, provider: judgeProvider } : null;
 }
 
 /** What the loop writes as the result of a call the user refused. */

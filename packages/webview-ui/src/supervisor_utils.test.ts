@@ -15,8 +15,8 @@ test('the general settings leave out what is not set', () => {
   assert.deepEqual(supervisorConfig({ enabled: true, agentId: 'a', rules: ' ok ' }), { enabled: true, agentId: 'a', rules: 'ok' });
 });
 
-test('only agents on a model called over HTTP can judge', () => {
+test('every agent can judge, but those on claude -p or on a provider that is gone', () => {
   const providers = [{ name: 'h', endpoint: '' }, { name: 'c', type: 'claude-code', endpoint: '' }, { name: 'x', type: 'acp', endpoint: '' }] as ProviderConfig[];
   const agents = ['h', 'c', 'x', 'gone'].map((provider) => ({ id: provider, provider })) as AgentConfig[];
-  assert.deepEqual(judges(agents, providers).map((a) => a.id), ['h']);
+  assert.deepEqual(judges(agents, providers).map((a) => a.id), ['h', 'x']);
 });

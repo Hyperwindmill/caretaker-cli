@@ -720,7 +720,7 @@
     "enableHint": "The menu next to the message box turns it on or off for one agent, and that choice stays.",
     "who": "Who supervises",
     "sameModel": "The agent's own model",
-    "whoHint": "The agent's own model judges with an empty context and its own instructions as supervisor. A separate agent judges with its model and instructions, and never with its tools. Claude Code and ACP agents cannot supervise; an ACP agent needs a separate one.",
+    "whoHint": "The agent's own model judges with an empty context and its own instructions as supervisor. A separate agent judges with its model and instructions, and never with its tools. An ACP agent (Claude, Codex…) can supervise too, more slowly because it starts anew each time: write in its “model” field the one to use, for example “haiku”.",
     "rules": "Your rules",
     "rulesPlaceholder": "e.g. Pushing to work branches is always fine. Never touch the infra folder without asking me.",
     "rulesHint": "In your words. They count as permissions and limits given by you, for every agent.",
@@ -733,6 +733,7 @@
     "doubt": "The supervisor leaves it to you: {{reason}}",
     "noReason": "no reason given",
     "failed": {
+      "tool": "The supervisor tried to use a tool instead of answering.",
       "timeout": "The supervisor did not answer in time.",
       "unreadable": "The supervisor's answer could not be read.",
       "too-long": "The request is too long for the supervisor to see it whole.",

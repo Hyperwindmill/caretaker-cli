@@ -25,6 +25,10 @@ export type AcpRunExtras = {
   /** Interactive only: caretaker's supervisor answers the requests, so the agent
    *  must make them instead of using an automatic mode of its own. */
   supervised?: boolean;
+  /** The agent is the supervisor: it answers one question and does nothing else.
+   *  No context files, no tools where the agent lets a client take them away,
+   *  the model named by `AgentConfig.model`, and an abort ends it at once. */
+  judge?: boolean;
 };
 
 export type PermissionDecision = 'allow' | 'deny' | 'ask';

@@ -3,11 +3,11 @@
 
 import type { AgentConfig, ProviderConfig, SupervisorConfig } from 'caretaker-types';
 
-/** The agents that can judge: those whose model caretaker calls itself. */
+/** The agents that can judge: all but those on the deprecated `claude -p`. */
 export function judges(agents: AgentConfig[], providers: ProviderConfig[]): AgentConfig[] {
   return agents.filter((a) => {
     const provider = providers.find((p) => p.name === a.provider);
-    return provider && provider.type !== 'claude-code' && provider.type !== 'acp';
+    return provider && provider.type !== 'claude-code';
   });
 }
 

@@ -14,6 +14,7 @@
 import path from 'node:path';
 import type {
   ContentBlock,
+  InitializeResponse,
   PromptResponse,
   SessionNotification,
   McpServer,
@@ -146,7 +147,7 @@ function isAuthRequired(err: unknown): boolean {
 
 async function newSessionWithAuth(
   handle: AcpAgentHandle,
-  params: { cwd: string; mcpServers: McpServer[] },
+  params: { cwd: string; mcpServers: McpServer[]; _meta?: Record<string, unknown> },
   provider: RunOptions['provider'],
   extras: AcpRunExtras,
   cb: RunCallbacks,
@@ -187,6 +188,35 @@ async function newSessionWithAuth(
   }
 }
 
+/** What claude-agent-acp takes with a new session, and other agents ignore: here
+ *  it makes Claude a plain model, without its tools, the user's hooks, plugins
+ *  and memory files, and without a conversation left in Claude's own list. */
+export function claudeJudgeMeta(init: InitializeResponse, systemPrompt: string): Record<string, unknown> | undefined {
+  if (!init.agentInfo?.name.includes('claude-agent-acp')) return undefined;
+  return {
+    systemPrompt,
+    claudeCode: { options: { tools: [], settingSources: [], strictMcpConfig: true, persistSession: false } },
+  };
+}
+
+/** Put a session on the model the agent's `model` names, by id or by name. */
+async function chooseModel(handle: AcpAgentHandle, session: NewSessionResponse, model: string): Promise<void> {
+  const option = session.configOptions?.find((o) => o.category === 'model');
+  if (option?.type !== 'select') return;
+  const wanted = model.trim().toLowerCase();
+  const all = option.options.flatMap((o) => ('options' in o ? o.options : [o]));
+  const found = all.find((o) => [o.value, o.name].some((n) => n.toLowerCase() === wanted));
+  if (!found) {
+    console.warn(`[acp] model "${model}" is not among the agent's (${all.map((o) => o.value).join(', ')}): it keeps its own`);
+  } else if (found.value !== option.currentValue) {
+    await handle.conn.agent.request('session/set_config_option', {
+      sessionId: session.sessionId,
+      configId: option.id,
+      value: found.value,
+    });
+  }
+}
+
 export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunResult> {
   const { agent, provider } = opts;
   const extras: AcpRunExtras = opts.acp ?? {};
@@ -203,7 +233,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   //    minus files this runner self-loads).
   const selfLoaded = new Set(provider.selfLoadedContextFiles ?? []);
   const sys = await resolveFileReferences(agent.systemPrompt ?? '', workingDir);
-  const ctxEntries = (await loadContextFiles(workingDir)).filter(
+  const ctxEntries = (extras.judge ? [] : await loadContextFiles(workingDir)).filter(
     (e) => !selfLoaded.has(path.basename(e.path)),
   );
   const stableBlock = [sys, ctxEntries.length ? formatContextBlock(ctxEntries) : '']
@@ -235,6 +265,10 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         `(is it installed and authenticated? Log in with the agent's own CLI first.)`,
     );
   }
+
+  const judgeMeta = extras.judge ? claudeJudgeMeta(handle.init, stableBlock) : undefined;
+  const killNow = () => handle.kill();
+  if (extras.judge) opts.signal?.addEventListener('abort', killNow, { once: true });
 
   // 4. Turn accumulation state.
   let parts: AssistantPart[] = [];
@@ -402,7 +436,14 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         }
       }
       if (!acpSessionId) {
-        const res = await newSessionWithAuth(handle, { cwd: workingDir, mcpServers }, provider, extras, cb);
+        const res = await newSessionWithAuth(
+          handle,
+          { cwd: workingDir, mcpServers, ...(judgeMeta ? { _meta: judgeMeta } : {}) },
+          provider,
+          extras,
+          cb,
+        );
+        if (extras.judge && agent.model.trim()) await chooseModel(handle, res, agent.model);
         acpSessionId = res.sessionId;
         modes = res.modes;
         handle.contextOwed = opts.history?.length ?? 0;
@@ -461,7 +502,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     } else {
       const owed = handle.contextOwed;
       handle.contextOwed = undefined;
-      if (owed !== undefined && stableBlock) {
+      if (owed !== undefined && stableBlock && !judgeMeta) {
         blocks.push({ type: 'text', text: `<caretaker-context>\n${stableBlock}\n</caretaker-context>` });
       }
       if (volatileBlock) blocks.push({ type: 'text', text: volatileBlock });
@@ -538,6 +579,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     if (aborted) return { text, toolCalls, usage, stop: 'aborted' };
     throw new Error(`acp runner: ${err?.message ?? String(err)}`);
   } finally {
+    opts.signal?.removeEventListener('abort', killNow);
     releaseAcpAgent(poolKey, handle);
   }
 }

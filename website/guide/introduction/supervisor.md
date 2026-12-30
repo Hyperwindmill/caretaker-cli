@@ -24,7 +24,7 @@ Only calls that would show you a card go to the supervisor, those of sub-agents 
 
 It sees your messages, your rules, the agent's instructions, the calls made so far, and the call it has to judge. It does not see what the agent says, nor what the tools answered, so a web page or a file cannot talk it into something. For older parts of a long conversation it has one tool, which reads and searches that same list.
 
-When it cannot decide (no answer within 30 seconds, an answer that cannot be read, a request too long to show in full, a provider that fails) you get the card, and the card says why.
+When it cannot decide (no answer within 30 seconds, or 60 for an ACP agent, an answer that cannot be read, a request too long to show in full, a provider that fails) you get the card, and the card says why.
 
 A call it approved carries a **Supervisor** mark in the conversation: open the call to read the reason. The mark is saved with the conversation.
 
@@ -32,7 +32,15 @@ Every judgement is one more request to the model, and the agent waits for it.
 
 ## With ACP agents and Claude
 
-The supervisor answers the permission requests of an [ACP agent](../providers/acp) too. It must be a separate agent on an OpenAI-compatible, OpenAI, Grok or Anthropic API provider, because caretaker cannot use an ACP agent's model by itself.
+The supervisor answers the permission requests of an [ACP agent](../providers/acp) too.
+
+An ACP agent can also **be** the supervisor, for example Claude with your subscription, for itself or for agents on other providers. Its answers are slower, because the agent's program starts anew for each one.
+
+- **The model**: write it in the *model* field of the agent that supervises, with the name the ACP agent gives it, such as `haiku` or `sonnet` for Claude. A name it does not have is ignored, and the agent uses its default.
+- **Its tools**: Claude supervises with none. Other agents, such as Codex, cannot have theirs taken away: caretaker refuses every permission they ask for and starts them in an empty folder, and if they reach for a tool anyway the answer does not count and you get the card. For this reason Claude is the better choice.
+- Claude's own settings files, hooks and `CLAUDE.md` are not read when it supervises. If you sign in through an `env` or `apiKeyHelper` entry in Claude's `settings.json`, set the same variables in the provider's environment instead.
+
+Sign in with an ordinary chat first: a supervisor never starts a login.
 
 Claude has an automatic mode of its own, `auto`, where Claude decides and asks nobody. You choose one or the other: with caretaker's supervisor on, an agent that would start in `auto` is put in `default`, so that it asks; with it off, it keeps its own mode. A session mode you chose yourself, other than `auto`, is not changed.
 
