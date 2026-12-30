@@ -46,6 +46,7 @@ caretaker run "…" --agent <name>   # headless one-shot dispatch
 caretaker mcp                      # stdio MCP server: task/project tools for an external client
 caretaker config claude            # register the MCP server in your Claude Code (user scope)
 caretaker config zed               # add your agents to the Zed editor's agent panel
+caretaker config jetbrains         # add your agents to the AI chat of your JetBrains IDEs
 ```
 
 Requires Node ≥ 22.12. Electron desktop and VSCode sidebar builds are attached to each [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases).

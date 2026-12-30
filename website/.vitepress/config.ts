@@ -80,6 +80,7 @@ export default defineConfig({
           { text: 'Remote orchestration', link: guide('integrations', 'orchestration') },
           { text: 'Orchestration protocol', link: guide('integrations', 'orchestration-protocol') },
           { text: 'Use from Zed', link: guide('integrations', 'zed') },
+          { text: 'Use from JetBrains IDEs', link: guide('integrations', 'jetbrains') },
           { text: 'Use from Claude Code', link: guide('integrations', 'claude-code-mcp') },
           { text: 'Task board for Claude desktop', link: guide('integrations', 'tasks-board') },
         ],

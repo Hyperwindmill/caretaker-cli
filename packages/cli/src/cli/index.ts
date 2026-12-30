@@ -140,8 +140,15 @@ export async function runCli(argv: string[]): Promise<void> {
     .command('zed')
     .description("Add caretaker to the agents in your Zed editor's settings.")
     .action(async () => {
-      const { configureZed } = await import('./config_zed.js');
+      const { configureZed } = await import('./config_editor.js');
       process.exit(await configureZed());
+    });
+  config
+    .command('jetbrains')
+    .description('Add caretaker to the agents of the AI chat in your JetBrains IDEs.')
+    .action(async () => {
+      const { configureJetBrains } = await import('./config_editor.js');
+      process.exit(await configureJetBrains());
     });
 
   await program.parseAsync(argv);
