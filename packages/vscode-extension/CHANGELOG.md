@@ -1,5 +1,13 @@
 # caretaker-vscode
 
+## 0.57.0
+
+### Patch Changes
+
+- Updated dependencies [16c1f59]
+  - @hyperwindmill/caretaker-cli@0.57.0
+  - webview-ui@0.57.0
+
 ## 0.56.0
 
 ### Patch Changes

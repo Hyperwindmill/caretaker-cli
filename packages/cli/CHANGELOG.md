@@ -1,5 +1,15 @@
 # caretaker-cli
 
+## 0.57.0
+
+### Minor Changes
+
+- 16c1f59: `caretaker acp --setup` works without a browser: over SSH, or on Linux with no graphical display, it opens the terminal interface to add a provider and an agent. With a browser, type `t` in the terminal to switch to it.
+
+### Patch Changes
+
+- @hyperwindmill/caretaker-protocol@0.57.0
+
 ## 0.56.0
 
 ### Minor Changes
