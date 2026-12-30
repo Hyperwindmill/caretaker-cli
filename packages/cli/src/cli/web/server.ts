@@ -33,6 +33,7 @@ import {
   saveMcpServers,
   loadUiState,
   saveUiState,
+  setSessionPinned,
 } from '../../store/json.js';
 import {
   createSource,
@@ -425,6 +426,14 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (groups) state.collapsedSessionGroups = groups;
     await saveUiState(state);
     return c.json(state);
+  });
+  app.post('/api/ui-state/pin', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    if (typeof body?.agentId !== 'string' || typeof body.sessionId !== 'string' || typeof body.pinned !== 'boolean') {
+      return c.json({ error: 'agentId, sessionId and pinned are required' }, 400);
+    }
+    await setSessionPinned(body.agentId, body.sessionId, body.pinned);
+    return c.body(null, 204);
   });
 
   app.get('/api/projects', async (c) => {
@@ -1468,6 +1477,7 @@ export async function startServer(
             try {
               if (currentAgent) {
                 await deleteSession(currentAgent.id, msg.sessionId);
+                await setSessionPinned(currentAgent.id, msg.sessionId, false);
                 if (currentSessionId === msg.sessionId) {
                   controller?.abort();
                   currentSessionId = null;

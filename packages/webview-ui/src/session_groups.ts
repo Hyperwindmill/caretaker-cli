@@ -1,4 +1,5 @@
-// Groups the sidebar's conversations by the day of their last message. Pure.
+// Groups the sidebar's conversations: the pinned ones, then the others by the
+// day of their last message. Pure.
 
 import type { SessionSummary } from './bridge.js';
 import { daysAgo } from './message_time.js';
@@ -19,14 +20,19 @@ export interface SessionGroup {
   sessions: SessionSummary[];
 }
 
-/** Non-empty groups, newest first; the order inside a group is the input's.
+/** Non-empty groups, pinned first and then newest first; the order inside a group is the input's.
  *  A date in the future counts as today, a malformed one as older. */
-export function groupSessions(sessions: SessionSummary[], now: Date): SessionGroup[] {
+export function groupSessions(sessions: SessionSummary[], isPinned: (id: string) => boolean, now: Date): SessionGroup[] {
+  const pinned: SessionGroup = { id: 'pinned', label: 'Pinned', sessions: [] };
   const groups = GROUPS.map(({ id, label }) => ({ id, label, sessions: [] as SessionSummary[] }));
   for (const session of sessions) {
+    if (isPinned(session.id)) {
+      pinned.sessions.push(session);
+      continue;
+    }
     const days = daysAgo(new Date(session.updatedAt), now);
     const index = GROUPS.findIndex((g) => days <= g.maxDays);
     groups[index === -1 ? GROUPS.length - 1 : index]!.sessions.push(session);
   }
-  return groups.filter((g) => g.sessions.length > 0);
+  return [pinned, ...groups].filter((g) => g.sessions.length > 0);
 }

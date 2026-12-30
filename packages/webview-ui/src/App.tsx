@@ -42,7 +42,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { ChatIcon, SettingsIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon } from './icons.js';
+import { ChatIcon, SettingsIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PinIcon, UnpinIcon, PluginIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -96,6 +96,8 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   const [showSessions, setShowSessions] = useState(false);
   // Closed date groups of the sidebar's conversations, kept in ui-state.json.
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  // Pinned conversations, `<agentId>/<sessionId>`, same file.
+  const [pinnedSessions, setPinnedSessions] = useState<string[]>([]);
   const [showAllAgents, setShowAllAgents] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ sessionId: string; title: string } | null>(null);
 
@@ -367,8 +369,9 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
     if (layout !== 'sidebar') return;
     void fetch('/api/ui-state')
       .then((res) => (res.ok ? res.json() : {}))
-      .then(({ collapsedSessionGroups }: { collapsedSessionGroups?: unknown }) => {
+      .then(({ collapsedSessionGroups, pinnedSessions }: { collapsedSessionGroups?: unknown; pinnedSessions?: unknown }) => {
         if (Array.isArray(collapsedSessionGroups)) setCollapsedGroups(collapsedSessionGroups);
+        if (Array.isArray(pinnedSessions)) setPinnedSessions(pinnedSessions);
       })
       .catch(() => {});
   }, [layout]);
@@ -380,6 +383,19 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ collapsedSessionGroups: next }),
+    }).catch(() => {});
+  };
+
+  const isPinned = (sessionId: string): boolean => pinnedSessions.includes(`${selectedAgentId}/${sessionId}`);
+
+  const onTogglePin = (sessionId: string): void => {
+    const key = `${selectedAgentId}/${sessionId}`;
+    const pinned = !pinnedSessions.includes(key);
+    setPinnedSessions(pinned ? [...pinnedSessions, key] : pinnedSessions.filter((k) => k !== key));
+    void fetch('/api/ui-state/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agentId: selectedAgentId, sessionId, pinned }),
     }).catch(() => {});
   };
 
@@ -755,7 +771,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                   {sessions.length === 0 ? (
                     <div className="app__sidebar-empty-text">No conversations yet</div>
                   ) : (
-                    groupSessions(sessions, new Date()).map((group) => {
+                    groupSessions(sessions, isPinned, new Date()).map((group) => {
                       const collapsed = collapsedGroups.includes(group.id);
                       return (
                         <Fragment key={group.id}>
@@ -776,6 +792,16 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                             >
                               <span className="app__sidebar-session-icon"><ChatIcon size={13} /></span>
                               <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
+                              <button
+                                className="app__sidebar-session-pin"
+                                title={isPinned(session.id) ? 'Unpin conversation' : 'Pin conversation'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onTogglePin(session.id);
+                                }}
+                              >
+                                {isPinned(session.id) ? <UnpinIcon size={12} /> : <PinIcon size={12} />}
+                              </button>
                               <button
                                 className="app__sidebar-session-delete"
                                 title="Delete conversation"

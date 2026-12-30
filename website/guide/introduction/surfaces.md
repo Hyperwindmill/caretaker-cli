@@ -14,6 +14,8 @@ Every surface drives the same harness against the same `~/.caretaker/` folder: t
 
 In the web and desktop app the sidebar groups the selected agent's conversations by the date of their last message: Today, Yesterday, Previous 7 days, Previous 30 days, Older. Click a group's title to close or open it; the choice is remembered, for every agent.
 
+To keep a conversation at hand, point at it and click the pin: it moves to a **Pinned** group at the top, whatever its date, until you unpin it.
+
 ## Writing while the agent works
 
 In every chat you can send more messages without waiting for the agent to finish. They wait in a queue above the message box, and each one can be removed with its × until it is sent (in the TUI, ↑ on an empty line takes the last one back into the box).

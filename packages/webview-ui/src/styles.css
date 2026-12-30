@@ -3199,6 +3199,7 @@ button.tool-policy__group--server:hover {
   color: var(--primary-blue);
 }
 
+.app__sidebar-session-pin,
 .app__sidebar-session-delete {
   flex-shrink: 0;
   display: inline-flex;
@@ -3217,8 +3218,15 @@ button.tool-policy__group--server:hover {
   transition: var(--transition-fast);
 }
 
+.app__sidebar-session-item:hover .app__sidebar-session-pin,
+.app__sidebar-session-pin:focus-visible,
 .app__sidebar-session-item:hover .app__sidebar-session-delete {
   opacity: 1;
+}
+
+.app__sidebar-session-pin:hover {
+  color: var(--vscode-foreground, #cbd5e1);
+  background: oklch(1 0 0 / 0.08);
 }
 
 .app__sidebar-session-delete:hover {

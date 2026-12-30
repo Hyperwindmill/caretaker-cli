@@ -46,6 +46,18 @@ describe('PUT /api/ui-state', () => {
     assert.deepEqual(await (await put({ collapsedSessionGroups: [] })).json(), { collapsedSessionGroups: [] });
   });
 
+  test('pins one conversation at a time', async () => {
+    const pin = (body: unknown) => app.request('/api/ui-state/pin', { method: 'POST', body: JSON.stringify(body) });
+    const pins = async () => ((await (await app.request('/api/ui-state')).json()) as any).pinnedSessions;
+    assert.equal((await pin({ agentId: 'dev', sessionId: 'a', pinned: true })).status, 204);
+    await pin({ agentId: 'dev', sessionId: 'b', pinned: true });
+    await pin({ agentId: 'dev', sessionId: 'b', pinned: true });
+    assert.deepEqual(await pins(), ['dev/a', 'dev/b']);
+    await pin({ agentId: 'dev', sessionId: 'a', pinned: false });
+    assert.deepEqual(await pins(), ['dev/b']);
+    assert.equal((await pin({ agentId: 'dev' })).status, 400);
+  });
+
   test('refuses groups that are not strings', async () => {
     assert.equal((await put({ collapsedSessionGroups: 'older' })).status, 400);
     assert.equal((await put({ collapsedSessionGroups: [1] })).status, 400);

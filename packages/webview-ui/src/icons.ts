@@ -21,6 +21,8 @@ export {
   FolderKanban as ProjectsIcon,
   Settings as SettingsIcon,
   Trash2 as DeleteIcon,
+  Pin as PinIcon,
+  PinOff as UnpinIcon,
   Pencil as EditIcon,
   X as CloseIcon,
   Lock as LockIcon,
