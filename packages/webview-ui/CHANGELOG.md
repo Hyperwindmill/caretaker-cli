@@ -1,5 +1,11 @@
 # webview-ui
 
+## 0.53.0
+
+### Minor Changes
+
+- 26850a5: The web and desktop chat sidebar groups conversations by the date of their last message. Groups can be closed, and the choice is remembered. A conversation can be pinned: it stays in a Pinned group at the top, whatever its date.
+
 ## 0.52.0
 
 No changes in this release.
