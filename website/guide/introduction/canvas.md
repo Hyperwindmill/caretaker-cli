@@ -1,0 +1,48 @@
+# Canvas
+
+A canvas is content an agent shows beside the chat instead of inside it: a plan, a checklist, a report, a comparison, a chart, a small interactive page. It is available in the web and desktop app.
+
+Ask for it ("show me the plan in a canvas") or let the agent decide. The panel opens on the right with one tab per canvas, and the conversation gets a card for each one. Click the card to open the canvas again.
+
+## The panel
+
+- Drag its left edge to resize it. The width is remembered.
+- Click a tab's × to close it. The canvas is still there: open it from its card.
+- The button at the right end hides the whole panel. The button above the chat, which counts the canvases of the conversation, shows it again.
+- Double-click a tab to rename the canvas. You can also ask the agent to do it. It does not rename on its own.
+- In a narrow window the panel covers the chat.
+
+The **⋯** menu holds the rest: make a copy, print or save as PDF, download as HTML or Markdown, delete.
+
+A canvas follows the conversation: when the agent changes it, the page updates and stays where you had scrolled.
+
+## Saving a canvas
+
+A canvas belongs to its conversation and is deleted with it. To keep one, click the pin: it appears in the **Canvas** section of the main menu, where the saved ones open side by side as tabs, whatever conversation they come from.
+
+A saved canvas is still the same canvas. If the agent changes it, you see the change in both places. To freeze a version, choose **Make a copy**: the copy goes to the Canvas section and no agent can change it. Both stay when the conversation is deleted.
+
+## Letting an agent use it
+
+In the agent's settings:
+
+- **OpenAI-compatible providers**: the tool picker has an entry for the canvases, `mcp__canvas__*`. It is on for new agents. For the agents you already have, turn it on yourself.
+- **ACP agents and Claude Code**: the **Canvas** setting, off until you turn it on. A change applies from the next conversation.
+
+The modes are the usual ones: **Off**, **Allow** and **Ask**, which shows a confirmation card before each call.
+
+An agent sees only the canvases of its own conversation. Scheduled runs and autonomous tasks do not have these tools.
+
+## What a canvas can contain
+
+The agent writes Markdown or HTML. Both get caretaker's style, so a plan or a checklist needs only plain elements. In a Markdown checklist the boxes show what the agent recorded: ask the agent to tick one.
+
+HTML can include its own styles and JavaScript, and runs isolated:
+
+- it has no network access, so it cannot load scripts, fonts or images from the web, or send anything out;
+- it cannot read caretaker, your files, or any cookie or storage of the browser;
+- it cannot open windows by itself: a link opens in a new tab when you click it.
+
+What you type or tick inside an HTML canvas is not saved, and the agent does not see it. It is lost when the page is reloaded or updated, or when you hide the panel.
+
+An HTML file you download keeps the same limits on the network.

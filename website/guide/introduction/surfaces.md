@@ -4,7 +4,7 @@ Every surface drives the same harness against the same `~/.caretaker/` folder: t
 
 | Surface | How to start it | Notes |
 |---|---|---|
-| **Web app** | `caretaker web` | The full feature set. It is the only surface that runs the scheduler, autonomous tasks, services, voice and the API listener. |
+| **Web app** | `caretaker web` | The full feature set. It is the only surface that runs the scheduler, autonomous tasks, services, voice, [canvases](./canvas) and the API listener. |
 | **Desktop app** | the installer from a GitHub Release | The web app in its own window, with a tray icon and a single-instance lock. It runs the full web server, so everything the web app does works here too. |
 | **TUI** | `caretaker` | Ink terminal app: providers, agents, plugins, MCP servers and chat. No scheduler. |
 | **VSCode sidebar** | the `.vsix` from a GitHub Release | Chat and full configuration inside the editor, with the same state. No scheduler, no voice. |

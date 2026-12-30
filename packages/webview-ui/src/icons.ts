@@ -43,5 +43,8 @@ export {
   Archive as ArchiveIcon,
   Mic as MicIcon,
   Puzzle as PluginIcon,
+  PanelsTopLeft as CanvasIcon,
+  PanelRightClose as HidePanelIcon,
+  Ellipsis as MoreIcon,
 
 } from 'lucide-react';

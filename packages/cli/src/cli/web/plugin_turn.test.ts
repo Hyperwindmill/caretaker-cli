@@ -63,7 +63,7 @@ test('external agents get it from the bridge, with one token a session', async (
     const extras = await pluginTurnExtras(agent(), 'claude-code', session);
     assert.deepEqual(extras.tools, []);
     assert.deepEqual([...extras.approved], ['mcp__caretaker-plugins__ext__My-pets-__pose']);
-    return extras.claudeCode!.extraMcpServers!['caretaker-plugins'].headers!.Authorization;
+    return extras.servers['caretaker-plugins'].headers!.Authorization;
   };
   assert.equal(await token('s1'), await token('s1'));
   assert.notEqual(await token('s1'), await token('s2'));
@@ -80,5 +80,5 @@ test('instructions: only of a page that may give them, of a plugin that is on', 
   assert.doesNotMatch(block, /NO/);
   await savePlugins({ sources: [], plugins: [plugin('p1', ['agent:tool'])] });
   assert.equal(await pluginInstructionsBlock(given), '');
-  assert.deepEqual((await pluginTurnExtras(agent(), 'claude-code', 's1')).claudeCode, undefined);
+  assert.deepEqual((await pluginTurnExtras(agent(), 'claude-code', 's1')).servers, {});
 });

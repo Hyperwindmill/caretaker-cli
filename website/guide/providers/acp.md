@@ -22,6 +22,10 @@ Credentials belong to the agent, never to caretaker. When the agent says it need
 
 An ACP agent asks before it does something it considers sensitive. In a chat, every such request becomes a confirmation card (**Run once**, **Always (this session)**, **Reject**). caretaker's own tool picker does not apply, because the agent's tools are its own. Unattended runs (scheduler, autonomous tasks) answer the requests automatically, and the planning phase of a task automatically refuses anything that would modify files or run commands (with [SDD mode](../autonomous/projects-and-tasks#three-roles), edits to markdown files are allowed).
 
+## Canvas
+
+With the agent's **Canvas** setting on, it can show plans, reports and pages in a panel beside the chat. The setting has the same Off, Allow and Ask as caretaker's own tools, and it is off by default. See [Canvas](../introduction/canvas).
+
 ## The agent's own commands
 
 Type `/` in the chat to choose among the commands the agent offers, such as `/compact` or `/review`. The agent sends the list when its session starts, which is after your first message, so a new chat shows the last list this agent sent. The very first time, or with an agent that sends no list, the menu stays closed and you can still type the command.

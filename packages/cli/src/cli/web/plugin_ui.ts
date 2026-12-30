@@ -13,6 +13,7 @@ import { pluginFileRequest, type PluginFileError } from '../../plugins/extension
 import { extensionsActive } from '../../plugins/extensions.js';
 import { pluginAbsoluteRoot } from '../../plugins/loader.js';
 import { loadPlugins } from '../../store/json.js';
+import { CANVAS_BASE } from './canvas_page.js';
 import type { PluginRecord } from '../../types.js';
 
 const BASE = '/plugin-ui';
@@ -43,10 +44,10 @@ function hosts(headers: Headers): string[] {
 
 const under = (headers: Headers, dir: string) => hosts(headers).map((h) => `${h}${dir}/`).join(' ');
 
-/** For the app's own page: its frames may show plugin pages only. Without it a
- *  page could navigate its own frame to an API route. */
+/** For the app's own page: its frames may show plugin pages and canvases only.
+ *  Without it a page could navigate its own frame to an API route. */
 export function appPageCsp(headers: Headers): string {
-  return `frame-src ${under(headers, BASE) || "'none'"}`;
+  return `frame-src ${[BASE, CANVAS_BASE].map((dir) => under(headers, dir)).join(' ').trim() || "'none'"}`;
 }
 
 export function pluginPageCsp(headers: Headers, pluginId: string, nonce: string): string {

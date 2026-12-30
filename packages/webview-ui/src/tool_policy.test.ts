@@ -6,8 +6,7 @@ import {
   setMode,
   stateFromAgent,
   toAgentFields,
-  type PolicyState,
-} from './tool_policy.js';
+  type PolicyState, CANVAS_POLICY, withCanvasMode } from './tool_policy.js';
 
 const A = '0b12b0d0-7c15-4177-8544-9960a72ca8cc';
 const B = 'bfa8ce11-84ba-4b17-8415-66105b602b32';
@@ -126,4 +125,15 @@ test("a plugin's tool that cannot be offered here is kept", () => {
   assert.deepEqual(save(['read_file']).allowedTools, ['read_file', 'ext__pets__pose']);
   assert.deepEqual(save(['read_file']).confirmTools, ['ext__pets__pose']);
   assert.deepEqual(save(['read_file', 'ext__pets__pose'], setMode(state, 'ext__pets__pose', 'off')).allowedTools, ['read_file']);
+});
+
+test('the canvases: kept where they cannot be offered, one mode for an external agent', () => {
+  const previous = { allowedTools: [CANVAS_POLICY], confirmTools: [CANVAS_POLICY], mcpServers: [] };
+  const state = stateFromAgent(previous.allowedTools, previous.confirmTools);
+  const saved = toAgentFields(state, { builtinTools: ['read_file'], displayedServers: [], previous });
+  assert.deepEqual([saved.allowedTools, saved.confirmTools], [[CANVAS_POLICY], [CANVAS_POLICY]]);
+
+  const external = { allowedTools: ['read_file', 'mcp__canvas__canvas_read'], confirmTools: [] };
+  assert.deepEqual(withCanvasMode(external, 'off').allowedTools, ['read_file']);
+  assert.deepEqual(withCanvasMode(external, 'ask'), { allowedTools: ['read_file', CANVAS_POLICY], confirmTools: [CANVAS_POLICY] });
 });

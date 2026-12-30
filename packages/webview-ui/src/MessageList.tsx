@@ -2,11 +2,13 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } 
 
 import type { ChatItem, CycleItem } from './chat_state.js';
 import { cycleOutcomeLabel, cycleRoleLabel } from './task_timeline.js';
+import type { CanvasSummary } from './bridge.js';
+import { canvasCall, type CanvasCall } from './canvas_state.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
 import { daySeparators, fullDateTime, shortTime } from './message_time.js';
 import { prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
-import { DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, WarningIcon, SettingsIcon } from './icons.js';
+import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, WarningIcon, SettingsIcon } from './icons.js';
 import { rememberThinking, thinkingOpenByDefault } from './thinking_default.js';
 import logo from './caretaker_cli.png';
 import { dateLocale } from './i18n/index.js';
@@ -24,6 +26,12 @@ export interface MessageListProps {
   /** Task timeline: a cycle card opens its session when this is set. Keep it
    *  reference-stable (useCallback), like `items`. */
   onOpenCycle?: (item: CycleItem) => void;
+  /** Canvases of the conversation: with these, the calls that made them are
+   *  cards that open them. Reference-stable, both. */
+  canvases?: CanvasSummary[];
+  onOpenCanvas?: (id: string) => void;
+  /** The model is writing a canvas, which shows nothing until it is done. */
+  writingCanvas?: boolean;
 }
 
 const STICK_THRESHOLD = 100;
@@ -43,6 +51,9 @@ export const MessageList = memo(function MessageList({
   agentName,
   compact = false,
   onOpenCycle,
+  canvases,
+  onOpenCanvas,
+  writingCanvas = false,
 }: MessageListProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -113,7 +124,15 @@ export const MessageList = memo(function MessageList({
               ))}
             </div>
           ) : (
-            <Item key="row" item={g.item} sessionId={sessionId} compact={compact} onOpenCycle={onOpenCycle} />
+            <Item
+              key="row"
+              item={g.item}
+              sessionId={sessionId}
+              compact={compact}
+              onOpenCycle={onOpenCycle}
+              canvases={g.item.kind === 'tool' ? canvases : undefined}
+              onOpenCanvas={onOpenCanvas}
+            />
           )}
         </Fragment>
       ))}
@@ -121,12 +140,27 @@ export const MessageList = memo(function MessageList({
       {isStreaming && (
         <div className="messages__loading-indicator">
           <img src={logo} alt={t('common.loading')} className="messages__loading-logo" />
-          <span className="messages__loading-text">{t('chat.thinking', { agent: agentName || 'Caretaker' })}</span>
+          <span className="messages__loading-text">{t(writingCanvas ? 'canvas.writing' : 'chat.thinking', { agent: agentName || 'Caretaker' })}</span>
         </div>
       )}
     </div>
   );
 });
+
+/** A call that made or touched a canvas: the way back to it. */
+function CanvasCard({ call, canvases, onOpen }: { call: CanvasCall; canvases: CanvasSummary[]; onOpen: (id: string) => void }) {
+  const { t } = useTranslation();
+  const canvas = canvases.find((c) => c.id === call.id);
+  const running = call.id === null;
+  const state = running ? null : canvas ? t(`canvas.did.${call.action}`) : t('canvas.gone');
+  return (
+    <button className="canvas-card" disabled={!canvas} onClick={() => canvas && onOpen(canvas.id)} title={canvas ? t('canvas.openTab') : undefined}>
+      {running ? <SpinnerIcon className="tool__spinner" size={15} /> : <CanvasIcon size={15} />}
+      <span className="canvas-card__name">{canvas?.name ?? (call.name || t('canvas.title'))}</span>
+      {state && <span className="canvas-card__state">{state}</span>}
+    </button>
+  );
+}
 
 // A closed <details> still mounts its children in React; tool results are the
 // biggest strings in a long conversation, so keep them out of the DOM (and out
@@ -368,11 +402,15 @@ const Item = memo(function Item({
   sessionId,
   compact,
   onOpenCycle,
+  canvases,
+  onOpenCanvas,
 }: {
   item: ChatItem;
   sessionId: string | null;
   compact: boolean;
   onOpenCycle?: (item: CycleItem) => void;
+  canvases?: CanvasSummary[];
+  onOpenCanvas?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   switch (item.kind) {
@@ -438,8 +476,11 @@ const Item = memo(function Item({
       );
     case 'thinking':
       return <ThinkingBlock item={item} />;
-    case 'tool':
+    case 'tool': {
+      const call = canvases && onOpenCanvas ? canvasCall(item) : null;
+      if (call) return <CanvasCard call={call} canvases={canvases!} onOpen={onOpenCanvas!} />;
       return compact ? <ToolBubble item={item} /> : <ToolBlock item={item} />;
+    }
     case 'notice':
       return (
         <div className={`notice${item.variant === 'block' ? ' notice--block' : ''}`} title={fullDateTime(item.createdAt) || undefined}>

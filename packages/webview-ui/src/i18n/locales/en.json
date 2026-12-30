@@ -19,6 +19,7 @@
   "nav": {
     "chat": "Chat",
     "projects": "Projects",
+    "canvas": "Canvas",
     "settings": "Settings"
   },
   "chat": {
@@ -51,6 +52,43 @@
     "cycleRecap": "Cycle recap",
     "pluginInstructions": "Adds instructions for the agent: {{plugins}}",
     "pluginInstructionsFrom": "From {{plugin}}"
+  },
+  "canvas": {
+    "title": "Canvas",
+    "section": "Saved canvases",
+    "sectionEmpty": "Nothing saved yet. Pin a canvas in a conversation to find it here.",
+    "sectionHint": "Choose a canvas to open it.",
+    "loadFailed": "The canvases could not be loaded.",
+    "count_one": "{{count}} canvas",
+    "count_other": "{{count}} canvases",
+    "show": "Show the canvases",
+    "hide": "Hide the panel",
+    "resize": "Width of the panel",
+    "more": "More",
+    "rename": "Rename",
+    "copy": "Make a copy",
+    "copyName": "{{name}} (copy)",
+    "copiedNote": "Copy saved in Canvas",
+    "pdf": "Print or save as PDF",
+    "html": "Download HTML",
+    "markdown": "Download Markdown",
+    "delete": "Delete the canvas",
+    "deleteConfirm": "Delete the canvas “{{name}}”? This cannot be undone.",
+    "save": "Save in the Canvas section",
+    "unsave": "Remove from the Canvas section",
+    "savedNote": "Saved in Canvas",
+    "unsavedNote": "Removed from Canvas",
+    "closeTab": "Close the tab",
+    "openTab": "Open the canvas",
+    "failed": "That did not work. Try again.",
+    "gone": "deleted",
+    "writing": "{{agent}} is writing a canvas",
+    "did": {
+      "create": "created",
+      "update": "updated",
+      "open": "opened",
+      "rename": "renamed"
+    }
   },
   "sessionGroups": {
     "pinned": "Pinned",
@@ -665,7 +703,9 @@
     "mountedServers": "Mounted MCP Servers",
     "empty": "No agents configured. Add one to define your assistant.",
     "edit": "Edit agent",
-    "delete": "Delete agent"
+    "delete": "Delete agent",
+    "canvas": "Canvases",
+    "canvasHint": "Lets the agent show plans, reports and pages in a panel beside the chat. A change applies from the next conversation."
   },
   "tools": {
     "mode": {

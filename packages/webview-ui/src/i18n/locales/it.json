@@ -19,6 +19,7 @@
   "nav": {
     "chat": "Chat",
     "projects": "Progetti",
+    "canvas": "Canvas",
     "settings": "Impostazioni"
   },
   "chat": {
@@ -51,6 +52,43 @@
     "cycleRecap": "Riepilogo del ciclo",
     "pluginInstructions": "Aggiunge istruzioni per l'agente: {{plugins}}",
     "pluginInstructionsFrom": "Da {{plugin}}"
+  },
+  "canvas": {
+    "title": "Canvas",
+    "section": "Canvas salvati",
+    "sectionEmpty": "Ancora niente di salvato. Fissa un canvas in una conversazione per ritrovarlo qui.",
+    "sectionHint": "Scegli un canvas per aprirlo.",
+    "loadFailed": "Impossibile caricare i canvas.",
+    "count_one": "{{count}} canvas",
+    "count_other": "{{count}} canvas",
+    "show": "Mostra i canvas",
+    "hide": "Nascondi il pannello",
+    "resize": "Larghezza del pannello",
+    "more": "Altro",
+    "rename": "Rinomina",
+    "copy": "Crea una copia",
+    "copyName": "{{name}} (copia)",
+    "copiedNote": "Copia salvata in Canvas",
+    "pdf": "Stampa o salva in PDF",
+    "html": "Scarica HTML",
+    "markdown": "Scarica Markdown",
+    "delete": "Elimina il canvas",
+    "deleteConfirm": "Eliminare il canvas «{{name}}»? Non si può annullare.",
+    "save": "Salva nella sezione Canvas",
+    "unsave": "Togli dalla sezione Canvas",
+    "savedNote": "Salvato in Canvas",
+    "unsavedNote": "Tolto da Canvas",
+    "closeTab": "Chiudi la scheda",
+    "openTab": "Apri il canvas",
+    "failed": "Non ha funzionato. Riprova.",
+    "gone": "eliminato",
+    "writing": "{{agent}} sta scrivendo un canvas",
+    "did": {
+      "create": "creato",
+      "update": "aggiornato",
+      "open": "aperto",
+      "rename": "rinominato"
+    }
   },
   "sessionGroups": {
     "pinned": "Fissate",
@@ -665,7 +703,9 @@
     "mountedServers": "Server MCP attivi",
     "empty": "Nessun agente configurato. Aggiungine uno per definire il tuo assistente.",
     "edit": "Modifica l'agente",
-    "delete": "Elimina l'agente"
+    "delete": "Elimina l'agente",
+    "canvas": "Canvas",
+    "canvasHint": "Permette all'agente di mostrare piani, report e pagine in un pannello accanto alla chat. Una modifica vale dalla prossima conversazione."
   },
   "tools": {
     "mode": {

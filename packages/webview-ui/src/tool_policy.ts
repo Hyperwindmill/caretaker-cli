@@ -26,6 +26,10 @@ export const isWildcard = (key: string): boolean => key.startsWith('mcp__') && k
 /** Prefix shared by every entry of a server (`mcp__<id>__`). */
 export const serverPrefix = (serverId: string): string => `mcp__${serverId}__`;
 
+const CANVAS_PREFIX = 'mcp__canvas__';
+/** The canvas tools' entry (packages/cli/src/canvas/tools.ts). */
+export const CANVAS_POLICY = `${CANVAS_PREFIX}*`;
+
 function clearUnder(state: PolicyState, wildcard: string): PolicyState {
   const prefix = wildcard.slice(0, -1);
   return Object.fromEntries(
@@ -87,6 +91,8 @@ export function toAgentFields(
   const hidden = (e: string) => {
     // A plugin's tool, where it cannot be offered (VSCode) or while it is off.
     if (e.startsWith('ext__')) return !builtinTools.includes(e);
+    // The canvases, in VSCode.
+    if (e.startsWith(CANVAS_PREFIX)) return !builtinTools.includes(CANVAS_POLICY);
     const id = serverOf(e);
     return id !== null && !shown.has(id);
   };
@@ -128,5 +134,15 @@ export function externalRunnerFields(
   return {
     allowedTools: previous.allowedTools.filter(keep),
     confirmTools: previous.confirmTools.filter(keep),
+  };
+}
+
+/** The one thing of ours an external runner's tool lists decide: the canvases. */
+export function withCanvasMode<T extends Pick<AgentToolFields, 'allowedTools' | 'confirmTools'>>(fields: T, mode: Mode): T {
+  const others = (list: string[]) => list.filter((e) => !e.startsWith(CANVAS_PREFIX));
+  return {
+    ...fields,
+    allowedTools: [...others(fields.allowedTools), ...(mode === 'off' ? [] : [CANVAS_POLICY])],
+    confirmTools: [...others(fields.confirmTools), ...(mode === 'ask' ? [CANVAS_POLICY] : [])],
   };
 }

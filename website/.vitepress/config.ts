@@ -35,6 +35,7 @@ export default defineConfig({
           { text: 'Getting started', link: guide('introduction', 'getting-started') },
           { text: 'Surfaces', link: guide('introduction', 'surfaces') },
           { text: 'Core concepts', link: guide('introduction', 'core-concepts') },
+          { text: 'Canvas', link: guide('introduction', 'canvas') },
         ],
       },
       {
