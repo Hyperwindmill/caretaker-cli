@@ -22,6 +22,12 @@ A canvas belongs to its conversation and is deleted with it. To keep one, click 
 
 A saved canvas is still the same canvas. If the agent changes it, you see the change in both places. To freeze a version, choose **Make a copy**: the copy goes to the Canvas section and no agent can change it. Both stay when the conversation is deleted.
 
+## Reusing a saved canvas
+
+Every agent with the canvas tools can list and read the saved canvases, whatever conversation or agent they come from. This makes a saved canvas a model for new ones: make one you like, with your colours and layout, save it as "House style", and in any other conversation ask for "a report in the style of House style".
+
+From another conversation a saved canvas can only be read, so the model does not get spoiled. The agent makes a new canvas instead.
+
 ## Letting an agent use it
 
 In the agent's settings:
@@ -31,7 +37,7 @@ In the agent's settings:
 
 The modes are the usual ones: **Off**, **Allow** and **Ask**, which shows a confirmation card before each call.
 
-An agent sees only the canvases of its own conversation. Scheduled runs and autonomous tasks do not have these tools.
+An agent sees the canvases of its own conversation and the saved ones. Scheduled runs and autonomous tasks do not have these tools.
 
 ## What a canvas can contain
 

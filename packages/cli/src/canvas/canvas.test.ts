@@ -7,6 +7,7 @@ import { createSession, deleteSession } from '../session/store.js';
 import {
   changeCanvas,
   copyCanvas,
+  deleteCanvas,
   onCanvasChange,
   readCanvas,
   savedCanvases,
@@ -93,6 +94,33 @@ test('a conversation reaches only its own canvases', async () => {
   }
   assert.equal(await use('other', 'read', {}), 'This conversation has no canvas.');
   assert.equal(await readCanvas('../agents'), null);
+});
+
+test('a saved canvas is read from any conversation, and changed only from its own', async () => {
+  const id = idIn(await use('s5', 'create', { ...plan, name: 'House style' }));
+  await changeCanvas(id, () => ({ saved: true }));
+  const copy = (await copyCanvas(id, 'Copy'))!;
+  const list = await use('other', 'read', {});
+  assert.match(list, /^This conversation has no canvas\.\n\nSaved by the user, read-only here:\n/);
+  assert.ok(list.includes(`${id}: "House style" (markdown)`) && list.includes(copy.id));
+  assert.equal(await use('other', 'read', { id }), plan.content);
+  assert.equal(await use('other', 'read', { id: copy.id }), plan.content);
+  assert.equal(
+    (await use('s5', 'read', {})).split(id).length,
+    2,
+    'listed once in its own conversation',
+  );
+  for (const [tool, args] of [
+    ['update', { content: 'x' }],
+    ['open', {}],
+    ['close', {}],
+    ['rename', { name: 'x' }],
+  ] as const) {
+    assert.match(await use('other', tool, { id, ...args }), /can only be read here/);
+  }
+  assert.equal((await readCanvas(id))!.revision, 1);
+  await deleteCanvas(id);
+  await deleteCanvas(copy.id);
 });
 
 test('changes made at the same time are all kept', async () => {

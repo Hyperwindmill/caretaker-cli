@@ -1,7 +1,8 @@
 // The agent's side of the canvases (store.ts). The tools are bound to one chat
-// conversation and see only its canvases, so they are not in the registry: a
-// web chat turn adds them (cli/web/canvas_turn.ts), the only surface with a
-// panel to show them in.
+// conversation: they change its canvases only, and also read the saved ones of
+// any other (what the user keeps as a reference, such as a style). So they are
+// not in the registry: a web chat turn adds them (cli/web/canvas_turn.ts), the
+// only surface with a panel to show them in.
 
 import type { Tool, ToolResult } from '../harness/tools/index.js';
 import {
@@ -10,6 +11,7 @@ import {
   createCanvas,
   MAX_CANVAS_CHARS,
   readCanvas,
+  savedCanvases,
   sessionCanvases,
   type Canvas,
   type CanvasFormat,
@@ -48,13 +50,22 @@ export function canvasTools(sessionId: string): Tool[] {
     const canvas = await readCanvas(id);
     return canvas?.sessionId === sessionId ? canvas : null;
   };
-  const missing = (id: string) =>
-    error(`no canvas "${id}" in this conversation. Call canvas_read without an id to list them.`);
+  /** Of another conversation, or of none: to read only. */
+  const kept = async (id: string): Promise<Canvas | null> => {
+    const canvas = await readCanvas(id);
+    return canvas?.saved ? canvas : null;
+  };
+  const missing = async (id: string): Promise<ToolResult> =>
+    error(
+      (await kept(id))
+        ? `canvas "${id}" was saved from another conversation and can only be read here. Make a new one with canvas_create instead.`
+        : `no canvas "${id}" in this conversation. Call canvas_read without an id to list them.`,
+    );
 
   return [
     {
       name: `${CANVAS_PREFIX}canvas_create`,
-      description: `Show content to the user in a canvas: a named tab in a panel beside the chat. Use it for what is worth reading or keeping on its own (a plan, a checklist, a report, a comparison, a chart, a small interactive page), not for short answers. Do not repeat the content in the chat.\n\n${CONTENT_HELP}`,
+      description: `Show content to the user in a canvas: a named tab in a panel beside the chat. Use it for what is worth reading or keeping on its own (a plan, a checklist, a report, a comparison, a chart, a small interactive page), not for short answers. Do not repeat the content in the chat. When the user names a saved canvas as the style or the model to follow, read it with canvas_read first.\n\n${CONTENT_HELP}`,
       parameters: {
         type: 'object',
         properties: {
@@ -136,21 +147,25 @@ export function canvasTools(sessionId: string): Tool[] {
     {
       name: `${CANVAS_PREFIX}canvas_read`,
       description:
-        'Read the source of a canvas. Without an id, list the canvases of this conversation: the user may have renamed or closed some.',
+        'Read the source of a canvas. Without an id, list the canvases of this conversation (the user may have renamed or closed some) and those the user saved from any other, which can only be read: templates, styles, references.',
       parameters: { type: 'object', properties: { id: ID } },
       execute: withArgs(async (args) => {
         const id = text(args, 'id');
         if (id) {
-          const canvas = await own(id);
+          const canvas = (await own(id)) ?? (await kept(id));
           return canvas ? { content: canvas.content } : missing(id);
         }
         const all = await sessionCanvases(sessionId);
-        if (all.length === 0) return { content: 'This conversation has no canvas.' };
-        return {
-          content: all
-            .map((c) => `- ${c.id}: "${c.name}" (${c.format}, tab ${c.open ? 'open' : 'closed'})`)
-            .join('\n'),
-        };
+        const others = (await savedCanvases()).filter((c) => c.sessionId !== sessionId);
+        const lines = all.map(
+          (c) => `- ${c.id}: "${c.name}" (${c.format}, tab ${c.open ? 'open' : 'closed'})`,
+        );
+        if (all.length === 0) lines.push('This conversation has no canvas.');
+        if (others.length > 0) {
+          lines.push('', 'Saved by the user, read-only here:');
+          lines.push(...others.map((c) => `- ${c.id}: "${c.name}" (${c.format})`));
+        }
+        return { content: lines.join('\n') };
       }),
     },
     {
