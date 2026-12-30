@@ -32,6 +32,8 @@ Open the agent panel and start a new **caretaker** thread. If you wrote the entr
 
 With no agent to talk to yet, Zed shows **Set up caretaker**. It runs `caretaker acp --setup` in a terminal, which opens caretaker's settings in your browser. Add a provider, create an agent and press **Done**: the thread in Zed is ready, with nothing to restart. If the browser does not open, the address is in the terminal.
 
+Without a browser (over SSH, or on Linux with no graphical display) the same command opens caretaker's [terminal interface](../reference/cli) instead: add a provider, then an agent, and choose **Quit**. With a browser you can still switch to it: type `t` in the terminal and press Enter.
+
 This works while the web or desktop app is running too. The setup page only changes settings: it starts no services and no tasks. To change your agents later, use the web or desktop app.
 
 ## How it works

@@ -1,11 +1,12 @@
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { loadConfig, saveAgents, saveConfig } from '../../store/json.js';
-import { runSetup } from './setup.js';
+import { canOpenBrowser, runSetup } from './setup.js';
 
 const savedHome = process.env.CARETAKER_HOME;
 beforeEach(() => {
@@ -58,4 +59,46 @@ test('stopped before there is an agent, it says so', async () => {
   const { result } = await start(stop.signal);
   stop.abort();
   assert.equal(await result, false);
+});
+
+const terminal = () => Object.assign(new PassThrough(), { isTTY: true }) as unknown as NodeJS.ReadStream;
+
+test('with no browser it goes straight to the TUI', async () => {
+  const opened: string[] = [];
+  const done = await runSetup({
+    input: terminal(),
+    hasBrowser: false,
+    tui: addAgent,
+    log: () => {},
+    open: (url) => opened.push(url),
+  });
+  assert.equal(done, true);
+  assert.deepEqual(opened, []);
+});
+
+test('t leaves the page for the TUI, once the page is no longer served', async () => {
+  const input = terminal();
+  let url = '';
+  const done = await runSetup({
+    input,
+    hasBrowser: true,
+    log: () => {},
+    open: (u) => {
+      url = u;
+      (input as unknown as PassThrough).write('t\n');
+    },
+    tui: () => assert.rejects(fetch(url)),
+  });
+  assert.equal(done, false, 'left without an agent');
+});
+
+test('a browser is expected on a desktop, not over ssh or without a display', () => {
+  assert.equal(canOpenBrowser({}, 'darwin'), true);
+  assert.equal(canOpenBrowser({}, 'win32'), true);
+  assert.equal(canOpenBrowser({}, 'linux'), false);
+  assert.equal(canOpenBrowser({ DISPLAY: ':0' }, 'linux'), true);
+  assert.equal(canOpenBrowser({ WAYLAND_DISPLAY: 'wayland-0' }, 'linux'), true);
+  assert.equal(canOpenBrowser({ SSH_CONNECTION: 'x', DISPLAY: ':10' }, 'linux'), false);
+  assert.equal(canOpenBrowser({ SSH_CONNECTION: 'x' }, 'darwin'), false);
+  assert.equal(canOpenBrowser({ SSH_CONNECTION: 'x', BROWSER: 'code-browser.sh' }, 'linux'), true);
 });

@@ -7,14 +7,17 @@ import Agents from './agents.js';
 import Plugins from './plugins.js';
 import McpServers from './mcp_servers.js';
 import Logo from './logo.js';
+import { firstUsableAgent } from '../cli/acp/setup.js';
 import { loadConfig } from '../store/json.js';
 import { cliVersion } from '../lib/version.js';
 import { getLatestRelease, isNewer, managerForPath, updateCommand } from '../lib/update_check.js';
 
 type View = 'menu' | 'providers' | 'agents' | 'plugins' | 'mcp';
 
-export default function App() {
+/** `setup`: opened by `caretaker acp --setup`, to go back to the editor after. */
+export default function App({ setup = false }: { setup?: boolean }) {
   const [view, setView] = useState<View>('menu');
+  const [readyAgent, setReadyAgent] = useState<string>();
   const { exit } = useApp();
   const [updateLine, setUpdateLine] = useState<string | null>(null);
 
@@ -40,6 +43,10 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (setup && view === 'menu') void firstUsableAgent().then((a) => setReadyAgent(a?.name));
+  }, [setup, view]);
+
   useInput((_input, key) => {
     if (!key.escape) return;
     if (view === 'menu') exit();
@@ -58,7 +65,17 @@ export default function App() {
       </Box>
       {view === 'menu' && (
         <Box flexDirection="column">
+          {setup && (
+            <Box marginBottom={1}>
+              {readyAgent ? (
+                <Text color="green">{`✓ Agent "${readyAgent}" is ready. Quit to go back to your editor.`}</Text>
+              ) : (
+                <Text>To chat in your editor, add a provider first, then an agent that uses it.</Text>
+              )}
+            </Box>
+          )}
           <SelectInput
+            initialIndex={setup ? 1 : 0}
             items={[
               { label: 'Agents', value: 'agents' },
               { label: 'Providers', value: 'providers' },
