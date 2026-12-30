@@ -59,6 +59,7 @@ export type {
 } from './chat_state.js';
 import { chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
 import { groupSessions } from './session_groups.js';
+import { useTranslation } from 'react-i18next';
 
 interface AppState {
   agents: AgentSummary[];
@@ -87,6 +88,7 @@ function takeInjectedActivation(): string | null {
 }
 
 export function App({ postMessage, layout = 'compact' }: AppProps) {
+  const { t } = useTranslation();
   const [chatState, dispatch] = useReducer(chatReducer, initialChatState);
 
   const [agents, setAgents] = useState<AgentSummary[]>([]);
@@ -596,10 +598,10 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   // scheduler-driven, so — like the Services settings tab — it never shows in
   // the compact/VSCode surface, which keeps its header buttons instead.
   const navItems = [
-    { id: 'chat' as const, label: 'Chat', Icon: ChatIcon },
-    { id: 'projects' as const, label: 'Projects', Icon: ProjectsIcon },
+    { id: 'chat' as const, label: t('nav.chat'), Icon: ChatIcon },
+    { id: 'projects' as const, label: t('nav.projects'), Icon: ProjectsIcon },
     ...pluginViews.map((page) => ({ id: `plugin:${page.key}` as const, label: page.label ?? page.plugin, Icon: PluginIcon })),
-    { id: 'settings' as const, label: 'Settings', Icon: SettingsIcon },
+    { id: 'settings' as const, label: t('nav.settings'), Icon: SettingsIcon },
   ];
   const navRail = (
     <nav className="app__nav">
@@ -690,13 +692,13 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   const deleteOverlay = pendingDelete && (
     <div className="app__confirm-overlay" onClick={cancelDeleteSession}>
       <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="app__confirm-title">Delete conversation</div>
+        <div className="app__confirm-title">{t('chat.deleteConversation')}</div>
         <p className="app__confirm-message">
-          Delete conversation &ldquo;{pendingDelete.title}&rdquo;? This cannot be undone.
+          {t('chat.deleteConfirm', { title: pendingDelete.title })}
         </p>
         <div className="app__confirm-buttons">
-          <button className="app__confirm-btn" onClick={cancelDeleteSession}>Cancel</button>
-          <button className="app__confirm-btn app__confirm-btn--danger" onClick={confirmDeleteSession}>Delete</button>
+          <button className="app__confirm-btn" onClick={cancelDeleteSession}>{t('common.cancel')}</button>
+          <button className="app__confirm-btn app__confirm-btn--danger" onClick={confirmDeleteSession}>{t('common.delete')}</button>
         </div>
       </div>
     </div>
@@ -709,13 +711,13 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
         <aside className="app__sidebar">
           <div className="app__sidebar-content">
             <div className="app__sidebar-section">
-              <div className="app__sidebar-section-title">Agents</div>
+              <div className="app__sidebar-section-title">{t('chat.agents')}</div>
               <div className="app__sidebar-agents-list">
                 {selectedAgentId && !showAllAgents ? (
                   <button
                     className="app__sidebar-agent-item app__sidebar-agent-item--collapsed-active"
                     onClick={() => setShowAllAgents(true)}
-                    title="Switch Agent"
+                    title={t('chat.switchAgent')}
                   >
                     <span className="agent-status-dot agent-status-dot--active" />
                     <span className="app__sidebar-agent-name">{activeAgent?.name || selectedAgentId}</span>
@@ -724,7 +726,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                 ) : (
                   <div className={`app__sidebar-agents-list-expanded ${selectedAgentId ? 'app__sidebar-agents-list-expanded--has-active' : ''}`}>
                     {agents.length === 0 ? (
-                      <div className="app__sidebar-empty-text">No agents found</div>
+                      <div className="app__sidebar-empty-text">{t('chat.noAgents')}</div>
                     ) : (
                       agents.map((agent) => {
                         const isSelected = selectedAgentId === agent.id;
@@ -758,18 +760,18 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
             {selectedAgentId && (
               <div className="app__sidebar-section">
                 <div className="app__sidebar-section-header">
-                  <span className="app__sidebar-section-title">Conversations</span>
+                  <span className="app__sidebar-section-title">{t('chat.conversations')}</span>
                   <button
                     className="app__sidebar-new-chat-btn"
                     onClick={onCreateSession}
-                    title="New Chat"
+                    title={t('chat.newChat')}
                   >
-                    + New
+                    {t('chat.new')}
                   </button>
                 </div>
                 <div className="app__sidebar-sessions-list">
                   {sessions.length === 0 ? (
-                    <div className="app__sidebar-empty-text">No conversations yet</div>
+                    <div className="app__sidebar-empty-text">{t('chat.noConversations')}</div>
                   ) : (
                     groupSessions(sessions, isPinned, new Date()).map((group) => {
                       const collapsed = collapsedGroups.includes(group.id);
@@ -781,7 +783,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                             onClick={() => onToggleSessionGroup(group.id)}
                           >
                             {collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
-                            <span>{group.label}</span>
+                            <span>{t(`sessionGroups.${group.id}`)}</span>
                             {collapsed && <span className="app__sidebar-session-group-count">{group.sessions.length}</span>}
                           </button>
                           {!collapsed && group.sessions.map((session) => (
@@ -794,7 +796,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                               <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
                               <button
                                 className="app__sidebar-session-pin"
-                                title={isPinned(session.id) ? 'Unpin conversation' : 'Pin conversation'}
+                                title={isPinned(session.id) ? t('chat.unpin') : t('chat.pin')}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onTogglePin(session.id);
@@ -804,7 +806,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                               </button>
                               <button
                                 className="app__sidebar-session-delete"
-                                title="Delete conversation"
+                                title={t('chat.deleteConversation')}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onDeleteSession(session.id, session.title);
@@ -832,7 +834,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                   <h2 className="app__chat-header-title">{selectedAgentName}</h2>
                   <span className="app__chat-header-status">
                     <span className={`agent-status-dot agent-status-dot--active ${chatState.status === 'streaming' ? 'agent-status-dot--pulsing' : ''}`} />
-                    {chatState.status === 'streaming' ? 'Streaming response...' : 'Ready'}
+                    {chatState.status === 'streaming' ? t('chat.streaming') : t('chat.ready')}
                   </span>
                 </div>
               </header>
@@ -890,7 +892,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
             </>
           ) : (
             <div className="app__empty-state">
-              <p>Select an agent from the sidebar to start chatting</p>
+              <p>{t('chat.selectAgentSidebar')}</p>
             </div>
           )}
         </main>
@@ -917,7 +919,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                   onSelectAgent(e.target.value);
                 }}
               >
-                <option value="" disabled>-- Select Agent --</option>
+                <option value="" disabled>{t('chat.selectAgentOption')}</option>
                 {agents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
                     {agent.name}
@@ -932,7 +934,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
               className="app__sessions-btn"
               onClick={onToggleSessions}
               disabled={!selectedAgentId}
-              title="View conversations"
+              title={t('chat.viewConversations')}
             >
               <ChatIcon size={13} /> {sessions.length}
             </button>
@@ -940,9 +942,9 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
               className="app__new-chat-btn"
               onClick={onCreateSession}
               disabled={!selectedAgentId}
-              title="New Chat"
+              title={t('chat.newChat')}
             >
-              + New
+              {t('chat.new')}
             </button>
             <button
               className="app__settings-btn"
@@ -950,7 +952,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                 setActiveScreen('settings');
                 postMessage({ type: 'getSettingsData' });
               }}
-              title="Caretaker Settings"
+              title={t('chat.openSettings')}
             >
               <SettingsIcon className="app__settings-icon" size={14} />
             </button>
@@ -960,7 +962,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
 
       {showSessions && sessions.length > 0 && (
         <div className="app__sessions-dropdown">
-          <div className="app__sessions-title">Conversations for {selectedAgentName}</div>
+          <div className="app__sessions-title">{t('chat.conversationsFor', { agent: selectedAgentName })}</div>
           <div className="app__sessions-list">
             {sessions.map((session) => (
               <div
@@ -971,7 +973,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                 <span className="app__session-item-title">{session.title}</span>
                 <button
                   className="app__session-item-delete"
-                  title="Delete conversation"
+                  title={t('chat.deleteConversation')}
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteSession(session.id, session.title);
@@ -987,14 +989,14 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
 
       {showSessions && sessions.length === 0 && selectedAgentId && (
         <div className="app__sessions-dropdown app__sessions-dropdown--empty">
-          <div className="app__sessions-title">No conversations yet</div>
-          <p className="app__sessions-empty">Start a new chat to create a conversation</p>
+          <div className="app__sessions-title">{t('chat.noConversations')}</div>
+          <p className="app__sessions-empty">{t('chat.noConversationsHint')}</p>
         </div>
       )}
 
       {!selectedAgentId && (
         <div className="app__empty-state">
-          <p>Select an agent to start chatting</p>
+          <p>{t('chat.selectAgent')}</p>
         </div>
       )}
 

@@ -1,0 +1,128 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "loading": "Loading"
+  },
+  "nav": {
+    "chat": "Chat",
+    "projects": "Projects",
+    "settings": "Settings"
+  },
+  "chat": {
+    "agents": "Agents",
+    "switchAgent": "Switch Agent",
+    "noAgents": "No agents found",
+    "selectAgentOption": "-- Select Agent --",
+    "selectAgentSidebar": "Select an agent from the sidebar to start chatting",
+    "selectAgent": "Select an agent to start chatting",
+    "conversations": "Conversations",
+    "conversationsFor": "Conversations for {{agent}}",
+    "viewConversations": "View conversations",
+    "newChat": "New Chat",
+    "new": "+ New",
+    "noConversations": "No conversations yet",
+    "noConversationsHint": "Start a new chat to create a conversation",
+    "pin": "Pin conversation",
+    "unpin": "Unpin conversation",
+    "deleteConversation": "Delete conversation",
+    "deleteConfirm": "Delete conversation “{{title}}”? This cannot be undone.",
+    "streaming": "Streaming response...",
+    "ready": "Ready",
+    "openSettings": "Caretaker Settings",
+    "empty": "Send a message to start.",
+    "thinking": "{{agent}} is thinking",
+    "thinkingTitle": "Thinking Process",
+    "roleUser": "user",
+    "roleAssistant": "assistant",
+    "image": "image",
+    "cycleRecap": "Cycle recap",
+    "pluginInstructions": "Adds instructions for the agent: {{plugins}}",
+    "pluginInstructionsFrom": "From {{plugin}}"
+  },
+  "sessionGroups": {
+    "pinned": "Pinned",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "week": "Previous 7 days",
+    "month": "Previous 30 days",
+    "older": "Older"
+  },
+  "confirm": {
+    "prompt": "Allow <tool>{{tool}}</tool>?",
+    "once": "Run once",
+    "always": "Always (this chat)",
+    "reject": "Reject"
+  },
+  "composer": {
+    "drop": "Drop files or images here...",
+    "queuedMessages": "Queued messages",
+    "queued": "Queued",
+    "unqueue": "Remove from the queue",
+    "removeAttachment": "Remove attachment",
+    "slash": "Commands and skills",
+    "slashKind": {
+      "command": "command",
+      "skill": "skill"
+    },
+    "placeholderFiles": "Message Caretaker (Drop/paste files/images)...",
+    "placeholder": "Message Caretaker...",
+    "attach": "Attach file or image",
+    "startVoice": "Start voice",
+    "stopVoice": "Stop voice",
+    "voiceMode": "Voice mode",
+    "dictate": "Dictate",
+    "conversation": "Conversation",
+    "listening": "Listening…",
+    "transcribing": "Transcribing…",
+    "speaking": "Speaking…",
+    "usageTitle": "{{used}} / {{window}} tokens ({{percent}}%)",
+    "usage": "Context: {{used}} / {{window}}",
+    "usageTokensTitle": "Tokens used in last turn",
+    "usageTokens": "Context: {{used}} tokens",
+    "stop": "Stop",
+    "queueTitle": "Sent at the next step of the agent",
+    "queue": "Queue",
+    "send": "Send"
+  },
+  "update": {
+    "terminalCli": "Terminal CLI {{version}}: <code>{{command}}</code>",
+    "download": "Download",
+    "updating": "Updating…",
+    "updateCli": "Update CLI",
+    "copied": "Copied",
+    "copyCommand": "Copy command",
+    "dismiss": "Dismiss",
+    "failed": "Update failed. Run the command yourself (it may need admin rights):",
+    "stale": "The update finished, but the caretaker CLI on your PATH is still {{version}} (installed another way?).",
+    "unknownVersion": "unknown",
+    "done": "CLI updated — restart open caretaker sessions to use it.",
+    "appAvailable": "⬆ Caretaker {{latest}} is available — you have {{current}}",
+    "cliAvailable": "⬆ Your terminal caretaker is {{version}} — Caretaker {{latest}} is available"
+  },
+  "connection": {
+    "error": "Connection error. Is the Caretaker server running?",
+    "failed": "Caretaker Connection Failed",
+    "retry": "Retry Connect",
+    "connecting": "Connecting to Caretaker server..."
+  },
+  "settings": {
+    "title": "Caretaker Config",
+    "back": "Back to Chat",
+    "backTitle": "Go back to chat",
+    "loading": "Loading configurations...",
+    "tabs": {
+      "providers": "Providers",
+      "projects": "Projects",
+      "agents": "Agents",
+      "plugins": "Plugins",
+      "mcp": "MCP",
+      "services": "Services",
+      "voice": "Voice",
+      "memory": "Memory",
+      "desktop": "Desktop",
+      "api": "API",
+      "orchestration": "Orchestration"
+    }
+  }
+}

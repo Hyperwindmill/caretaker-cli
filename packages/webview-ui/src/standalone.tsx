@@ -3,12 +3,15 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { installFrameGate } from './plugin_frames.js';
 import './styles.css';
+import i18n from './i18n/index.js';
+import { useTranslation } from 'react-i18next';
 
 // Before any other `message` listener: a plugin's iframe must not be able to
 // speak to the app as if it were the server.
 installFrameGate();
 
 function StandaloneApp() {
+  const { t } = useTranslation();
   const [ws, setWs] = useState<WebSocket | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +41,7 @@ function StandaloneApp() {
     socket.onerror = (err) => {
       if (!active) return;
       console.error('WebSocket error:', err);
-      setError('Connection error. Is the Caretaker server running?');
+      setError(i18n.t('connection.error'));
     };
 
     socket.onclose = () => {
@@ -82,7 +85,7 @@ function StandaloneApp() {
         padding: '20px',
         textAlign: 'center'
       }}>
-        <h3 style={{ color: '#ff6b6b' }}>Caretaker Connection Failed</h3>
+        <h3 style={{ color: '#ff6b6b' }}>{t('connection.failed')}</h3>
         <p>{error}</p>
         <button 
           onClick={() => setWs(null)}
@@ -96,7 +99,7 @@ function StandaloneApp() {
             marginTop: '10px'
           }}
         >
-          Retry Connect
+          {t('connection.retry')}
         </button>
       </div>
     );
@@ -123,7 +126,7 @@ function StandaloneApp() {
           animation: 'spin 1s linear infinite',
           marginBottom: '16px'
         }} />
-        <span>Connecting to Caretaker server...</span>
+        <span>{t('connection.connecting')}</span>
         <style>{`
           @keyframes spin {
             0% { transform: rotate(0deg); }

@@ -1,6 +1,8 @@
 // Pure logic for the update banner. The shapes mirror packages/cli/src/cli/web/update_routes.ts
 // (webview-ui does not import cli internals) — keep them in sync.
 
+import i18n from './i18n/index.js';
+
 export interface UpdateStatus {
   current: string;
   latest?: string;
@@ -32,14 +34,14 @@ export function shouldShowBanner(s: UpdateStatus | null): boolean {
 }
 
 export function cliUpdateMessage(r: CliUpdateResult): { kind: 'done' | 'failed' | 'stale'; text: string } {
-  if (!r.ok) return { kind: 'failed', text: 'Update failed. Run the command yourself (it may need admin rights):' };
+  if (!r.ok) return { kind: 'failed', text: i18n.t('update.failed') };
   if (r.cliOutdated) {
     return {
       kind: 'stale',
-      text: `The update finished, but the caretaker CLI on your PATH is still ${r.cliVersion ?? 'unknown'} (installed another way?).`,
+      text: i18n.t('update.stale', { version: r.cliVersion ?? i18n.t('update.unknownVersion') }),
     };
   }
-  return { kind: 'done', text: 'CLI updated — restart open caretaker sessions to use it.' };
+  return { kind: 'done', text: i18n.t('update.done') };
 }
 
 /** Visible while there is something to update, and after a CLI update ran —
@@ -50,6 +52,6 @@ export function bannerVisible(s: UpdateStatus | null, r: CliUpdateResult | null)
 }
 
 export function bannerHeadline(s: UpdateStatus): string {
-  if (s.appOutdated) return `⬆ Caretaker ${s.latest} is available — you have ${s.current}`;
-  return `⬆ Your terminal caretaker is ${s.cliVersion} — Caretaker ${s.latest} is available`;
+  if (s.appOutdated) return i18n.t('update.appAvailable', { latest: s.latest, current: s.current });
+  return i18n.t('update.cliAvailable', { version: s.cliVersion, latest: s.latest });
 }

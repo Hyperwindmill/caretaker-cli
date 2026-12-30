@@ -15,6 +15,7 @@ import { ApiAccessTab } from './ApiAccessTab.js';
 import { OrchestrationTab } from './OrchestrationTab.js';
 import { BackIcon } from './icons.js';
 import { settingsTabs, type TabId } from './settings_tabs.js';
+import { useTranslation } from 'react-i18next';
 
 export type { TabId };
 
@@ -70,6 +71,7 @@ export function SettingsPanel({
   orchestrationPending = 0,
   onOrchestrationPendingChange,
 }: SettingsPanelProps) {
+  const { t } = useTranslation();
 
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
@@ -77,11 +79,11 @@ export function SettingsPanel({
     return (
       <div className="settings-panel settings-panel--loading">
         <button className="settings-panel__back-btn" onClick={onClose}>
-          <BackIcon size={14} /> Back to Chat
+          <BackIcon size={14} /> {t('settings.back')}
         </button>
         <div className="settings-panel__loading-spinner">
           <div className="spinner"></div>
-          <span>Loading configurations...</span>
+          <span>{t('settings.loading')}</span>
         </div>
       </div>
     );
@@ -196,11 +198,11 @@ export function SettingsPanel({
       <header className="settings-panel__header">
         {/* The sidebar layout has a persistent nav rail; only compact needs a way back. */}
         {layout !== 'sidebar' && (
-          <button className="settings-panel__back-btn" onClick={onClose} title="Go back to chat">
-            <BackIcon size={14} /> Chat
+          <button className="settings-panel__back-btn" onClick={onClose} title={t('settings.backTitle')}>
+            <BackIcon size={14} /> {t('nav.chat')}
           </button>
         )}
-        <h2 className="settings-panel__title">Caretaker Config</h2>
+        <h2 className="settings-panel__title">{t('settings.title')}</h2>
       </header>
 
       <nav className="settings-panel__tabs">
@@ -210,7 +212,7 @@ export function SettingsPanel({
             className={`settings-panel__tab-btn ${activeTab === tab.id ? 'settings-panel__tab-btn--active' : ''}`}
             onClick={() => setActiveTab(tab.id)}
           >
-            <span>{tab.label}</span>
+            <span>{t(`settings.tabs.${tab.id}`)}</span>
             {tab.id === 'orchestration' && orchestrationPending > 0 && (
               <span className="settings-panel__badge">{orchestrationPending}</span>
             )}

@@ -269,6 +269,16 @@ purpose. What keeps that affordable on a 200k-token session:
   in `ui-state.json`, not localStorage (the desktop app's origin changes per launch), and
   so are the pins (`pinnedSessions`, `<agentId>/<sessionId>`), set one at a time through
   `POST /api/ui-state/pin`: a pin in the session file would change its mtime, so its date.
+- **The GUI's texts live in `src/i18n/locales/<language>.json`** (i18next, react-i18next),
+  keys grouped by screen, never in the components. English is the reference; Italian must have
+  the same keys or `typecheck` fails. A sentence with a `<code>` or a link in it is one text,
+  drawn by `<Trans>` with named tags. Plain modules use `i18n.t()` inside a function, never at
+  import time. Dates and numbers take `dateLocale()`. `i18n.test.ts` fails on a text written in a
+  `.tsx`; its `NOT_YET` list names the screens still to translate and may only shrink. The
+  language is `language` in `caretaker.json`: `pageInLanguage` (`cli/web/page_language.ts`)
+  writes it on `<html data-language>` and the view reads it before its first render. Until every
+  screen is translated there is no picker, unset means English, and the VSCode sidebar is always
+  English. Prompts, tool descriptions, saved messages, logs and API errors stay in English.
 - **Text sizes are tokens.** `--text-2xs` … `--text-2xl` and `--text-chat` (messages and
   message box) in `styles.css`, used by the inline styles too; never write a font size in
   px. `:root` holds the compact set, which is the VSCode sidebar's (chat 13px, like
@@ -431,6 +441,7 @@ Every stored secret in `webview-ui` except the voice keys goes through the share
 ## Conventions
 
 - **Keep the docs in sync**: whenever a change alters architecture, a state machine, a public contract, or user-facing behaviour, update `CLAUDE.md` and, when the change is user-facing, the matching page of the documentation site (`website/guide/…`) in the same unit of work — a stale doc is worse than none. `README.md` holds only the pitch, install and development notes and links to the site; touch it only when those change. All of them describe *current* behaviour, not history.
+- **Every new GUI text goes in both `en.json` and `it.json`** (see layer 7), in the same change.
 - Tests are co-located with source as `*.test.ts`, run via Node's built-in test runner through `tsx`. No Jest, no vitest.
 - TypeScript is `strict` but `noImplicitAny: false`. ESM only (`"type": "module"`), `moduleResolution: "bundler"`.
 - ESLint (typescript-eslint + react + react-hooks, prettier-disable on top) and Prettier are wired up via `packages/cli/eslint.config.js` and `packages/cli/.prettierrc.json`. `pnpm -F @hyperwindmill/caretaker-cli lint` / `lint:fix` / `format` / `format:check`. There is no CI gate enforcing them — match surrounding style and keep diffs clean.

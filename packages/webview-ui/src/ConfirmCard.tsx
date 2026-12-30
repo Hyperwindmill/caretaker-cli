@@ -6,6 +6,7 @@
 import type { ConfirmDecision } from './bridge.js';
 import type { PendingConfirm } from './App.js';
 import { LockIcon } from './icons.js';
+import { Trans, useTranslation } from 'react-i18next';
 
 export interface ConfirmCardProps {
   pending: PendingConfirm;
@@ -13,13 +14,14 @@ export interface ConfirmCardProps {
 }
 
 export function ConfirmCard({ pending, onDecide }: ConfirmCardProps) {
+  const { t } = useTranslation();
   const argsText = previewJson(pending.args);
   return (
     <div className="confirm">
       <div className="confirm__header">
         <span className="confirm__icon"><LockIcon size={14} /></span>
         <span className="confirm__prompt">
-          Allow <code className="confirm__tool">{pending.toolName}</code>?
+          <Trans t={t} i18nKey="confirm.prompt" values={{ tool: pending.toolName }} components={{ tool: <code className="confirm__tool" /> }} />
         </span>
       </div>
       {argsText && <pre className="confirm__args">{argsText}</pre>}
@@ -28,16 +30,16 @@ export function ConfirmCard({ pending, onDecide }: ConfirmCardProps) {
           className="confirm__btn confirm__btn--primary"
           onClick={() => onDecide(pending.id, 'once')}
         >
-          Run once
+          {t('confirm.once')}
         </button>
         <button className="confirm__btn" onClick={() => onDecide(pending.id, 'always')}>
-          Always (this chat)
+          {t('confirm.always')}
         </button>
         <button
           className="confirm__btn confirm__btn--danger"
           onClick={() => onDecide(pending.id, 'reject')}
         >
-          Reject
+          {t('confirm.reject')}
         </button>
       </div>
     </div>

@@ -66,6 +66,7 @@ import {
 import { updateSessionPluginChoices } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
+import { pageInLanguage } from './page_language.js';
 import { guardTurnCallbacks } from './turn_guard.js';
 import type { AgentConfig, ProviderConfig, PluginsFile, McpServerConfig } from '../../types.js';
 import type { ChatMessage, ConfirmDecision, HostToView, PageInstructions, ViewToHost } from 'webview-ui/bridge';
@@ -322,9 +323,10 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
 
 
   // Pure-Node static serving with absolute path validation and fallback
-  app.get('/', (c) => {
+  app.get('/', async (c) => {
+    const language = await loadConfig().then((config) => config.language, () => undefined);
     try {
-      const html = fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8');
+      const html = pageInLanguage(fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8'), language);
       c.header('Content-Security-Policy', appPageCsp(c.req.raw.headers));
       return c.html(html);
     } catch {

@@ -1,0 +1,128 @@
+{
+  "common": {
+    "cancel": "Annulla",
+    "delete": "Elimina",
+    "loading": "Caricamento"
+  },
+  "nav": {
+    "chat": "Chat",
+    "projects": "Progetti",
+    "settings": "Impostazioni"
+  },
+  "chat": {
+    "agents": "Agenti",
+    "switchAgent": "Cambia agente",
+    "noAgents": "Nessun agente",
+    "selectAgentOption": "-- Scegli un agente --",
+    "selectAgentSidebar": "Scegli un agente dalla barra laterale per iniziare",
+    "selectAgent": "Scegli un agente per iniziare",
+    "conversations": "Conversazioni",
+    "conversationsFor": "Conversazioni con {{agent}}",
+    "viewConversations": "Mostra le conversazioni",
+    "newChat": "Nuova chat",
+    "new": "+ Nuova",
+    "noConversations": "Ancora nessuna conversazione",
+    "noConversationsHint": "Inizia una nuova chat per creare una conversazione",
+    "pin": "Fissa la conversazione",
+    "unpin": "Non fissare più la conversazione",
+    "deleteConversation": "Elimina la conversazione",
+    "deleteConfirm": "Eliminare la conversazione «{{title}}»? Non si può annullare.",
+    "streaming": "Sta rispondendo...",
+    "ready": "Pronto",
+    "openSettings": "Impostazioni di Caretaker",
+    "empty": "Scrivi un messaggio per iniziare.",
+    "thinking": "{{agent}} sta pensando",
+    "thinkingTitle": "Ragionamento",
+    "roleUser": "tu",
+    "roleAssistant": "assistente",
+    "image": "immagine",
+    "cycleRecap": "Riepilogo del ciclo",
+    "pluginInstructions": "Aggiunge istruzioni per l'agente: {{plugins}}",
+    "pluginInstructionsFrom": "Da {{plugin}}"
+  },
+  "sessionGroups": {
+    "pinned": "Fissate",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "week": "Ultimi 7 giorni",
+    "month": "Ultimi 30 giorni",
+    "older": "Meno recenti"
+  },
+  "confirm": {
+    "prompt": "Consentire <tool>{{tool}}</tool>?",
+    "once": "Esegui una volta",
+    "always": "Sempre (in questa chat)",
+    "reject": "Rifiuta"
+  },
+  "composer": {
+    "drop": "Trascina qui file o immagini...",
+    "queuedMessages": "Messaggi in coda",
+    "queued": "In coda",
+    "unqueue": "Togli dalla coda",
+    "removeAttachment": "Rimuovi allegato",
+    "slash": "Comandi e skill",
+    "slashKind": {
+      "command": "comando",
+      "skill": "skill"
+    },
+    "placeholderFiles": "Scrivi a Caretaker (trascina o incolla file e immagini)...",
+    "placeholder": "Scrivi a Caretaker...",
+    "attach": "Allega un file o un'immagine",
+    "startVoice": "Avvia la voce",
+    "stopVoice": "Ferma la voce",
+    "voiceMode": "Modalità voce",
+    "dictate": "Dettatura",
+    "conversation": "Conversazione",
+    "listening": "In ascolto…",
+    "transcribing": "Trascrizione…",
+    "speaking": "Sta parlando…",
+    "usageTitle": "{{used}} / {{window}} token ({{percent}}%)",
+    "usage": "Contesto: {{used}} / {{window}}",
+    "usageTokensTitle": "Token usati nell'ultimo turno",
+    "usageTokens": "Contesto: {{used}} token",
+    "stop": "Ferma",
+    "queueTitle": "Inviato al prossimo passo dell'agente",
+    "queue": "In coda",
+    "send": "Invia"
+  },
+  "update": {
+    "terminalCli": "CLI del terminale {{version}}: <code>{{command}}</code>",
+    "download": "Scarica",
+    "updating": "Aggiornamento…",
+    "updateCli": "Aggiorna la CLI",
+    "copied": "Copiato",
+    "copyCommand": "Copia il comando",
+    "dismiss": "Ignora",
+    "failed": "Aggiornamento non riuscito. Esegui tu il comando (può richiedere i diritti di amministratore):",
+    "stale": "L'aggiornamento è finito, ma la CLI caretaker nel tuo PATH è ancora la {{version}} (installata in un altro modo?).",
+    "unknownVersion": "sconosciuta",
+    "done": "CLI aggiornata: riavvia le sessioni caretaker aperte per usarla.",
+    "appAvailable": "⬆ È disponibile Caretaker {{latest}}: hai la {{current}}",
+    "cliAvailable": "⬆ Il caretaker del terminale è alla {{version}}: è disponibile Caretaker {{latest}}"
+  },
+  "connection": {
+    "error": "Errore di connessione. Il server di Caretaker è acceso?",
+    "failed": "Connessione a Caretaker non riuscita",
+    "retry": "Riprova",
+    "connecting": "Connessione al server di Caretaker..."
+  },
+  "settings": {
+    "title": "Configurazione di Caretaker",
+    "back": "Torna alla chat",
+    "backTitle": "Torna alla chat",
+    "loading": "Caricamento della configurazione...",
+    "tabs": {
+      "providers": "Provider",
+      "projects": "Progetti",
+      "agents": "Agenti",
+      "plugins": "Plugin",
+      "mcp": "MCP",
+      "services": "Servizi",
+      "voice": "Voce",
+      "memory": "Memoria",
+      "desktop": "Desktop",
+      "api": "API",
+      "orchestration": "Orchestrazione"
+    }
+  }
+}
