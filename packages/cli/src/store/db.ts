@@ -1,3 +1,4 @@
+import { codedNote } from '../lib/coded.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -90,6 +91,9 @@ export interface TaskMessage {
   sessionAgentId?: string | null;
   cycleRole?: 'developer' | 'planner' | 'reviewer' | null;
   cycleOutcome?: CycleOutcome | null;
+  /** Notes caretaker writes: what the GUI translates `content` by (`lib/coded.ts`). */
+  code?: string | null;
+  params?: Record<string, string | number> | null;
   createdAt: string;
 }
 
@@ -326,7 +330,7 @@ export async function releaseInterruptedTasks(): Promise<string[]> {
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content: 'Caretaker stopped while a cycle was running: the cycle is marked aborted and the task was released on restart.',
+      ...codedNote('task.interrupted'),
     });
   }
   return [...released];

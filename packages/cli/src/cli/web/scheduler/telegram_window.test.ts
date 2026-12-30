@@ -92,8 +92,8 @@ test('MAX_IMAGES covers a full Telegram album', () => {
 });
 
 test('noTextLine is singular for one image and plural above', () => {
-  assert.match(noTextLine(1), /un'immagine/);
-  assert.match(noTextLine(3), /3 immagini/);
+  assert.match(noTextLine(1), /an image/);
+  assert.match(noTextLine(3), /3 images/);
 });
 
 test('buildMergedPrompt reproduces the legacy format for one text entry', () => {

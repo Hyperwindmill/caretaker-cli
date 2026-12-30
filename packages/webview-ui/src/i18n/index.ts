@@ -29,18 +29,50 @@ export function chosenLanguage(tag: string | undefined): Language | null {
   return tag !== undefined && Object.hasOwn(resources, tag) ? (tag as Language) : null;
 }
 
-const chosen = chosenLanguage(typeof document === 'undefined' ? undefined : document.documentElement.dataset.language);
+/** The languages of the GUI, under the name each gives itself. */
+export const LANGUAGES: { id: Language; name: string }[] = [
+  { id: 'en', name: 'English' },
+  { id: 'it', name: 'Italiano' },
+];
+
+/** With no language chosen: the first of the person's own that caretaker has. */
+export function automaticLanguage(preferred: readonly string[]): Language {
+  for (const tag of preferred) {
+    const language = chosenLanguage(tag.toLowerCase().split('-')[0]);
+    if (language) return language;
+  }
+  return 'en';
+}
+
+const root = typeof document === 'undefined' ? undefined : document.documentElement;
+let chosen = chosenLanguage(root?.dataset.language);
+
+/** VSCode has a display language of its own and writes it on <html>. */
+function currentLanguage(): Language {
+  if (!root) return 'en';
+  const { autoLanguage } = root.dataset;
+  return chosen ?? automaticLanguage(autoLanguage ? [autoLanguage] : navigator.languages);
+}
 
 const i18n = i18next.createInstance();
 void i18n.use(initReactI18next).init({
   resources,
-  lng: chosen ?? 'en',
+  lng: currentLanguage(),
   fallbackLng: 'en',
   initAsync: false,
   // React escapes what it renders.
   interpolation: { escapeValue: false },
 });
-if (chosen) document.documentElement.lang = chosen;
+if (root) root.lang = i18n.language;
+
+/** Follow the choice of caretaker.json, which can change while the GUI is open:
+ *  what uses `useTranslation()` is drawn again. */
+export function setLanguage(tag: string | undefined): void {
+  chosen = chosenLanguage(tag);
+  const language = currentLanguage();
+  if (language !== i18n.language) void i18n.changeLanguage(language);
+  if (root) root.lang = language;
+}
 
 /** For `Intl` and `toLocale…String`. Undefined (the browser's) until a language
  *  is chosen, else the browser's variant of it: it knows en-GB from en-US. */

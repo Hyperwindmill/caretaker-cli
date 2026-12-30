@@ -1,4 +1,5 @@
 import { bufferSeconds, choosePath, nextStart, parsePcmType, pcm16Chunk } from './voice_stream.js';
+import i18n from './i18n/index.js';
 
 /** Play a `/api/voice/speak` response as it arrives. Resolves after the last
  *  sample has played; rejects on a decode/playback error; on abort stops the
@@ -125,14 +126,14 @@ async function playMse(res: Response, signal: AbortSignal, buffer: number): Prom
     const append = (data: Uint8Array<ArrayBuffer>) =>
       new Promise<void>((resolve, reject) => {
         sb.addEventListener('updateend', () => resolve(), { once: true });
-        sb.addEventListener('error', () => reject(new Error('Could not decode the synthesized reply.')), { once: true });
+        sb.addEventListener('error', () => reject(new Error(i18n.t('voice.error.decode'))), { once: true });
         sb.appendBuffer(data);
       });
     let failPlayback!: (e: unknown) => void;
     const ended = new Promise<void>((resolve, reject) => {
       failPlayback = reject;
       audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error('Could not play the synthesized reply.'));
+      audio.onerror = () => reject(new Error(i18n.t('voice.error.play')));
       signal.addEventListener('abort', () => resolve(), { once: true });
     });
     ended.catch(() => {}); // observed below; avoids an unhandled rejection while appending
@@ -173,7 +174,7 @@ async function playBuffered(res: Response, signal: AbortSignal): Promise<void> {
   try {
     const ended = new Promise<void>((resolve, reject) => {
       audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error('Could not play the synthesized reply.'));
+      audio.onerror = () => reject(new Error(i18n.t('voice.error.play')));
       signal.addEventListener('abort', () => resolve(), { once: true });
     });
     await audio.play();

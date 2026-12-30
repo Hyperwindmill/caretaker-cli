@@ -1,3 +1,4 @@
+import { codedNote } from '../../../lib/coded.js';
 import { addTaskMessage, type Task } from '../../../store/db.js';
 import type { ProjectConfig } from '../../../types.js';
 import { agentDirIn, finalizeDone, projectWorkingDir, runTeardown } from '../../../lib/task_git.js';
@@ -23,9 +24,9 @@ export function setTeardownDepsForTest(overrides: Partial<TeardownDeps> | null):
 
 /** Record one system message on the task — the human-visible audit trail.
  *  Best-effort: a failure to write must never break the removal. */
-async function note(task: Task, content: string): Promise<void> {
+async function note(task: Task, content: ReturnType<typeof codedNote>): Promise<void> {
   try {
-    await addTaskMessage({ taskId: task.id, role: 'assistant', messageType: 'system', content });
+    await addTaskMessage({ taskId: task.id, role: 'assistant', messageType: 'system', ...content });
   } catch (err) {
     console.warn(`[task_teardown] Task #${task.id}: could not record the teardown message:`, err);
   }
@@ -54,7 +55,7 @@ export async function releaseTaskEnv(task: Task, project?: ProjectConfig | null)
         console.warn(`[task_teardown] Task #${task.id}: skipping the teardown commands — ${target.skip}.`);
         await note(
           task,
-          `Teardown skipped: ${target.skip}.\nPer-worktree resources the teardown would have released may remain — release them by hand.`,
+          codedNote('task.teardownSkipped', undefined, ` ${target.skip}.\nPer-worktree resources the teardown would have released may remain — release them by hand.`),
         );
       } else {
         const failures = await deps.runTeardown(cwd, commands, target.container);
@@ -67,10 +68,14 @@ export async function releaseTaskEnv(task: Task, project?: ProjectConfig | null)
           }
           await note(
             task,
-            `Teardown: ${failures.length} of ${commands.length} command(s) failed — the worktree is removed anyway.\n` +
+            codedNote(
+              'task.teardownFailed',
+              { failed: failures.length, total: commands.length },
+              '\n' +
               failures
                 .map((f) => `\n\`${f.command}\` — exit ${f.exitCode ?? 'timed out'}\n\`\`\`\n${f.output}\n\`\`\``)
                 .join(''),
+            ),
           );
         }
       }

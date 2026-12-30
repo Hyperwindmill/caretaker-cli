@@ -25,6 +25,8 @@ import {
   saveMcpServers,
   validateRepositoryUrl,
   validateProjectIds,
+  codedMessage,
+  pageInLanguage,
 } from '@hyperwindmill/caretaker-cli/store';
 import {
   createSource,
@@ -104,7 +106,6 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'dist')],
     };
-    view.webview.html = this.renderHtml(view.webview);
 
     const stopAcpCommands = harness.onAcpCommands((agentId) => {
       if (agentId === this.currentAgent?.id) void this.sendSlashEntries(view.webview);
@@ -130,6 +131,13 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       }
       void this.handleMessage(view.webview, msg);
     });
+
+    // Last, once everything listens: the page needs the language before its first render.
+    void loadConfig()
+      .then((config) => config.language, () => undefined)
+      .then((language) => {
+        if (this.view === view) view.webview.html = pageInLanguage(this.renderHtml(view.webview), language);
+      });
   }
 
   private async initializeView(webview: vscode.Webview): Promise<void> {
@@ -264,7 +272,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     } catch (err) {
       this.post(webview, {
         type: 'error',
-        message: `Failed to load Caretaker config: ${err instanceof Error ? err.message : String(err)}`,
+        ...codedMessage('error.loadConfig', undefined, ` ${err instanceof Error ? err.message : String(err)}`),
       });
     }
   }
@@ -278,7 +286,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     if (!provider) {
       this.post(webview, {
         type: 'error',
-        message: `Provider "${agent.provider}" for agent "${agent.name}" is missing from caretaker.json.`,
+        ...codedMessage('error.providerMissing', { provider: agent.provider, agent: agent.name }),
       });
       return;
     }
@@ -331,7 +339,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       this.post(webview, { type: 'contextUsage', usage });
     } catch (err) {
       console.warn('[caretaker] failed to load session messages:', err);
-      this.post(webview, { type: 'error', message: 'Failed to load conversation history' });
+      this.post(webview, { type: 'error', ...codedMessage('error.loadHistory') });
     }
   }
 
@@ -395,7 +403,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
             await this.loadSessionsAndSend(webview, this.currentAgent.id);
           }
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to delete conversation: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to delete conversation: {0}', String(err)));
         }
         return;
       }
@@ -423,7 +431,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.loadAgentsAndSend(webview);
           void this.sendSettingsData(webview);
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to save config: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to save config: {0}', String(err)));
         }
         return;
       case 'saveAgent':
@@ -439,7 +447,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.loadAgentsAndSend(webview);
           void this.sendSettingsData(webview);
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to save agent: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to save agent: {0}', String(err)));
         }
         return;
       case 'deleteAgent':
@@ -450,7 +458,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.loadAgentsAndSend(webview);
           void this.sendSettingsData(webview);
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to delete agent: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to delete agent: {0}', String(err)));
         }
         return;
       case 'savePluginSource':
@@ -468,7 +476,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.loadAgentsAndSend(webview);
           void this.sendSettingsData(webview);
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to save plugin source: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to save plugin source: {0}', String(err)));
         }
         return;
       case 'deletePluginSource':
@@ -477,7 +485,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.loadAgentsAndSend(webview);
           void this.sendSettingsData(webview);
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to delete plugin source: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to delete plugin source: {0}', String(err)));
         }
         return;
       case 'refreshPluginSource':
@@ -488,7 +496,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.sendSettingsData(webview);
           this.post(webview, { type: 'refreshPluginOutcome', outcome });
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to refresh plugin source: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to refresh plugin source: {0}', String(err)));
           this.post(webview, {
             type: 'refreshPluginOutcome',
             outcome: { pluginsFound: 0, sha: null, error: String(err) },
@@ -513,7 +521,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.loadAgentsAndSend(webview);
           void this.sendSettingsData(webview);
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to save MCP server: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to save MCP server: {0}', String(err)));
         }
         return;
       case 'deleteMcpServer':
@@ -522,7 +530,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           void this.loadAgentsAndSend(webview);
           void this.sendSettingsData(webview);
         } catch (err) {
-          vscode.window.showErrorMessage(`Failed to delete MCP server: ${err}`);
+          vscode.window.showErrorMessage(vscode.l10n.t('Failed to delete MCP server: {0}', String(err)));
         }
         return;
       case 'authenticateMcpServer':
@@ -618,7 +626,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     if (!workspaceFolder) {
       this.post(webview, {
         type: 'error',
-        message: 'Open a folder to use Caretaker — the agent runs against the workspace root.',
+        ...codedMessage('error.noFolder'),
       });
       return;
     }
@@ -626,7 +634,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     if (!this.currentAgent || !this.currentProvider || !this.currentTools) {
       this.post(webview, {
         type: 'error',
-        message: 'Agent not selected. Please select an agent from the dropdown.',
+        ...codedMessage('error.noAgent'),
       });
       return;
     }
@@ -703,7 +711,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     ].join('; ');
 
     return /* html */ `<!doctype html>
-<html lang="en">
+<html lang="en" data-auto-language="${vscode.env.language}">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="${csp}" />

@@ -9,6 +9,7 @@
 // span. Pending confirms live outside the message list and render as
 // ConfirmCard rows at the tail until the user resolves them.
 
+import { serverText } from './server_text.js';
 import { Fragment, useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { localSelectionFor, onAgentSelected, onSelectFailed, resolvePending, type Activation } from './assistant_activation.js';
 
@@ -60,6 +61,7 @@ export type {
 import { chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
 import { groupSessions } from './session_groups.js';
 import { useTranslation } from 'react-i18next';
+import { setLanguage } from './i18n/index.js';
 
 interface AppState {
   agents: AgentSummary[];
@@ -113,6 +115,9 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
     mcpServersFile: { servers: McpServerConfig[] };
     availableTools: string[];
   } | null>(null);
+  useEffect(() => {
+    if (settingsData) setLanguage(settingsData.config.language);
+  }, [settingsData]);
   const [modelsResult, setModelsResult] = useState<ModelsResult | null>(null);
   const [acpRegistry, setAcpRegistry] = useState<AcpRegistryResult | null>(null);
   const [acpInstall, setAcpInstall] = useState<{
@@ -197,7 +202,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
           dispatch({ kind: 'done' });
           return;
         case 'error':
-          dispatch({ kind: 'error', text: msg.message });
+          dispatch({ kind: 'error', text: serverText(msg.message, msg) });
           // A refused agent switch (e.g. missing provider) never gets its
           // `agentSelected`; drop a waiting assistant activation.
           setActivation(onSelectFailed);

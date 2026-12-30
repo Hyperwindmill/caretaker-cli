@@ -1,6 +1,9 @@
+import { refusalOf } from './server_text.js';
 import { useState } from 'react';
 import type { BuiltinInstallProgress, BuiltinVoiceStatus } from './bridge.js';
 import { splitNdjsonLines } from './voice_backend_utils.js';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from './i18n/index.js';
 
 const MB = 1024 * 1024;
 
@@ -10,7 +13,7 @@ function sizeLabel(bytes: number): string {
 
 function progressText(p: BuiltinInstallProgress): string | null {
   if (p.step === 'done' || p.step === 'error') return null;
-  const what = p.step === 'runtime' ? 'Runtime' : 'Voice';
+  const what = i18n.t(p.step === 'runtime' ? 'voice.builtin.runtime' : 'voice.builtin.voice');
   const pct = p.total > 0 ? ` ${Math.floor((p.received / p.total) * 100)}%` : '';
   return `${what}: ${p.file}${pct}`;
 }
@@ -36,6 +39,7 @@ export function BuiltinVoiceBlock({
   voice,
   onVoiceChange,
 }: BuiltinVoiceBlockProps) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,11 +56,11 @@ export function BuiltinVoiceBlock({
   const install = async () => {
     setBusy(true);
     setError(null);
-    setProgress('Starting…');
+    setProgress(t('voice.starting'));
     try {
       const res = await fetch(`/api/voice/builtin/install${query}`, { method: 'POST' });
       if (!res.ok || !res.body) {
-        setError((await res.text().catch(() => '')) || 'Install failed.');
+        setError((await refusalOf(res)) || t('voice.builtin.installFailed'));
         return;
       }
       const reader = res.body.getReader();
@@ -94,7 +98,7 @@ export function BuiltinVoiceBlock({
     try {
       const res = await fetch(`/api/voice/builtin/delete${query}`, { method: 'POST' });
       if (res.ok) onStatusChange((await res.json()) as BuiltinVoiceStatus);
-      else setError((await res.text().catch(() => '')) || 'Delete failed.');
+      else setError((await refusalOf(res)) || t('voice.deleteFailed'));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -105,8 +109,8 @@ export function BuiltinVoiceBlock({
   return (
     <div className="form-group">
       <label htmlFor="voice-builtin-language">
-        Built-in voice{' '}
-        {loadError ? <em>(not available on this system)</em> : <em>(recommended)</em>}
+        {t('voice.builtinVoice')}{' '}
+        {loadError ? <em>{t('voice.builtin.unavailable')}</em> : <em>{t('voice.builtin.recommended')}</em>}
       </label>
       {loadError ? (
         <small className="form-error">{loadError}</small>
@@ -120,10 +124,10 @@ export function BuiltinVoiceBlock({
               setConfirmingDelete(false);
             }}
           >
-            {!selected && <option value={language}>{language || '-- Select a language --'}</option>}
+            {!selected && <option value={language}>{language || t('voice.builtin.selectLanguage')}</option>}
             {status.languages.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.id} ({l.code}) — {l.installed ? 'installed' : `not installed, ${sizeLabel(l.bytes)}`}
+                {l.id} ({l.code}) — {l.installed ? t('voice.builtin.installed') : t('voice.builtin.notInstalled', { size: sizeLabel(l.bytes) })}
               </option>
             ))}
           </select>
@@ -132,12 +136,12 @@ export function BuiltinVoiceBlock({
               <span>
                 {progress ??
                   (selected.installed
-                    ? `Installed (${sizeLabel(selected.bytes)})`
-                    : `Not installed — downloads ${sizeLabel(selected.bytes)}`)}
+                    ? t('voice.builtin.installedSize', { size: sizeLabel(selected.bytes) })
+                    : t('voice.builtin.downloads', { size: sizeLabel(selected.bytes) }))}
               </span>
               {!selected.installed && (
                 <button type="button" onClick={install} disabled={busy}>
-                  {busy ? 'Installing…' : 'Install'}
+                  {busy ? t('voice.builtin.installing') : t('voice.builtin.install')}
                 </button>
               )}
               {selected.installed && (
@@ -146,14 +150,14 @@ export function BuiltinVoiceBlock({
                   onClick={confirmingDelete ? remove : () => setConfirmingDelete(true)}
                   disabled={busy}
                 >
-                  {confirmingDelete ? 'Really delete?' : 'Delete'}
+                  {confirmingDelete ? t('common.reallyDelete') : t('common.delete')}
                 </button>
               )}
             </div>
           )}
           {error && <small className="form-error">{error}</small>}
           <label htmlFor="voice-builtin-voice" style={{ marginTop: '0.6em' }}>
-            Voice
+            {t('voice.builtin.voice')}
           </label>
           <select id="voice-builtin-voice" value={voice} onChange={(e) => onVoiceChange(e.target.value)}>
             {voice && !voices.includes(voice) && <option value={voice}>{voice}</option>}
@@ -164,25 +168,19 @@ export function BuiltinVoiceBlock({
             ))}
           </select>
           <small>
-            Runs inside caretaker — no server or Docker. Speaking rate is not adjustable
-            with this engine.
+            {t('voice.builtin.hint')}
           </small>
         </>
       )}
       <small>
-        Voice model{' '}
-        <a href="https://huggingface.co/kyutai/pocket-tts" target="_blank" rel="noreferrer">
-          Pocket TTS
-        </a>{' '}
-        by Kyutai, via the{' '}
-        <a
-          href="https://huggingface.co/Alias-Alias/pocket-3-3-0-tts-onnx"
-          target="_blank"
-          rel="noreferrer"
-        >
-          ONNX export
-        </a>
-        , licensed CC BY 4.0.
+        <Trans
+          t={t}
+          i18nKey="voice.builtin.credits"
+          components={{
+            model: <a href="https://huggingface.co/kyutai/pocket-tts" target="_blank" rel="noreferrer" />,
+            export: <a href="https://huggingface.co/Alias-Alias/pocket-3-3-0-tts-onnx" target="_blank" rel="noreferrer" />,
+          }}
+        />
       </small>
     </div>
   );

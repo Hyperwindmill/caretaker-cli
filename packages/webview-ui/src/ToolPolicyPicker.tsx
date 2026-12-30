@@ -14,6 +14,7 @@ import {
   type Mode,
   type PolicyState,
 } from './tool_policy.js';
+import { useTranslation } from 'react-i18next';
 
 export interface ServerToolsState {
   tools?: { name: string; description?: string }[];
@@ -41,11 +42,7 @@ interface Cell {
   accent?: boolean;
 }
 
-const MODES: { mode: Mode; label: string }[] = [
-  { mode: 'off', label: 'Off' },
-  { mode: 'allow', label: 'Allow' },
-  { mode: 'ask', label: 'Ask' },
-];
+const MODES: Mode[] = ['off', 'allow', 'ask'];
 
 function ModeControl({ value, disabled, label, onSet }: {
   value: Mode;
@@ -53,9 +50,10 @@ function ModeControl({ value, disabled, label, onSet }: {
   label: string;
   onSet: (m: Mode) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="tri-seg" role="group" aria-label={label}>
-      {MODES.map(({ mode, label: text }) => (
+      {MODES.map((mode) => (
         <button
           key={mode}
           type="button"
@@ -64,7 +62,7 @@ function ModeControl({ value, disabled, label, onSet }: {
           className={`tri-seg__btn${value === mode ? ` tri-seg__btn--${mode}` : ''}`}
           onClick={() => onSet(mode)}
         >
-          {text}
+          {t(`tools.mode.${mode}`)}
         </button>
       ))}
     </div>
@@ -79,6 +77,7 @@ export function ToolPolicyPicker({
   serverTools,
   onFetchServerTools,
 }: Props) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
   // Servers the agent already uses start open; the rest stay collapsed (nothing fetched).
   const [expanded, setExpanded] = useState<Set<string>>(
@@ -98,9 +97,9 @@ export function ToolPolicyPicker({
   const [extraKeys] = useState(() => extraBuiltinKeys(state, builtinTools));
   const builtinCells: Cell[] = [...builtinTools, ...extraKeys]
     .filter(matches)
-    .map((t) => {
-      const ns = builtinTools.find((w) => w.endsWith('__*') && t !== w && t.startsWith(w.slice(0, -1)));
-      return { key: t, label: t, title: t, disabled: ns !== undefined && modeOf(ns) !== 'off' };
+    .map((tool) => {
+      const ns = builtinTools.find((w) => w.endsWith('__*') && tool !== w && tool.startsWith(w.slice(0, -1)));
+      return { key: tool, label: tool, title: tool, disabled: ns !== undefined && modeOf(ns) !== 'off' };
     });
 
   const serverGroups = servers.map((s) => {
@@ -108,7 +107,7 @@ export function ToolPolicyPicker({
         const wildcard = `${prefix}*`;
         const all = modeOf(wildcard) !== 'off';
         const fetched = serverTools[s.id]?.tools ?? [];
-        const described = new Map(fetched.map((t) => [prefix + t.name, t.description ?? '']));
+        const described = new Map(fetched.map((tool) => [prefix + tool.name, tool.description ?? '']));
         // Entries already configured render even when the list failed to load,
         // so they can still be switched off.
         for (const k of Object.keys(state)) {
@@ -122,7 +121,7 @@ export function ToolPolicyPicker({
           .filter((c) => matches(c.label));
         const allCell: Cell | null = q
           ? null
-          : { key: wildcard, label: 'All tools', title: `${wildcard}\n\nEvery tool this server exposes, now and later.`, disabled: false, accent: true };
+          : { key: wildcard, label: t('tools.all'), title: `${wildcard}\n\n${t('tools.allHint')}`, disabled: false, accent: true };
         const onCount = Object.entries(state).filter(([k, m]) => k.startsWith(prefix) && m !== 'off').length;
         return { server: s, cells: allCell ? [allCell, ...tools] : tools, onCount, open: expanded.has(s.id) };
       });
@@ -166,12 +165,12 @@ export function ToolPolicyPicker({
         <input
           type="text"
           className="tool-policy__filter"
-          placeholder="Filter tools"
+          placeholder={t('tools.filter')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <span className="tool-policy__bulk-label">Set visible:</span>
-        {MODES.map(({ mode, label }) => (
+        <span className="tool-policy__bulk-label">{t('tools.setVisible')}</span>
+        {MODES.map((mode) => (
           <button
             key={mode}
             type="button"
@@ -179,14 +178,14 @@ export function ToolPolicyPicker({
             disabled={visibleKeys.length === 0}
             onClick={() => onChange((prev) => bulkSet(prev, visibleKeys, mode))}
           >
-            {label}
+            {t(`tools.mode.${mode}`)}
           </button>
         ))}
       </div>
 
       {builtinCells.length > 0 && (
         <>
-          <div className="tool-policy__group">Builtin</div>
+          <div className="tool-policy__group">{t('tools.builtin')}</div>
           <div className="tool-policy__grid">{builtinCells.map(renderCell)}</div>
         </>
       )}
@@ -204,12 +203,12 @@ export function ToolPolicyPicker({
             >
               {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
               <span>MCP · {server.name}</span>
-              {onCount > 0 && <span className="tool-policy__count">{onCount} on</span>}
+              {onCount > 0 && <span className="tool-policy__count">{t('tools.onCount', { count: onCount })}</span>}
             </button>
             {open && (
               <>
-                {st?.loading && <div className="tool-policy__note">Loading tools…</div>}
-                {st?.error && <div className="tool-policy__note tool-policy__note--error">Couldn't list tools: {st.error}</div>}
+                {st?.loading && <div className="tool-policy__note">{t('tools.loading')}</div>}
+                {st?.error && <div className="tool-policy__note tool-policy__note--error">{t('tools.listFailed', { error: st.error })}</div>}
                 <div className="tool-policy__grid">{cells.map(renderCell)}</div>
               </>
             )}

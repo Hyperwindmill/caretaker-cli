@@ -1,3 +1,4 @@
+import { coded, textRefusal } from '../../lib/coded.js';
 import type { Hono } from 'hono';
 import type { CaretakerConfig, PronunciationEntry, VoiceConfig } from 'caretaker-types';
 // One definition, in the bridge — the CLI already imports types from there
@@ -77,10 +78,10 @@ function url(endpoint: string, suffix: string): string {
 export function registerVoiceProxy(app: Hono): void {
   app.post('/api/voice/transcribe', async (c) => {
     const resolved = await resolveVoice();
-    if ('error' in resolved) return c.text(resolved.error, 503);
+    if ('error' in resolved) return textRefusal(resolved.error, 503);
     const { voice } = resolved;
     if (voice.sttEngine !== 'builtin' && !voice.sttModel) {
-      return c.text('No transcription model configured.', 400);
+      return textRefusal('No transcription model configured.', 400);
     }
 
     const incoming = await c.req.formData();
@@ -114,7 +115,7 @@ export function registerVoiceProxy(app: Hono): void {
         body: form,
       });
     } catch (err) {
-      return c.text(`Could not reach the voice endpoint: ${err}`, 502);
+      return textRefusal(coded('error.voiceUnreachable', undefined, ` ${err}`), 502);
     }
 
     // Propagate failures verbatim: with no validation button in the UI, a wrong
@@ -131,7 +132,7 @@ export function registerVoiceProxy(app: Hono): void {
 
   app.post('/api/voice/speak', async (c) => {
     const resolved = await resolveSynthesis();
-    if ('error' in resolved) return c.text(resolved.error, 503);
+    if ('error' in resolved) return textRefusal(resolved.error, 503);
 
     const body = await c.req.json<{ text?: unknown }>().catch(() => ({}) as { text?: unknown });
     const text = body.text;
@@ -145,7 +146,7 @@ export function registerVoiceProxy(app: Hono): void {
   // come from the view; mergePreview keeps the saved ones (see its comment).
   app.post('/api/voice/preview', async (c) => {
     const resolved = await resolveSynthesis();
-    if ('error' in resolved) return c.text(resolved.error, 503);
+    if ('error' in resolved) return textRefusal(resolved.error, 503);
 
     const body = await c.req.json().catch(() => null);
     const parsed = parsePreviewBody(body);

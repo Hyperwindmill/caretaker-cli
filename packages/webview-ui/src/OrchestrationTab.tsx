@@ -1,5 +1,8 @@
+import { errorOf } from './server_text.js';
+import i18n, { dateLocale } from './i18n/index.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SecretInput } from './SecretInput.js';
+import { useTranslation } from 'react-i18next';
 
 interface OrchestratorConfigView {
   enabled: boolean;
@@ -45,36 +48,39 @@ interface TestResult {
 }
 
 function relativeTime(iso?: string): string {
-  if (!iso) return 'never';
+  if (!iso) return i18n.t('orchestration.ago.never');
   const diffSec = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
-  if (diffSec < 60) return `${diffSec}s ago`;
+  if (diffSec < 60) return i18n.t('orchestration.ago.seconds', { n: diffSec });
   const diffMin = Math.round(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  return `${Math.round(diffMin / 60)}h ago`;
+  if (diffMin < 60) return i18n.t('orchestration.ago.minutes', { n: diffMin });
+  return i18n.t('orchestration.ago.hours', { n: Math.round(diffMin / 60) });
 }
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 function statusText(status: OrchestratorStatus): string {
   switch (status.state) {
     case 'off':
-      return 'Off';
+      return i18n.t('orchestration.state.off');
     case 'registering':
-      return 'Registering…';
+      return i18n.t('orchestration.state.registering');
     case 'connected': {
-      const target = status.orchestratorName ? `"${status.orchestratorName}"` : 'orchestrator';
-      return `Connected to ${target} · last poll ${relativeTime(status.lastPollAt)}`;
+      const when = relativeTime(status.lastPollAt);
+      return status.orchestratorName
+        ? i18n.t('orchestration.state.connectedTo', { name: status.orchestratorName, when })
+        : i18n.t('orchestration.state.connected', { when });
     }
     case 'error':
-      return `Error: ${status.lastError ?? 'Unknown error'}`;
+      return i18n.t('orchestration.state.error', { error: status.lastError ?? i18n.t('orchestration.state.unknownError') });
   }
 }
 
 export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count: number) => void }) {
+  const { t } = useTranslation();
   const [view, setView] = useState<OrchestratorView | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [name, setName] = useState('');
@@ -115,16 +121,16 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
         });
         const data = await res.json();
         if (!res.ok) {
-          report(data?.error ?? `Request failed (${res.status})`);
+          report(errorOf(data) ?? t('common.requestFailed', { status: res.status }));
           return null;
         }
         return data as T;
       } catch {
-        report('The server did not answer.');
+        report(t('common.noAnswer'));
         return null;
       }
     },
-    [],
+    [t],
   );
 
   const refresh = useCallback(async () => {
@@ -190,9 +196,9 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
   if (!view) {
     return (
       <div className="glass-form">
-        <h4>Orchestration</h4>
+        <h4>{t('orchestration.title')}</h4>
         <div className="glass-form__body">
-          <small className={loadError ? 'form-error' : undefined}>{loadError ?? 'Loading…'}</small>
+          <small className={loadError ? 'form-error' : undefined}>{loadError ?? t('common.loadingDots')}</small>
         </div>
       </div>
     );
@@ -204,7 +210,7 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
   return (
     <div className="glass-form orchestration-tab">
       <div className="orchestration-tab__header">
-        <h4>Orchestration</h4>
+        <h4>{t('orchestration.title')}</h4>
         <span className={`orchestration-tab__status orchestration-tab__status--${view.status.state}`}>
           {statusText(view.status)}
         </span>
@@ -220,22 +226,22 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
             checked={enabled}
             onChange={(e) => setEnabled(e.target.checked)}
           />
-          <span>Enabled</span>
+          <span>{t('orchestration.enabled')}</span>
         </label>
 
         <div className="form-group">
-          <label htmlFor="orch-name">Instance name</label>
+          <label htmlFor="orch-name">{t('orchestration.name')}</label>
           <input
             id="orch-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="My workstation"
+            placeholder={t('orchestration.namePlaceholder')}
           />
         </div>
 
         <div className="form-group">
-          <label htmlFor="orch-endpoint">Endpoint</label>
+          <label htmlFor="orch-endpoint">{t('orchestration.endpoint')}</label>
           <input
             id="orch-endpoint"
             type="text"
@@ -246,7 +252,7 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
         </div>
 
         <div className="form-group">
-          <label htmlFor="orch-token">Token</label>
+          <label htmlFor="orch-token">{t('orchestration.token')}</label>
           <SecretInput
             id="orch-token"
             value={token}
@@ -254,12 +260,12 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
             hasSaved={view.config.hasToken}
             remove={removeToken}
             onRemoveChange={setRemoveToken}
-            placeholder="Bearer token"
+            placeholder={t('orchestration.tokenPlaceholder')}
           />
         </div>
 
         <div className="form-group">
-          <label htmlFor="orch-poll">Poll every (seconds)</label>
+          <label htmlFor="orch-poll">{t('orchestration.poll')}</label>
           <input
             id="orch-poll"
             type="number"
@@ -271,7 +277,7 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
         </div>
 
         <div className="form-group">
-          <label>Policy</label>
+          <label>{t('orchestration.policy')}</label>
           <div className="orchestration-tab__radios">
             <label className="form-radio">
               <input
@@ -280,7 +286,7 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
                 checked={policy === 'approve'}
                 onChange={() => setPolicy('approve')}
               />
-              <span>Ask me before applying changes</span>
+              <span>{t('orchestration.policyAsk')}</span>
             </label>
             <label className="form-radio">
               <input
@@ -289,11 +295,11 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
                 checked={policy === 'auto'}
                 onChange={() => setPolicy('auto')}
               />
-              <span>Apply automatically</span>
+              <span>{t('orchestration.policyAuto')}</span>
             </label>
             {policy === 'auto' && (
               <small className="orchestration-tab__warning">
-                The orchestrator can create projects and start tasks on this machine without asking.
+                {t('orchestration.policyWarning')}
               </small>
             )}
           </div>
@@ -301,26 +307,26 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
 
         <div className="orchestration-tab__actions">
           <button type="button" className="btn btn--secondary btn--sm" onClick={handleTest} disabled={busy}>
-            Test connection
+            {t('orchestration.test')}
           </button>
           <button type="button" className="btn btn--primary btn--sm" onClick={handleSave} disabled={busy}>
-            Save
+            {t('common.save')}
           </button>
         </div>
 
         {testResult && (
           <small className={testResult.ok ? 'orchestration-tab__test-ok' : 'form-error'}>
             {testResult.ok
-              ? `✓ Reached "${testResult.name || 'orchestrator'}" (protocol ${testResult.protocol})`
-              : testResult.error ?? 'Connection test failed.'}
+              ? t('orchestration.testOkNamed', { name: testResult.name || 'orchestrator', protocol: String(testResult.protocol) })
+              : errorOf(testResult) ?? t('orchestration.testFailed')}
           </small>
         )}
       </div>
 
       <div className="orchestration-tab__section">
-        <h5>Waiting for approval ({pendingMessages.length})</h5>
+        <h5>{t('orchestration.waiting', { count: pendingMessages.length })}</h5>
         {pendingMessages.length === 0 ? (
-          <small className="orchestration-tab__empty">No pending messages.</small>
+          <small className="orchestration-tab__empty">{t('orchestration.noPending')}</small>
         ) : (
           <div className="orchestration-tab__list">
             {pendingMessages.map((m) => (
@@ -333,20 +339,20 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
                       className="btn btn--primary btn--xs"
                       onClick={() => void handleDecision(m.id, 'approve')}
                     >
-                      Approve
+                      {t('orchestration.approve')}
                     </button>
                     <button
                       type="button"
                       className="btn btn--secondary btn--xs"
                       onClick={() => void handleDecision(m.id, 'reject')}
                     >
-                      Reject
+                      {t('orchestration.reject')}
                     </button>
                   </div>
                 </div>
                 {m.body !== undefined && (
                   <details className="orchestration-tab__details">
-                    <summary>Body</summary>
+                    <summary>{t('orchestration.body')}</summary>
                     <pre>{JSON.stringify(m.body, null, 2)}</pre>
                   </details>
                 )}
@@ -357,9 +363,9 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
       </div>
 
       <div className="orchestration-tab__section">
-        <h5>Activity</h5>
+        <h5>{t('orchestration.activity')}</h5>
         {activityMessages.length === 0 ? (
-          <small className="orchestration-tab__empty">No activity yet.</small>
+          <small className="orchestration-tab__empty">{t('orchestration.noActivity')}</small>
         ) : (
           <div className="orchestration-tab__list orchestration-tab__list--activity">
             {activityMessages.map((m) => (
@@ -368,7 +374,7 @@ export function OrchestrationTab({ onPendingChange }: { onPendingChange?: (count
                 <code>{m.method}</code>
                 <span className="orchestration-tab__path">{m.path}</span>
                 <span className="orchestration-tab__code">
-                  {m.status === 403 ? '403 rejected' : m.status ?? m.state}
+                  {m.status === 403 ? t('orchestration.rejected') : m.status ?? m.state}
                 </span>
               </div>
             ))}

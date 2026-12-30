@@ -2,42 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
-import i18n, { chosenLanguage, localeFor } from './index.js';
+import i18n, { automaticLanguage, chosenLanguage, localeFor } from './index.js';
 import en from './locales/en.json' with { type: 'json' };
 import it from './locales/it.json' with { type: 'json' };
 
 const SRC = new URL('../', import.meta.url);
 
-// Screens whose texts are still in the code. Only ever remove from this list.
-const NOT_YET = new Set([
-  'AgentsTab.tsx',
-  'ApiAccessTab.tsx',
-  'BuiltinSttBlock.tsx',
-  'BuiltinVoiceBlock.tsx',
-  'DesktopTab.tsx',
-  'FolderPicker.tsx',
-  'McpTab.tsx',
-  'MemoryTab.tsx',
-  'OrchestrationTab.tsx',
-  'PluginsTab.tsx',
-  'ProjectRepoSync.tsx',
-  'ProjectsTab.tsx',
-  'ProjectsTabSettings.tsx',
-  'PronunciationTable.tsx',
-  'ProvidersTab.tsx',
-  'SecretInput.tsx',
-  'ServicesTab.tsx',
-  'TaskCycleView.tsx',
-  'ToolPolicyPicker.tsx',
-  'VoiceBackendBlock.tsx',
-  'VoiceTab.tsx',
-]);
-
 const flat = (o: object, prefix = ''): [string, string][] =>
   Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [[prefix + k, v] as [string, string]] : flat(v, `${prefix}${k}.`)));
 
 /** What a translation must keep: `{{values}}` and `<tags>`. */
-const slots = (text: string) => (text.match(/\{\{\w+\}\}|<\/?\w+>/g) ?? []).sort();
+const slots = (text: string) => (text.match(/\{\{\w+\}\}|<\/?\w+\/?>/g) ?? []).sort();
 
 test('every language keeps the values and tags of the English text', () => {
   const texts = new Map(flat(it));
@@ -47,6 +22,12 @@ test('every language keeps the values and tags of the English text', () => {
 test('a language caretaker does not have is not chosen', () => {
   assert.equal(chosenLanguage('it'), 'it');
   for (const tag of [undefined, '', 'xx', 'toString']) assert.equal(chosenLanguage(tag), null);
+});
+
+test("with none chosen, the first of the browser's languages that caretaker has", () => {
+  assert.equal(automaticLanguage(['de-DE', 'it-IT', 'en-US']), 'it');
+  assert.equal(automaticLanguage(['de-DE']), 'en');
+  assert.equal(automaticLanguage([]), 'en');
 });
 
 test("dates follow the browser's variant of the chosen language", () => {
@@ -61,7 +42,7 @@ test('a text is found in the language asked for', () => {
 
 const TEXT_ATTRIBUTES = new Set(['title', 'placeholder', 'aria-label', 'alt', 'label']);
 const NAMES = new Set(['Caretaker']);
-const isText = (s: string) => /[A-Za-z]{2}/.test(s) && !NAMES.has(s.trim());
+const isText = (s: string) => /[A-Za-z]{2}/.test(s) && !/^https?:\/\/\S+$/.test(s) && !NAMES.has(s.trim());
 
 /** Texts written in the JSX: between tags, in an attribute people read, or as
  *  either side of a condition there. */
@@ -89,11 +70,7 @@ function textsInCode(name: string): string[] {
 }
 
 test('no text is written in the components: it goes in i18n/locales', () => {
-  for (const name of readdirSync(SRC).filter((f) => f.endsWith('.tsx') && !NOT_YET.has(f))) {
+  for (const name of readdirSync(SRC).filter((f) => f.endsWith('.tsx'))) {
     assert.deepEqual(textsInCode(name), [], name);
   }
-});
-
-test('the list of screens still to translate is up to date', () => {
-  for (const name of NOT_YET) assert.notDeepEqual(textsInCode(name), [], `${name} is translated: take it off the list`);
 });

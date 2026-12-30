@@ -1,3 +1,4 @@
+import { refusalOf } from './server_text.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   backendStatusText,
@@ -5,6 +6,7 @@ import {
   type BackendStatus,
   type StartProgress,
 } from './voice_backend_utils.js';
+import { useTranslation } from 'react-i18next';
 
 const CONFIRM_DELETE_MS = 4000;
 
@@ -40,6 +42,7 @@ export function VoiceBackendBlock({
   onStatusChange,
   hint,
 }: VoiceBackendBlockProps) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   /** Latest streamed message while a start is running; replaces the status
    *  line until the terminal line adopts its `status`. */
@@ -49,7 +52,7 @@ export function VoiceBackendBlock({
    *  exactly the case the design doc says must not be silently swallowed. */
   const [error, setError] = useState<string | null>(null);
   /** Two-step confirm for Delete: first click arms, second click executes.
-   *  Auto-disarms after a few seconds so a stale "Really delete?" never
+   *  Auto-disarms after a few seconds so a stale t('common.reallyDelete') never
    *  lingers. */
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const confirmDeleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -98,11 +101,11 @@ export function VoiceBackendBlock({
   const start = async () => {
     setBusy(true);
     setError(null);
-    setProgress('Starting…');
+    setProgress(t('voice.starting'));
     try {
       const res = await fetch(`/api/voice/backend/start${query}`, { method: 'POST' });
       if (!res.ok || !res.body) {
-        setError((await res.text().catch(() => '')) || 'Start failed.');
+        setError((await refusalOf(res)) || t('voice.startFailed'));
         return;
       }
       const reader = res.body.getReader();
@@ -175,7 +178,7 @@ export function VoiceBackendBlock({
         const status = (await res.json()) as BackendStatus;
         lastContainer.current = status.container;
         onStatusChange(status);
-      } else setError((await res.text().catch(() => '')) || 'Delete failed.');
+      } else setError((await refusalOf(res)) || t('voice.deleteFailed'));
     } catch {
       // Best-effort — the parent's poll re-syncs regardless.
     } finally {
@@ -189,11 +192,11 @@ export function VoiceBackendBlock({
         <span>{progress ?? backendStatusText(status)}</span>
         {status.container === 'running' ? (
           <button type="button" onClick={stop} disabled={busy}>
-            {busy ? 'Stopping…' : 'Stop'}
+            {busy ? t('voice.stopping') : t('voice.stop')}
           </button>
         ) : (
           <button type="button" onClick={start} disabled={busy}>
-            {busy ? 'Starting…' : 'Start'}
+            {busy ? t('voice.starting') : t('voice.start')}
           </button>
         )}
         {status.container !== 'absent' && (
@@ -202,7 +205,7 @@ export function VoiceBackendBlock({
             onClick={confirmingDelete ? remove : armDelete}
             disabled={busy}
           >
-            {confirmingDelete ? 'Really delete?' : 'Delete'}
+            {confirmingDelete ? t('common.reallyDelete') : t('common.delete')}
           </button>
         )}
       </div>

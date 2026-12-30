@@ -5,6 +5,8 @@ import { ToolPolicyPicker, type ServerToolsState } from './ToolPolicyPicker.js';
 import { externalRunnerFields, stateFromAgent, toAgentFields, type PolicyState } from './tool_policy.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
+import { Trans, useTranslation } from 'react-i18next';
+import { TAGS } from './i18n/tags.js';
 
 interface AgentsTabProps {
   config: CaretakerConfig;
@@ -27,6 +29,7 @@ export function AgentsTab({
   setModelsResult,
   postMessage,
 }: AgentsTabProps) {
+  const { t } = useTranslation();
   const [editingAgent, setEditingAgent] = useState<AgentConfig | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -90,7 +93,7 @@ export function AgentsTab({
     if (modelsResult) {
       setFetchingModels(false);
       if (!modelsResult.ok) {
-        setErrorMsg(`Failed to fetch models: ${modelsResult.error}`);
+        setErrorMsg(t('agents.fetchFailed', { error: modelsResult.error }));
       }
     }
   }, [modelsResult]);
@@ -110,7 +113,7 @@ export function AgentsTab({
     setStrictMcp(false);
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
-    setPolicy(stateFromAgent(availableTools.filter(t => t === 'read_file' || t === 'grep_search'), []));
+    setPolicy(stateFromAgent(availableTools.filter(tool => tool === 'read_file' || tool === 'grep_search'), []));
     setSelectedPlugins({});
     setSelectedMcpServers({});
     setModelsResult(null);
@@ -158,7 +161,7 @@ export function AgentsTab({
   const fetchModelsList = () => {
     const selectedProv = config.providers.find(p => p.name === provider);
     if (!selectedProv) {
-      setErrorMsg('Please select a valid provider first.');
+      setErrorMsg(t('agents.providerFirst'));
       return;
     }
     setFetchingModels(true);
@@ -178,34 +181,34 @@ export function AgentsTab({
     const trimmedWorkingDir = workingDir.trim();
 
     if (!trimmedName) {
-      setErrorMsg('Name is required.');
+      setErrorMsg(t('agents.nameRequired'));
       return;
     }
     if (!provider) {
-      setErrorMsg('Provider is required.');
+      setErrorMsg(t('agents.providerRequired'));
       return;
     }
     if (!trimmedModel && !isAcp) {
       // For ACP agents the model is chosen by the agent server itself; the
       // field is only an optional label (shown in task threads).
-      setErrorMsg('Model is required.');
+      setErrorMsg(t('agents.modelRequired'));
       return;
     }
     if (trimmedWorkingDir) {
       // Basic check for absolute path style (starts with / or [A-Z]:\)
       if (!trimmedWorkingDir.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(trimmedWorkingDir)) {
-        setErrorMsg('Working Directory must be an absolute path.');
+        setErrorMsg(t('agents.dirAbsolute'));
         return;
       }
     }
 
     const duplicate = agents.find(a => a.name.toLowerCase() === trimmedName.toLowerCase());
     if (isCreating && duplicate) {
-      setErrorMsg(`An agent named "${trimmedName}" already exists.`);
+      setErrorMsg(t('agents.nameTaken', { name: trimmedName }));
       return;
     }
     if (editingAgent && editingAgent.name !== trimmedName && duplicate) {
-      setErrorMsg(`An agent named "${trimmedName}" already exists.`);
+      setErrorMsg(t('agents.nameTaken', { name: trimmedName }));
       return;
     }
 
@@ -281,10 +284,10 @@ export function AgentsTab({
   return (
     <div className="tab-pane agents-tab">
       <div className="tab-pane__header">
-        <h3>Agents</h3>
+        <h3>{t('agents.title')}</h3>
         {!showForm && (
           <button className="btn btn--primary btn--xs" onClick={startCreate}>
-            + Add Agent
+            {t('agents.add')}
           </button>
         )}
       </div>
@@ -293,26 +296,26 @@ export function AgentsTab({
 
       {showForm ? (
         <div className="glass-form">
-          <h4>{isCreating ? 'Create Agent' : `Edit Agent: ${editingAgent?.name}`}</h4>
+          <h4>{isCreating ? t('agents.createTitle') : t('agents.editTitle', { name: editingAgent?.name })}</h4>
           
           <div className="glass-form__body">
             <div className="form-group">
-            <label htmlFor="agent-name">Agent Name</label>
+            <label htmlFor="agent-name">{t('agents.name')}</label>
             <input
               id="agent-name"
               type="text"
-              placeholder="e.g. Senior Architect"
+              placeholder={t('agents.namePlaceholder')}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="agent-prompt">System Prompt</label>
+            <label htmlFor="agent-prompt">{t('agents.prompt')}</label>
             <textarea
               id="agent-prompt"
               rows={4}
-              placeholder="System prompt to guide the agent's behavior..."
+              placeholder={t('agents.promptPlaceholder')}
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
             />
@@ -320,13 +323,13 @@ export function AgentsTab({
 
           <div className="form-row">
             <div className="form-group">
-              <label htmlFor="agent-provider">Provider</label>
+              <label htmlFor="agent-provider">{t('agents.provider')}</label>
               <select
                 id="agent-provider"
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
               >
-                <option value="" disabled>-- Select Provider --</option>
+                <option value="" disabled>{t('agents.selectProvider')}</option>
                 {config.providers.map(p => (
                   <option key={p.name} value={p.name}>{p.name}</option>
                 ))}
@@ -335,7 +338,7 @@ export function AgentsTab({
 
             {!isExternalRunner && (
               <div className="form-group">
-                <label htmlFor="agent-turns">Max Turns</label>
+                <label htmlFor="agent-turns">{t('agents.maxTurns')}</label>
                 <input
                   id="agent-turns"
                   type="number"
@@ -349,7 +352,7 @@ export function AgentsTab({
           </div>
 
           <div className="form-group">
-            <label htmlFor="agent-model">Model</label>
+            <label htmlFor="agent-model">{t('agents.model')}</label>
             <div className="input-with-action">
               {!isExternalRunner && modelsResult?.ok ? (
                 <select
@@ -357,7 +360,7 @@ export function AgentsTab({
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 >
-                  <option value="">-- Select Model --</option>
+                  <option value="">{t('agents.selectModel')}</option>
                   {modelsResult.ids.map(id => (
                     <option key={id} value={id}>{id}</option>
                   ))}
@@ -366,7 +369,7 @@ export function AgentsTab({
                 <input
                   id="agent-model"
                   type="text"
-                  placeholder={isClaudeCode ? 'sonnet | opus | haiku (or full model id)' : isAcp ? 'optional — label shown in task threads' : 'e.g. claude-3-5-sonnet-latest'}
+                  placeholder={isClaudeCode ? t('agents.modelClaude') : isAcp ? t('agents.modelAcp') : t('agents.modelPlaceholder')}
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 />
@@ -378,17 +381,17 @@ export function AgentsTab({
                   disabled={fetchingModels || !provider}
                   onClick={fetchModelsList}
                 >
-                  {fetchingModels ? '...' : 'Fetch'}
+                  {fetchingModels ? '...' : t('agents.fetch')}
                 </button>
               )}
             </div>
           </div>
 
           <div className="form-group">
-            <label htmlFor="agent-dir">Working Directory (Absolute Path - Optional)</label>
+            <label htmlFor="agent-dir">{t('agents.dir')}</label>
             <FolderPicker
               id="agent-dir"
-              placeholder="e.g. /home/user/my-project"
+              placeholder={t('agents.dirPlaceholder')}
               value={workingDir}
               onChange={setWorkingDir}
             />
@@ -398,20 +401,19 @@ export function AgentsTab({
             /* Permission mode + strict-MCP toggle (replace the tool/plugins pickers, ignored at runtime) */
             <>
             <div className="form-group">
-              <label htmlFor="agent-permission-mode">Permission Mode</label>
+              <label htmlFor="agent-permission-mode">{t('agents.permissionMode')}</label>
               <select
                 id="agent-permission-mode"
                 value={permissionMode}
                 onChange={(e) => setPermissionMode(e.target.value)}
               >
-                <option value="">Auto (Claude Code default from ~/.claude/settings.json)</option>
+                <option value="">{t('agents.permissionAuto')}</option>
                 {['acceptEdits', 'auto', 'bypassPermissions', 'manual', 'dontAsk', 'plan'].map((m) => (
                   <option key={m} value={m}>{m}</option>
                 ))}
               </select>
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                Claude Code uses its own tools and permissions. Uses your local Claude Code session;
-                Anthropic may bill programmatic use as extra usage.
+                {t('agents.permissionHint')}
               </p>
             </div>
             <div className="form-group">
@@ -421,12 +423,10 @@ export function AgentsTab({
                   checked={strictMcp}
                   onChange={(e) => setStrictMcp(e.target.checked)}
                 />
-                Strict MCP config
+                {t('agents.strict')}
               </label>
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                Off (default): merge your native ~/.claude MCP servers with caretaker's — e.g. add a{' '}
-                <code>caretaker mcp</code> stdio server to ~/.claude for task tools in chat. On: use only
-                caretaker's servers (--strict-mcp-config).
+                <Trans t={t} i18nKey="agents.strictHint" components={TAGS} />
               </p>
             </div>
             </>
@@ -434,24 +434,21 @@ export function AgentsTab({
             /* ACP agents own their tools and permissions; the native pickers don't apply. */
             <>
             <div className="form-group">
-              <label htmlFor="agent-acp-mode">Session mode (Optional)</label>
+              <label htmlFor="agent-acp-mode">{t('agents.acpMode')}</label>
               <input
                 id="agent-acp-mode"
                 type="text"
-                placeholder="e.g. acceptEdits | bypassPermissions (agent-specific)"
+                placeholder={t('agents.acpModePlaceholder')}
                 value={acpMode}
                 onChange={(e) => setAcpMode(e.target.value)}
               />
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                Pins the agent to one of its own permission modes at session start (session/set_mode).
-                Unknown modes are ignored with a warning; autonomous task runs ignore this.
+                {t('agents.acpModeHint')}
               </p>
             </div>
             <div className="form-group">
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                ACP agents use the agent's own tools and permission model. When the agent asks for
-                permission, caretaker shows a confirmation card in interactive chats; unattended runs
-                (scheduler, tasks) are auto-approved with the task policy applied.
+                {t('agents.acpHint')}
               </p>
             </div>
             </>
@@ -459,7 +456,7 @@ export function AgentsTab({
             <>
               {/* Tools Selection: builtins and MCP server tools, off / allow / ask each */}
               <div className="form-group">
-                <label>Tools</label>
+                <label>{t('agents.tools')}</label>
                 <ToolPolicyPicker
                   builtinTools={availableTools}
                   servers={enabledServers}
@@ -473,7 +470,7 @@ export function AgentsTab({
               {/* Plugins Selection */}
               {pluginsFile.plugins.length > 0 && (
                 <div className="form-group">
-                  <label>Mounted Plugins</label>
+                  <label>{t('agents.mountedPlugins')}</label>
                   <div className="chips-list">
                     {pluginsFile.plugins.map(p => (
                       <label key={p.name} className="chip-item">
@@ -500,7 +497,7 @@ export function AgentsTab({
               server tools in the Tools picker above. */}
           {isExternalRunner && mcpServersFile.servers.length > 0 && (
             <div className="form-group">
-              <label>Mounted MCP Servers</label>
+              <label>{t('agents.mountedServers')}</label>
               <div className="chips-list">
                 {mcpServersFile.servers.map(s => (
                   <label key={s.id} className="chip-item">
@@ -524,17 +521,17 @@ export function AgentsTab({
 
           <div className="form-actions">
             <button className="btn btn--secondary" onClick={cancelForm}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="btn btn--primary" onClick={validateAndSave}>
-              Save
+              {t('common.save')}
             </button>
           </div>
         </div>
       ) : (
         <div className="settings-list">
           {agents.length === 0 ? (
-            <p className="empty-message">No agents configured. Add one to define your assistant.</p>
+            <p className="empty-message">{t('agents.empty')}</p>
           ) : (
             agents.map((agent) => (
               <div key={agent.id} className="settings-card">
@@ -542,8 +539,8 @@ export function AgentsTab({
                   <div className="settings-card__title">
                     {agent.name}
                     {agent.pluginId && (
-                      <span className="settings-card__badge-managed" title="Managed by a plugin sync">
-                        Managed
+                      <span className="settings-card__badge-managed" title={t('settings.managedHint')}>
+                        {t('settings.managed')}
                       </span>
                     )}
                   </div>
@@ -551,23 +548,26 @@ export function AgentsTab({
                     {agent.provider} • {agent.model}
                   </div>
                   <div className="settings-card__metadata">
-                    Turns: {agent.maxTurns || 30} • Tools: {agent.allowedTools.length}
-                    {agent.plugins && agent.plugins.length > 0 && ` • Plugins: ${agent.plugins.length}`}
-                    {agent.mcpServers && agent.mcpServers.length > 0 && ` • MCP: ${agent.mcpServers.length}`}
+                    {[
+                      t('agents.turns', { count: agent.maxTurns || 30 }),
+                      t('agents.toolCount', { count: agent.allowedTools.length }),
+                      ...(agent.plugins?.length ? [t('agents.pluginCount', { count: agent.plugins.length })] : []),
+                      ...(agent.mcpServers?.length ? [t('agents.mcpCount', { count: agent.mcpServers.length })] : []),
+                    ].join(' • ')}
                   </div>
                 </div>
                 <div className="settings-card__actions">
                   <button
                     className="icon-btn"
                     onClick={() => startEdit(agent)}
-                    title="Edit agent"
+                    title={t('agents.edit')}
                   >
                     <EditIcon size={13} />
                   </button>
                   <button
                     className="icon-btn icon-btn--danger"
                     onClick={() => deleteAgent(agent.id)}
-                    title="Delete agent"
+                    title={t('agents.delete')}
                   >
                     <DeleteIcon size={13} />
                   </button>

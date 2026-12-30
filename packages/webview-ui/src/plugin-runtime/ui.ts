@@ -27,6 +27,11 @@ export function useFilesVersion(): number {
   return useContext().files;
 }
 
+/** The language of the GUI, such as `en` or `it`. */
+export function useLanguage(): string {
+  return useContext().language;
+}
+
 /** Hear the agent's calls to one of the plugin's tools. */
 export function useToolCall(tool: string, handler: (args: any) => void): void {
   const latest = useRef(handler);

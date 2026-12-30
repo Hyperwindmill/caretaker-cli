@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { taskMessagesToChatItems, type TaskMessage } from './task_timeline.js';
+import { setLanguage } from './i18n/index.js';
+import { blockedReasonText, taskMessagesToChatItems, type TaskMessage } from './task_timeline.js';
 
 const m = (over: Partial<TaskMessage>): TaskMessage => ({
   id: 1,
@@ -35,4 +36,16 @@ test('a cycle message maps to a card with its session, role and outcome', () => 
     label: 'Planner · m',
     createdAt: 'T',
   });
+});
+
+test("caretaker's own notes and block reasons are shown in the GUI's language", () => {
+  setLanguage('it');
+  try {
+    const [item] = taskMessagesToChatItems([m({ role: 'assistant', messageType: 'system', content: 'Task archived.', code: 'task.archived' })]);
+    assert.equal(item?.kind === 'notice' && item.text, 'Task archiviato.');
+    assert.match(blockedReasonText('Review rounds exhausted (3) with findings still outstanding.'), /^Review esaurite \(3\)/);
+    assert.equal(blockedReasonText('fatal: not a git repository'), 'fatal: not a git repository');
+  } finally {
+    setLanguage(undefined);
+  }
 });

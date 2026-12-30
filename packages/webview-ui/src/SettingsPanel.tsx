@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ViewToHost, ModelsResult, RefreshOutcome, VoiceCatalogResult, AcpRegistryResult } from './bridge.js';
 import type { CaretakerConfig, AgentConfig, PluginsFile, McpServerConfig } from 'caretaker-types';
 
+import { GeneralTab } from './GeneralTab.js';
 import { ProvidersTab } from './ProvidersTab.js';
 import { ProjectsTabSettings } from './ProjectsTabSettings.js';
 import { AgentsTab } from './AgentsTab.js';
@@ -93,6 +94,13 @@ export function SettingsPanel({
 
   const renderTabContent = () => {
     switch (activeTab) {
+      case 'general':
+        return (
+          <GeneralTab
+            config={config}
+            onSave={(updatedConfig) => postMessage({ type: 'saveConfig', config: updatedConfig })}
+          />
+        );
       case 'providers':
         return (
           <ProvidersTab

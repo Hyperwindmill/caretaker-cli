@@ -1,7 +1,7 @@
 {
   "name": "caretaker-vscode",
   "displayName": "Caretaker",
-  "description": "Caretaker agent harness — chat sidebar for VSCode.",
+  "description": "%description%",
   "version": "0.52.0",
   "private": true,
   "publisher": "Hyperwindmill",
@@ -23,6 +23,7 @@
     "Chat"
   ],
   "activationEvents": [],
+  "l10n": "./l10n",
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -38,14 +39,14 @@
         {
           "type": "webview",
           "id": "caretaker.chatView",
-          "name": "Chat"
+          "name": "%view.chat%"
         }
       ]
     },
     "commands": [
       {
         "command": "caretaker.openChat",
-        "title": "Caretaker: Open Chat",
+        "title": "%command.openChat%",
         "category": "Caretaker"
       }
     ],
@@ -55,12 +56,12 @@
         "caretaker.home": {
           "type": "string",
           "default": "",
-          "description": "Override the CARETAKER_HOME directory. The CARETAKER_HOME env var still takes precedence. Leave empty for the default (~/.caretaker)."
+          "description": "%config.home%"
         },
         "caretaker.defaultAgent": {
           "type": "string",
           "default": "",
-          "description": "Name of the agent selected on activation. Empty = first available."
+          "description": "%config.defaultAgent%"
         }
       }
     }

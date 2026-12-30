@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentConfig, CaretakerConfig } from 'caretaker-types';
 import { buildMemoryConfig, memorySignature } from './memory_tab_utils.js';
+import { useTranslation } from 'react-i18next';
 
 export interface MemoryTabProps {
   config: CaretakerConfig;
@@ -12,6 +13,7 @@ export interface MemoryTabProps {
  *  Web GUI / desktop only — the sweep runs in the web server's scheduler, and
  *  the tab is gated like Services/Voice in SettingsPanel. */
 export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
+  const { t } = useTranslation();
   const current = config.memory;
   const [enabled, setEnabled] = useState(!!current);
   const [agentId, setAgentId] = useState(current?.agentId ?? '');
@@ -55,7 +57,7 @@ export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
 
   return (
     <div className="glass-form">
-      <h4>Memory</h4>
+      <h4>{t('memory.title')}</h4>
       <div className="glass-form__body">
         <div className="form-group form-group--checkbox">
           <label htmlFor="memory-enabled">
@@ -65,20 +67,19 @@ export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
             />
-            Enable memory
+            {t('memory.enable')}
           </label>
           <small>
-            A background sweep keeps a rolling summary of every chat session. It runs only
-            while the web server (or the desktop app) is up, like the rest of the scheduler.
+            {t('memory.enableHint')}
           </small>
         </div>
 
         {enabled && (
           <>
             <div className="form-group">
-              <label htmlFor="memory-agent">Memory agent</label>
+              <label htmlFor="memory-agent">{t('memory.agent')}</label>
               <select id="memory-agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-                <option value="">— select an agent —</option>
+                <option value="">{t('settings.selectAgent')}</option>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} · {a.model}
@@ -86,18 +87,15 @@ export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
                 ))}
               </select>
               <small>
-                The agent whose identity (system prompt, provider, model) runs the summarize
-                calls — every provider works, Claude Code included. Calls are always fresh
-                one-shot conversations, never the agent&apos;s own sessions. A lean dedicated
-                agent (short system prompt, no plugins) keeps them cheap.
+                {t('memory.agentHint')}
               </small>
               {missingAgent && agentId && (
-                <small className="form-error">This agent no longer exists — pick another.</small>
+                <small className="form-error">{t('settings.agentGone')}</small>
               )}
             </div>
 
             <div className="form-group">
-              <label htmlFor="memory-sweep-minutes">Sweep interval (minutes)</label>
+              <label htmlFor="memory-sweep-minutes">{t('memory.sweep')}</label>
               <input
                 id="memory-sweep-minutes"
                 type="number"
@@ -109,7 +107,7 @@ export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
             </div>
 
             <div className="form-group">
-              <label htmlFor="memory-min-new">Min new messages per session</label>
+              <label htmlFor="memory-min-new">{t('memory.minNew')}</label>
               <input
                 id="memory-min-new"
                 type="number"
@@ -119,8 +117,7 @@ export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
                 onChange={(e) => setMinNewMessages(e.target.value)}
               />
               <small>
-                A session is re-summarized only once it accumulated at least this many new
-                messages since the last pass.
+                {t('memory.minNewHint')}
               </small>
             </div>
           </>
@@ -129,10 +126,10 @@ export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
 
       <div className="form-actions">
         <button type="button" onClick={save} disabled={enabled && !agentId}>
-          Save
+          {t('common.save')}
         </button>
         <span role="status" aria-live="polite" className="form-save-state">
-          {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved ✓' : ''}
+          {saveState === 'saving' ? t('common.saving') : saveState === 'saved' ? t('common.saved') : ''}
         </span>
       </div>
     </div>

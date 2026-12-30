@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 interface SecretInputProps {
   id: string;
   value: string;
@@ -24,6 +26,7 @@ export function SecretInput({
   onRemoveChange,
   placeholder,
 }: SecretInputProps) {
+  const { t } = useTranslation();
   return (
     <>
       <input
@@ -35,9 +38,9 @@ export function SecretInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={
           remove
-            ? 'Will be removed on save'
+            ? t('secret.willRemove')
             : hasSaved
-              ? '•••••••• (leave blank to keep the saved value)'
+              ? t('secret.saved')
               : placeholder
         }
       />
@@ -48,7 +51,7 @@ export function SecretInput({
           style={{ marginTop: 6 }}
           onClick={() => onRemoveChange(!remove)}
         >
-          {remove ? 'Keep saved value' : 'Remove saved value'}
+          {remove ? t('secret.keep') : t('secret.remove')}
         </button>
       )}
     </>

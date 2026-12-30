@@ -1,7 +1,14 @@
 ---
 "webview-ui": minor
 "@hyperwindmill/caretaker-cli": minor
+"@hyperwindmill/caretaker-protocol": minor
 "caretaker-types": minor
+"caretaker-vscode": minor
+"caretaker-desktop": minor
 ---
 
-First step towards a GUI in more than one language: the texts of the chat, the navigation and the update notice are now in per-language files, in English and Italian. Nothing changes on screen yet, since the choice of the language comes once every screen is translated.
+Caretaker speaks Italian as well as English, in the web interface, the desktop app and the VSCode sidebar. The language is picked in Settings → General and applies at once; left on Automatic, it is the browser's or VSCode's. The tray menu and what the Telegram bot itself says follow the chosen language too. Prompts, what agents write, logs, the terminal interface and the API stay in English.
+
+Errors and the notes caretaker writes in a task keep their English text and now carry an optional `code` and `params`, so that a client can show them in another language. Plugin pages know the language through `useLanguage()`.
+
+The agent behind a Telegram bot now reads an English line, no longer an Italian one, when a message has images and no text.

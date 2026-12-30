@@ -1,3 +1,4 @@
+import { codedNote } from '../../../lib/coded.js';
 import { randomUUID } from 'node:crypto';
 import { getDb, ChecklistItem, Project, Task, TaskMessage, getTaskById, saveTask, createTask, addTaskMessage, deleteTask, tryNormalizeChecklistStatus, buildChecklist } from '../../../store/db.js';
 import { loadConfig, loadAgents } from '../../../store/json.js';
@@ -210,7 +211,7 @@ export const taskUpdateDetailsTool: Tool = {
         taskId,
         role: 'assistant',
         messageType: 'system',
-        content: `Task details updated.\n\n${changes.join('\n\n')}`,
+        ...codedNote('task.edited', undefined, `\n\n${changes.join('\n\n')}`),
         agentId: null,
       });
     }
@@ -291,12 +292,12 @@ export const completeTaskTool: Tool = {
 
     await saveTask(task);
 
-    const content = summary ? `Task completed. ${summary}` : 'Task completed.';
+    const note = codedNote('task.completed', undefined, summary ? ` ${summary}` : '');
     await addTaskMessage({
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content,
+      ...note,
       agentId: null,
     });
 
@@ -371,7 +372,7 @@ export const yieldTaskTool: Tool = {
         taskId,
         role: 'assistant',
         messageType: 'system',
-        content: `Yield: ${notes}`,
+        ...codedNote('task.yield', undefined, ` ${notes}`),
         agentId: null,
       });
     }
@@ -506,7 +507,7 @@ export const taskCreateTool: Tool = {
         taskId: createdTask.id,
         role: 'assistant',
         messageType: 'system',
-        content: startStatus === 'planning' ? 'Task created and activated (planning phase).' : 'Task created and activated.',
+        ...codedNote(startStatus === 'planning' ? 'task.createdPlanning' : 'task.created'),
         agentId: null,
       });
     }
@@ -577,12 +578,12 @@ export const taskUnblockTool: Tool = {
 
     await saveTask(task);
 
-    const content = message ? `Task unblocked: ${message}` : 'Task unblocked.';
+    const note = codedNote('task.unblocked', undefined, message ? `: ${message}` : '.');
     await addTaskMessage({
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content,
+      ...note,
       agentId: null,
     });
 
@@ -620,7 +621,7 @@ export const taskActivateTool: Tool = {
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content: task.status === 'planning' ? 'Task activated (planning phase).' : 'Task activated.',
+      ...codedNote(task.status === 'planning' ? 'task.activatedPlanning' : 'task.activated'),
       agentId: null,
     });
 
@@ -657,12 +658,12 @@ export const taskUnpauseTool: Tool = {
 
     await saveTask(task);
 
-    const content = message ? `Task unpaused: ${message}` : 'Task unpaused.';
+    const note = codedNote('task.unpaused', undefined, message ? `: ${message}` : '.');
     await addTaskMessage({
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content,
+      ...note,
       agentId: null,
     });
 
@@ -748,7 +749,7 @@ export const taskArchiveTool: Tool = {
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content: 'Task archived.',
+      ...codedNote('task.archived'),
       agentId: null,
     });
 
@@ -780,7 +781,7 @@ export const taskUnarchiveTool: Tool = {
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content: 'Task unarchived.',
+      ...codedNote('task.unarchived'),
       agentId: null,
     });
 

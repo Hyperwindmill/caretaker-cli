@@ -1,4 +1,5 @@
 export type TabId =
+  | 'general'
   | 'providers'
   | 'projects'
   | 'agents'
@@ -17,6 +18,7 @@ export interface SettingsTabDef {
 }
 
 const ALL_TABS: SettingsTabDef[] = [
+  { id: 'general' },
   { id: 'providers' },
   { id: 'projects', sidebarOnly: true },
   { id: 'agents' },

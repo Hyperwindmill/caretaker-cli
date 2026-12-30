@@ -3,7 +3,7 @@
 
 import type { PageContext, PageReply, PageToolCall, SelectOption } from '../plugin_frames.js';
 
-let told: PageContext = { caretaker: 1, type: 'context', choices: {}, files: 0 };
+let told: PageContext = { caretaker: 1, type: 'context', choices: {}, files: 0, language: 'en' };
 let returns = 0;
 let context = told;
 const listeners = new Set<() => void>();

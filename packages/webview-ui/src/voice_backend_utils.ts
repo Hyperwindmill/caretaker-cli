@@ -4,6 +4,9 @@
 // caretaker-types), so these two types mirror the contract exported by
 // packages/cli/src/cli/web/voice_backend.ts by hand — same shape, same
 // fields, kept in sync by hand.
+
+import i18n from './i18n/index.js';
+
 export type BackendStatus = {
   /** Why the affordance may be unavailable, distinguished because the fixes differ. */
   docker: 'ok' | 'absent' | 'denied' | 'down';
@@ -37,10 +40,10 @@ export type StartProgress = {
  *  same "stopped" line as any other non-running state — it is unreachable in
  *  practice, not a case worth its own message. */
 export function backendStatusText(status: BackendStatus): string {
-  if (status.docker === 'denied') return 'your user needs to be in the docker group';
-  if (status.docker === 'down') return 'the Docker daemon is not running';
-  if (status.container === 'running') return `Local backend: running on :${status.port}`;
-  return 'Local backend: stopped';
+  if (status.docker === 'denied') return i18n.t('voice.backend.denied');
+  if (status.docker === 'down') return i18n.t('voice.backend.down');
+  if (status.container === 'running') return i18n.t('voice.backend.running', { port: status.port });
+  return i18n.t('voice.backend.stopped');
 }
 
 /** Splits NDJSON as it streams in, tolerating a chunk boundary that lands

@@ -2,6 +2,7 @@
 // serialized, PCM int16 LE streamed back as it is generated. The ONNX runtime is the
 // one the installer downloaded, loaded by absolute path (never a package dependency).
 
+import { coded, textRefusal } from '../../lib/coded.js';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -109,9 +110,9 @@ export const speakBuiltin: BuiltinSpeaker = async (voice: VoiceConfig, input: st
   const spec = Object.hasOwn(POCKET_LANGUAGES, lang ?? '') ? POCKET_LANGUAGES[lang] : null;
   if (!spec) return text(400, `Unknown built-in voice language: ${voice.ttsLanguage ?? '(none)'}.`);
   if (!existsSync(runtimeEntry()))
-    return text(409, 'The built-in voice runtime is not installed. Install a language in Settings → Voice.');
+    return textRefusal(coded('error.voiceNoRuntime', undefined, ' Install a language in Settings → Voice.'), 409);
   if (!existsSync(bundleDir(lang)))
-    return text(409, `The ${lang} built-in voice is not installed. Install it in Settings → Voice.`);
+    return textRefusal(coded('error.voiceNotInstalled', { name: lang }), 409);
   const name = voice.ttsVoice && POCKET_VOICES.includes(voice.ttsVoice) ? voice.ttsVoice : spec.nativeVoice;
 
   // Take a turn on this language's model: calls run one at a time, in arrival order.

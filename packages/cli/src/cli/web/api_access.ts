@@ -1,3 +1,4 @@
+import { codedError } from '../../lib/coded.js';
 import type { Hono } from 'hono';
 import { OPENAPI_PUBLIC_PATHS } from './openapi.js';
 import { serve, type ServerType } from '@hono/node-server';
@@ -106,7 +107,7 @@ export async function applyApiListener(app: Hono, opts: ApiListenerOptions): Pro
   const port = opts.portOverride ?? (await loadApiAccess()).port;
   if (!port) return;
   if (port === opts.webPort) {
-    state = { port, host: opts.host, error: 'The API port must differ from the web port.' };
+    state = { port, host: opts.host, ...codedError('error.apiPortSame') };
     console.error(`[api] ${state.error}`);
     return;
   }
@@ -146,10 +147,10 @@ export function registerApiAccess(app: Hono, opts: ApiListenerOptions): void {
     const raw = body?.port;
     const port = raw === null || raw === '' ? null : parsePort(raw);
     if (raw !== null && raw !== '' && port === null) {
-      return c.json({ error: 'port must be an integer between 1 and 65535, or null to turn the API off.' }, 400);
+      return c.json(codedError('error.apiPortInvalid'), 400);
     }
     if (port !== null && port === opts.webPort) {
-      return c.json({ error: 'The API port must differ from the web port.' }, 400);
+      return c.json(codedError('error.apiPortSame'), 400);
     }
     await setApiPort(port);
     await applyApiListener(app, opts);
