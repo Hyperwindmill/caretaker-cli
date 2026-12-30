@@ -120,6 +120,7 @@
     "ink-select-input": "^6.2.0",
     "ink-text-input": "^6.0.0",
     "isomorphic-git": "^1.44.8",
+    "jsonc-parser": "^3.3.1",
     "mailparser": "^3.15.11",
     "mammoth": "^1.13.0",
     "marked": "^18.1.2",

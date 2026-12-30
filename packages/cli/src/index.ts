@@ -14,6 +14,14 @@ import { runCli } from './cli/index.js';
 // also spawn child processes / network fetches. Skip them for that path.
 const isMcpStdio = process.argv[2] === 'mcp';
 
+// `acp` is JSON-RPC over stdout too, but it runs agents, so it needs the boot
+// work below: whatever that (or a tool) prints goes to stderr instead.
+if (process.argv[2] === 'acp') {
+  console.log = console.error;
+  console.info = console.error;
+  console.debug = console.error;
+}
+
 if (!isMcpStdio) {
   // Fire refresh-on-start in the background — startup must not block on a
   // slow git fetch. The next agent run reads plugins.json fresh so it picks

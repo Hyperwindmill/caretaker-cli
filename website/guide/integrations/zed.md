@@ -1,0 +1,43 @@
+# Use from Zed
+
+`caretaker acp` lets an editor that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) use your caretaker agents in its own agent panel, with their providers, tools, plugins and MCP servers. It was tried with Zed; other ACP editors should work the same way.
+
+::: warning Experimental
+This is a first version. What it does not do yet is listed below.
+:::
+
+## Set it up
+
+Install the [command line version](../introduction/getting-started) and create at least one agent. Then:
+
+```bash
+caretaker config zed
+```
+
+It adds caretaker to Zed's `settings.json` and leaves your other settings and comments as they are. Running it again changes nothing. If you use a custom `CARETAKER_HOME`, run it with that variable set and it is written too. Or by hand:
+
+```json
+{
+  "agent_servers": {
+    "caretaker": { "type": "custom", "command": "caretaker", "args": ["acp"] }
+  }
+}
+```
+
+Open the agent panel and start a new **caretaker** thread. If you wrote the entry by hand and Zed cannot find the command, write its full path (`which caretaker`). If your agents are not in `~/.caretaker`, add `"env": { "CARETAKER_HOME": "/path" }`.
+
+## How it works
+
+- **Agent.** Choose it from the selector next to the send button, before the first message: a conversation belongs to one agent. `"args": ["acp", "--agent", "Reviewer"]` changes the one new threads start with.
+- **Directory.** The agent works in the project open in the editor, not in its own working directory.
+- **Permissions.** Tools set to *Ask* in caretaker ask in the editor, showing the change an edit would make. Tools set to *Allow* run at once. *Always allow* lasts for the conversation, until the editor closes.
+- **Commands.** Typing `/` lists the commands and skills of the agent's plugins.
+- **Conversations.** They are saved with the others: reopen them from Zed, or find them in the web app under the same agent.
+
+Changes made to an agent in caretaker apply from the next message.
+
+## Limits
+
+- The agent reads files from disk, so it does not see changes you have not saved.
+- The MCP servers configured in the editor are not passed on to the agent. Add them [in caretaker](../extending/mcp).
+- Extensions, voice, projects and tasks stay in the web and desktop app. Settings are changed there or in the TUI.
