@@ -7,6 +7,22 @@ import { SecretInput } from './SecretInput.js';
 import { DEFAULT_URLS, kindOf, typeOf, type ProviderKind } from './provider_kind.js';
 import { useTranslation } from 'react-i18next';
 
+const KIND_LABELS = {
+  openai: 'providers.typeOpenai',
+  'openai-responses': 'providers.typeOpenaiApi',
+  anthropic: 'providers.typeAnthropic',
+  gemini: 'providers.typeGemini',
+  grok: 'providers.typeGrok',
+  openrouter: 'providers.typeOpenrouter',
+  'claude-code': 'providers.typeClaude',
+  acp: 'providers.typeAcp',
+} as const satisfies Record<ProviderKind, string>;
+
+const KINDS = Object.keys(KIND_LABELS) as ProviderKind[];
+
+/** Written from the documentation, never used with a real key. */
+const UNTRIED: ProviderKind[] = ['gemini', 'grok', 'openrouter'];
+
 interface ProvidersTabProps {
   config: CaretakerConfig;
   agents: AgentConfig[];
@@ -279,13 +295,11 @@ export function ProvidersTab({
               onChange={(e) => changeKind(e.target.value as ProviderKind)}
               disabled={editingProvider !== null} // Changing an existing provider's type could break agents that reference it
             >
-              <option value="openai">{t('providers.typeOpenai')}</option>
-              <option value="openai-responses">{t('providers.typeOpenaiApi')}</option>
-              <option value="grok">{t('providers.typeGrok')}</option>
-              <option value="gemini">{t('providers.typeGemini')}</option>
-              <option value="anthropic">{t('providers.typeAnthropic')}</option>
-              <option value="claude-code">{t('providers.typeClaude')}</option>
-              <option value="acp">{t('providers.typeAcp')}</option>
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(KIND_LABELS[k])}
+                </option>
+              ))}
             </select>
           </div>
           <div className="form-group">
@@ -389,9 +403,9 @@ export function ProvidersTab({
                   value={endpoint}
                   onChange={(e) => setEndpoint(e.target.value)}
                 />
-                {(kind === 'grok' || kind === 'gemini') && (
+                {UNTRIED.includes(kind) && (
                   <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                    {t(kind === 'grok' ? 'providers.grokHint' : 'providers.geminiHint')}
+                    {t('providers.untriedHint', { name: t(KIND_LABELS[kind]) })}
                   </p>
                 )}
               </div>
@@ -433,13 +447,9 @@ export function ProvidersTab({
                       ? `${t('providers.typeAcp')} — ${prov.command ?? ''} ${(prov.args ?? []).join(' ')}`.trim()
                       : prov.type === 'claude-code'
                         ? `${t('providers.typeClaude')}${prov.command ? ` — ${prov.command}` : ''}`
-                        : prov.type === 'anthropic'
-                          ? `${t('providers.typeAnthropic')} — ${prov.endpoint}`
-                          : prov.type === 'openai-responses'
-                            ? `${t(kindOf(prov) === 'grok' ? 'providers.typeGrok' : 'providers.typeOpenaiApi')} — ${prov.endpoint}`
-                            : kindOf(prov) === 'gemini'
-                              ? `${t('providers.typeGemini')} — ${prov.endpoint}`
-                              : prov.endpoint}
+                        : kindOf(prov) === 'openai'
+                          ? prov.endpoint
+                          : `${t(KIND_LABELS[kindOf(prov)])} — ${prov.endpoint}`}
                   </div>
                   {prov.apiKey && <div className="settings-card__badge">{t('providers.keySet')}</div>}
                 </div>

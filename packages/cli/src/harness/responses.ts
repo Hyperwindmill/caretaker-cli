@@ -2,9 +2,9 @@
 // servers. OpenAI's newest models take function tools only here. Used without
 // server state (`store: false`): the whole conversation goes with each request.
 
-import { createHash } from 'node:crypto';
 import {
   apiToolName,
+  shortHash,
   toolNameFrom,
   type AssistantUsage,
   type ChatMessage,
@@ -36,10 +36,8 @@ const isOpenAiHost = (endpoint: string): boolean => {
   }
 };
 
-const hash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32);
-
 /** The API refuses ids over 64 characters, which other providers can make. */
-const callId = (id: string): string => (id.length > 64 ? `call_${hash(id)}` : id);
+const callId = (id: string): string => (id.length > 64 ? `call_${shortHash(id)}` : id);
 
 const userContent = (content: string | UserContentPart[]): string | Item[] =>
   typeof content === 'string'
@@ -112,8 +110,7 @@ function requestBody(req: WireRequest, endpoint: string): Record<string, unknown
     store: false,
     ...(no?.has('summary') ? {} : { reasoning: { summary: 'auto' } }),
     // Sends the requests of one conversation to the server that has its cache.
-    // Hashed: a session id can name a Telegram chat.
-    ...(req.conversationId ? { prompt_cache_key: hash(req.conversationId) } : {}),
+    ...(req.conversationId ? { prompt_cache_key: shortHash(req.conversationId) } : {}),
     ...(req.tools.length > 0
       ? {
           tools: req.tools.map(({ function: f }) => ({

@@ -9,6 +9,7 @@ import { responsesWire } from './responses.js';
 import {
   buildRequestBody,
   chatCompletionsParser,
+  shortHash,
   type ChatMessage,
   type OpenAiFunctionTool,
   type SseEvent,
@@ -49,11 +50,22 @@ export interface Wire {
   plainText(json: any): string | undefined;
 }
 
+/** OpenRouter's own fields: caching has to be asked for with Claude models (the
+ *  others do it by themselves), and the id keeps a conversation on the server
+ *  that has its cache. */
+function openRouterFields(req: WireRequest, endpoint: string): Record<string, unknown> {
+  if (!/^https?:\/\/openrouter\.ai(:\d+)?(\/|$)/i.test(endpoint.trim())) return {};
+  return {
+    ...(req.conversationId ? { session_id: shortHash(req.conversationId) } : {}),
+    ...(/^~?anthropic\//.test(req.model) ? { cache_control: { type: 'ephemeral' } } : {}),
+  };
+}
+
 const openAiWire: Wire = {
   path: '/chat/completions',
   modelsPath: '/models',
   headers: ({ apiKey }): Record<string, string> => (apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-  body: ({ messages, tools, model }) => buildRequestBody({ messages, tools, model }),
+  body: (req, { endpoint }) => ({ ...buildRequestBody(req), ...openRouterFields(req, endpoint) }),
   parser: () => chatCompletionsParser(),
   thinkTags: true,
   plainBody: ({ model, messages }) => ({ model, stream: false, messages }),

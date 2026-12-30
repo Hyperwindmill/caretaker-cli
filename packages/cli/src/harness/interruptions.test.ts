@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { run, __setFetch, __resetFetch } from './loop.js';
 import { mapMessagesToChat } from './history.js';
+import { wireFor } from './wire.js';
 import { MAX_RETRIES, retryDelay } from './retry.js';
 import type { MessageRecord } from '../session/types.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
@@ -131,6 +132,55 @@ test('Gemini: parallel calls sharing an index are told apart, and signatures go 
     assert.equal('extra_content' in calls[1], false);
     assert.ok(!JSON.stringify(saved).includes('SIG'));
   }
+});
+
+test('OpenRouter: reasoning blocks are joined and go back in order, within the run only', async () => {
+  const piece = (d: object) => delta({ reasoning_details: [d] });
+  const text = (index: number, more: object) => piece({ type: 'reasoning.text', index, id: null, ...more });
+  const openRouter = { ...provider, endpoint: 'https://openrouter.ai/api/v1' };
+  const { bodies, saved } = await runWith(
+    [
+      () =>
+        sse(
+          text(0, { text: 'I ', signature: null }),
+          text(0, { text: 'look' }),
+          text(0, { text: '', signature: 'SIG' }),
+          piece({ type: 'reasoning.encrypted', index: 1, data: 'E1' }),
+          piece({ type: 'reasoning.encrypted', index: 1, data: 'E2' }),
+          text(2, { text: 'again' }),
+          call('{}'),
+          finish('tool_calls'),
+        ),
+      answer,
+    ],
+    openRouter,
+  );
+  assert.deepEqual(bodies[1].messages.find((m: any) => m.tool_calls).reasoning_details, [
+    { type: 'reasoning.text', index: 0, id: null, text: 'I look', signature: 'SIG' },
+    { type: 'reasoning.encrypted', index: 1, data: 'E1' },
+    { type: 'reasoning.encrypted', index: 1, data: 'E2' },
+    { type: 'reasoning.text', index: 2, id: null, text: 'again' },
+  ]);
+  assert.ok(!JSON.stringify(saved).includes('SIG'));
+  assert.equal(bodies[0].session_id, bodies[1].session_id);
+  assert.equal(bodies[0].cache_control, undefined);
+});
+
+test('OpenRouter: Claude models ask for caching; other endpoints get no extra field', () => {
+  const body = (endpoint: string, model: string): any =>
+    wireFor('openai').body({ model, messages: [], tools: [], conversationId: 's' }, { endpoint });
+  assert.deepEqual(body('https://openrouter.ai/api', 'anthropic/x').cache_control, { type: 'ephemeral' });
+  assert.deepEqual(Object.keys(body('http://localhost:11434', 'anthropic/x')).sort(), [
+    'messages',
+    'model',
+    'stream',
+    'stream_options',
+  ]);
+});
+
+test('an error in the middle of the stream fails the run', async () => {
+  const broken = { error: { code: 502, message: 'upstream gone' }, choices: [{ delta: { content: '' }, finish_reason: 'error' }] };
+  await assert.rejects(runWith([() => sse(delta({ content: 'ha' }), broken)]), /p: upstream gone/);
 });
 
 test('a server that repeats id and name in every piece of a call still makes one call', async () => {
