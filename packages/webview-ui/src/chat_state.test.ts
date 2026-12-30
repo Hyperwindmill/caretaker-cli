@@ -69,3 +69,20 @@ test('history items carry the stored time, live items the current one', () => {
   s = chatReducer(s, { kind: 'append-chunk', text: 'a' });
   for (const item of s.items.slice(1)) assert.ok(Date.parse(item.createdAt!) >= before);
 });
+
+test('queued messages: sent ones become one user turn, returned ones wait for the message box', () => {
+  let s = initialChatState;
+  for (const id of ['a', 'b', 'c', 'd']) s = chatReducer(s, { kind: 'queue-add', message: { id, text: id } });
+  s = chatReducer(s, { kind: 'queue-removed', id: 'b' });
+  s = chatReducer(s, { kind: 'append-chunk', text: 'answer' });
+  s = chatReducer(s, { kind: 'done' });
+  s = chatReducer(s, { kind: 'queue-sent', ids: ['a', 'c'] });
+  assert.equal(s.status, 'streaming');
+  assert.deepEqual(s.items.map((i) => (i as { text: string }).text), ['answer', 'a\n\nc']);
+  s = chatReducer(s, { kind: 'queue-returned', ids: ['a', 'd'] });
+  assert.deepEqual(s.returned.map((m) => m.id), ['d']);
+  assert.deepEqual(s.queue, []);
+  // A view that was cleared in the meantime ignores them.
+  const cleared = chatReducer(s, { kind: 'clear' });
+  assert.equal(chatReducer(cleared, { kind: 'queue-sent', ids: ['a'] }), cleared);
+});

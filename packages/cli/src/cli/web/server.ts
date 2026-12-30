@@ -56,13 +56,11 @@ import {
   deleteSession,
   computeContextUsage,
   createSession,
-  userMessage,
   appendMessage,
   saveAttachment,
   attachmentsDir,
   type MessageRecord,
   type SessionMetaRecord,
-  type ToolAttachmentRecord,
 } from '../../session/index.js';
 import { updateSessionPluginChoices } from '../../session/store.js';
 
@@ -122,7 +120,19 @@ export interface ChatCallbacks {
   onError: (message: string) => void;
   onDone: () => void;
   onSessionCreated?: (sessionId: string) => void;
+  /** Queued messages went to the model, merged into one user turn. */
+  onQueueSent?: (ids: string[]) => void;
+  /** Queued messages that will not be sent: the turn failed. */
+  onQueueReturned?: (ids: string[]) => void;
 }
+
+/** One message from the view, with what applies to a run it starts. */
+interface TurnInput extends harness.ChatInput {
+  voice?: boolean;
+  plugins?: { choices?: Record<string, string>; instructions?: PageInstructions[] };
+}
+
+const idsOf = (batch: TurnInput[]): string[] => batch.flatMap((i) => i.id ?? []);
 
 export class WebSessionController {
   private metaRecord: SessionMetaRecord | null = null;
@@ -130,6 +140,7 @@ export class WebSessionController {
   private inflight: AbortController | null = null;
   private readonly confirmGate: harness.ConfirmGateState;
   private readonly sessionId?: string;
+  private readonly queue: harness.MessageQueue<TurnInput>;
 
   constructor(
     private readonly opts: {
@@ -142,6 +153,7 @@ export class WebSessionController {
   ) {
     this.confirmGate = new harness.ConfirmGateState(opts.provider.type, opts.agent.confirmTools);
     this.sessionId = opts.sessionId;
+    this.queue = new harness.MessageQueue(opts.provider);
   }
 
   get isRunning(): boolean {
@@ -152,112 +164,133 @@ export class WebSessionController {
     return computeContextUsage(this.history, this.opts.agent.model);
   }
 
+  /** Run a turn. While one is running, a message with a `queueId` waits for
+   *  it: it joins the run at its next step, or starts another as soon as it ends. */
   async start(
     prompt: string,
     cb: ChatCallbacks,
-    rawAttachments?: Array<{ name: string; mime: string; base64: string }>,
-    voiceConversation?: boolean,
-    plugins: { choices?: Record<string, string>; instructions?: PageInstructions[] } = {},
+    attachments?: Array<{ name: string; mime: string; base64: string }>,
+    voice?: boolean,
+    plugins: TurnInput['plugins'] = {},
+    queueId?: string,
   ): Promise<void> {
+    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins };
     if (this.inflight) {
-      cb.onError('A turn is already in progress.');
+      if (queueId) this.queue.add(input);
+      else cb.onError('A turn is already in progress.');
       return;
     }
-    const ac = new AbortController();
-    this.inflight = ac;
 
+    let batch = [input];
     try {
-      const expanded = await harness.expandSlashInput(prompt, this.opts.agent, this.opts.provider);
-
-      if (!this.metaRecord) {
-        if (this.sessionId) {
-          const sessionData = await readSession(this.opts.agent.id, this.sessionId);
-          this.metaRecord = sessionData.meta;
-          this.history = sessionData.messages;
-        } else {
-          const title = prompt.length > 50 ? `${prompt.slice(0, 50)}…` : prompt;
-          const metaRec = await createSession({
-            agentId: this.opts.agent.id,
-            title,
-            pluginChoices: plugins.choices,
-          });
-          this.metaRecord = metaRec;
-          cb.onSessionCreated?.(metaRec.id);
-          this.history = [];
+      while (batch.length > 0) {
+        const ac = new AbortController();
+        this.inflight = ac;
+        try {
+          await this.runTurn(batch, ac.signal, cb);
+        } catch (err) {
+          // What was queued after a Stop is still to be sent.
+          if (!ac.signal.aborted || this.queue.size === 0) throw err;
         }
-      } else {
-        // Re-read the latest session_meta every turn: `set_workspace` may have
-        // appended a workspace override during the previous turn.
-        this.metaRecord = (await readSession(this.opts.agent.id, this.metaRecord.id)).meta;
+        batch = this.queue.take(false);
       }
-
-      const meta = this.metaRecord!;
-      const scope = sessionRunScope(meta, this.opts.workingDir);
-
-      const attachmentRecords: ToolAttachmentRecord[] = [];
-      if (rawAttachments && rawAttachments.length > 0) {
-        for (const att of rawAttachments) {
-          const buf = Buffer.from(att.base64, 'base64');
-          const ext = path.extname(att.name) || '';
-          const id = await saveAttachment(meta.id, buf, ext);
-          attachmentRecords.push({ mime: att.mime, id, name: att.name });
-        }
-      }
-
-      const userMsg = userMessage(prompt, {
-        attachments: attachmentRecords.length > 0 ? attachmentRecords : undefined,
-        expanded: expanded ?? undefined,
-      });
-      await appendMessage(meta, userMsg);
-      const priorHistory = [...this.history];
-      this.history.push(userMsg);
-
-      const fromPlugins = await pluginTurnExtras(this.opts.agent, this.opts.provider.type, meta.id);
-      await harness.run(
-        {
-          agent: this.opts.agent,
-          provider: this.opts.provider,
-          tools: [...this.opts.tools, ...fromPlugins.tools],
-          claudeCode: fromPlugins.claudeCode,
-          acp: fromPlugins.acp,
-          pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
-          prompt: expanded ?? prompt,
-          typedPrompt: prompt,
-          history: priorHistory,
-          signal: ac.signal,
-          workingDir: scope.workingDir,
-          memoryProjectId: scope.memoryProjectId,
-          sessionId: meta.id,
-          promptAttachments: attachmentRecords.length > 0 ? attachmentRecords : undefined,
-          voiceConversation,
-        },
-        {
-          onChunk: cb.onChunk,
-          onThinking: cb.onThinking,
-          onToolCall: cb.onToolCall,
-          onToolResult: cb.onToolResult,
-          confirmTool: async (id, name, args) => {
-            if (!this.confirmGate.needsAsk(name) || fromPlugins.approved.has(name)) return 'once';
-            const decision = await cb.askConfirm(id, name, args);
-            this.confirmGate.remember(name, decision);
-            return decision;
-          },
-          onMessage: async (msg) => {
-            await appendMessage(meta, msg);
-            this.history.push(msg);
-          },
-        },
-      );
       cb.onDone();
     } catch (err) {
       cb.onError(err instanceof Error ? err.message : String(err));
+      // A batch that did reach the model is no longer in the view's queue.
+      const returned = idsOf([...batch, ...this.queue.drain()]);
+      if (returned.length > 0) cb.onQueueReturned?.(returned);
     } finally {
       this.inflight = null;
     }
   }
 
-  abort(): void {
+  private async runTurn(batch: TurnInput[], signal: AbortSignal, cb: ChatCallbacks): Promise<void> {
+    const { voice, plugins = {} } = batch[batch.length - 1];
+    if (!this.metaRecord) {
+      if (this.sessionId) {
+        const sessionData = await readSession(this.opts.agent.id, this.sessionId);
+        this.metaRecord = sessionData.meta;
+        this.history = sessionData.messages;
+      } else {
+        const prompt = batch[0].text;
+        const title = prompt.length > 50 ? `${prompt.slice(0, 50)}…` : prompt;
+        const metaRec = await createSession({
+          agentId: this.opts.agent.id,
+          title,
+          pluginChoices: plugins.choices,
+        });
+        this.metaRecord = metaRec;
+        cb.onSessionCreated?.(metaRec.id);
+        this.history = [];
+      }
+    } else {
+      // Re-read the latest session_meta every turn: `set_workspace` may have
+      // appended a workspace override during the previous turn.
+      this.metaRecord = (await readSession(this.opts.agent.id, this.metaRecord.id)).meta;
+    }
+
+    const meta = this.metaRecord!;
+    const scope = sessionRunScope(meta, this.opts.workingDir);
+
+    const prepare = (inputs: TurnInput[]) =>
+      harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
+    const userMsg = await prepare(batch);
+    const sent = idsOf(batch);
+    if (sent.length > 0) cb.onQueueSent?.(sent);
+    await appendMessage(meta, userMsg);
+    const priorHistory = [...this.history];
+    this.history.push(userMsg);
+
+    const fromPlugins = await pluginTurnExtras(this.opts.agent, this.opts.provider.type, meta.id);
+    await harness.run(
+      {
+        agent: this.opts.agent,
+        provider: this.opts.provider,
+        tools: [...this.opts.tools, ...fromPlugins.tools],
+        claudeCode: fromPlugins.claudeCode,
+        acp: fromPlugins.acp,
+        pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
+        prompt: userMsg.expanded ?? userMsg.content,
+        typedPrompt: userMsg.content,
+        history: priorHistory,
+        signal,
+        workingDir: scope.workingDir,
+        memoryProjectId: scope.memoryProjectId,
+        sessionId: meta.id,
+        promptAttachments: userMsg.attachments,
+        voiceConversation: voice,
+        takeQueued: harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b))),
+      },
+      {
+        onChunk: cb.onChunk,
+        onThinking: cb.onThinking,
+        onToolCall: cb.onToolCall,
+        onToolResult: cb.onToolResult,
+        confirmTool: async (id, name, args) => {
+          if (!this.confirmGate.needsAsk(name) || fromPlugins.approved.has(name)) return 'once';
+          const decision = await cb.askConfirm(id, name, args);
+          this.confirmGate.remember(name, decision);
+          return decision;
+        },
+        onMessage: async (msg) => {
+          await appendMessage(meta, msg);
+          this.history.push(msg);
+        },
+      },
+    );
+  }
+
+  /** Take a queued message back. False when it has already been sent. */
+  unqueue(id: string): boolean {
+    return this.queue.remove(id);
+  }
+
+  /** Stop the run. Returns the ids of the queued messages, which are not sent. */
+  abort(): string[] {
+    const returned = idsOf(this.queue.drain());
     this.inflight?.abort();
+    return returned;
   }
 }
 
@@ -1368,6 +1401,8 @@ export async function startServer(
                     post({ type: 'contextUsage', usage });
                   }
                 },
+                onQueueSent: (ids) => post({ type: 'queueSent', ids }),
+                onQueueReturned: (ids) => post({ type: 'queueReturned', ids }),
                 onSessionCreated: (sessionId: string) => {
                   currentSessionId = sessionId;
                   void loadSessionsAndSend(currentAgent!.id);
@@ -1376,12 +1411,16 @@ export async function startServer(
               msg.attachments,
               msg.voice,
               { choices: pluginChoices, instructions: msg.pluginInstructions },
+              msg.queueId,
             );
             return;
           }
           case 'abort':
             resolveAllPending('reject');
-            controller?.abort();
+            post({ type: 'queueReturned', ids: controller?.abort() ?? [] });
+            return;
+          case 'unqueue':
+            if (controller?.unqueue(msg.id)) post({ type: 'queueRemoved', id: msg.id });
             return;
           case 'permission_response': {
             const resolve = pendingConfirms.get(msg.id);
@@ -1422,6 +1461,7 @@ export async function startServer(
               if (currentAgent) {
                 await deleteSession(currentAgent.id, msg.sessionId);
                 if (currentSessionId === msg.sessionId) {
+                  controller?.abort();
                   currentSessionId = null;
                   controller = null;
                   post({ type: 'contextUsage', usage: null });

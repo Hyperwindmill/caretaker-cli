@@ -166,6 +166,12 @@ export type HostToView =
   | { type: 'permission_request'; id: string; toolName: string; args: unknown }
   | { type: 'done' }
   | { type: 'error'; message: string }
+  /** Queued messages went to the model together, as one user turn. */
+  | { type: 'queueSent'; ids: string[] }
+  /** Queued messages that will not be sent (Stop, or the turn failed). */
+  | { type: 'queueReturned'; ids: string[] }
+  /** Answer to `unqueue`; none when the message had already been sent. */
+  | { type: 'queueRemoved'; id: string }
   | { type: 'contextUsage'; usage: ContextUsage | null }
   | {
       type: 'settingsDataLoaded';
@@ -211,8 +217,10 @@ export type HostToView =
 
 
 export type ViewToHost =
-  | { type: 'start'; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[] }
+  /** `queueId`: sent while a turn is running; it waits, unless that turn is over. */
+  | { type: 'start'; queueId?: string; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[] }
   | { type: 'abort' }
+  | { type: 'unqueue'; id: string }
   | { type: 'permission_response'; id: string; decision: ConfirmDecision }
   | { type: 'selectAgent'; agentId: string }
   | { type: 'selectSession'; sessionId: string }
@@ -277,6 +285,7 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       if (value.voice === true) {
         res.voice = true;
       }
+      if (typeof value.queueId === 'string') res.queueId = value.queueId;
       if ('pluginInstructions' in value) {
         const given = value.pluginInstructions;
         if (!Array.isArray(given) || !given.every((g) => isRecord(g) && typeof g.page === 'string' && typeof g.text === 'string')) return null;
@@ -286,6 +295,8 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
     }
     case 'abort':
       return { type };
+    case 'unqueue':
+      return typeof value.id === 'string' ? { type, id: value.id } : null;
     case 'permission_response': {
       const { id, decision } = value;
       if (typeof id !== 'string') return null;

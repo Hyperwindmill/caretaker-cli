@@ -5,6 +5,8 @@
 
 export { run } from './loop.js';
 export { ConfirmGateState } from './confirm_gate.js';
+export { MessageQueue, chatInputRecord, queuedTaker } from './message_queue.js';
+export type { ChatInput } from './message_queue.js';
 export { refreshAgentRuntime } from './agent_refresh.js';
 export type { AgentRefresh } from './agent_refresh.js';
 export type { RunOptions, RunCallbacks, RunResult, ConfirmDecision } from './loop.js';

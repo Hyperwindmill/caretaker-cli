@@ -537,3 +537,72 @@ test('abort triggers AbortController.abort on the in-flight run', async () => {
 
   assert.equal(signal?.aborted, true);
 });
+
+/** A run that lasts until `finish` is called, and never asks for the queue. */
+function heldRun() {
+  const prompts: string[] = [];
+  const finish: Array<(err?: Error) => void> = [];
+  const run: ChatDeps['run'] = (opts) => {
+    prompts.push(opts.prompt);
+    return new Promise((resolve, reject) => {
+      const end = (stop: 'done' | 'aborted') => resolve({ text: '', toolCalls: 0, usage: { input: 0, output: 0 }, stop });
+      opts.signal?.addEventListener('abort', () => end('aborted'));
+      finish.push((err) => (err ? reject(err) : end('done')));
+    });
+  };
+  return { prompts, finish, run };
+}
+const tick = () => new Promise((r) => setTimeout(r, 20));
+
+function queueSetup() {
+  const held = heldRun();
+  const { deps, appendCalls } = makeDeps({ run: held.run });
+  const ctl = new ChatSessionController({ agent: fakeAgent, provider: fakeProvider, tools: [], workingDir: '/tmp', deps });
+  const { cb, events } = makeCallbacks({
+    onQueueSent: (ids) => events.push(`sent:${ids}`),
+    onQueueReturned: (ids) => events.push(`returned:${ids}`),
+  });
+  return { ...held, ctl, cb, events, appendCalls };
+}
+
+test('queued messages follow the turn together, without the ones taken back', async () => {
+  const { ctl, cb, events, prompts, finish, appendCalls } = queueSetup();
+  const turn = ctl.start('first', cb);
+  await tick();
+  for (const id of ['a', 'b', 'c']) await ctl.start(`msg ${id}`, cb, undefined, id);
+  assert.equal(ctl.unqueue('b'), true);
+  finish[0]();
+  await tick();
+  assert.equal(ctl.unqueue('a'), false);
+  assert.deepEqual(prompts, ['first', 'msg a\n\nmsg c']);
+  finish[1]();
+  await turn;
+  assert.deepEqual(events, ['sent:a,c', 'done']);
+  assert.deepEqual(appendCalls.map((c) => c.msg.content), ['first', 'msg a\n\nmsg c']);
+});
+
+test('Stop returns what is queued; what is queued after it is still sent', async () => {
+  const { ctl, cb, events, prompts, finish } = queueSetup();
+  const turn = ctl.start('first', cb);
+  await tick();
+  await ctl.start('msg a', cb, undefined, 'a');
+  assert.deepEqual(ctl.abort(), ['a']);
+  await ctl.start('msg b', cb, undefined, 'b');
+  await tick();
+  finish[1]();
+  await turn;
+  assert.deepEqual(prompts, ['first', 'msg b']);
+  assert.deepEqual(events, ['sent:b', 'done']);
+});
+
+test('a failed turn returns the queue instead of sending it', async () => {
+  const { ctl, cb, events, prompts, finish } = queueSetup();
+  const turn = ctl.start('first', cb);
+  await tick();
+  await ctl.start('msg a', cb, undefined, 'a');
+  finish[0](new Error('boom'));
+  await turn;
+  assert.deepEqual(prompts, ['first']);
+  assert.deepEqual(events, ['error:boom', 'returned:a']);
+  assert.equal(ctl.isRunning, false);
+});

@@ -3583,6 +3583,49 @@ button.tool-policy__group--server:hover {
   pointer-events: none !important;
 }
 
+/* Messages waiting for the agent's next step. */
+.composer__queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.composer__queued {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 1px dashed var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border-radius: var(--radius-sm);
+}
+
+.composer__queued-tag {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.composer__queued-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer__queued-files {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.65;
+}
+
 .composer__attachments {
   display: flex;
   flex-wrap: wrap;

@@ -1,9 +1,12 @@
-import { useState, useRef, useEffect, type KeyboardEvent, type ClipboardEvent, type DragEvent } from 'react';
+import { useState, useRef, useEffect, type Dispatch, type SetStateAction, type KeyboardEvent, type ClipboardEvent, type DragEvent } from 'react';
 import type { SlashEntry } from 'caretaker-types';
 import type { ContextUsage } from './bridge.js';
+import type { QueuedMessage } from './chat_state.js';
 import { DocIcon, CloseIcon, AttachIcon, MicIcon } from './icons.js';
 import { shouldFocusComposer } from './composer_utils.js';
 import { filterSlashEntries, slashQuery } from './slash_menu.js';
+
+export type ComposerAttachment = { name: string; mime: string; base64: string };
 
 export interface ComposerProps {
   disabled: boolean;
@@ -29,6 +32,12 @@ export interface ComposerProps {
   focusToken?: number;
   /** Commands and skills offered when the text starts with `/`. */
   slashEntries?: SlashEntry[];
+  /** Files next to the text, when the caller holds them (as with `value`). */
+  attachments?: ComposerAttachment[];
+  onAttachmentsChange?: Dispatch<SetStateAction<ComposerAttachment[]>>;
+  /** Messages waiting for the agent, each with a way to take it back. */
+  queued?: QueuedMessage[];
+  onUnqueue?: (id: string) => void;
 }
 
 export function Composer({
@@ -43,6 +52,10 @@ export function Composer({
   allowAttachments = true,
   focusToken,
   slashEntries = [],
+  attachments: propAttachments,
+  onAttachmentsChange,
+  queued = [],
+  onUnqueue,
 }: ComposerProps) {
   const [internalValue, setInternalValue] = useState('');
   const value = propValue !== undefined ? propValue : internalValue;
@@ -58,7 +71,9 @@ export function Composer({
     }
   };
 
-  const [attachments, setAttachments] = useState<Array<{ name: string; mime: string; base64: string }>>([]);
+  const [ownAttachments, setOwnAttachments] = useState<ComposerAttachment[]>([]);
+  const attachments = propAttachments ?? ownAttachments;
+  const setAttachments = onAttachmentsChange ?? setOwnAttachments;
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
@@ -101,10 +116,13 @@ export function Composer({
     inputRef.current?.focus();
   };
 
+  const hasContent = value.trim().length > 0 || attachments.length > 0;
+
   const send = (): void => {
     onSend(value, attachments.length > 0 ? attachments : undefined);
     setValue('');
     setAttachments([]);
+    inputRef.current?.focus();
   };
 
   const removeAttachment = (idx: number): void => {
@@ -208,6 +226,32 @@ export function Composer({
       <div className="composer__dropzone-overlay">
         Drop files or images here...
       </div>
+      {queued.length > 0 && (
+        <ul className="composer__queue" aria-label="Queued messages">
+          {queued.map((m) => (
+            <li key={m.id} className="composer__queued">
+              <span className="composer__queued-tag">Queued</span>
+              <span className="composer__queued-text" title={m.text}>
+                {m.text || m.attachments?.map((a) => a.name).join(', ')}
+              </span>
+              {m.text && m.attachments && m.attachments.length > 0 && (
+                <span className="composer__queued-files" title={m.attachments.map((a) => a.name).join(', ')}>
+                  <AttachIcon size={12} /> {m.attachments.length}
+                </span>
+              )}
+              <button
+                type="button"
+                className="composer__attachment-remove"
+                title="Remove from the queue"
+                aria-label="Remove from the queue"
+                onClick={() => onUnqueue?.(m.id)}
+              >
+                <CloseIcon size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {attachments.length > 0 && (
         <div className="composer__attachments">
           {attachments.map((att, i) => (
@@ -364,17 +408,19 @@ export function Composer({
             </>
           )}
         </div>
-        {canAbort ? (
+        {canAbort && (
           <button className="composer__send composer__send--danger" onClick={onAbort}>
             Stop
           </button>
-        ) : (
-          <button 
-            className="composer__send" 
-            disabled={disabled || (!value.trim() && attachments.length === 0)} 
+        )}
+        {(!canAbort || hasContent) && (
+          <button
+            className="composer__send"
+            disabled={disabled || !hasContent}
+            title={canAbort ? 'Sent at the next step of the agent' : undefined}
             onClick={send}
           >
-            Send
+            {canAbort ? 'Queue' : 'Send'}
           </button>
         )}
       </div>

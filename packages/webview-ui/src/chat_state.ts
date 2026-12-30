@@ -58,6 +58,13 @@ export interface PendingConfirm {
   args: unknown;
 }
 
+/** A message typed while the agent works, not sent yet. */
+export interface QueuedMessage {
+  id: string;
+  text: string;
+  attachments?: Array<{ name: string; mime: string; base64: string }>;
+}
+
 type Status = 'idle' | 'streaming' | 'error';
 
 export interface State {
@@ -66,9 +73,17 @@ export interface State {
   errorText: string | null;
   pendingConfirms: PendingConfirm[];
   contextUsage: ContextUsage | null;
+  queue: QueuedMessage[];
+  /** Queued messages that were not sent, on their way back to the message box. */
+  returned: QueuedMessage[];
 }
 
 export type Action =
+  | { kind: 'queue-add'; message: QueuedMessage }
+  | { kind: 'queue-sent'; ids: string[] }
+  | { kind: 'queue-removed'; id: string }
+  | { kind: 'queue-returned'; ids: string[] }
+  | { kind: 'returned-taken' }
   | { kind: 'send-user'; text: string; attachments?: ToolAttachmentRecord[] }
   | { kind: 'append-chunk'; text: string }
   | { kind: 'append-thinking'; text: string }
@@ -81,6 +96,9 @@ export type Action =
   | { kind: 'error'; text: string }
   | { kind: 'load-history'; messages: ChatMessage[]; streaming?: boolean }
   | { kind: 'context-usage'; usage: ContextUsage | null };
+
+export const localAttachments = (attachments: QueuedMessage['attachments'] = []): ToolAttachmentRecord[] =>
+  attachments.map(({ name, mime, base64 }) => ({ mime, id: name, name, base64 }));
 
 function closeStreamingAssistant(items: ChatItem[]): ChatItem[] {
   const last = items[items.length - 1];
@@ -171,6 +189,42 @@ export function chatReducer(state: State, action: Action): State {
         items: [...state.items, { kind: 'user', text: action.text, attachments: action.attachments, createdAt: now() }],
       };
 
+    case 'queue-add':
+      return { ...state, queue: [...state.queue, action.message] };
+
+    case 'queue-sent': {
+      const sent = state.queue.filter((m) => action.ids.includes(m.id));
+      if (sent.length === 0) return state;
+      const attachments = sent.flatMap((m) => localAttachments(m.attachments));
+      return {
+        ...state,
+        // The turn it was queued behind may be over by the time it is sent.
+        status: 'streaming',
+        errorText: null,
+        queue: state.queue.filter((m) => !action.ids.includes(m.id)),
+        items: [
+          ...closeStreamingAssistant(state.items),
+          { kind: 'user', text: sent.map((m) => m.text).filter(Boolean).join('\n\n'), attachments, createdAt: now() },
+        ],
+      };
+    }
+
+    case 'queue-removed':
+      return { ...state, queue: state.queue.filter((m) => m.id !== action.id) };
+
+    case 'queue-returned': {
+      const back = state.queue.filter((m) => action.ids.includes(m.id));
+      if (back.length === 0) return state;
+      return {
+        ...state,
+        queue: state.queue.filter((m) => !action.ids.includes(m.id)),
+        returned: [...state.returned, ...back],
+      };
+    }
+
+    case 'returned-taken':
+      return { ...state, returned: [] };
+
     case 'append-chunk': {
       const last = state.items[state.items.length - 1];
       if (last && last.kind === 'assistant' && last.streaming) {
@@ -256,6 +310,8 @@ export function chatReducer(state: State, action: Action): State {
         errorText: null,
         pendingConfirms: [],
         contextUsage: null,
+        queue: [],
+        returned: [],
       };
 
     case 'error':
@@ -293,4 +349,6 @@ export const initialChatState: State = {
   errorText: null,
   pendingConfirms: [],
   contextUsage: null,
+  queue: [],
+  returned: [],
 };

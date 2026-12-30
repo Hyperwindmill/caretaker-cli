@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run, __setFetch, __resetFetch } from './loop.js';
+import { userMessage } from '../session/store.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 
 const agent: AgentConfig = {
@@ -348,6 +349,62 @@ test('loop: without voiceConversation the system prompt has no voice-conversatio
       !sys.includes('Write for the ear'),
       'system prompt must NOT include the voice-conversation prelude text when the flag is absent',
     );
+  } finally {
+    __resetFetch();
+  }
+});
+
+/** Answers `turns` in order and records the messages of each request. */
+function scriptedProvider(turns: string[][]) {
+  const requests: any[][] = [];
+  __setFetch(async (_url, init) => {
+    requests.push(JSON.parse(String(init.body)).messages);
+    return sseResponse(turns[requests.length - 1]);
+  });
+  return requests;
+}
+const queuedOnce = (text: string) => {
+  let left: string | null = text;
+  return async () => {
+    const t = left;
+    left = null;
+    return t === null ? null : userMessage(t);
+  };
+};
+
+test('loop: a queued message goes with the tool results, before the next answer', async () => {
+  const requests = scriptedProvider([TOOL_CALL_TURN, FINAL_TURN]);
+  try {
+    const seen: string[] = [];
+    await run(
+      { agent, provider, tools: [makeFakeTool()], prompt: 'go', takeQueued: queuedOnce('and this') },
+      { onMessage: (m) => void seen.push(m.role) },
+    );
+    assert.deepEqual(requests[1].slice(-2).map((m) => [m.role, m.content]), [['tool', 'executed'], ['user', 'and this']]);
+    assert.deepEqual(seen, ['assistant', 'tool', 'user', 'assistant']);
+  } finally {
+    __resetFetch();
+  }
+});
+
+test('loop: a message queued during the last answer keeps the run going', async () => {
+  const requests = scriptedProvider([SINGLE_TURN_TEXT, FINAL_TURN]);
+  try {
+    const result = await run({ agent, provider, tools: [], prompt: 'go', takeQueued: queuedOnce('and this') });
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[1].slice(-2).map((m) => m.role), ['assistant', 'user']);
+    assert.equal(result.stop, 'done');
+  } finally {
+    __resetFetch();
+  }
+});
+
+test('loop: at the turn cap the queue is left alone', async () => {
+  scriptedProvider([SINGLE_TURN_TEXT]);
+  try {
+    let asked = 0;
+    await run({ agent: { ...agent, maxTurns: 1 }, provider, tools: [], prompt: 'go', takeQueued: async () => (asked++, null) });
+    assert.equal(asked, 0);
   } finally {
     __resetFetch();
   }

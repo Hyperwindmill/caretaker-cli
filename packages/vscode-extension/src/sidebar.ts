@@ -341,11 +341,14 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         void this.initializeView(webview);
         return;
       case 'start':
-        await this.handleStart(webview, msg.prompt, msg.attachments);
+        await this.handleStart(webview, msg.prompt, msg.attachments, msg.queueId);
         return;
       case 'abort':
         this.resolveAllPending('reject');
-        this.controller?.abort();
+        this.post(webview, { type: 'queueReturned', ids: this.controller?.abort() ?? [] });
+        return;
+      case 'unqueue':
+        if (this.controller?.unqueue(msg.id)) this.post(webview, { type: 'queueRemoved', id: msg.id });
         return;
       case 'permission_response': {
         const resolve = this.pendingConfirms.get(msg.id);
@@ -384,6 +387,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           if (this.currentAgent) {
             await deleteSession(this.currentAgent.id, msg.sessionId);
             if (this.currentSessionId === msg.sessionId) {
+              this.controller?.abort();
               this.currentSessionId = null;
               this.controller = null;
               this.post(webview, { type: 'contextUsage', usage: null });
@@ -608,6 +612,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     webview: vscode.Webview,
     prompt: string,
     attachments?: Array<{ name: string; mime: string; base64: string }>,
+    queueId?: string,
   ): Promise<void> {
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceFolder) {
@@ -664,12 +669,15 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
             this.post(webview, { type: 'contextUsage', usage });
           }
         },
+        onQueueSent: (ids) => this.post(webview, { type: 'queueSent', ids }),
+        onQueueReturned: (ids) => this.post(webview, { type: 'queueReturned', ids }),
         onSessionCreated: (sessionId: string) => {
           this.currentSessionId = sessionId;
           void this.loadSessionsAndSend(webview, this.currentAgent!.id);
         },
       },
       attachments,
+      queueId,
     );
   }
 

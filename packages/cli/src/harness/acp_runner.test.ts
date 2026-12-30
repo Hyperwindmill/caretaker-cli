@@ -422,3 +422,79 @@ test('isAcpCommand: a known name, or any /name while the list is unknown; never 
   assert.equal(isAcpCommand('/other', null), true);
   for (const text of ['/home/me look', 'hi /other', '/', '/ x']) assert.equal(isAcpCommand(text, null), false, text);
 });
+
+/** An agent that calls one tool, and steers as `outcome` says. */
+function useSteerableAgent(outcome: 'injected' | 'promptRequired' | 'unsupported') {
+  const prompts: string[] = [];
+  const steered: string[] = [];
+  const lastText = (p: any) => p.prompt[p.prompt.length - 1].text as string;
+  const app = acpAgent({ name: 'fake' })
+    .onRequest('initialize', () => ({
+      protocolVersion: PROTOCOL_VERSION,
+      agentCapabilities: {},
+      ...(outcome === 'unsupported' ? {} : { _meta: { steering: { supported: true } } }),
+    }))
+    .onRequest('session/new', () => ({ sessionId: 'acp-1' }))
+    .onRequest('_session/steering', (p: unknown) => p as any, (ctx: any) => {
+      steered.push(lastText(ctx.params));
+      return { outcome };
+    })
+    .onRequest('session/prompt', async (ctx: any) => {
+      prompts.push(lastText(ctx.params));
+      const send = (update: Record<string, unknown>) =>
+        ctx.client.notify('session/update', { sessionId: 'acp-1', update });
+      if (prompts.length === 1) {
+        await send({ sessionUpdate: 'tool_call', toolCallId: 'tc1', title: 'Read', kind: 'read', rawInput: {} });
+        await new Promise((r) => setTimeout(r, 30));
+        await send({ sessionUpdate: 'tool_call_update', toolCallId: 'tc1', status: 'completed', content: [] });
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      await send({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `answer ${prompts.length}` } });
+      return { stopReason: 'end_turn' };
+    });
+  __setConnector((_p, clientApp) => {
+    const conn = clientApp.connect(app);
+    return { conn, kill: () => conn.close() };
+  });
+  return { prompts, steered };
+}
+
+async function runWithQueued(text: string) {
+  let left: string | null = text;
+  const records: string[] = [];
+  const res = await runAcp(
+    {
+      agent: agentCfg, provider, tools: [], prompt: 'go',
+      takeQueued: async () => {
+        const t = left;
+        left = null;
+        return t === null ? null : userMessage(t);
+      },
+    },
+    { onMessage: (m) => void records.push(m.role === 'tool' ? 'tool' : `${m.role}:${m.content}`) },
+  );
+  return { res, records, left };
+}
+
+test('a queued message is steered into the running turn and persisted after the tool result', async () => {
+  const agent = useSteerableAgent('injected');
+  const { res, records } = await runWithQueued('and this');
+  assert.deepEqual(agent.steered, ['and this']);
+  assert.equal(agent.prompts.length, 1);
+  assert.deepEqual(records, ['assistant:', 'tool', 'user:and this', 'assistant:answer 1']);
+  assert.equal(res.stop, 'done');
+});
+
+test('a message the agent was too late to take becomes the next prompt', async () => {
+  const agent = useSteerableAgent('promptRequired');
+  const { records } = await runWithQueued('and this');
+  assert.equal(agent.prompts.length, 2);
+  assert.equal(agent.prompts[1], 'and this');
+  assert.deepEqual(records, ['assistant:answer 1', 'tool', 'user:and this', 'assistant:answer 2']);
+});
+
+test('an agent that does not advertise steering leaves the queue alone', async () => {
+  useSteerableAgent('unsupported');
+  const { left } = await runWithQueued('and this');
+  assert.equal(left, 'and this');
+});
