@@ -47,6 +47,7 @@ Every judgement is one more request to the model, and the agent waits for it.
 Without a supervisor, a task runs its *Ask* tools on its own. Turn it on **in autonomous tasks**, for every agent or for one, and those calls are judged in every cycle: planning, development and review, sub-agents included.
 
 - **What counts as your permission**: the task's title and objective, the messages you write in the task, and your rules. Plans and notes written by agents do not count.
+- **A git commit is always fine**, with the `git add` that prepares it, even if nobody asked for it: the work is on the task's own branch. In a longer command the rest is judged as usual, a push first of all.
 - **The doubt is a no.** What it does not approve does not run, and neither does a call it could not judge (no answer, an answer that cannot be read, a provider that fails). The agent gets the reason and goes on without that call, or blocks the task and asks you.
 - **You see what was refused.** A cycle with refusals leaves the list in the task, with the reasons. To allow something, write it there in a message: the supervisor reads it from the next cycle.
 - **It cannot go round in circles.** After 3 refusals in a row, or 10 in one cycle, the cycle ends and the task is blocked. Allow what is needed, then unblock it.

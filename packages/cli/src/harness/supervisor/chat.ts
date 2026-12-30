@@ -7,7 +7,7 @@ import type { AgentConfig, CaretakerConfig, ProviderConfig, SupervisedCall } fro
 import type { MessageRecord } from '../../session/index.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
 import { noteVerdict, readiness, warmUp, type Readiness } from './standby.js';
-import { asJudge, supervise, type Entry, type NoVerdict, type PastCall, type Verdict } from './supervisor.js';
+import { asJudge, supervise, TASK_RULES, type Entry, type NoVerdict, type PastCall, type Verdict } from './supervisor.js';
 
 /** `unavailable`: no model can judge. `no-args`: an external agent did not say what it wants to do. */
 export type SupervisorFailure = NoVerdict | 'unavailable' | 'no-args';
@@ -174,7 +174,7 @@ export async function review(p: {
         call: p.call,
         workingDir: p.workingDir,
         agentInstructions: agent.systemPrompt,
-        userRules: config.supervisor?.rules,
+        userRules: [p.where === 'tasks' && TASK_RULES, config.supervisor?.rules].filter(Boolean).join('\n\n'),
         signal: p.signal,
       });
       const { failed, detail } = ruling;

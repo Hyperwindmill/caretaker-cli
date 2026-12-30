@@ -84,6 +84,7 @@ test('heartbeat: judged on the prompt of the service; a refusal is in the log wi
   assert.ok(existsSync(join(home, 'good')));
   assert.ok(!existsSync(join(home, 'bad')));
   assert.match(said(seen.judge[0]), /^#0 USER "SERVICE PROMPT"$/);
+  assert.doesNotMatch(seen.judge[0], /git commit/, 'the rule of tasks only');
   assert.match(seen.agent[2].at(-1).content, /^Error: Not run: refused by the supervisor.*nobody asked for it/);
   assert.equal(run.status, 'success');
   assert.ok(run.messages.some((m: any) => m.supervised?.[0].reason === 'part of the work'));
