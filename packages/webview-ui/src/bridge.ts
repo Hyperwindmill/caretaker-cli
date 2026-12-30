@@ -369,7 +369,9 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       return typeof value.endpoint === 'string'
         ? {
             type,
-            ...(value.providerType === 'anthropic' ? { providerType: 'anthropic' } : {}),
+            ...(value.providerType === 'anthropic' || value.providerType === 'openai-responses'
+              ? { providerType: value.providerType }
+              : {}),
             endpoint: value.endpoint,
             apiKey: typeof value.apiKey === 'string' ? value.apiKey : undefined,
           }

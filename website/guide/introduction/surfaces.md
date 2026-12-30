@@ -29,7 +29,7 @@ All the queued messages go out together, as one message, at the agent's next ste
 
 | Provider | When the queue is sent |
 |---|---|
-| OpenAI-compatible, Anthropic API | At the next step of the run. |
+| OpenAI-compatible, OpenAI and Grok, Anthropic API | At the next step of the run. |
 | ACP | At the next step, with agents that accept messages mid-turn (Claude Agent and Codex do). With the others, as soon as the turn ends. |
 | Claude Code (deprecated) | As soon as the turn ends. |
 

@@ -34,7 +34,7 @@ From another conversation a saved canvas can only be read, so the model does not
 
 In the agent's settings:
 
-- **OpenAI-compatible and Anthropic API providers**: the tool picker has an entry for the canvases, `mcp__canvas__*`. It is on for new agents. For the agents you already have, turn it on yourself.
+- **OpenAI-compatible, OpenAI and Grok, and Anthropic API providers**: the tool picker has an entry for the canvases, `mcp__canvas__*`. It is on for new agents. For the agents you already have, turn it on yourself.
 - **ACP agents and Claude Code**: the **Canvas** setting, off until you turn it on. A change applies from the next conversation.
 
 The modes are the usual ones: **Off**, **Allow** and **Ask**, which shows a confirmation card before each call.

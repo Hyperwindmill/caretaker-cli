@@ -125,6 +125,7 @@ export default function Providers({ onBack }: { onBack: () => void }) {
         ) : (
           <>
             {selected.type === 'anthropic' && <Text>type: Anthropic API</Text>}
+            {selected.type === 'openai-responses' && <Text>type: Responses API</Text>}
             <Text>endpoint: {selected.endpoint}</Text>
             <Text>apiKey: {selected.apiKey ? '(set)' : '(none)'}</Text>
           </>
@@ -192,11 +193,19 @@ export default function Providers({ onBack }: { onBack: () => void }) {
 
 type FormStep = 'type' | 'name' | 'preset' | 'endpoint' | 'apiKey' | 'command' | 'args';
 type ProviderType = NonNullable<ProviderConfig['type']>;
+/** Grok is OpenAI's API at another address: saved as `openai-responses`. */
+type ProviderKind = ProviderType | 'grok';
 
-const ANTHROPIC_URL = 'https://api.anthropic.com';
+const DEFAULT_URLS: Partial<Record<ProviderKind, string>> = {
+  'openai-responses': 'https://api.openai.com',
+  grok: 'https://api.grok.com',
+  anthropic: 'https://api.anthropic.com',
+};
 
-const TYPE_ITEMS: Array<{ label: string; value: ProviderType }> = [
+const TYPE_ITEMS: Array<{ label: string; value: ProviderKind }> = [
   { label: 'OpenAI-compatible endpoint', value: 'openai' },
+  { label: 'OpenAI', value: 'openai-responses' },
+  { label: 'Grok (xAI), not yet tried with a real key', value: 'grok' },
   { label: 'Anthropic API (Claude)', value: 'anthropic' },
   { label: 'Claude Code (local CLI)', value: 'claude-code' },
   { label: 'External agent (ACP)', value: 'acp' },
@@ -217,7 +226,8 @@ function ProviderForm({
   // Editing an existing provider keeps its type fixed — agents reference
   // providers by name, so switching type out from under them is a footgun
   // (same rationale as the webview form).
-  const [type, setType] = useState<ProviderType>(initial?.type ?? 'openai');
+  const [kind, setKind] = useState<ProviderKind>(initial?.type ?? 'openai');
+  const type: ProviderType = kind === 'grok' ? 'openai-responses' : kind;
   const [step, setStep] = useState<FormStep>(
     isEdit ? (type === 'acp' || type === 'claude-code' ? 'command' : 'endpoint') : 'type',
   );
@@ -309,7 +319,7 @@ function ProviderForm({
     }
     const p: ProviderConfig = {
       name: name.trim(),
-      ...(type === 'anthropic' ? { type } : {}),
+      ...(type === 'anthropic' || type === 'openai-responses' ? { type } : {}),
       endpoint: endpoint.trim(),
     };
     if (apiKey.trim()) p.apiKey = apiKey.trim();
@@ -372,17 +382,19 @@ function ProviderForm({
         {!isEdit && step === 'type' ? (
           <SelectInput
             items={TYPE_ITEMS}
-            initialIndex={TYPE_ITEMS.findIndex((i) => i.value === type)}
+            initialIndex={TYPE_ITEMS.findIndex((i) => i.value === kind)}
             onSelect={(item) => {
-              setType(item.value);
-              if (item.value === 'anthropic') setEndpoint(ANTHROPIC_URL);
+              setKind(item.value);
+              setEndpoint(DEFAULT_URLS[item.value] ?? '');
               setError(null);
               setStep('name');
             }}
           />
         ) : (
           <Text>
-            {TYPE_ITEMS.find((i) => i.value === type)?.label}
+            {isEdit && type === 'openai-responses'
+              ? 'Responses API'
+              : TYPE_ITEMS.find((i) => i.value === kind)?.label}
           </Text>
         )}
       </Box>
