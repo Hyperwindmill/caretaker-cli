@@ -406,7 +406,8 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   const db = getDb();
 
   // Projects REST endpoints
-  // Last project picked in the Projects screen (ui-state.json, see store/json.ts).
+  // UI preferences (ui-state.json, see store/json.ts). A key absent from the
+  // body is left alone: two screens save here, each its own key.
   app.get('/api/ui-state', async (c) => c.json(await loadUiState()));
   app.put('/api/ui-state', async (c) => {
     const body = await c.req.json().catch(() => null);
@@ -414,9 +415,14 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (id !== undefined && id !== null && typeof id !== 'string') {
       return c.json({ error: 'lastProjectId must be a string' }, 400);
     }
+    const groups = body?.collapsedSessionGroups;
+    if (groups !== undefined && !(Array.isArray(groups) && groups.every((g) => typeof g === 'string'))) {
+      return c.json({ error: 'collapsedSessionGroups must be an array of strings' }, 400);
+    }
     const state = await loadUiState();
     if (id) state.lastProjectId = id;
-    else delete state.lastProjectId;
+    else if (id !== undefined) delete state.lastProjectId;
+    if (groups) state.collapsedSessionGroups = groups;
     await saveUiState(state);
     return c.json(state);
   });
@@ -1400,6 +1406,8 @@ export async function startServer(
                     const usage = controller.getContextUsage();
                     post({ type: 'contextUsage', usage });
                   }
+                  // The conversation just became the most recent one.
+                  if (currentAgent) void loadSessionsAndSend(currentAgent.id);
                 },
                 onQueueSent: (ids) => post({ type: 'queueSent', ids }),
                 onQueueReturned: (ids) => post({ type: 'queueReturned', ids }),

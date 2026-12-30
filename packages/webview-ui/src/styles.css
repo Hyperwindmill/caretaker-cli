@@ -3123,6 +3123,33 @@ button.tool-policy__group--server:hover {
   gap: 4px;
 }
 
+.app__sidebar-session-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm, 11px);
+  font-weight: 600;
+  text-align: left;
+  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  cursor: pointer;
+}
+
+.app__sidebar-session-group:hover {
+  color: var(--vscode-foreground, #cbd5e1);
+}
+
+.app__sidebar-session-group-count {
+  margin-left: auto;
+  padding-right: 6px;
+  font-weight: 400;
+}
+
 .app__sidebar-agent-item,
 .app__sidebar-session-item {
   font-family: var(--font-sans);

@@ -9,7 +9,7 @@ All of caretaker's state lives in one folder: `~/.caretaker/`, or the folder nam
 | `plugins.json`, `mcp.json` | Plugin sources and MCP servers. |
 | `api.json` | API port and token hashes. |
 | `orchestrator.json`, `orchestrator-ledger.json` | Remote orchestration settings and its message log. |
-| `ui-state.json` | Small UI preferences, such as the last open project. |
+| `ui-state.json` | Small UI preferences, such as the last open project and the date groups closed in the chat sidebar. |
 | `encryption.key` | The key that encrypts stored secrets, unless the `ENCRYPTION_KEY` environment variable provides one. Readable by you only. **Losing it makes the stored secrets unreadable.** |
 | `sessions/<agent>/` | One JSONL file per conversation. |
 | `attachments/` | Files attached to conversations. |

@@ -136,6 +136,8 @@ export async function saveConfig(c: CaretakerConfig): Promise<void> {
  *  copy it loaded, which would put back a stale value. */
 export interface UiState {
   lastProjectId?: string;
+  /** Date groups closed in the chat sidebar (ids of webview-ui's session_groups.ts). */
+  collapsedSessionGroups?: string[];
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
   dismissedUpdateVersion?: string;
   /** Last choice in each plugin menu: what a new chat session starts with. */

@@ -30,6 +30,28 @@ describe('createApp', () => {
   });
 });
 
+describe('PUT /api/ui-state', () => {
+  const app = createApp({ webPort: 0, host: '127.0.0.1' });
+  const put = (body: unknown) =>
+    app.request('/api/ui-state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  test('each key is saved without touching the other', async () => {
+    await put({ lastProjectId: 'acme' });
+    await put({ collapsedSessionGroups: ['older'] });
+    assert.deepEqual(await (await app.request('/api/ui-state')).json(), {
+      lastProjectId: 'acme',
+      collapsedSessionGroups: ['older'],
+    });
+    assert.deepEqual(await (await put({ lastProjectId: null })).json(), { collapsedSessionGroups: ['older'] });
+    assert.deepEqual(await (await put({ collapsedSessionGroups: [] })).json(), { collapsedSessionGroups: [] });
+  });
+
+  test('refuses groups that are not strings', async () => {
+    assert.equal((await put({ collapsedSessionGroups: 'older' })).status, 400);
+    assert.equal((await put({ collapsedSessionGroups: [1] })).status, 400);
+  });
+});
+
 describe('GET /api/tasks/:id/messages paging', () => {
   const app = createApp({ webPort: 0, host: '127.0.0.1' });
   const get = async (query = '') => {

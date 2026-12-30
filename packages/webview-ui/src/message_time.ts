@@ -24,11 +24,16 @@ function dayStart(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
+/** Calendar days (local time) from `d` to `now`: 0 today, 1 yesterday. */
+export function daysAgo(d: Date, now: Date): number {
+  // Math.round: a DST day is 23 or 25 hours long.
+  return Math.round((dayStart(now) - dayStart(d)) / 86_400_000);
+}
+
 /** "Today" / "Yesterday" (localized), else a short date, with the year only when
  *  it is not the current one. Calendar days in local time. */
 export function dayLabel(d: Date, now: Date, locale?: string): string {
-  // Math.round: a DST day is 23 or 25 hours long.
-  const diff = Math.round((dayStart(now) - dayStart(d)) / 86_400_000);
+  const diff = daysAgo(d, now);
   if (diff === 0 || diff === 1) {
     const s = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-diff, 'day');
     return s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
