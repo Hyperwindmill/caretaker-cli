@@ -119,6 +119,8 @@ For the security model, non-goals, and how to report a vulnerability, see [SECUR
 
 [MIT](LICENSE). Releases up to 0.47.0 were published under FSL-1.1-MIT, which still applies to those versions as published.
 
+Caretaker is an independent project, not affiliated with, endorsed or sponsored by Anthropic or any other company named in this README. Claude and Claude Code are trademarks of Anthropic, PBC; all other product names and brands are the property of their respective owners.
+
 ## Status
 
 A personal project, kept prod-ready piece-by-piece — every shipped subsystem is complete in its scope rather than a half-done MVP. All packages are versioned together via [Changesets](https://github.com/changesets/changesets); see the git tags / releases for current versions.
