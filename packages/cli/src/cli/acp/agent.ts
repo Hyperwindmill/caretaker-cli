@@ -1,0 +1,386 @@
+// caretaker as an ACP agent: an editor (Zed, or any other ACP client) starts
+// `caretaker acp` and talks to caretaker's own agents over stdio. The other
+// direction, caretaker driving someone else's ACP agent, is harness/acp_*.ts.
+//
+// The conversation is an ordinary chat session of the store, under the same id
+// as the ACP session, so the web app and the TUI list it too. Its working
+// directory is the editor's project, whatever the agent's own one is.
+
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import {
+  agent as acpAgent,
+  PROTOCOL_VERSION,
+  RequestError,
+  type AgentApp,
+  type AgentContext,
+  type PromptResponse,
+  type RequestPermissionRequest,
+  type SessionConfigOption,
+  type SessionInfo,
+  type SessionUpdate,
+} from '@agentclientprotocol/sdk/unstable';
+import { listSlashEntries } from '../../commands/slash.js';
+import { ConfirmGateState } from '../../harness/confirm_gate.js';
+import { run, type ConfirmDecision } from '../../harness/loop.js';
+import { chatInputRecord } from '../../harness/message_queue.js';
+import { resolveAgentTools } from '../../harness/tools/index.js';
+import { tools as toolRegistry } from '../../harness/tools/instance.js';
+import { cliVersion } from '../../lib/version.js';
+import {
+  appendMessage,
+  computeContextUsage,
+  createSession,
+  listForAgent,
+  readSession,
+  saveAttachment,
+} from '../../session/index.js';
+import type { Session } from '../../session/types.js';
+import { loadAgents, loadConfig } from '../../store/json.js';
+import type { AgentConfig, ProviderConfig } from '../../types.js';
+import { sessionRunScope } from '../web/session_scope.js';
+import {
+  promptToInput,
+  replayUpdates,
+  terminalCards,
+  toolCallFields,
+  toolResultUpdate,
+} from './updates.js';
+
+const AGENT_OPTION = 'agent';
+
+interface AcpSession {
+  id: string;
+  cwd: string;
+  agentId: string;
+  /** Whether the store has it. Until the first message the agent can still be
+   *  changed, and an editor that only opens its panel leaves no empty session. */
+  saved: boolean;
+  running: AbortController | null;
+  /** What was allowed "always", for as long as the agent's rules stay the same. */
+  gate: { rules: string; state: ConfirmGateState } | null;
+}
+
+/** Fails with a text the editor shows as it is. */
+function refuse(message: string): never {
+  throw new RequestError(-32603, message);
+}
+
+/** Read again at every turn: the agents are edited in caretaker while the editor stays open. */
+async function loadRuntime(
+  agentId: string,
+): Promise<{ agent: AgentConfig; provider: ProviderConfig }> {
+  const [agents, config] = await Promise.all([loadAgents(), loadConfig()]);
+  const agent = agents.find((a) => a.id === agentId);
+  if (!agent) refuse('This agent no longer exists in caretaker.');
+  const provider = config.providers.find((p) => p.name === agent.provider);
+  if (!provider)
+    refuse(
+      `Agent "${agent.name}" uses provider "${agent.provider}", which is missing from caretaker's settings.`,
+    );
+  return { agent, provider };
+}
+
+async function findSession(id: string): Promise<Session | null> {
+  // The id becomes a file name.
+  if (!/^[\w-]+$/.test(id)) return null;
+  for (const agent of await loadAgents()) {
+    const found = await readSession(agent.id, id).catch(() => null);
+    if (found && !found.meta.taskId) return found;
+  }
+  return null;
+}
+
+/** `defaultAgent` is the name of the agent new sessions start with; unset, the first one. */
+export function createAcpAgent(defaultAgent?: string): AgentApp {
+  const sessions = new Map<string, AcpSession>();
+  let drawsTerminals = false;
+  const cards = (cwd: string) => (drawsTerminals ? terminalCards(cwd) : (u: SessionUpdate) => u);
+
+  const get = (id: string): AcpSession => {
+    const s = sessions.get(id);
+    if (!s) throw RequestError.sessionNotFound(id);
+    return s;
+  };
+
+  /** The agent picker. A conversation belongs to one agent, as in caretaker's
+   *  other chats, so once it has started that agent is the only choice left. */
+  const configOptions = async (s: AcpSession): Promise<SessionConfigOption[]> => {
+    const agents = (await loadAgents()).filter((a) => !s.saved || a.id === s.agentId);
+    return [
+      {
+        type: 'select',
+        id: AGENT_OPTION,
+        name: 'Agent',
+        description:
+          'The caretaker agent of this conversation. It cannot be changed after the first message.',
+        category: 'mode',
+        currentValue: s.agentId,
+        options: agents.map((a) => ({
+          value: a.id,
+          name: a.name,
+          description: a.model || undefined,
+        })),
+      },
+    ];
+  };
+
+  const sendCommands = async (client: AgentContext, s: AcpSession): Promise<void> => {
+    const { agent, provider } = await loadRuntime(s.agentId);
+    const entries = await listSlashEntries(agent, provider);
+    await client.notify('session/update', {
+      sessionId: s.id,
+      update: {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: entries.map((e) => ({
+          name: e.name,
+          description: e.description ?? '',
+          ...(e.argumentHint ? { input: { hint: e.argumentHint } } : {}),
+        })),
+      },
+    });
+  };
+
+  /** The client learns the session's id from the response, so what is about
+   *  the session has to follow it. */
+  const sendCommandsLater = (client: AgentContext, s: AcpSession): void => {
+    setTimeout(() => {
+      sendCommands(client, s).catch((err) => console.error('[acp] commands not sent:', err));
+    }, 0);
+  };
+
+  const prompt = async (
+    client: AgentContext,
+    s: AcpSession,
+    input: ReturnType<typeof promptToInput>,
+    signal: AbortSignal,
+  ): Promise<PromptResponse> => {
+    const card = cards(s.cwd);
+    const send = (u: SessionUpdate): void => {
+      client
+        .notify('session/update', { sessionId: s.id, update: card(u) })
+        .catch((err) => console.error('[acp] update not sent:', err));
+    };
+
+    const { agent, provider } = await loadRuntime(s.agentId);
+    if (!s.saved) {
+      const title = input.text.length > 50 ? `${input.text.slice(0, 50)}…` : input.text || 'Image';
+      await createSession({ id: s.id, agentId: agent.id, title, workingDir: s.cwd });
+      s.saved = true;
+      send({ sessionUpdate: 'session_info_update', title });
+      send({ sessionUpdate: 'config_option_update', configOptions: await configOptions(s) });
+    }
+    const { meta, messages: history } = await readSession(agent.id, s.id);
+    const scope = sessionRunScope(meta, s.cwd);
+
+    const rules = JSON.stringify([provider.type, agent.confirmTools]);
+    if (s.gate?.rules !== rules)
+      s.gate = { rules, state: new ConfirmGateState(provider.type, agent.confirmTools) };
+    const gate = s.gate.state;
+
+    // `set_workspace`'s "own directory" is, here, the editor's project.
+    const liveAgent = { ...agent, workingDir: s.cwd };
+    const userMsg = await chatInputRecord([input], agent, provider, (data, ext) =>
+      saveAttachment(s.id, data, ext),
+    );
+    await appendMessage(meta, userMsg);
+
+    /** Calls already shown; true when the card holds a diff. */
+    const shown = new Map<string, boolean>();
+    const result = await run(
+      {
+        agent: liveAgent,
+        provider,
+        tools: await resolveAgentTools(agent, toolRegistry),
+        prompt: userMsg.expanded ?? userMsg.content,
+        typedPrompt: userMsg.content,
+        history,
+        signal,
+        workingDir: scope.workingDir,
+        memoryProjectId: scope.memoryProjectId,
+        sessionId: s.id,
+        promptAttachments: userMsg.attachments,
+      },
+      {
+        onChunk: (text) =>
+          send({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }),
+        onThinking: (text) =>
+          send({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } }),
+        onToolCall: (id, name, args) => {
+          const fields = toolCallFields(id, name, args, scope.workingDir, true);
+          // An external agent may announce a call again once it knows its input.
+          const sessionUpdate = shown.has(id) ? 'tool_call_update' : 'tool_call';
+          shown.set(id, fields.content !== undefined);
+          send({ sessionUpdate, status: 'in_progress', ...fields });
+        },
+        onToolResult: (id, content) => send(toolResultUpdate(id, content, shown.get(id) === true)),
+        confirmTool: async (id, name, args): Promise<ConfirmDecision> => {
+          if (signal.aborted) return 'reject';
+          if (!gate.needsAsk(name)) return 'once';
+          const request: RequestPermissionRequest = {
+            sessionId: s.id,
+            toolCall: {
+              status: 'pending',
+              ...toolCallFields(id, name, args, scope.workingDir, true),
+            },
+            options: [
+              { optionId: 'once', name: 'Allow', kind: 'allow_once' },
+              {
+                optionId: 'always',
+                name: `Always allow ${name} in this conversation`,
+                kind: 'allow_always',
+              },
+              { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+            ],
+          };
+          const { outcome } = await client.request('session/request_permission', request);
+          const chosen = outcome.outcome === 'selected' ? outcome.optionId : 'reject';
+          const decision: ConfirmDecision =
+            chosen === 'once' || chosen === 'always' ? chosen : 'reject';
+          gate.remember(name, decision);
+          if (decision !== 'reject')
+            send({ sessionUpdate: 'tool_call_update', toolCallId: id, status: 'in_progress' });
+          return decision;
+        },
+        onMessage: async (msg) => {
+          await appendMessage(meta, msg);
+          const usage = msg.usage && computeContextUsage([msg], agent.model);
+          if (usage?.contextWindow) {
+            send({
+              sessionUpdate: 'usage_update',
+              used: usage.lastTokens,
+              size: usage.contextWindow,
+            });
+          }
+        },
+      },
+    );
+    const stopReason =
+      result.stop === 'aborted'
+        ? 'cancelled'
+        : result.stop === 'max_turns'
+          ? 'max_turn_requests'
+          : 'end_turn';
+    return { stopReason };
+  };
+
+  return acpAgent({ name: 'caretaker' })
+    .onRequest('initialize', ({ params }) => {
+      drawsTerminals = params.clientCapabilities?._meta?.terminal_output === true;
+      return {
+        protocolVersion: PROTOCOL_VERSION,
+        agentInfo: { name: 'caretaker', title: 'Caretaker', version: cliVersion() },
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: true, embeddedContext: true },
+          sessionCapabilities: { list: {} },
+        },
+        // The credentials are those of caretaker's providers, set in caretaker.
+        authMethods: [],
+      };
+    })
+    .onRequest('session/new', async ({ params, client }) => {
+      if (!path.isAbsolute(params.cwd))
+        throw RequestError.invalidParams(undefined, 'cwd must be an absolute path');
+      const agents = await loadAgents();
+      const agent = defaultAgent ? agents.find((a) => a.name === defaultAgent) : agents[0];
+      if (!agent) {
+        refuse(
+          defaultAgent
+            ? `caretaker has no agent named "${defaultAgent}".`
+            : 'caretaker has no agents yet. Create one with `caretaker` in a terminal, or in the web or desktop app.',
+        );
+      }
+      const s: AcpSession = {
+        id: randomUUID(),
+        cwd: params.cwd,
+        agentId: agent.id,
+        saved: false,
+        running: null,
+        gate: null,
+      };
+      sessions.set(s.id, s);
+      sendCommandsLater(client, s);
+      return { sessionId: s.id, configOptions: await configOptions(s) };
+    })
+    .onRequest('session/load', async ({ params, client }) => {
+      if (!path.isAbsolute(params.cwd))
+        throw RequestError.invalidParams(undefined, 'cwd must be an absolute path');
+      const stored = await findSession(params.sessionId);
+      if (!stored) throw RequestError.sessionNotFound(params.sessionId);
+      const s: AcpSession = {
+        id: stored.meta.id,
+        cwd: params.cwd,
+        agentId: stored.meta.agentId,
+        saved: true,
+        running: null,
+        gate: null,
+      };
+      sessions.get(s.id)?.running?.abort();
+      sessions.set(s.id, s);
+      const { workingDir } = sessionRunScope(stored.meta, s.cwd);
+      const card = cards(workingDir);
+      for (const update of replayUpdates(stored.messages, workingDir)) {
+        await client.notify('session/update', { sessionId: s.id, update: card(update) });
+      }
+      sendCommandsLater(client, s);
+      return { configOptions: await configOptions(s) };
+    })
+    .onRequest('session/list', async ({ params }) => {
+      const wanted = params.cwd ? path.resolve(params.cwd) : null;
+      const found: SessionInfo[] = [];
+      for (const agent of await loadAgents()) {
+        for (const { meta, updatedAt } of await listForAgent(agent.id)) {
+          const cwd = meta.workingDir || agent.workingDir;
+          if (!cwd || !path.isAbsolute(cwd) || (wanted && path.resolve(cwd) !== wanted)) continue;
+          found.push({
+            sessionId: meta.id,
+            cwd,
+            title: meta.title,
+            updatedAt: updatedAt.toISOString(),
+          });
+        }
+      }
+      found.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+      return { sessions: found };
+    })
+    .onRequest('session/set_config_option', async ({ params, client }) => {
+      const s = get(params.sessionId);
+      if (params.configId !== AGENT_OPTION)
+        throw RequestError.invalidParams(undefined, `unknown option "${params.configId}"`);
+      if (params.value !== s.agentId) {
+        if (s.saved || s.running)
+          refuse(
+            'The agent cannot be changed once the conversation has started. Open a new thread.',
+          );
+        const agent = (await loadAgents()).find((a) => a.id === params.value);
+        if (!agent) throw RequestError.invalidParams(undefined, `unknown agent "${params.value}"`);
+        s.agentId = agent.id;
+        sendCommandsLater(client, s);
+      }
+      return { configOptions: await configOptions(s) };
+    })
+    .onRequest('session/prompt', async ({ params, client }) => {
+      const s = get(params.sessionId);
+      if (s.running)
+        throw RequestError.invalidRequest(undefined, 'a turn is already running in this session');
+      const input = promptToInput(params.prompt);
+      if (!input.text && !input.attachments)
+        throw RequestError.invalidParams(undefined, 'the prompt is empty');
+      const ac = new AbortController();
+      s.running = ac;
+      try {
+        return await prompt(client, s, input, ac.signal);
+      } catch (err) {
+        // A stopped request fails in whatever way the provider's client does.
+        if (ac.signal.aborted) return { stopReason: 'cancelled' };
+        if (err instanceof RequestError) throw err;
+        refuse(err instanceof Error ? err.message : String(err));
+      } finally {
+        s.running = null;
+      }
+    })
+    .onNotification('session/cancel', ({ params }) => {
+      sessions.get(params.sessionId)?.running?.abort();
+    });
+}

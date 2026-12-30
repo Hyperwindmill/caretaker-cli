@@ -30,6 +30,14 @@ Start the web server and the app on `http://127.0.0.1:3000`. Also starts the sch
 
 The web port has no authentication, so it refuses requests and WebSocket connections made by other web sites open in your browser. The address the server is opened on works by itself: `localhost`, an IP address, a LAN name, or an `https` name behind a reverse proxy that passes on `Host` (or `X-Forwarded-Host`). Two cases need `--allowed-host care.example.com` (or the variable `CARETAKER_ALLOWED_HOSTS`): a public domain name over plain `http`, and a proxy that passes on neither header. A refused page answers `403` with the option to add; a refused WebSocket is logged by the server.
 
+## `acp`
+
+Serve your agents over stdio to an editor that speaks the Agent Client Protocol. See [Use from Zed](../integrations/zed).
+
+| Option | Meaning |
+|---|---|
+| `-a, --agent <name>` | Agent new conversations start with. Default: the first one. |
+
 ## `mcp`
 
 Serve the task and project tools over stdio to an external MCP client. See [Use from Claude Code](../integrations/claude-code-mcp).

@@ -108,6 +108,8 @@ export interface CreateSessionInput {
   /** Task cycle sessions only; written into the meta line when set. */
   taskId?: string;
   projectId?: string;
+  /** The directory this session works in, when it is not the agent's own. */
+  workingDir?: string;
   taskRole?: SessionMetaRecord['taskRole'];
   pluginChoices?: Record<string, string>;
 }
@@ -123,6 +125,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionM
     createdAt: input.createdAt ?? nowIso(),
     ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
     ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+    ...(input.workingDir !== undefined ? { workingDir: input.workingDir } : {}),
     ...(input.taskRole !== undefined ? { taskRole: input.taskRole } : {}),
     ...(input.pluginChoices ? { pluginChoices: input.pluginChoices } : {}),
   };

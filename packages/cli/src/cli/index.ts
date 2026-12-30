@@ -118,6 +118,16 @@ export async function runCli(argv: string[]): Promise<void> {
       await startMcpStdioServer();
     });
 
+  program
+    .command('acp')
+    .description('Serve the caretaker agents over stdio to an ACP client, such as the Zed editor.')
+    .option('-a, --agent <name>', 'agent new conversations start with (default: the first one)')
+    .action(async (opts: { agent?: string }) => {
+      const { startAcpStdioAgent } = await import('./acp/stdio.js');
+      await startAcpStdioAgent(opts.agent);
+      process.exit(0);
+    });
+
   const config = program.command('config').description('Configure caretaker integrations.');
   config
     .command('claude')

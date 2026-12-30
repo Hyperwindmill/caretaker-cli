@@ -1,0 +1,304 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { createServer, type Server } from 'node:http';
+import { spawn } from 'node:child_process';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable, Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  client,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type ClientContext,
+  type RequestPermissionRequest,
+  type SessionUpdate,
+} from '@agentclientprotocol/sdk/unstable';
+import { listForAgent, readSession } from '../../session/index.js';
+import { saveAgents, saveConfig, loadConfig } from '../../store/json.js';
+import type { AgentConfig } from '../../types.js';
+import { createAcpAgent } from './agent.js';
+
+// A provider that answers with whatever the test queued, one entry per request.
+type Reply = { text?: string; tool?: { name: string; args: unknown }; hang?: true };
+let replies: Reply[] = [];
+let requests: any[] = [];
+let server: Server;
+let cwd = '';
+const savedHome = process.env.CARETAKER_HOME;
+
+before(async () => {
+  server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => {
+      requests.push(JSON.parse(body));
+      const r = replies.shift() ?? { text: 'nothing queued' };
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const delta = r.tool
+        ? {
+            tool_calls: [
+              {
+                index: 0,
+                id: `call_${requests.length}`,
+                function: { name: r.tool.name, arguments: JSON.stringify(r.tool.args) },
+              },
+            ],
+          }
+        : { content: r.text ?? '' };
+      res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
+      if (r.hang) return;
+      res.write(
+        `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: r.tool ? 'tool_calls' : 'stop' }] })}\n\n`,
+      );
+      res.end('data: [DONE]\n\n');
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+});
+
+after(() => {
+  server.closeAllConnections();
+  server.close();
+  if (savedHome === undefined) delete process.env.CARETAKER_HOME;
+  else process.env.CARETAKER_HOME = savedHome;
+});
+
+const agentConfig = (id: string, extra: Partial<AgentConfig> = {}): AgentConfig => ({
+  id,
+  name: id.toUpperCase(),
+  systemPrompt: `You are ${id}.`,
+  provider: 'fake',
+  model: 'm',
+  allowedTools: ['read_file', 'write', 'bash'],
+  confirmTools: ['write'],
+  maxTurns: 5,
+  ...extra,
+});
+
+beforeEach(async () => {
+  process.env.CARETAKER_HOME = mkdtempSync(path.join(os.tmpdir(), 'ct-acp-agent-'));
+  cwd = mkdtempSync(path.join(os.tmpdir(), 'ct-acp-project-'));
+  replies = [];
+  requests = [];
+  const { port } = server.address() as AddressInfo;
+  await saveConfig({
+    ...(await loadConfig()),
+    providers: [{ name: 'fake', endpoint: `http://127.0.0.1:${port}` }],
+  });
+  await saveAgents([agentConfig('one'), agentConfig('two', { workingDir: '/elsewhere' })]);
+});
+
+/** An editor: records the updates and answers permission requests with `answer`. */
+function editor(answer = 'once') {
+  const updates: SessionUpdate[] = [];
+  const asked: RequestPermissionRequest[] = [];
+  const app = client({ name: 'editor' })
+    .onNotification('session/update', ({ params }) => void updates.push(params.update))
+    .onRequest('session/request_permission', ({ params }) => {
+      asked.push(params);
+      return { outcome: { outcome: 'selected', optionId: answer } };
+    });
+  const said = () =>
+    updates
+      .map((u) =>
+        u.sessionUpdate === 'agent_message_chunk' && u.content.type === 'text'
+          ? u.content.text
+          : '',
+      )
+      .join('');
+  return { app, updates, asked, said };
+}
+
+type Editor = ReturnType<typeof editor>;
+const withAgent = <T>(
+  e: Editor,
+  op: (agent: ClientContext) => Promise<T>,
+  defaultAgent?: string,
+): Promise<T> =>
+  e.app.connectWith(createAcpAgent(defaultAgent), async (agent) => {
+    await agent.request('initialize', {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: {},
+    });
+    return op(agent);
+  });
+const open = (agent: ClientContext) => agent.request('session/new', { cwd, mcpServers: [] });
+const ask = (agent: ClientContext, sessionId: string, text: string) =>
+  agent.request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
+
+test('a turn streams the answer and is stored as an ordinary chat, in the editor project', async () => {
+  const e = editor();
+  replies = [{ text: 'hello there' }, { text: 'again' }];
+  await withAgent(e, async (agent) => {
+    const { sessionId } = await open(agent);
+    assert.equal((await listForAgent('one')).length, 0, 'an open panel is not a conversation yet');
+    assert.deepEqual(await ask(agent, sessionId, 'hi'), { stopReason: 'end_turn' });
+    assert.equal(e.said(), 'hello there');
+    await ask(agent, sessionId, 'more');
+    const { meta, messages } = await readSession('one', sessionId);
+    assert.equal(meta.title, 'hi');
+    assert.equal(meta.workingDir, cwd);
+    assert.deepEqual(
+      messages.map((m) => m.content),
+      ['hi', 'hello there', 'more', 'again'],
+    );
+  });
+  assert.match(requests[0].messages[0].content, /You are one\./);
+  assert.ok(requests[0].messages[0].content.includes(cwd));
+  assert.deepEqual(
+    requests[1].messages.slice(1).map((m: any) => m.content),
+    ['hi', 'hello there', 'more'],
+  );
+});
+
+test('a gated tool asks the editor, with its diff, and runs once allowed', async () => {
+  const e = editor('always');
+  writeFileSync(path.join(cwd, 'a.txt'), 'old');
+  replies = [
+    { tool: { name: 'read_file', args: { path: 'a.txt' } } },
+    { tool: { name: 'write', args: { path: 'a.txt', content: 'new' } } },
+    { tool: { name: 'write', args: { path: 'a.txt', content: 'newer' } } },
+    { text: 'done' },
+  ];
+  await withAgent(e, async (agent) => {
+    const { sessionId } = await open(agent);
+    await ask(agent, sessionId, 'change it');
+  });
+  assert.equal(readFileSync(path.join(cwd, 'a.txt'), 'utf8'), 'newer');
+  assert.equal(e.asked.length, 1, '"always" covers the second write; read_file never asks');
+  assert.deepEqual(e.asked[0].toolCall.content, [
+    { type: 'diff', path: path.join(cwd, 'a.txt'), oldText: 'old', newText: 'new' },
+  ]);
+  const last = e.updates.filter((u) => u.sessionUpdate === 'tool_call_update').at(-1);
+  assert.equal(last?.sessionUpdate === 'tool_call_update' && last.status, 'completed');
+});
+
+test('a rejected tool does not run', async () => {
+  const e = editor('reject');
+  replies = [
+    { tool: { name: 'write', args: { path: 'b.txt', content: 'x' } } },
+    { text: 'ok, no' },
+  ];
+  await withAgent(e, async (agent) => ask(agent, (await open(agent)).sessionId, 'write'));
+  assert.throws(() => readFileSync(path.join(cwd, 'b.txt')));
+  assert.equal(e.said(), 'ok, no');
+  assert.ok(e.updates.some((u) => u.sessionUpdate === 'tool_call_update' && u.status === 'failed'));
+});
+
+test('the agent is chosen before the first message and fixed after it', async () => {
+  const e = editor();
+  replies = [{ text: 'hi' }];
+  await withAgent(e, async (agent) => {
+    const { sessionId, configOptions } = await open(agent);
+    assert.equal(configOptions?.[0]?.currentValue, 'one');
+    const pick = (value: string) =>
+      agent.request('session/set_config_option', { sessionId, configId: 'agent', value });
+    assert.equal((await pick('two')).configOptions[0]?.currentValue, 'two');
+    await ask(agent, sessionId, 'hi');
+    assert.match(requests[0].messages[0].content, /You are two\./);
+    await assert.rejects(pick('one'), /cannot be changed/);
+    assert.equal((await readSession('two', sessionId)).messages.length, 2);
+  });
+});
+
+test('--agent names the starting agent; a wrong name or none at all is explained', async () => {
+  await withAgent(
+    editor(),
+    async (agent) => {
+      assert.equal((await open(agent)).configOptions?.[0]?.currentValue, 'two');
+    },
+    'TWO',
+  );
+  await withAgent(
+    editor(),
+    (agent) => assert.rejects(open(agent), /no agent named "NOBODY"/),
+    'NOBODY',
+  );
+  await saveAgents([]);
+  await withAgent(editor(), (agent) => assert.rejects(open(agent), /no agents yet/));
+});
+
+test('cancel stops the turn, and the session goes on', async () => {
+  const e = editor();
+  replies = [{ hang: true }, { text: 'back' }];
+  await withAgent(e, async (agent) => {
+    const { sessionId } = await open(agent);
+    const turn = ask(agent, sessionId, 'wait');
+    while (requests.length === 0) await new Promise((r) => setTimeout(r, 5));
+    await assert.rejects(ask(agent, sessionId, 'me too'), /already running/);
+    await agent.notify('session/cancel', { sessionId });
+    assert.deepEqual(await turn, { stopReason: 'cancelled' });
+    assert.deepEqual(await ask(agent, sessionId, 'and now?'), { stopReason: 'end_turn' });
+  });
+});
+
+test('a conversation is listed by project and drawn again when loaded', async () => {
+  const e = editor();
+  replies = [
+    { tool: { name: 'write', args: { path: 'c.txt', content: 'x' } } },
+    { text: 'written' },
+    { text: 'still here' },
+  ];
+  const sessionId = await withAgent(e, async (agent) => {
+    const { sessionId } = await open(agent);
+    await ask(agent, sessionId, 'write c');
+    return sessionId;
+  });
+
+  const again = editor();
+  await withAgent(again, async (agent) => {
+    assert.deepEqual(
+      (await agent.request('session/list', { cwd })).sessions.map((s) => s.sessionId),
+      [sessionId],
+    );
+    assert.deepEqual((await agent.request('session/list', { cwd: '/other' })).sessions, []);
+    await assert.rejects(
+      agent.request('session/load', { sessionId: '../../agents', cwd, mcpServers: [] }),
+      /not found/i,
+    );
+    await agent.request('session/load', { sessionId, cwd, mcpServers: [] });
+    assert.deepEqual(
+      again.updates.slice(0, 4).map((u) => u.sessionUpdate),
+      ['user_message_chunk', 'tool_call', 'tool_call_update', 'agent_message_chunk'],
+    );
+    await ask(agent, sessionId, 'there?');
+  });
+  assert.equal(requests.at(-1).messages.at(-1).content, 'there?');
+  assert.ok(requests.at(-1).messages.some((m: any) => m.content === 'written'));
+});
+
+// The real entry under an isolated home: any stray write on stdout breaks the wire.
+test('caretaker acp speaks ACP over stdio', async () => {
+  const entry = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../index.ts');
+  const tsx = createRequire(import.meta.url).resolve('tsx/cli');
+  const child = spawn(process.execPath, [tsx, entry, 'acp'], {
+    env: process.env,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const exited = new Promise<number | null>((r) => child.on('exit', r));
+  replies = [{ tool: { name: 'bash', args: { command: 'echo from-bash' } } }, { text: 'done' }];
+  const e = editor();
+  const stream = ndJsonStream(
+    Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+    Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+  );
+  await e.app.connectWith(stream, async (agent) => {
+    const init = await agent.request('initialize', {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: {},
+    });
+    assert.equal(init.agentInfo?.name, 'caretaker');
+    await ask(agent, (await open(agent)).sessionId, 'go');
+  });
+  assert.ok(
+    e.updates.some(
+      (u) => u.sessionUpdate === 'tool_call_update' && String(u.rawOutput).includes('from-bash'),
+    ),
+  );
+  child.stdin.end();
+  assert.equal(await exited, 0, 'leaves with its client');
+});
