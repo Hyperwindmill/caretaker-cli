@@ -3,7 +3,8 @@
 // the same ChatItem[] the chat renders. Pure TypeScript: no React imports.
 
 import type { SupervisedCall } from 'caretaker-types';
-import type { ChatMessage, ContextUsage, SupervisorDoubt, ToolAttachmentRecord } from './bridge.js';
+import type { ChatMessage, ContextUsage, SupervisorDoubt, ToolAttachmentRecord, ToolDraft } from './bridge.js';
+import { writesCanvas } from './canvas_state.js';
 import i18n from './i18n/index.js';
 
 export interface UserItem {
@@ -80,6 +81,10 @@ export interface State {
   pendingConfirms: PendingConfirm[];
   /** The tool of the call the supervisor is judging. */
   supervising: string | null;
+  /** Calls the model is writing, or has written and not begun. */
+  drafts: ToolDraft[];
+  /** The tool of the call being written now. */
+  writing: string | null;
   contextUsage: ContextUsage | null;
   queue: QueuedMessage[];
   /** Queued messages that were not sent, on their way back to the message box. */
@@ -96,6 +101,7 @@ export type Action =
   | { kind: 'append-chunk'; text: string }
   | { kind: 'append-thinking'; text: string }
   | { kind: 'tool-call'; id: string; name: string; args: unknown }
+  | { kind: 'tool-draft'; draft: ToolDraft }
   | { kind: 'tool-result'; id: string; content: string }
   | { kind: 'permission-request'; id: string; toolName: string; args: unknown; supervisor?: SupervisorDoubt }
   | { kind: 'supervising'; tool: string | null }
@@ -259,7 +265,15 @@ export function chatReducer(state: State, action: Action): State {
       };
     }
 
+    case 'tool-draft': {
+      const { index, name, chars, start, end } = action.draft;
+      const drafts = state.drafts.filter((d) => d.index !== index);
+      return { ...state, writing: name, drafts: [...drafts, { index, name, chars, start, end }].sort((a, b) => a.index - b.index) };
+    }
+
     case 'tool-call': {
+      // Calls begin in the order they were written.
+      state = { ...state, drafts: state.drafts.slice(1), writing: null };
       // A repeated id refines the call's args (ACP sends the input late).
       const known = state.items.findIndex((it) => it.kind === 'tool' && it.id === action.id);
       if (known >= 0) {
@@ -323,6 +337,8 @@ export function chatReducer(state: State, action: Action): State {
         status: 'idle',
         pendingConfirms: [],
         supervising: null,
+        drafts: [],
+        writing: null,
         items: closeStreamingAssistant(state.items),
       };
 
@@ -334,6 +350,8 @@ export function chatReducer(state: State, action: Action): State {
         errorText: null,
         pendingConfirms: [],
         supervising: null,
+        drafts: [],
+        writing: null,
         contextUsage: null,
         queue: [],
         returned: [],
@@ -346,6 +364,8 @@ export function chatReducer(state: State, action: Action): State {
         errorText: action.text,
         pendingConfirms: [],
         supervising: null,
+        drafts: [],
+        writing: null,
         items: closeStreamingAssistant(state.items),
       };
 
@@ -359,6 +379,8 @@ export function chatReducer(state: State, action: Action): State {
         errorText: null,
         pendingConfirms: [],
         supervising: null,
+        drafts: [],
+        writing: null,
       };
     }
 
@@ -370,12 +392,18 @@ export function chatReducer(state: State, action: Action): State {
   }
 }
 
+/** What keeps the chat still, for the line at its end. */
+export const activityOf = (s: State): 'canvas' | 'tool' | 'supervisor' | undefined =>
+  s.writing ? (writesCanvas(s.writing) ? 'canvas' : 'tool') : s.supervising ? 'supervisor' : undefined;
+
 export const initialChatState: State = {
   items: [],
   status: 'idle',
   errorText: null,
   pendingConfirms: [],
   supervising: null,
+  drafts: [],
+  writing: null,
   contextUsage: null,
   queue: [],
   returned: [],

@@ -23,8 +23,9 @@ export type AcpRunExtras = {
   /** Docker confinement: 'execute' tool calls are denied (the bridge-injected
    *  run_command tool is the only shell path). */
   docker?: { container: string; workdir: string };
-  /** Interactive only: caretaker's supervisor answers the requests, so the agent
-   *  must make them instead of using an automatic mode of its own. */
+  /** Caretaker's supervisor answers the requests, so the agent must make them
+   *  instead of using an automatic mode of its own. In a run nobody attends,
+   *  what the policy would allow goes to it. */
   supervised?: boolean;
   /** The agent is the supervisor, and this is its session, ready for its one
    *  question (`openAcpJudge`). The run closes it, and an abort does so at once. */
@@ -41,6 +42,11 @@ export function decidePermission(
   req: RequestPermissionRequest,
   extras: AcpRunExtras,
 ): PermissionDecision {
+  const decision = policyDecision(req, extras);
+  return decision === 'allow' && extras.supervised ? 'ask' : decision;
+}
+
+function policyDecision(req: RequestPermissionRequest, extras: AcpRunExtras): PermissionDecision {
   const mode = extras.mode ?? 'interactive';
   const kind = req.toolCall.kind ?? 'other';
   // Docker confinement outranks every mode: shell goes through run_command or dies.
@@ -89,6 +95,7 @@ export function acpTaskExtras(p: {
   sdd: boolean;
   bridge?: { url: string; token: string };
   docker?: { container: string; workdir: string };
+  supervised?: boolean;
 }): AcpRunExtras {
   const extraMcpServers = p.bridge
     ? {
@@ -99,7 +106,7 @@ export function acpTaskExtras(p: {
         },
       }
     : undefined;
-  return { mode: p.planning ? 'planner' : 'unattended', sdd: p.sdd, extraMcpServers, docker: p.docker };
+  return { mode: p.planning ? 'planner' : 'unattended', sdd: p.sdd, extraMcpServers, docker: p.docker, supervised: p.supervised };
 }
 
 /** Session modes in which an agent asks before it changes anything, by the

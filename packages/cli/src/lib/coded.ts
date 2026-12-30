@@ -27,6 +27,10 @@ export const TEXTS = {
     'Push to remote failed — task blocked. The worktree is kept; fix the remote or token and unblock to retry.',
   'task.reviewFailed': 'The review could not run, so the task was not finalized:',
   'task.reviewExhausted': 'Review rounds exhausted ({{rounds}}) with findings still outstanding.',
+  'task.supervisorRefused':
+    'Calls the supervisor refused in the last cycle. To allow one, the owner says so in a message here:',
+  'task.supervisorStopped':
+    'The supervisor refused {{count}} calls in one cycle, so the task is blocked. They are listed in the thread: allow what is needed in a message, then unblock the task.',
   'task.teardownFailed': 'Teardown: {{failed}} of {{total}} command(s) failed — the worktree is removed anyway.',
   'task.teardownSkipped': 'Teardown skipped:',
   'error.taskRunning': 'Task is currently running. Wait for it to finish or pause it first.',

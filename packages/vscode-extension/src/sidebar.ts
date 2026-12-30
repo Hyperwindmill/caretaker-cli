@@ -658,6 +658,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       {
         onChunk: (text) => this.post(webview, { type: 'chunk', text }),
         onThinking: (text) => this.post(webview, { type: 'thinking', text }),
+        onToolDraft: (draft) => this.post(webview, { type: 'tool_draft', ...draft }),
         onToolCall: (id, name, args) => this.post(webview, { type: 'tool_call', id, name, args }),
         onToolResult: (id, content) => this.post(webview, { type: 'tool_result', id, content }),
         askConfirm: (id, toolName, args) =>

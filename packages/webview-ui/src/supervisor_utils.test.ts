@@ -4,15 +4,15 @@ import type { AgentConfig, ProviderConfig } from 'caretaker-types';
 import { fromOwnChoice, judges, ownChoice, supervisorConfig } from './supervisor_utils.js';
 
 test('an agent\'s own choice survives the form; no choice leaves nothing', () => {
-  for (const s of [{ enabled: false }, { enabled: true, agentId: '' }, { agentId: 'a1' }]) {
+  for (const s of [{ enabled: false }, { enabled: true, tasks: false, agentId: '' }, { tasks: true }, { agentId: 'a1' }]) {
     assert.deepEqual(fromOwnChoice(ownChoice(s)), { supervisor: s });
   }
   assert.deepEqual(fromOwnChoice(ownChoice(undefined)), {});
 });
 
 test('the general settings leave out what is not set', () => {
-  assert.equal(supervisorConfig({ enabled: false, agentId: '', rules: ' ' }), undefined);
-  assert.deepEqual(supervisorConfig({ enabled: true, agentId: 'a', rules: ' ok ' }), { enabled: true, agentId: 'a', rules: 'ok' });
+  assert.equal(supervisorConfig({ enabled: false, tasks: false, agentId: '', rules: ' ' }), undefined);
+  assert.deepEqual(supervisorConfig({ enabled: true, tasks: true, agentId: 'a', rules: ' ok ' }), { enabled: true, tasks: true, agentId: 'a', rules: 'ok' });
 });
 
 test('every agent can judge, but those on claude -p or on a provider that is gone', () => {

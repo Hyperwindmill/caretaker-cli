@@ -45,6 +45,17 @@ export function __resetFetch(): void {
 
 export type ConfirmDecision = ToolConfirmDecision;
 
+/** A tool call being written: how long its arguments are so far, how they
+ *  start and how they end. */
+export interface ToolDraft {
+  /** Its place among the calls of the answer. */
+  index: number;
+  name: string;
+  chars: number;
+  start: string;
+  end: string;
+}
+
 export interface RunCallbacks {
   /** Streamed assistant text fragments as they arrive. */
   onChunk?: (chunk: string) => void;
@@ -56,8 +67,10 @@ export interface RunCallbacks {
    * call's input after announcing it: consumers upsert by id, or keep the first.
    */
   onToolCall?: (id: string, name: string, args: unknown) => void;
-  /** The model began writing a call to this tool: its arguments may take long. */
-  onToolDraft?: (name: string) => void;
+  /** The model is writing a call: at its first piece, then a few times a second
+   *  while the arguments grow. Every draft ends in an `onToolCall`, in the order
+   *  of `index`, unless the run stops. */
+  onToolDraft?: (draft: ToolDraft) => void;
   /**
    * Optional gate. When provided, the loop awaits the decision before
    * executing each tool call. `"once"` and `"always"` both proceed (the
@@ -364,6 +377,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     let ended = false;
     let finishReason = '';
     const pending = new Map<number, { id: string; name: string; args: string; extra?: unknown }>();
+    const draftedAt = new Map<number, number>();
 
     // Merge consecutive same-kind streamed deltas into a single part. This
     // keeps the persisted shape compact and round-trips cleanly through
@@ -397,10 +411,19 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
           const rec = pending.get(evt.index) ?? { id: '', name: '', args: '' };
           if (evt.id) rec.id = evt.id;
           if (evt.name) {
-            if (!rec.name) cb.onToolDraft?.(evt.name);
             rec.name = evt.name;
           }
           if (evt.argumentsDelta) rec.args += evt.argumentsDelta;
+          if (rec.name && Date.now() - (draftedAt.get(evt.index) ?? 0) >= DRAFT_EVERY_MS) {
+            draftedAt.set(evt.index, Date.now());
+            cb.onToolDraft?.({
+              index: evt.index,
+              name: rec.name,
+              chars: rec.args.length,
+              start: rec.args.slice(0, 200),
+              end: rec.args.slice(200).slice(-400),
+            });
+          }
           if (evt.extra) rec.extra = evt.extra;
           pending.set(evt.index, rec);
           break;
@@ -535,7 +558,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
         if (cb.confirmTool) {
           try {
             const decision = await cb.confirmTool(tc.id, tc.function.name, parsedArgs);
-            gateOutcome = decision === 'reject' ? 'reject' : 'proceed';
+            gateOutcome = typeof decision === 'object' ? `Error: ${decision.refused}` : decision === 'reject' ? 'reject' : 'proceed';
           } catch (err) {
             // Treat a thrown gate as a rejection so a buggy UI can never
             // silently auto-approve. The tool message records why.
@@ -592,6 +615,8 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
 
   return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'max_turns' };
 }
+
+const DRAFT_EVERY_MS = 250;
 
 /** The finish reasons that mean the model ran out of tokens, in every format. */
 const CUT_OFF = new Set(['length', 'max_tokens', 'max_output_tokens', 'model_context_window_exceeded']);

@@ -439,7 +439,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     if (!cb.confirmTool) return buildPermissionResponse(req.options, 'once');
     const name = req.toolCall.name ?? req.toolCall.title ?? 'tool';
     const answer = await cb.confirmTool(req.toolCall.toolCallId, String(name), req.toolCall.rawInput ?? {});
-    return buildPermissionResponse(req.options, answer);
+    return buildPermissionResponse(req.options, typeof answer === 'object' ? 'reject' : answer);
   };
 
   let stopReason: PromptResponse['stopReason'] | 'error' = 'error';
@@ -495,7 +495,8 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       handle.modeId = modes?.currentModeId;
 
       const policyMode = extras.mode ?? 'interactive';
-      if (policyMode === 'planner' || policyMode === 'deny-all') await confine(handle, agent.name);
+      const unattended = policyMode === 'unattended' && extras.supervised;
+      if (policyMode === 'planner' || policyMode === 'deny-all' || unattended) await confine(handle, agent.name);
     }
 
     // Agent-level session mode (AgentConfig.acpMode): pin the agent to one of its

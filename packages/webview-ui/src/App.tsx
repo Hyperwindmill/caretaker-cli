@@ -12,7 +12,7 @@
 import { serverText } from './server_text.js';
 import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
 import { CanvasScreen } from './CanvasScreen.js';
-import { canvasToShow, clampWidth, writesCanvas } from './canvas_state.js';
+import { canvasToShow, clampWidth } from './canvas_state.js';
 import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { localSelectionFor, onAgentSelected, onSelectFailed, resolvePending, type Activation } from './assistant_activation.js';
 
@@ -63,7 +63,7 @@ export type {
   ChatItem,
   PendingConfirm,
 } from './chat_state.js';
-import { chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
+import { activityOf, chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
 import { SetupBanner } from './SetupBanner.js';
 import { setupStep } from './setup_step.js';
 import { groupSessions } from './session_groups.js';
@@ -157,7 +157,6 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [activeCanvas, setActiveCanvas] = useState<string | null>(null);
   const [canvasHidden, setCanvasHidden] = useState(false);
   const [canvasWidth, setCanvasWidth] = useState(55);
-  const [writingCanvas, setWritingCanvas] = useState(false);
   const splitRef = useRef<HTMLDivElement>(null);
   // What the `/` menu offers, with the agent it belongs to.
   const [slash, setSlash] = useState<{ agentId: string; entries: SlashEntry[] } | null>(null);
@@ -204,7 +203,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           dispatch({ kind: 'append-thinking', text: msg.text });
           return;
         case 'tool_draft':
-          setWritingCanvas(writesCanvas(msg.name));
+          dispatch({ kind: 'tool-draft', draft: msg });
           return;
         case 'canvasesLoaded':
           setCanvases(msg.canvases);
@@ -214,7 +213,6 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           }
           return;
         case 'tool_call':
-          setWritingCanvas(false);
           dispatch({ kind: 'tool-call', id: msg.id, name: msg.name, args: msg.args });
           return;
         case 'tool_result':
@@ -239,11 +237,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           dispatch({ kind: 'supervised', id: msg.id, approval: msg.approval });
           return;
         case 'done':
-          setWritingCanvas(false);
           dispatch({ kind: 'done' });
           return;
         case 'error':
-          setWritingCanvas(false);
           dispatch({ kind: 'error', text: serverText(msg.message, msg) });
           // A refused agent switch (e.g. missing provider) never gets its
           // `agentSelected`; drop a waiting assistant activation.
@@ -413,7 +409,6 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const showCanvasesAgain = (): void => {
     setCanvases([]);
     setCanvasHidden(false);
-    setWritingCanvas(false);
   };
 
   // Stable, as MessageList needs. The new list comes from the server.
@@ -980,7 +975,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     trailing={confirmCards}
                     canvases={canvases}
                     onOpenCanvas={onOpenCanvas}
-                    activity={writingCanvas ? 'canvas' : chatState.supervising ? 'supervisor' : undefined}
+                    drafts={chatState.drafts}
+                    activity={activityOf(chatState)}
                   />
                 </div>
                 {(chatState.errorText || voice.error) && (

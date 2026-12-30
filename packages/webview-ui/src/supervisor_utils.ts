@@ -11,27 +11,33 @@ export function judges(agents: AgentConfig[], providers: ProviderConfig[]): Agen
   });
 }
 
-export function supervisorConfig(form: { enabled: boolean; agentId: string; rules: string }): SupervisorConfig | undefined {
+export function supervisorConfig(form: { enabled: boolean; tasks: boolean; agentId: string; rules: string }): SupervisorConfig | undefined {
   const rules = form.rules.trim();
   const out: SupervisorConfig = {
     ...(form.enabled ? { enabled: true } : {}),
+    ...(form.tasks ? { tasks: true } : {}),
     ...(form.agentId ? { agentId: form.agentId } : {}),
     ...(rules ? { rules } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** The agent form's two selects. `general` = no choice of its own. */
-export type OwnChoice = { enabled: 'general' | 'on' | 'off'; judge: 'general' | 'same' | `agent:${string}` };
+/** The agent form's three selects. `general` = no choice of its own. */
+type OnOff = 'general' | 'on' | 'off';
+export type OwnChoice = { enabled: OnOff; tasks: OnOff; judge: 'general' | 'same' | `agent:${string}` };
+
+const onOff = (v: boolean | undefined): OnOff => (v === undefined ? 'general' : v ? 'on' : 'off');
 
 export const ownChoice = (s: AgentConfig['supervisor']): OwnChoice => ({
-  enabled: s?.enabled === undefined ? 'general' : s.enabled ? 'on' : 'off',
+  enabled: onOff(s?.enabled),
+  tasks: onOff(s?.tasks),
   judge: s?.agentId === undefined ? 'general' : s.agentId === '' ? 'same' : `agent:${s.agentId}`,
 });
 
-export function fromOwnChoice({ enabled, judge }: OwnChoice): { supervisor?: AgentConfig['supervisor'] } {
+export function fromOwnChoice({ enabled, tasks, judge }: OwnChoice): { supervisor?: AgentConfig['supervisor'] } {
   const supervisor = {
     ...(enabled === 'general' ? {} : { enabled: enabled === 'on' }),
+    ...(tasks === 'general' ? {} : { tasks: tasks === 'on' }),
     ...(judge === 'general' ? {} : { agentId: judge === 'same' ? '' : judge.slice('agent:'.length) }),
   };
   return Object.keys(supervisor).length > 0 ? { supervisor } : {};

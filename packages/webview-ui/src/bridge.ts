@@ -180,6 +180,16 @@ export interface CanvasSummary {
   updatedAt: string;
 }
 
+/** A tool call being written: its place in the answer, how long its arguments
+ *  are so far, how they start and how they end. */
+export interface ToolDraft {
+  index: number;
+  name: string;
+  chars: number;
+  start: string;
+  end: string;
+}
+
 export type HostToView =
   | { type: 'ready' }
   | { type: 'agentsLoaded'; agents: AgentSummary[] }
@@ -194,8 +204,8 @@ export type HostToView =
   | { type: 'sessionLoaded'; messages: ChatMessage[] }
   | { type: 'chunk'; text: string }
   | { type: 'thinking'; text: string }
-  /** The model began writing a call to this tool. */
-  | { type: 'tool_draft'; name: string }
+  /** The model is writing a call; sent again as its arguments grow. */
+  | ({ type: 'tool_draft' } & ToolDraft)
   | { type: 'tool_call'; id: string; name: string; args: unknown }
   | { type: 'tool_result'; id: string; content: string }
   | { type: 'permission_request'; id: string; toolName: string; args: unknown; supervisor?: SupervisorDoubt }

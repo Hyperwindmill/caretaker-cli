@@ -6,6 +6,7 @@
 import type { ConfirmDecision } from './bridge.js';
 import type { PendingConfirm } from './App.js';
 import { LockIcon } from './icons.js';
+import { dateLocale } from './i18n/index.js';
 import { Trans, useTranslation } from 'react-i18next';
 
 export interface ConfirmCardProps {
@@ -27,7 +28,7 @@ export function ConfirmCard({ pending, onDecide }: ConfirmCardProps) {
       {pending.supervisor && (
         <p className="confirm__supervisor">
           {pending.supervisor.failed
-            ? t(`supervisor.failed.${pending.supervisor.failed}`)
+            ? t(`supervisor.failed.${pending.supervisor.failed}`, { size: argsText.length.toLocaleString(dateLocale()) })
             : t('supervisor.doubt', { reason: pending.supervisor.reason || t('supervisor.noReason') })}
         </p>
       )}

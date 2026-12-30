@@ -293,11 +293,13 @@ export type MemoryConfig = {
   minNewMessages?: number;
 };
 
-/** Supervisor: a second model that answers the "Ask" confirmations of a chat in
- *  the user's place. Unset ⇒ off for every agent that does not turn it on. */
+/** Supervisor: a second model that answers the "Ask" confirmations of chats and
+ *  autonomous tasks in the user's place. Unset ⇒ off for every agent that does not turn it on. */
 export type SupervisorConfig = {
   /** For the agents that have not chosen (`AgentConfig.supervisor`). */
   enabled?: boolean;
+  /** The same for autonomous tasks, where what it does not allow is refused. */
+  tasks?: boolean;
   /** Agent whose model and instructions judge. Unset ⇒ the supervised agent's
    *  own model, without its instructions nor its conversation. */
   agentId?: string;
@@ -624,7 +626,7 @@ export type AgentConfig = {
   strictMcp?: boolean;
   /** This agent's own choices about its supervisor; each one unset ⇒ the general
    *  one (`CaretakerConfig.supervisor`). `agentId: ''` ⇒ its own model. */
-  supervisor?: { enabled?: boolean; agentId?: string };
+  supervisor?: { enabled?: boolean; tasks?: boolean; agentId?: string };
   // ─── plugin-managed origin ──────────────────────────────────────────
   /** PluginRecord.id this agent was derived from. Set on rows synthesized
    *  from a plugin manifest's `agents/*.md` files. Re-sync rewrites

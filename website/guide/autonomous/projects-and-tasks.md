@@ -47,6 +47,10 @@ Each task can use three agents, set per project and overridable per task. A role
 - **Developer.** Works the checklist, leaves a handoff note at the end of each cycle, and calls `task_complete` when the objective is met.
 - **Reviewer.** See the review gate below.
 
+## Tools that ask
+
+Nobody is there to confirm, so tools set to **Ask** run on their own in a task. To have them judged instead, turn on the [supervisor in autonomous tasks](../introduction/supervisor#in-autonomous-tasks): what it does not approve does not run.
+
 ## Git worktrees
 
 When the project is a git repository, each task gets its own **worktree on its own branch** (`caretaker/task-<id>-<slug>`). The agent never touches your working copy: every cycle's progress is committed on the task branch, and when the task is done the worktree is removed while the branch stays. Nothing an autonomous agent does reaches your main branch unless you merge it.

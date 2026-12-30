@@ -769,6 +769,10 @@ body.vscode-light .tool {
   color: var(--vscode-descriptionForeground, #8c8c8c);
 }
 
+.tool__header--draft {
+  cursor: default;
+}
+
 /* Hide default marker in Safari / WebKit */
 .tool__header::-webkit-details-marker {
   display: none;
@@ -857,6 +861,17 @@ body.vscode-light .tool {
   flex-direction: column;
   gap: 6px;
   margin-top: 8px;
+}
+
+.tool__draft {
+  margin: 0;
+  max-height: 9em;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--vscode-descriptionForeground, #8c8c8c);
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
 .tool__args-full {

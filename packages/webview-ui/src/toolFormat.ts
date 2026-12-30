@@ -15,6 +15,19 @@ export function toolSummary(args: unknown, max = 80): string {
   return previewJson(args, max);
 }
 
+/** Arguments cut anywhere while they are being written, as text to read: the
+ *  escapes that make them JSON are undone, one cut in two is left out. */
+export function draftText(json: string): string {
+  return json
+    .replace(/^\s*\{\s*"[^"]*"\s*:\s*"?/, '')
+    .replace(/\\(u[0-9a-fA-F]{0,4}|.|$)/gs, (_, c: string) => {
+      if (c === 'n') return '\n';
+      if (c === 't') return '\t';
+      if (c.startsWith('u')) return c.length === 5 ? String.fromCharCode(parseInt(c.slice(1), 16)) : '';
+      return c === 'r' ? '' : c;
+    });
+}
+
 /** Neutral outcome hint for the collapsed header: line count if multiline, else size. */
 export function resultMetric(result: string): string {
   const trimmed = result.replace(/\n+$/, '');

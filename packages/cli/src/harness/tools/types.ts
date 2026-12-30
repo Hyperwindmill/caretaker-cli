@@ -8,6 +8,8 @@ import type { AgentConfig } from '../../types.js';
 import type { AssistantUsage } from '../provider.js';
 
 export type ConfirmDecision = 'once' | 'always' | 'reject';
+/** `refused`: a no with a text of its own for the agent. */
+export type ConfirmAnswer = ConfirmDecision | { refused: string };
 /** What decides whether an agent's calls ask: see `ConfirmGateState`. */
 export type ConfirmRules = { providerType: string | undefined; confirmTools: string[] | undefined };
 /** `subAgents` is set for a call made inside a sub-agent: the rules of the
@@ -17,7 +19,7 @@ export type ConfirmGate = (
   name: string,
   args: unknown,
   subAgents?: ConfirmRules[],
-) => Promise<ConfirmDecision>;
+) => Promise<ConfirmAnswer>;
 //
 // ─── Conversion path from caretaker server ───────────────────────────────
 // caretaker full hosts tools as MCP HTTP servers (src/mcp/*.ts). Two paths

@@ -77,3 +77,13 @@ test('a confined run switches the agent to a mode that asks', async () => {
   assert.equal(confinedModeId(modes('yolo', 'yolo', 'other')), null);
   assert.equal(confinedModeId(null), null);
 });
+
+test('with a supervisor, what an unattended run would allow is asked, and a no stays a no', () => {
+  assert.equal(decidePermission(req('execute'), { mode: 'unattended', supervised: true }), 'ask');
+  assert.equal(decidePermission(req('read'), { mode: 'planner', supervised: true }), 'ask');
+  assert.equal(decidePermission(req('edit'), { mode: 'planner', supervised: true }), 'deny');
+  assert.equal(
+    decidePermission(req('execute'), { mode: 'unattended', supervised: true, docker: { container: 'c', workdir: '/w' } }),
+    'deny',
+  );
+});

@@ -1,6 +1,6 @@
 # Supervisor
 
-An agent stops for your confirmation at every tool you set to **Ask**. With the supervisor on, a second model answers in your place: what is clearly part of what you asked runs, and for anything else you get the usual card, with the reason of the doubt. It is available in the chat of the web and desktop app, and it is off until you turn it on.
+An agent stops for your confirmation at every tool you set to **Ask**. With the supervisor on, a second model answers in your place: what is clearly part of what you asked runs, and for anything else you get the usual card, with the reason of the doubt. It is available in the chat of the web and desktop app and in [autonomous tasks](#in-autonomous-tasks), where nobody is there for a card and the doubt is a no. The two are turned on apart, and both are off until you do.
 
 ::: warning It is not a guarantee
 The supervisor is a model and can make mistakes, more so a small one. It saves you clicks on ordinary work; it is not a security barrier. Keep on **Ask me** an agent that can do damage you could not repair.
@@ -24,11 +24,11 @@ Only an ACP agent has to warm up. A supervisor on any other provider goes straig
 
 In **Settings → Supervisor** you set what holds for every agent:
 
-- whether it is on for the agents that have no choice of their own;
+- whether it is on, in chats and in autonomous tasks, for the agents that have no choice of their own;
 - **who supervises**: the agent's own model, which judges with an empty context and its own instructions as supervisor, or an agent you choose, which judges with its model and its instructions but never with its tools;
 - **your rules**, in your words: "pushing to work branches is always fine", "never touch the infra folder without asking me". They count as permissions and limits given by you.
 
-An agent's settings can have both choices of their own.
+An agent's settings can have all these choices of their own, except the rules.
 
 ## What it decides
 
@@ -41,6 +41,19 @@ When it cannot decide (no answer within 30 seconds, or 60 for an ACP agent, an a
 A call it approved carries a **Supervisor** mark in the conversation: open the call to read the reason. The mark is saved with the conversation.
 
 Every judgement is one more request to the model, and the agent waits for it.
+
+## In autonomous tasks
+
+Without a supervisor, a task runs its *Ask* tools on its own. Turn it on **in autonomous tasks**, for every agent or for one, and those calls are judged in every cycle: planning, development and review, sub-agents included.
+
+- **What counts as your permission**: the task's title and objective, the messages you write in the task, and your rules. Plans and notes written by agents do not count.
+- **The doubt is a no.** What it does not approve does not run, and neither does a call it could not judge (no answer, an answer that cannot be read, a provider that fails). The agent gets the reason and goes on without that call, or blocks the task and asks you.
+- **You see what was refused.** A cycle with refusals leaves the list in the task, with the reasons. To allow something, write it there in a message: the supervisor reads it from the next cycle.
+- **It cannot go round in circles.** After 3 refusals in a row, or 10 in one cycle, the cycle ends and the task is blocked. Allow what is needed, then unblock it.
+
+The tools a cycle uses to keep its own task (notes, checklist, plan, completion) are never judged. Creating a task or rewriting an objective always is, even when it is on *Allow*, because objectives count as your words. The time spent judging is not taken from the cycle's time budget.
+
+An [ACP agent](../providers/acp) in a supervised task is put in a session mode where it asks, `read-only` or `default`, instead of answering itself. What it still does not ask about, for example because its own settings allow it, is not judged. Agents that cannot be written to while they work, unlike Claude and Codex, are not told the reason until the next cycle.
 
 ## With ACP agents and Claude
 
@@ -60,4 +73,4 @@ The deprecated Claude Code provider cannot be supervised, because it never asks 
 
 ## Where it does not work
 
-The VSCode sidebar, the terminal interface and the editors connected with `caretaker acp` always ask you. Scheduled runs and autonomous tasks have nobody to ask and run *Ask* tools as they did before.
+The VSCode sidebar, the terminal interface and the editors connected with `caretaker acp` always ask you. Scheduled services (cron, Telegram, email triage) have nobody to ask and run *Ask* tools on their own.
