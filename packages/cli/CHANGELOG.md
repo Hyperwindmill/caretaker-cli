@@ -1,5 +1,12 @@
 # caretaker-cli
 
+## 0.59.1
+
+### Patch Changes
+
+- 9c5a674: The guided setup of `caretaker acp` works in JetBrains IDEs: caretaker opens it in the browser itself, instead of asking the IDE to run a command that it ran without caretaker's own arguments (`node: bad option: --setup`).
+- @hyperwindmill/caretaker-protocol@0.59.1
+
 ## 0.59.0
 
 ### Minor Changes
