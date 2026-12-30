@@ -11,6 +11,8 @@ import { normalizeMcpPolicy } from '../agents/mcp_policy.js';
 // persists config (web server, VSCode extension) enforces the same rule on
 // `projects[].repositoryUrl` before calling saveConfig.
 export { validateRepositoryUrl } from '../lib/repo_url.js';
+export { codedMessage } from '../lib/coded.js';
+export { pageInLanguage } from '../cli/web/page_language.js';
 export { validateProjectSlug, validateProjectIds, PROJECT_SLUG_RE } from '../lib/project_slug.js';
 
 // Path accessors are resolved at call time, not import time, so test runs

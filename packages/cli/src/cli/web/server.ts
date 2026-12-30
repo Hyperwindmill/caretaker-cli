@@ -1,3 +1,4 @@
+import { codedError, codedMessage, codedNote } from '../../lib/coded.js';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -66,6 +67,7 @@ import {
 import { updateSessionPluginChoices } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
+import { pageInLanguage } from './page_language.js';
 import { guardTurnCallbacks } from './turn_guard.js';
 import type { AgentConfig, ProviderConfig, PluginsFile, McpServerConfig } from '../../types.js';
 import type { ChatMessage, ConfirmDecision, HostToView, PageInstructions, ViewToHost } from 'webview-ui/bridge';
@@ -323,9 +325,10 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
 
 
   // Pure-Node static serving with absolute path validation and fallback
-  app.get('/', (c) => {
+  app.get('/', async (c) => {
+    const language = await loadConfig().then((config) => config.language, () => undefined);
     try {
-      const html = fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8');
+      const html = pageInLanguage(fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8'), language);
       c.header('Content-Security-Policy', appPageCsp(c.req.raw.headers));
       return c.html(html);
     } catch {
@@ -568,7 +571,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   // a project being created has none. GUI-internal: not in openapi.ts.
   app.get('/api/projects/inspect', async (c) => {
     const dir = c.req.query('dir') || '';
-    if (!path.isAbsolute(dir)) return c.json({ error: 'dir must be an absolute path' }, 400);
+    if (!path.isAbsolute(dir)) return c.json(codedError('error.dirNotAbsolute'), 400);
     const result: ProjectInspect = {
       remote: await readOriginRemote(dir),
       projectFile: null,
@@ -598,17 +601,17 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       return c.json({ error: 'invalid JSON body' }, 400);
     }
     const dir = typeof body.dir === 'string' ? body.dir : '';
-    if (!path.isAbsolute(dir)) return c.json({ error: 'dir must be an absolute path' }, 400);
+    if (!path.isAbsolute(dir)) return c.json(codedError('error.dirNotAbsolute'), 400);
     try {
       if (!(await fs.promises.stat(dir)).isDirectory()) throw new Error();
     } catch {
-      return c.json({ error: 'dir is not an existing directory' }, 400);
+      return c.json(codedError('error.dirMissing'), 400);
     }
     // The file exists to be committed. Writing into a non-repo — notably the
     // empty folder a remote-backed project is about to be cloned into — would
     // make syncProjectRepo refuse the directory.
     if (!(await isGitRepo(dir))) {
-      return c.json({ error: 'dir is not a git repository: the project file is meant to be committed' }, 400);
+      return c.json(codedError('error.dirNotRepo'), 400);
     }
     let settings: ProjectFileSettings;
     try {
@@ -674,7 +677,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       const agents = await loadAgents();
       for (const id of idsToValidate) {
         if (!agents.some((a) => a.id === id)) {
-          return c.json({ ok: false, error: `Agent "${id}" not found.` }, 400);
+          return c.json({ ok: false, ...codedError('error.agentNotFound', { id }) }, 400);
         }
       }
     }
@@ -794,7 +797,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     // the worktree out from under the running agent — and the critical section
     // now includes a network push.
     if (task.lockedAt || runningTasks.has(`task_db_${taskId}`)) {
-      return c.json({ ok: false, error: 'Task is currently running. Wait for it to finish or pause it first.' }, 409);
+      return c.json({ ok: false, ...codedError('error.taskRunning') }, 409);
     }
 
     const config = await loadConfig();
@@ -816,7 +819,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       // The hook may have cleared dockerContainer before the failure — persist
       // whatever state the task is now in.
       await saveTask(task);
-      return c.json({ ok: false, error: `Discard aborted — worktree kept. ${message}` }, 500);
+      return c.json({ ok: false, ...codedError('error.discardAborted', undefined, ` ${message}`) }, 500);
     }
     task.worktreePath = null;
     task.updatedAt = new Date().toISOString();
@@ -841,7 +844,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content: 'Task archived.',
+      ...codedNote('task.archived'),
     });
 
     return c.json({ ok: true });
@@ -860,7 +863,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       taskId,
       role: 'assistant',
       messageType: 'system',
-      content: 'Task unarchived.',
+      ...codedNote('task.unarchived'),
     });
 
     return c.json({ ok: true });
@@ -876,7 +879,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     // finally block to resurrect the task as a zombie via saveTask.
     const lockKey = `task_db_${taskId}`;
     if (task.lockedAt || runningTasks.has(lockKey)) {
-      return c.json({ ok: false, error: 'Task is currently running. Wait for it to finish or pause it first.' }, 409);
+      return c.json({ ok: false, ...codedError('error.taskRunning') }, 409);
     }
 
     // Release the task's environment before deleting its record: teardown
@@ -961,14 +964,14 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     // Guard against reassigning a task that is currently running.
     const lockKey = `task_db_${taskId}`;
     if (task.lockedAt || runningTasks.has(lockKey)) {
-      return c.json({ ok: false, error: 'Task is currently running. Wait for it to finish or pause it first.' }, 409);
+      return c.json({ ok: false, ...codedError('error.taskRunning') }, 409);
     }
 
     // Validate that the specified agent exists (if provided and non-null).
     if (agentId) {
       const agents = await loadAgents();
       if (!agents.some((a) => a.id === agentId)) {
-        return c.json({ ok: false, error: `Agent "${agentId}" not found.` }, 400);
+        return c.json({ ok: false, ...codedError('error.agentNotFound', { id: agentId }) }, 400);
       }
     }
 
@@ -1034,7 +1037,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     }
     const title = hasTitle ? body.title.trim() : null;
     if (hasTitle && !title) {
-      return c.json({ ok: false, error: 'Title cannot be empty.' }, 400);
+      return c.json({ ok: false, ...codedError('error.emptyTitle') }, 400);
     }
 
     const task = await getTaskById(taskId);
@@ -1064,7 +1067,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
         taskId,
         role: 'assistant',
         messageType: 'system',
-        content: `Task details updated.\n\n${changes.join('\n\n')}`,
+        ...codedNote('task.edited', undefined, `\n\n${changes.join('\n\n')}`),
         agentId: null,
       });
     }
@@ -1226,7 +1229,7 @@ export async function startServer(
       } catch (err) {
         post({
           type: 'error',
-          message: `Failed to load Caretaker config: ${err instanceof Error ? err.message : String(err)}`,
+          ...codedMessage('error.loadConfig', undefined, ` ${err instanceof Error ? err.message : String(err)}`),
         });
       }
     };
@@ -1236,7 +1239,7 @@ export async function startServer(
       if (!provider) {
         post({
           type: 'error',
-          message: `Provider "${agent.provider}" for agent "${agent.name}" is missing from caretaker.json.`,
+          ...codedMessage('error.providerMissing', { provider: agent.provider, agent: agent.name }),
         });
         return;
       }
@@ -1282,7 +1285,7 @@ export async function startServer(
         post({ type: 'contextUsage', usage });
       } catch (err) {
         console.warn('[web] failed to load session messages:', err);
-        post({ type: 'error', message: 'Failed to load conversation history' });
+        post({ type: 'error', ...codedMessage('error.loadHistory') });
       }
     };
 
@@ -1369,7 +1372,7 @@ export async function startServer(
             if (!currentAgent || !currentProvider || !currentTools) {
               post({
                 type: 'error',
-                message: 'Agent not selected. Please select an agent from the dropdown.',
+                ...codedMessage('error.noAgent'),
               });
               return;
             }
@@ -1488,7 +1491,7 @@ export async function startServer(
                 await loadSessionsAndSend(currentAgent.id);
               }
             } catch (err) {
-              post({ type: 'error', message: `Failed to delete conversation: ${err}` });
+              post({ type: 'error', ...codedMessage('error.deleteConversation', undefined, ` ${err}`) });
             }
             return;
           }
@@ -1519,7 +1522,7 @@ export async function startServer(
               void loadAgentsAndSend();
               void sendSettingsData();
             } catch (err) {
-              post({ type: 'error', message: `Failed to save config: ${err}` });
+              post({ type: 'error', ...codedMessage('error.saveConfig', undefined, ` ${err}`) });
             }
             return;
           case 'saveAgent':
@@ -1535,7 +1538,7 @@ export async function startServer(
               void loadAgentsAndSend();
               void sendSettingsData();
             } catch (err) {
-              post({ type: 'error', message: `Failed to save agent: ${err}` });
+              post({ type: 'error', ...codedMessage('error.saveAgent', undefined, ` ${err}`) });
             }
             return;
           case 'deleteAgent':
@@ -1546,7 +1549,7 @@ export async function startServer(
               void loadAgentsAndSend();
               void sendSettingsData();
             } catch (err) {
-              post({ type: 'error', message: `Failed to delete agent: ${err}` });
+              post({ type: 'error', ...codedMessage('error.deleteAgent', undefined, ` ${err}`) });
             }
             return;
           case 'savePluginSource':
@@ -1564,7 +1567,7 @@ export async function startServer(
               void loadAgentsAndSend();
               void sendSettingsData();
             } catch (err) {
-              post({ type: 'error', message: `Failed to save plugin source: ${err}` });
+              post({ type: 'error', ...codedMessage('error.savePluginSource', undefined, ` ${err}`) });
             }
             return;
           case 'deletePluginSource':
@@ -1573,7 +1576,7 @@ export async function startServer(
               void loadAgentsAndSend();
               void sendSettingsData();
             } catch (err) {
-              post({ type: 'error', message: `Failed to delete plugin source: ${err}` });
+              post({ type: 'error', ...codedMessage('error.deletePluginSource', undefined, ` ${err}`) });
             }
             return;
           case 'setPluginChoice': {
@@ -1591,7 +1594,7 @@ export async function startServer(
               void sendSettingsData();
               void sendPluginPages();
             } catch (err) {
-              post({ type: 'error', message: `Failed to change the plugin's extensions: ${err}` });
+              post({ type: 'error', ...codedMessage('error.pluginExtensions', undefined, ` ${err}`) });
             }
             return;
           case 'refreshPluginSource':
@@ -1626,7 +1629,7 @@ export async function startServer(
               void loadAgentsAndSend();
               void sendSettingsData();
             } catch (err) {
-              post({ type: 'error', message: `Failed to save MCP server: ${err}` });
+              post({ type: 'error', ...codedMessage('error.saveMcpServer', undefined, ` ${err}`) });
             }
             return;
           case 'deleteMcpServer':
@@ -1635,7 +1638,7 @@ export async function startServer(
               void loadAgentsAndSend();
               void sendSettingsData();
             } catch (err) {
-              post({ type: 'error', message: `Failed to delete MCP server: ${err}` });
+              post({ type: 'error', ...codedMessage('error.deleteMcpServer', undefined, ` ${err}`) });
             }
             return;
           case 'authenticateMcpServer':
@@ -1742,7 +1745,7 @@ export async function startServer(
           case 'runService': {
             const service = (await loadConfig()).scheduler?.tasks?.find((t) => t.id === msg.serviceId);
             if (!service || !isRunnableService(service)) {
-              post({ type: 'error', message: `Service "${msg.serviceId}" cannot be run manually` });
+              post({ type: 'error', ...codedMessage('error.serviceNotRunnable', { id: msg.serviceId }) });
               return;
             }
             post({ type: 'serviceRunActive', serviceId: service.id, runId: runServiceNow(service) });
@@ -1777,7 +1780,7 @@ export async function startServer(
               console.error('[web] failed to load task runs:', err);
               post({
                 type: 'error',
-                message: `Failed to load task runs: ${err instanceof Error ? err.message : String(err)}`,
+                ...codedMessage('error.loadTaskRuns', undefined, ` ${err instanceof Error ? err.message : String(err)}`),
               });
             }
             return;

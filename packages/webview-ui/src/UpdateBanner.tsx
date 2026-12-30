@@ -9,6 +9,7 @@ import {
   type CliUpdateResult,
   type UpdateStatus,
 } from './update_banner_utils.js';
+import { Trans, useTranslation } from 'react-i18next';
 
 const POLL_MS = 3600_000;
 
@@ -46,6 +47,7 @@ export function UpdateBanner({
   status: UpdateStatus | null;
   setStatus: (s: UpdateStatus) => void;
 }) {
+  const { t } = useTranslation();
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<CliUpdateResult | null>(null);
   const [copied, setCopied] = useState(false);
@@ -102,9 +104,12 @@ export function UpdateBanner({
         {showCliRow && (
           <div className="update-banner__cli">
             {status.cliOutdated && (
-              <>
-                Terminal CLI {status.cliVersion}: <code>{cliCommandFor(status)}</code>
-              </>
+              <Trans
+                t={t}
+                i18nKey="update.terminalCli"
+                values={{ version: status.cliVersion, command: cliCommandFor(status) }}
+                components={{ code: <code /> }}
+              />
             )}
             {message && (
               <div className={`update-banner__result update-banner__result--${message.kind}`}>
@@ -118,21 +123,21 @@ export function UpdateBanner({
       <div className="update-banner__actions">
         {status.url && (
           <a className="btn btn--primary" href={status.url} target="_blank" rel="noreferrer">
-            Download
+            {t('update.download')}
           </a>
         )}
         {showCliActions && (
           <>
             <button type="button" className="btn btn--secondary" onClick={updateCli} disabled={running}>
-              {running ? 'Updating…' : 'Update CLI'}
+              {running ? t('update.updating') : t('update.updateCli')}
             </button>
             <button type="button" className="btn btn--secondary" onClick={copy}>
-              {copied ? 'Copied' : 'Copy command'}
+              {copied ? t('update.copied') : t('update.copyCommand')}
             </button>
           </>
         )}
-        <button type="button" className="btn btn--secondary" onClick={dismiss} aria-label="Dismiss">
-          Dismiss ✕
+        <button type="button" className="btn btn--secondary" onClick={dismiss} aria-label={t('update.dismiss')}>
+          {t('update.dismiss')} ✕
         </button>
       </div>
     </div>

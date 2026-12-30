@@ -312,6 +312,8 @@ export type CaretakerConfig = {
   desktopAssistant?: DesktopAssistantConfig;
   /** false disables the release check (no network call). Default on. */
   updateCheck?: boolean;
+  /** Language of the GUI, e.g. 'it'. Unset, or one the GUI does not have: English. */
+  language?: string;
 };
 
 

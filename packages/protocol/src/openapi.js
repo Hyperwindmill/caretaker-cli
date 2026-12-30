@@ -52,6 +52,8 @@ import { TASK_STATUSES, CHECKLIST_STATUSES, MESSAGE_TYPES, CYCLE_ROLES, CYCLE_OU
  * @property {string | null} [sessionAgentId]
  * @property {import('./phases.js').CycleRole | null} [cycleRole]
  * @property {import('./phases.js').CycleOutcome | null} [cycleOutcome]
+ * @property {string | null} [code]
+ * @property {Record<string, string | number> | null} [params]
  * @property {string} createdAt
  */
 /**
@@ -188,6 +190,11 @@ export const schemas = {
         enum: [...CYCLE_OUTCOMES, null],
         description: 'running until the cycle closes.',
       },
+      code: nullable(
+        'string',
+        'On a note written by caretaker itself: which note it is, for a client that shows it in another language. The English text stays in content and may go on after it.',
+      ),
+      params: { type: ['object', 'null'], description: 'The values in that text.' },
       createdAt: { type: 'string', format: 'date-time' },
     },
   },

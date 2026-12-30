@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { PluginPage } from './bridge.js';
 import {
   listenToFrame,
@@ -52,10 +53,11 @@ export const PluginFrame = memo(function PluginFrame({
   onFilesChanged,
 }: PluginFrameProps) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const { language } = useTranslation().i18n;
   const isScene = page.point === 'ui.backdrop';
   const context = useMemo(
-    () => pageContext(page, { state: sessionState, options, choices, files: filesVersion }),
-    [page, sessionState, options, choices, filesVersion],
+    () => pageContext(page, { state: sessionState, options, choices, files: filesVersion, language }),
+    [language, page, sessionState, options, choices, filesVersion],
   );
   const latest = useRef(context);
 

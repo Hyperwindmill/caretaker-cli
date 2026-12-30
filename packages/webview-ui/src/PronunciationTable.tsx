@@ -1,4 +1,6 @@
 import type { PronunciationEntry } from 'caretaker-types';
+import { Trans, useTranslation } from 'react-i18next';
+import { TAGS } from './i18n/tags.js';
 
 export interface PronunciationTableProps {
   /** Synthesis language code the dictionary belongs to; null when unknown. */
@@ -27,6 +29,7 @@ export function PronunciationTable({
   listening,
   listenError,
 }: PronunciationTableProps) {
+  const { t } = useTranslation();
   const update = (i: number, patch: Partial<PronunciationEntry>) =>
     onChange(entries.map((e, j) => (j === i ? { ...e, ...patch } : e)));
 
@@ -40,30 +43,29 @@ export function PronunciationTable({
             checked={enabled}
             onChange={(e) => onEnabledChange(e.target.checked)}
           />
-          Pronunciation dictionary
+          {t('voice.pron.title')}
         </label>
       </div>
       {code === null ? (
-        <small>Set a language above to edit its dictionary.</small>
+        <small>{t('voice.pron.setLanguage')}</small>
       ) : (
         <>
           <small>
-            Words below are respelled before synthesis (whole word, case-insensitive,
-            longest first) for language <code>{code}</code>. Listen uses the unsaved form.
+            <Trans t={t} i18nKey="voice.pron.hint" values={{ code }} components={TAGS} />
           </small>
           {entries.map((e, i) => (
             <div key={i} className="voice-backend-status">
               <input
                 type="text"
-                aria-label="Term"
-                placeholder="term"
+                aria-label={t('voice.pron.term')}
+                placeholder={t('voice.pron.termPlaceholder')}
                 value={e.term}
                 onChange={(ev) => update(i, { term: ev.target.value })}
               />
               <input
                 type="text"
-                aria-label="Spoken as"
-                placeholder="spoken as"
+                aria-label={t('voice.pron.say')}
+                placeholder={t('voice.pron.sayPlaceholder')}
                 value={e.say}
                 onChange={(ev) => update(i, { say: ev.target.value })}
               />
@@ -72,24 +74,24 @@ export function PronunciationTable({
                 disabled={listening || !e.term.trim()}
                 onClick={() => onListen(e.term.trim())}
               >
-                Listen
+                {t('voice.listen')}
               </button>
               <button type="button" onClick={() => onChange(entries.filter((_, j) => j !== i))}>
-                Remove
+                {t('common.remove')}
               </button>
             </div>
           ))}
           <div className="voice-backend-status">
             <button type="button" onClick={() => onChange([...entries, { term: '', say: '' }])}>
-              Add word
+              {t('voice.pron.add')}
             </button>
             <button type="button" onClick={onRestoreDefaults}>
-              Restore defaults
+              {t('voice.pron.restore')}
             </button>
           </div>
         </>
       )}
-      {listenError && <small className="form-error">Listen failed: {listenError}</small>}
+      {listenError && <small className="form-error">{t('voice.listenFailed', { error: listenError })}</small>}
     </div>
   );
 }

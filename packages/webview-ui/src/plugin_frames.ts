@@ -16,6 +16,8 @@ export interface PageContext {
   choices: Record<string, string>;
   /** Changes when the files the page reads may have changed. */
   files: number;
+  /** The language of the GUI, such as `en` or `it`. */
+  language: string;
 }
 
 /** A call of the agent to one of the plugin's tools. */
@@ -87,7 +89,7 @@ export function sessionStateOf(chat: Pick<State, 'status' | 'pendingConfirms'>):
 
 export function pageContext(
   page: Pick<PluginPage, 'permissions' | 'selects'>,
-  now: { state: SessionState; options: Record<string, SelectOption[]>; choices: Record<string, string>; files: number },
+  now: { state: SessionState; options: Record<string, SelectOption[]>; choices: Record<string, string>; files: number; language: string },
 ): PageContext {
   const choices: Record<string, string> = {};
   for (const { id, key } of page.selects) {
@@ -100,6 +102,7 @@ export function pageContext(
     ...(page.permissions.includes('session:state') ? { session: { state: now.state } } : {}),
     choices,
     files: now.files,
+    language: now.language,
   };
 }
 

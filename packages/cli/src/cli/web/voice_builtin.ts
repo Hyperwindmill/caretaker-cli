@@ -1,6 +1,7 @@
 // Routes for the built-in voice installer. The in-flight guard is per language so a
 // second install of the same language cannot start a parallel download.
 
+import { coded, textRefusal } from '../../lib/coded.js';
 import type { Hono } from 'hono';
 import { stream } from 'hono/streaming';
 import { POCKET_LANGUAGES, type PocketLanguage } from '../../voice/pocket/catalog.js';
@@ -50,7 +51,7 @@ export function registerVoiceBuiltin(app: Hono): void {
     const t = reqTarget(c.req.query('language'), c.req.query('stt'));
     if (typeof t === 'string') return c.text(t, 400);
     const name = t.kind === 'voice' ? t.lang : t.size;
-    if (busy) return c.text(`An install of ${busy} is already in progress.`, 409);
+    if (busy) return textRefusal(coded('error.voiceBusy', { name: busy }), 409);
     busy = name;
     c.header('Content-Type', 'application/x-ndjson');
     return stream(c, async (s) => {
@@ -65,7 +66,7 @@ export function registerVoiceBuiltin(app: Hono): void {
   app.post('/api/voice/builtin/delete', async (c) => {
     const t = reqTarget(c.req.query('language'), c.req.query('stt'));
     if (typeof t === 'string') return c.text(t, 400);
-    if (busy) return c.text('An install is in progress; wait for it to finish.', 409);
+    if (busy) return textRefusal('An install is in progress; wait for it to finish.', 409);
     busy = t.kind === 'voice' ? t.lang : t.size;
     try {
       await releasePocketModels();

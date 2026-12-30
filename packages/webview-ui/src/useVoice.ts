@@ -1,3 +1,4 @@
+import { refusalOf } from './server_text.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { VoiceClientConfig } from './bridge.js';
 import {
@@ -14,6 +15,7 @@ import {
 } from './voice_utils.js';
 import { toWav16k } from './pcm_wav.js';
 import { playSpeech } from './speech_player.js';
+import i18n from './i18n/index.js';
 
 export type UseVoiceResult = {
   available: boolean;
@@ -164,7 +166,7 @@ export function useVoice(opts: {
         if (voiceRef.current?.sttEngine === 'builtin') form.set('file', await toWav16k(blob), 'audio.wav');
         else form.set('file', blob, 'turn.webm');
         const res = await fetch('/api/voice/transcribe', { method: 'POST', body: form });
-        if (!res.ok) return fail(await res.text());
+        if (!res.ok) return fail(await refusalOf(res));
         const { text } = (await res.json()) as { text?: string };
         const trimmed = (text ?? '').trim();
         const currentMode = modeRef.current;
@@ -181,7 +183,7 @@ export function useVoice(opts: {
         }
         apply({ kind: 'transcribed', mode: currentMode, empty: trimmed.length === 0 });
       } catch (err) {
-        fail(`Transcription failed: ${err}`);
+        fail(i18n.t('voice.error.transcriptionFailed', { error: String(err) }));
       }
     };
     recorder.stop();
@@ -234,7 +236,7 @@ export function useVoice(opts: {
         }, IDLE_WINDOW_MS);
       }
     } catch (err) {
-      fail(`Microphone unavailable: ${err}`);
+      fail(i18n.t('voice.error.microphone', { error: String(err) }));
     }
   }, [apply, fail, finishRecording, teardownCapture]);
 
@@ -265,7 +267,7 @@ export function useVoice(opts: {
         body: JSON.stringify({ text: stripMarkdownForSpeech(text) }),
         signal: ac.signal,
       });
-      if (!res.ok) return fail(await res.text());
+      if (!res.ok) return fail(await refusalOf(res));
       // Resolves after the last sample has played (or immediately on abort).
       await playSpeech(res, ac.signal, { bufferMs: bufferMsRef.current });
       if (ac.signal.aborted) return;
@@ -287,7 +289,7 @@ export function useVoice(opts: {
       }, POST_PLAYBACK_MS);
     } catch (err) {
       if (ac.signal.aborted) return;
-      fail(`Synthesis failed: ${err}`);
+      fail(i18n.t('voice.error.synthesisFailed', { error: String(err) }));
     }
   }, [apply, fail]);
 

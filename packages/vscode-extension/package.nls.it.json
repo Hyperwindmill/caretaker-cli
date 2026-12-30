@@ -1,0 +1,7 @@
+{
+  "description": "Caretaker, i tuoi agenti in una chat nella barra laterale di VSCode.",
+  "view.chat": "Chat",
+  "command.openChat": "Caretaker: apri la chat",
+  "config.home": "Usa un'altra cartella al posto di CARETAKER_HOME. La variabile d'ambiente CARETAKER_HOME ha comunque la precedenza. Vuoto per quella predefinita (~/.caretaker).",
+  "config.defaultAgent": "Nome dell'agente selezionato all'avvio. Vuoto = il primo disponibile."
+}

@@ -77,8 +77,8 @@ export function isAtCapacity(chat: PendingChat, incomingHasImage: boolean): bool
 
 export function noTextLine(count: number): string {
   return count === 1
-    ? "(L'utente ha inviato un'immagine senza scrivere nulla.)"
-    : `(L'utente ha inviato ${count} immagini senza scrivere nulla.)`;
+    ? '(The user sent an image without writing anything.)'
+    : `(The user sent ${count} images without writing anything.)`;
 }
 
 /**

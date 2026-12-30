@@ -8,6 +8,7 @@
  * 4. Implement a clean System Tray experience matching the old sister repository
  */
 
+import { readLanguage, trayTexts } from "./tray_texts.js";
 import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, shell, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 import path from "node:path";
@@ -233,9 +234,10 @@ if (!gotTheLock) {
   function updateTrayMenu() {
     if (!tray) return;
     const visible = mainWindow?.isVisible() ?? false;
+    const texts = trayTexts(readLanguage(DATA_DIR));
     const menu = Menu.buildFromTemplate([
       {
-        label: visible ? "Hide" : "Show",
+        label: visible ? texts.hide : texts.show,
         click: () => {
           if (mainWindow) {
             if (mainWindow.isVisible()) {
@@ -250,7 +252,7 @@ if (!gotTheLock) {
       },
       { type: "separator" },
       {
-        label: "Quit",
+        label: texts.quit,
         click: () => {
           isQuitting = true;
           app.quit();
@@ -342,7 +344,10 @@ if (!gotTheLock) {
     //    form saves. watchFile polls, so it survives the store's tmp+rename.
     // ponytail: 2 s poll of one file; fs.watch if latency ever matters.
     registerAssistantShortcut();
-    fs.watchFile(CONFIG_FILE, { interval: 2000 }, registerAssistantShortcut);
+    fs.watchFile(CONFIG_FILE, { interval: 2000 }, () => {
+      registerAssistantShortcut();
+      updateTrayMenu();
+    });
     if (hasAssistantFlag(process.argv) || activateWhenReady) {
       activateWhenReady = false;
       mainWindow!.webContents.once("did-finish-load", activateAssistant);

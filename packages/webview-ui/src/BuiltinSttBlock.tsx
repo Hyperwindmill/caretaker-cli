@@ -1,6 +1,8 @@
+import { refusalOf } from './server_text.js';
 import { useState } from 'react';
 import type { BuiltinInstallProgress, BuiltinVoiceStatus } from './bridge.js';
 import { splitNdjsonLines } from './voice_backend_utils.js';
+import { Trans, useTranslation } from 'react-i18next';
 
 const MB = 1024 * 1024;
 type Size = BuiltinVoiceStatus['stt'][number]['id'];
@@ -20,6 +22,7 @@ export interface BuiltinSttBlockProps {
 /** The built-in Whisper transcription: model size picker plus install/delete
  *  with streamed progress, mirroring BuiltinVoiceBlock. */
 export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }: BuiltinSttBlockProps) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,11 +35,11 @@ export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }
   const install = async () => {
     setBusy(true);
     setError(null);
-    setProgress('Starting…');
+    setProgress(t('voice.starting'));
     try {
       const res = await fetch(`/api/voice/builtin/install${query}`, { method: 'POST' });
       if (!res.ok || !res.body) {
-        setError((await res.text().catch(() => '')) || 'Install failed.');
+        setError((await refusalOf(res)) || t('voice.builtin.installFailed'));
         return;
       }
       const reader = res.body.getReader();
@@ -58,7 +61,7 @@ export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }
           else if (p.step === 'error') setError(p.message);
           else {
             const pct = p.total > 0 ? ` ${Math.floor((p.received / p.total) * 100)}%` : '';
-            setProgress(`${p.step === 'runtime' ? 'Runtime' : 'Model'}: ${p.file}${pct}`);
+            setProgress(`${p.step === 'runtime' ? t('voice.builtin.runtime') : t('voice.builtin.model')}: ${p.file}${pct}`);
           }
         }
       }
@@ -77,7 +80,7 @@ export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }
     try {
       const res = await fetch(`/api/voice/builtin/delete${query}`, { method: 'POST' });
       if (res.ok) onStatusChange((await res.json()) as BuiltinVoiceStatus);
-      else setError((await res.text().catch(() => '')) || 'Delete failed.');
+      else setError((await refusalOf(res)) || t('voice.deleteFailed'));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -88,8 +91,8 @@ export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }
   return (
     <div className="form-group">
       <label htmlFor="voice-builtin-stt">
-        Built-in transcription{' '}
-        {loadError ? <em>(not available on this system)</em> : <em>(Whisper)</em>}
+        {t('voice.builtin.stt')}{' '}
+        {loadError ? <em>{t('voice.builtin.unavailable')}</em> : <em>{t('voice.builtin.whisper')}</em>}
       </label>
       {loadError ? (
         <small className="form-error">{loadError}</small>
@@ -106,8 +109,8 @@ export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }
             {status.stt.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.id}
-                {m.id === 'base' ? ' (recommended)' : ''} —{' '}
-                {m.installed ? 'installed' : `not installed, ${sizeLabel(m.bytes)}`}
+                {m.id === 'base' ? ` ${t('voice.builtin.recommendedModel')}` : ''} —{' '}
+                {m.installed ? t('voice.builtin.installed') : t('voice.builtin.notInstalled', { size: sizeLabel(m.bytes) })}
               </option>
             ))}
           </select>
@@ -116,12 +119,12 @@ export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }
               <span>
                 {progress ??
                   (selected.installed
-                    ? `Installed (${sizeLabel(selected.bytes)})`
-                    : `Not installed — downloads ${sizeLabel(selected.bytes)}`)}
+                    ? t('voice.builtin.installedSize', { size: sizeLabel(selected.bytes) })
+                    : t('voice.builtin.downloads', { size: sizeLabel(selected.bytes) }))}
               </span>
               {!selected.installed && (
                 <button type="button" onClick={install} disabled={busy}>
-                  {busy ? 'Installing…' : 'Install'}
+                  {busy ? t('voice.builtin.installing') : t('voice.builtin.install')}
                 </button>
               )}
               {selected.installed && (
@@ -130,28 +133,31 @@ export function BuiltinSttBlock({ status, onStatusChange, model, onModelChange }
                   onClick={confirmingDelete ? remove : () => setConfirmingDelete(true)}
                   disabled={busy}
                 >
-                  {confirmingDelete ? 'Really delete?' : 'Delete'}
+                  {confirmingDelete ? t('common.reallyDelete') : t('common.delete')}
                 </button>
               )}
             </div>
           )}
           {error && <small className="form-error">{error}</small>}
           <small>
-            Runs inside caretaker — no server or Docker. Small is slow for conversation on
-            most CPUs; base is the better trade-off.
+            {t('voice.builtin.sttHint')}
           </small>
         </>
       )}
       <small>
-        Whisper by OpenAI (MIT), ONNX export by{' '}
-        <a
-          href={`https://huggingface.co/onnx-community/whisper-${model || 'base'}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          onnx-community
-        </a>
-        .
+        <Trans
+          t={t}
+          i18nKey="voice.builtin.sttCredits"
+          components={{
+            export: (
+              <a
+                href={`https://huggingface.co/onnx-community/whisper-${model || 'base'}`}
+                target="_blank"
+                rel="noreferrer"
+              />
+            ),
+          }}
+        />
       </small>
     </div>
   );

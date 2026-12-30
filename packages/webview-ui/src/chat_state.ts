@@ -3,6 +3,7 @@
 // the same ChatItem[] the chat renders. Pure TypeScript: no React imports.
 
 import type { ChatMessage, ContextUsage, ToolAttachmentRecord } from './bridge.js';
+import i18n from './i18n/index.js';
 
 export interface UserItem {
   kind: 'user';
@@ -114,7 +115,7 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
       // Closing handoff of a task cycle: a labeled markdown bubble — handoffs are
       // long and structured, which the centered plain-text notice mangles.
       items = closeStreamingAssistant(items);
-      items.push({ kind: 'assistant', text: msg.content, streaming: false, label: 'Cycle recap', createdAt: msg.createdAt });
+      items.push({ kind: 'assistant', text: msg.content, streaming: false, label: i18n.t('chat.cycleRecap'), createdAt: msg.createdAt });
     } else if (msg.role === 'user') {
       items = closeStreamingAssistant(items);
       items.push({ kind: 'user', text: msg.content, attachments: msg.attachments, createdAt: msg.createdAt });

@@ -1,0 +1,7 @@
+{
+  "description": "Caretaker agent harness — chat sidebar for VSCode.",
+  "view.chat": "Chat",
+  "command.openChat": "Caretaker: Open Chat",
+  "config.home": "Override the CARETAKER_HOME directory. The CARETAKER_HOME env var still takes precedence. Leave empty for the default (~/.caretaker).",
+  "config.defaultAgent": "Name of the agent selected on activation. Empty = first available."
+}

@@ -1,3 +1,4 @@
+import { codedError, errorFrom } from '../../lib/coded.js';
 import { readFileSync } from 'node:fs';
 import type { Hono } from 'hono';
 import { decrypt, encrypt } from '../../lib/encryption.js';
@@ -606,7 +607,7 @@ export function registerOrchestrator(app: Hono, fetchImpl: typeof fetch = fetch)
     const saved = await loadOrchestrator();
     const merged = mergeConfigSave(saved, body);
     if ('error' in merged) {
-      return c.json({ error: merged.error }, 400);
+      return c.json(errorFrom(merged.error), 400);
     }
     // Retire the running loop and any in-flight cycle first, so nothing filed
     // under the old configuration lands after the purge below.
@@ -629,11 +630,11 @@ export function registerOrchestrator(app: Hono, fetchImpl: typeof fetch = fetch)
     }
     const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
     if (!endpoint) {
-      return c.json({ ok: false, error: 'Endpoint is required.' });
+      return c.json({ ok: false, ...codedError('error.endpointMissing') });
     }
     const endpointErr = validateEndpoint(endpoint);
     if (endpointErr) {
-      return c.json({ ok: false, error: endpointErr });
+      return c.json({ ok: false, ...errorFrom(endpointErr) });
     }
 
     const saved = await loadOrchestrator();
@@ -649,7 +650,7 @@ export function registerOrchestrator(app: Hono, fetchImpl: typeof fetch = fetch)
       }
     }
     if (!token) {
-      return c.json({ ok: false, error: 'Token is required.' });
+      return c.json({ ok: false, ...codedError('error.tokenMissing') });
     }
 
     try {
@@ -666,7 +667,7 @@ export function registerOrchestrator(app: Hono, fetchImpl: typeof fetch = fetch)
         return c.json({
           ok: false,
           protocol: data.protocol,
-          error: `Protocol mismatch: orchestrator reported ${String(data.protocol)}, expected ${PROTOCOL_VERSION}.`,
+          ...codedError('error.protocolMismatch', { got: String(data.protocol), expected: PROTOCOL_VERSION }),
         });
       }
       return c.json({
@@ -681,15 +682,15 @@ export function registerOrchestrator(app: Hono, fetchImpl: typeof fetch = fetch)
 
   app.post('/api/orchestrator/messages/:id/approve', async (c) => {
     const result = await resolvePending(app, c.req.param('id'), 'approve');
-    if (result === 'not_found') return c.json({ error: 'Message not found.' }, 404);
-    if (result === 'not_pending') return c.json({ error: 'Message is not pending.' }, 409);
+    if (result === 'not_found') return c.json(codedError('error.messageNotFound'), 404);
+    if (result === 'not_pending') return c.json(codedError('error.messageNotPending'), 409);
     return c.json({ ok: true });
   });
 
   app.post('/api/orchestrator/messages/:id/reject', async (c) => {
     const result = await resolvePending(app, c.req.param('id'), 'reject');
-    if (result === 'not_found') return c.json({ error: 'Message not found.' }, 404);
-    if (result === 'not_pending') return c.json({ error: 'Message is not pending.' }, 409);
+    if (result === 'not_found') return c.json(codedError('error.messageNotFound'), 404);
+    if (result === 'not_pending') return c.json(codedError('error.messageNotPending'), 409);
     return c.json({ ok: true });
   });
 }

@@ -1,5 +1,6 @@
 import type { PluginPage } from './bridge.js';
 import { chosenOption, type SelectOption } from './plugin_frames.js';
+import { useTranslation } from 'react-i18next';
 
 /** The plugins' menus above the message box, and whose instructions the agent
  *  is given: that text is not in the conversation, so it is said here. */
@@ -16,6 +17,7 @@ export function PluginMenus({
   instructions: Record<string, string>;
   onChoose: (key: string, value: string) => void;
 }) {
+  const { t } = useTranslation();
   const selects = pages.flatMap((page) => page.selects).filter((select) => options[select.key]?.length);
   const speaking = [...new Set(pages.filter((page) => instructions[page.key]?.trim()).map((page) => page.plugin))];
   if (selects.length === 0 && speaking.length === 0) return null;
@@ -38,8 +40,8 @@ export function PluginMenus({
         </label>
       ))}
       {speaking.length > 0 && (
-        <span className="plugin-menus__note" title={speaking.map((name) => `From ${name}`).join(', ')}>
-          Adds instructions for the agent: {speaking.join(', ')}
+        <span className="plugin-menus__note" title={speaking.map((name) => t('chat.pluginInstructionsFrom', { plugin: name })).join(', ')}>
+          {t('chat.pluginInstructions', { plugins: speaking.join(', ') })}
         </span>
       )}
     </div>

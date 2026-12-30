@@ -17,6 +17,7 @@ import type { ServiceConfig } from '../../../types.js';
 import { decrypt, isEncrypted } from '../../../lib/encryption.js';
 import { schedulerLogsDir, ensureSchedulerLogsDir } from './logs.js';
 import { runningTasks } from './locks.js';
+import { telegramTexts, type TelegramTexts } from './telegram_texts.js';
 import {
   atomicWriteFile,
   buildMergedPrompt,
@@ -350,7 +351,7 @@ export async function executeTelegramTaskRun(
 
     await tgApi(token, 'sendMessage', {
       chat_id: chatId,
-      text: `❌ Agent error: ${errorMsg}`,
+      text: `❌ ${telegramTexts((await loadConfig()).language).agentError} ${errorMsg}`,
     }).catch((sendErr) => {
       console.warn(
         `[scheduler/telegram] Failed to deliver error notice to chat ${chatId}:`,
@@ -380,13 +381,6 @@ export interface TickDeps {
   now: () => number;
 }
 
-const UNSUPPORTED_NOTICE =
-  "\u26a0\ufe0f I can only read text and images. I haven't passed that file to the agent.";
-const TOO_LARGE_NOTICE = '\u26a0\ufe0f That image is too large for me to fetch (20 MB limit).';
-const DOWNLOAD_FAILED_NOTICE = "\u26a0\ufe0f I couldn't download that image. Try sending it again.";
-const OVER_CAPACITY_NOTICE =
-  "\u26a0\ufe0f That's more than I can take in one go. I've kept what came first and skipped the rest \u2014 send it again after my reply.";
-
 /**
  * One tick of the accumulation window: fold the new updates into the per-chat
  * buffer, then deliver every window that is ready. Split out of the poller so
@@ -397,6 +391,7 @@ export async function accumulateAndFlush(
   updates: TgUpdate[],
   allowedChats: Set<string>,
   deps: TickDeps,
+  texts: TelegramTexts = telegramTexts(undefined),
 ): Promise<void> {
   const state = await loadPendingState(taskId);
   const now = deps.now();
@@ -416,7 +411,7 @@ export async function accumulateAndFlush(
     const kind = classifyMessage(msg);
     if (kind === 'service') continue;
     if (kind === 'unsupported') {
-      await deps.notify(msg.chat.id, UNSUPPORTED_NOTICE);
+      await deps.notify(msg.chat.id, texts.unsupported);
       continue;
     }
 
@@ -434,7 +429,7 @@ export async function accumulateAndFlush(
 
     const media = selectImage(msg);
     if (isAtCapacity(chat, media !== null)) {
-      await deps.notify(msg.chat.id, OVER_CAPACITY_NOTICE);
+      await deps.notify(msg.chat.id, texts.overCapacity);
       continue;
     }
 
@@ -446,7 +441,7 @@ export async function accumulateAndFlush(
         console.error(`[scheduler/telegram] Image download failed for chat ${chatIdStr}:`, err);
         await deps.notify(
           msg.chat.id,
-          err instanceof FileTooLargeError ? TOO_LARGE_NOTICE : DOWNLOAD_FAILED_NOTICE,
+          err instanceof FileTooLargeError ? texts.tooLarge : texts.downloadFailed,
         );
         continue;
       }
@@ -531,7 +526,7 @@ async function executeTelegramPoller(task: ServiceConfig): Promise<void> {
       isLocked: (chatId) => runningTasks.has(`${task.id}:${chatId}`),
       runChat: (chat) => executeTelegramTaskRun(task, chat),
       now: () => Date.now(),
-    });
+    }, telegramTexts((await loadConfig()).language));
   } catch (err) {
     console.error(`[scheduler/telegram] Polling error for task "${task.name}":`, err);
   } finally {
