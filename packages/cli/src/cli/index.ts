@@ -136,6 +136,13 @@ export async function runCli(argv: string[]): Promise<void> {
       const { configureClaude } = await import('./config_claude.js');
       process.exit(await configureClaude());
     });
+  config
+    .command('zed')
+    .description("Add caretaker to the agents in your Zed editor's settings.")
+    .action(async () => {
+      const { configureZed } = await import('./config_zed.js');
+      process.exit(await configureZed());
+    });
 
   await program.parseAsync(argv);
 }

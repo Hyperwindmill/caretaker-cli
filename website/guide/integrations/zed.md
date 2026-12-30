@@ -8,7 +8,13 @@ This is a first version. What it does not do yet is listed below.
 
 ## Set it up
 
-Install the [command line version](../introduction/getting-started) and create at least one agent. Then add caretaker to Zed's `settings.json`:
+Install the [command line version](../introduction/getting-started) and create at least one agent. Then:
+
+```bash
+caretaker config zed
+```
+
+It adds caretaker to Zed's `settings.json` and leaves your other settings and comments as they are. Running it again changes nothing. If you use a custom `CARETAKER_HOME`, run it with that variable set and it is written too. Or by hand:
 
 ```json
 {
@@ -18,7 +24,7 @@ Install the [command line version](../introduction/getting-started) and create a
 }
 ```
 
-Open the agent panel and start a new **caretaker** thread. If Zed cannot find the command, write its full path (`which caretaker`). If your agents are not in `~/.caretaker`, add `"env": { "CARETAKER_HOME": "/path" }`.
+Open the agent panel and start a new **caretaker** thread. If you wrote the entry by hand and Zed cannot find the command, write its full path (`which caretaker`). If your agents are not in `~/.caretaker`, add `"env": { "CARETAKER_HOME": "/path" }`.
 
 ## How it works
 

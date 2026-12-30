@@ -82,6 +82,9 @@ importers:
       isomorphic-git:
         specifier: ^1.44.8
         version: 1.44.8
+      jsonc-parser:
+        specifier: ^3.3.1
+        version: 3.3.1
       mailparser:
         specifier: ^3.15.11
         version: 3.15.15

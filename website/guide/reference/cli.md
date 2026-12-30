@@ -46,6 +46,10 @@ Serve the task and project tools over stdio to an external MCP client. See [Use 
 
 Register the `mcp` server in your user-level Claude Code configuration.
 
+## `config zed`
+
+Add caretaker to the agents in your Zed settings. See [Use from Zed](../integrations/zed).
+
 ## `orchestrator-demo`
 
 Run an in-memory demo orchestrator for trying [remote orchestration](../integrations/orchestration).
