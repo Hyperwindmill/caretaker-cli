@@ -3,18 +3,22 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { installFrameGate } from './plugin_frames.js';
 import './styles.css';
+import { isSetupPage } from './setup_step.js';
 import i18n from './i18n/index.js';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 // Before any other `message` listener: a plugin's iframe must not be able to
 // speak to the app as if it were the server.
 installFrameGate();
+
+const setup = isSetupPage(window.location.search);
 
 function StandaloneApp() {
   const { t } = useTranslation();
   const [ws, setWs] = useState<WebSocket | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [setupClosed, setSetupClosed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -47,6 +51,11 @@ function StandaloneApp() {
     socket.onclose = () => {
       if (!active) return;
       setConnected(false);
+      // The setup server lives as long as the setup: there is nothing to reconnect to.
+      if (setup) {
+        setSetupClosed(true);
+        return;
+      }
       // Reconnect after 3 seconds
       setTimeout(() => {
         if (active) {
@@ -70,6 +79,34 @@ function StandaloneApp() {
       console.warn('WebSocket is not open. Message dropped:', msg);
     }
   };
+
+  if (setupClosed) {
+    return (
+      <div style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: '100vh',
+        fontFamily: 'system-ui, sans-serif',
+        background: '#1e1e1e',
+        color: '#f1f1f1',
+        padding: '20px',
+        textAlign: 'center'
+      }}>
+        <h3>{t('setup.closed')}</h3>
+        <p>{t('setup.closedText')}</p>
+        <p>
+          <Trans
+            t={t}
+            i18nKey="setup.later"
+            values={{ command: 'npx @hyperwindmill/caretaker-cli web' }}
+            components={{ code: <code /> }}
+          />
+        </p>
+      </div>
+    );
+  }
 
   if (error) {
     return (
@@ -137,7 +174,7 @@ function StandaloneApp() {
     );
   }
 
-  return <App postMessage={postMessage} layout="sidebar" />;
+  return <App postMessage={postMessage} layout="sidebar" setup={setup} />;
 }
 
 const rootEl = document.getElementById('root');

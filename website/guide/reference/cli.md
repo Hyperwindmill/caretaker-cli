@@ -36,7 +36,8 @@ Serve your agents over stdio to an editor that speaks the Agent Client Protocol.
 
 | Option | Meaning |
 |---|---|
-| `-a, --agent <name>` | Agent new conversations start with. Default: the first one. |
+| `-a, --agent <name>` | Agent new conversations start with. Default: the first one whose provider exists. |
+| `--setup` | Open the settings in the browser to add a provider and an agent, then exit. Editors run it when there is no agent to talk to. |
 
 ## `mcp`
 
