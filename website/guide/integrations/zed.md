@@ -2,6 +2,8 @@
 
 `caretaker acp` lets an editor that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) use your caretaker agents in its own agent panel, with their providers, tools, plugins and MCP servers. It was tried with Zed; other ACP editors should work the same way.
 
+![A caretaker agent in Zed's agent panel, asking before it edits a file](/screenshots/zed.png)
+
 ::: warning Experimental
 This is a first version. What it does not do yet is listed below.
 :::
