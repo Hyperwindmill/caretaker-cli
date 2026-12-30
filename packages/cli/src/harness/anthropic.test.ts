@@ -214,4 +214,6 @@ test('apiUrl accepts a base URL with or without /v1', () => {
     assert.equal(apiUrl(base, '/models'), 'http://x/v1/models');
   }
   assert.equal(apiUrl('https://openrouter.ai/api', '/models'), 'https://openrouter.ai/api/v1/models');
+  const google = 'https://generativelanguage.googleapis.com/v1beta/openai';
+  assert.equal(apiUrl(`${google}/`, '/models'), `${google}/models`);
 });

@@ -360,9 +360,10 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     const assistantParts: AssistantPart[] = [];
     let turnUsage: AssistantUsage | undefined;
     let replay: unknown[] | undefined;
+    let reasoningDetails: unknown[] | undefined;
     let ended = false;
     let finishReason = '';
-    const pending = new Map<number, { id: string; name: string; args: string }>();
+    const pending = new Map<number, { id: string; name: string; args: string; extra?: unknown }>();
 
     // Merge consecutive same-kind streamed deltas into a single part. This
     // keeps the persisted shape compact and round-trips cleanly through
@@ -400,6 +401,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
             rec.name = evt.name;
           }
           if (evt.argumentsDelta) rec.args += evt.argumentsDelta;
+          if (evt.extra) rec.extra = evt.extra;
           pending.set(evt.index, rec);
           break;
         }
@@ -415,6 +417,9 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
           break;
         case 'replay':
           replay = evt.content;
+          break;
+        case 'reasoning_details':
+          reasoningDetails = evt.details;
           break;
         case 'error':
           throw new Error(`provider ${provider.name}: ${evt.message}`);
@@ -458,6 +463,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
               id: rec.id,
               type: 'function' as const,
               function: { name: rec.name, arguments: rec.args },
+              ...(rec.extra ? { extra_content: rec.extra } : {}),
             }))
         : [];
 
@@ -497,6 +503,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
       content: assistantText.length > 0 ? assistantText : null,
       ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
       ...(replay ? { replay } : {}),
+      ...(reasoningDetails ? { reasoning_details: reasoningDetails } : {}),
     });
 
     if (toolCalls.length === 0) {

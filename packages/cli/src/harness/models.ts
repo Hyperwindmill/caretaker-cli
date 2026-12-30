@@ -32,7 +32,10 @@ export async function fetchProviderModels(
       };
     }
     const payload = (await res.json()) as { data?: Array<{ id: string }> };
-    const ids = (payload.data ?? []).map((m) => m.id).filter(Boolean);
+    const ids = (payload.data ?? [])
+      // Google lists `models/gemini-…`.
+      .map((m) => m.id?.replace(/^models\//, ''))
+      .filter(Boolean);
     return { ok: true, ids };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { run, __setFetch, __resetFetch } from './loop.js';
 import { mapMessagesToChat } from './history.js';
+import { wireFor } from './wire.js';
 import { MAX_RETRIES, retryDelay } from './retry.js';
 import type { MessageRecord } from '../session/types.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
@@ -114,6 +115,77 @@ test('images of parallel calls follow every result, and ids are made unique', as
   assert.equal(messages[3].content.length, 4);
   assert.notEqual(messages[4].tool_calls[0].id, 'c0');
   assert.equal(messages[5].tool_call_id, messages[4].tool_calls[0].id);
+});
+
+test('Gemini: parallel calls sharing an index are told apart, and signatures go back within the run only', async () => {
+  const extra_content = { google: { thought_signature: 'SIG' } };
+  const part = (id: string | undefined, args: string, more = {}) =>
+    delta({ tool_calls: [{ index: 0, id, function: { name: 'look', arguments: args }, ...more }] });
+  for (const ids of [['a', 'b'], [undefined, undefined], ['', '']]) {
+    const { ran, bodies, saved } = await runWith([
+      () => sse(part(ids[0], '{"n":1}', { extra_content }), part(ids[1], '{"n":2}'), finish('stop')),
+      answer,
+    ]);
+    assert.deepEqual(ran, [{ n: 1 }, { n: 2 }]);
+    const calls = bodies[1].messages.find((m: any) => m.tool_calls).tool_calls;
+    assert.deepEqual(calls[0].extra_content, extra_content);
+    assert.equal('extra_content' in calls[1], false);
+    assert.ok(!JSON.stringify(saved).includes('SIG'));
+  }
+});
+
+test('OpenRouter: reasoning blocks are joined and go back in order, within the run only', async () => {
+  const piece = (d: object) => delta({ reasoning_details: [d] });
+  const text = (index: number, more: object) => piece({ type: 'reasoning.text', index, id: null, ...more });
+  const openRouter = { ...provider, endpoint: 'https://openrouter.ai/api/v1' };
+  const { bodies, saved } = await runWith(
+    [
+      () =>
+        sse(
+          text(0, { text: 'I ', signature: null }),
+          text(0, { text: 'look' }),
+          text(0, { text: '', signature: 'SIG' }),
+          piece({ type: 'reasoning.encrypted', index: 1, data: 'E1' }),
+          piece({ type: 'reasoning.encrypted', index: 1, data: 'E2' }),
+          text(2, { text: 'again' }),
+          call('{}'),
+          finish('tool_calls'),
+        ),
+      answer,
+    ],
+    openRouter,
+  );
+  assert.deepEqual(bodies[1].messages.find((m: any) => m.tool_calls).reasoning_details, [
+    { type: 'reasoning.text', index: 0, id: null, text: 'I look', signature: 'SIG' },
+    { type: 'reasoning.encrypted', index: 1, data: 'E1' },
+    { type: 'reasoning.encrypted', index: 1, data: 'E2' },
+    { type: 'reasoning.text', index: 2, id: null, text: 'again' },
+  ]);
+  assert.ok(!JSON.stringify(saved).includes('SIG'));
+  assert.equal(bodies[0].session_id, bodies[1].session_id);
+  assert.equal(bodies[0].cache_control, undefined);
+});
+
+test('OpenRouter: Claude models ask for caching; other endpoints get no extra field', () => {
+  const body = (endpoint: string, model: string): any =>
+    wireFor('openai').body({ model, messages: [], tools: [], conversationId: 's' }, { endpoint });
+  assert.deepEqual(body('https://openrouter.ai/api', 'anthropic/x').cache_control, { type: 'ephemeral' });
+  assert.deepEqual(Object.keys(body('http://localhost:11434', 'anthropic/x')).sort(), [
+    'messages',
+    'model',
+    'stream',
+    'stream_options',
+  ]);
+});
+
+test('an error in the middle of the stream fails the run', async () => {
+  const broken = { error: { code: 502, message: 'upstream gone' }, choices: [{ delta: { content: '' }, finish_reason: 'error' }] };
+  await assert.rejects(runWith([() => sse(delta({ content: 'ha' }), broken)]), /p: upstream gone/);
+});
+
+test('a server that repeats id and name in every piece of a call still makes one call', async () => {
+  const { ran } = await runWith([() => sse(call('{"n"'), call(':1}'), finish('tool_calls')), answer]);
+  assert.deepEqual(ran, [{ n: 1 }]);
 });
 
 test('a temporary refusal is asked again, a final one is not', async () => {

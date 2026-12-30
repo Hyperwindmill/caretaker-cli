@@ -8,7 +8,8 @@ import { anthropicWire } from './anthropic.js';
 import { responsesWire } from './responses.js';
 import {
   buildRequestBody,
-  parseSseChunk,
+  chatCompletionsParser,
+  shortHash,
   type ChatMessage,
   type OpenAiFunctionTool,
   type SseEvent,
@@ -49,12 +50,23 @@ export interface Wire {
   plainText(json: any): string | undefined;
 }
 
+/** OpenRouter's own fields: caching has to be asked for with Claude models (the
+ *  others do it by themselves), and the id keeps a conversation on the server
+ *  that has its cache. */
+function openRouterFields(req: WireRequest, endpoint: string): Record<string, unknown> {
+  if (!/^https?:\/\/openrouter\.ai(:\d+)?(\/|$)/i.test(endpoint.trim())) return {};
+  return {
+    ...(req.conversationId ? { session_id: shortHash(req.conversationId) } : {}),
+    ...(/^~?anthropic\//.test(req.model) ? { cache_control: { type: 'ephemeral' } } : {}),
+  };
+}
+
 const openAiWire: Wire = {
   path: '/chat/completions',
   modelsPath: '/models',
   headers: ({ apiKey }): Record<string, string> => (apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-  body: ({ messages, tools, model }) => buildRequestBody({ messages, tools, model }),
-  parser: () => parseSseChunk,
+  body: (req, { endpoint }) => ({ ...buildRequestBody(req), ...openRouterFields(req, endpoint) }),
+  parser: () => chatCompletionsParser(),
   thinkTags: true,
   plainBody: ({ model, messages }) => ({ model, stream: false, messages }),
   plainText: (json) => json?.choices?.[0]?.message?.content,
@@ -65,7 +77,9 @@ export function wireFor(type: ProviderConfig['type']): Wire {
   return type === 'openai-responses' ? responsesWire : openAiWire;
 }
 
-/** `endpoint` is a base URL, with or without its final `/v1`. */
+/** `endpoint` is a base URL, with or without its final `/v1`. Google's
+ *  (`…/v1beta/openai`) has its version inside. */
 export function apiUrl(endpoint: string, path: string): string {
-  return `${endpoint.trim().replace(/\/+$/, '').replace(/\/v1$/, '')}/v1${path}`;
+  const base = endpoint.trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+  return /\/v\d+\w*\/openai$/.test(base) ? `${base}${path}` : `${base}/v1${path}`;
 }

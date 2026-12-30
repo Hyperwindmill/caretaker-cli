@@ -35,11 +35,17 @@ export type ChatMessage =
         id: string;
         type: 'function';
         function: { name: string; arguments: string };
+        /** What the provider attached to the call and wants back while the run
+         *  goes on (Gemini's thought signature). Never saved, like `replay`. */
+        extra_content?: unknown;
       }>;
       /** The turn as the provider sent it, for the wires that must give it back
        *  unchanged (Anthropic's signed thinking). Set only by the run that
        *  received it: never saved, so a later run replays plain text and calls. */
       replay?: unknown[];
+      /** OpenRouter's reasoning blocks, given back while the run goes on so that
+       *  the model continues from them. Never saved either. */
+      reasoning_details?: unknown[];
     }
   | { role: 'tool'; tool_call_id: string; content: string };
 
@@ -69,10 +75,19 @@ export function buildRequestBody(params: {
 export type SseEvent =
   | { kind: 'content'; text: string }
   | { kind: 'thinking'; text: string }
-  | { kind: 'tool_call_delta'; index: number; id?: string; name?: string; argumentsDelta?: string }
+  | {
+      kind: 'tool_call_delta';
+      index: number;
+      id?: string;
+      name?: string;
+      argumentsDelta?: string;
+      extra?: unknown;
+    }
   | { kind: 'finish'; reason: string }
   | { kind: 'usage'; usage: AssistantUsage }
   | { kind: 'replay'; content: unknown[] }
+  /** All the blocks so far: each event replaces the one before. */
+  | { kind: 'reasoning_details'; details: unknown[] }
   | { kind: 'error'; message: string }
   | { kind: 'done' };
 
@@ -88,6 +103,10 @@ export function apiToolName(name: string): string {
 export function toolNameFrom(apiName: string, tools: OpenAiFunctionTool[]): string {
   return tools.find((t) => apiToolName(t.function.name) === apiName)?.function.name ?? apiName;
 }
+
+/** For the ids a provider gets only to recognise a conversation. A session id
+ *  can name a Telegram chat, so it is not sent as it is. */
+export const shortHash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32);
 
 /** Parse a single SSE line from an OpenAI-compatible chat completions stream. */
 export function parseSseChunk(rawLine: string): SseEvent[] {
@@ -105,6 +124,13 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
     return [];
   }
 
+  // OpenRouter reports a failure after the first token this way, with status 200.
+  if (obj?.error) {
+    const { error } = obj;
+    const message = typeof error === 'string' ? error : error.message;
+    return [{ kind: 'error', message: message || 'the stream reported an error' }];
+  }
+
   const events: SseEvent[] = [];
 
   if (obj && typeof obj === 'object' && obj.usage && typeof obj.usage === 'object') {
@@ -116,7 +142,11 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
           ? u.prompt_tokens_details.cached_tokens
           : undefined;
     const cacheWrite =
-      typeof u.cache_creation_input_tokens === 'number' ? u.cache_creation_input_tokens : undefined;
+      typeof u.cache_creation_input_tokens === 'number'
+        ? u.cache_creation_input_tokens
+        : typeof u.prompt_tokens_details?.cache_write_tokens === 'number'
+          ? u.prompt_tokens_details.cache_write_tokens
+          : undefined;
     const reasoning =
       typeof u.completion_tokens_details?.reasoning_tokens === 'number'
         ? u.completion_tokens_details.reasoning_tokens
@@ -144,6 +174,9 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
   } else if (typeof delta.reasoning === 'string' && delta.reasoning.length > 0) {
     events.push({ kind: 'thinking', text: delta.reasoning });
   }
+  if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length > 0) {
+    events.push({ kind: 'reasoning_details', details: delta.reasoning_details });
+  }
   if (Array.isArray(delta.tool_calls)) {
     for (const tc of delta.tool_calls) {
       events.push({
@@ -153,6 +186,7 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
         name: typeof tc?.function?.name === 'string' ? tc.function.name : undefined,
         argumentsDelta:
           typeof tc?.function?.arguments === 'string' ? tc.function.arguments : undefined,
+        ...(tc.extra_content ? { extra: tc.extra_content } : {}),
       });
     }
   }
@@ -160,6 +194,61 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
     events.push({ kind: 'finish', reason: choice.finish_reason });
   }
   return events;
+}
+
+const isWholeJson = (text: string): boolean => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Adds the pieces of a chunk to the reasoning blocks: a text arrives in many
+ *  pieces, its signature with or after the last. The order must not change. */
+function addReasoning(blocks: any[], pieces: any[]): void {
+  for (const piece of pieces) {
+    const last = blocks[blocks.length - 1];
+    const key = piece?.type === 'reasoning.text' ? 'text' : piece?.type === 'reasoning.summary' ? 'summary' : null;
+    const continues = key && last?.type === piece.type && last.index === piece.index;
+    // Without an index, a signature is what ends a block.
+    if (!continues || (piece.index === undefined && last.signature && piece[key])) {
+      blocks.push({ ...piece });
+      continue;
+    }
+    for (const [field, value] of Object.entries(piece)) {
+      if (field === key) last[key] = (last[key] ?? '') + (value ?? '');
+      else if (value !== null && value !== undefined) last[field] = value;
+    }
+  }
+}
+
+/** `parseSseChunk` for one whole response. Gemini gives parallel calls the same
+ *  index, or none: a named call that is not the one at its index is another. */
+export function chatCompletionsParser(): (line: string) => SseEvent[] {
+  type Call = { slot: number; id?: string; args: string };
+  const current = new Map<number, Call>();
+  let slots = 0;
+  const reasoning: unknown[] = [];
+  return (line) =>
+    parseSseChunk(line).map((evt) => {
+      if (evt.kind === 'reasoning_details') {
+        addReasoning(reasoning, evt.details);
+        return { ...evt, details: reasoning };
+      }
+      if (evt.kind !== 'tool_call_delta') return evt;
+      let call = current.get(evt.index);
+      const another =
+        call && evt.name && (evt.id && call.id ? evt.id !== call.id : !evt.id && !call.id && isWholeJson(call.args));
+      if (!call || another) {
+        call = { slot: slots++, args: '' };
+        current.set(evt.index, call);
+      }
+      call.id ??= evt.id || undefined;
+      call.args += evt.argumentsDelta ?? '';
+      return { ...evt, index: call.slot };
+    });
 }
 
 export async function readStream(
