@@ -19,6 +19,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { buildBuiltinMcpServer, builtinMcpTools } from '../../mcp/builtin_server.js';
 import { makeRunCommandTool } from '../../mcp/run_command_tool.js';
 import { pluginTools } from '../../plugins/extension_tools.js';
+import type { Tool } from '../../harness/tools/index.js';
 import { loadAgents } from '../../store/json.js';
 
 type TokenInfo = {
@@ -31,6 +32,8 @@ type TokenInfo = {
   only?: string[];
   /** Serve ONLY the plugins' tools, bound to this chat session. */
   pluginTools?: { sessionId: string };
+  /** Serve ONLY the canvas tools of this chat session, as its last turn set them. */
+  canvasTools?: { sessionId: string; tools: Tool[] };
 };
 /** token → token info (agent id, exec binding, exec-only mode). */
 const activeTokens = new Map<string, TokenInfo>();
@@ -64,6 +67,20 @@ export function pluginToolsToken(agentId: string, sessionId: string): string {
   return token;
 }
 
+/** Same life as the token above; the tools follow the agent's policy, which may
+ *  change between two turns. */
+export function canvasToolsToken(agentId: string, sessionId: string, tools: Tool[]): string {
+  for (const [token, info] of activeTokens) {
+    if (info.canvasTools?.sessionId === sessionId && info.agentId === agentId) {
+      info.canvasTools.tools = tools;
+      return token;
+    }
+  }
+  const token = randomBytes(24).toString('hex');
+  activeTokens.set(token, { agentId, canvasTools: { sessionId, tools } });
+  return token;
+}
+
 export function revokeBridgeToken(token: string): void {
   activeTokens.delete(token);
 }
@@ -93,6 +110,8 @@ export function registerTaskBridge(app: Hono): void {
     const extraTools = tokenInfo.exec ? [makeRunCommandTool(tokenInfo.exec)] : [];
     const tools = tokenInfo.pluginTools
       ? await pluginTools(tokenInfo.pluginTools.sessionId)
+      : tokenInfo.canvasTools
+      ? tokenInfo.canvasTools.tools
       : tokenInfo.only
       ? builtinMcpTools().filter((t) => tokenInfo.only!.includes(t.name))
       : tokenInfo.execOnly

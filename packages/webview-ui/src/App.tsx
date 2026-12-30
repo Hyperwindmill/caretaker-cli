@@ -10,11 +10,15 @@
 // ConfirmCard rows at the tail until the user resolves them.
 
 import { serverText } from './server_text.js';
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
+import { CanvasScreen } from './CanvasScreen.js';
+import { canvasToShow, clampWidth, writesCanvas } from './canvas_state.js';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { localSelectionFor, onAgentSelected, onSelectFailed, resolvePending, type Activation } from './assistant_activation.js';
 
 import type { 
-  AgentSummary, 
+  AgentSummary,
+  CanvasSummary, 
   ChatMessage, 
   ConfirmDecision, 
   HostToView, 
@@ -43,7 +47,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { ChatIcon, SettingsIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PinIcon, UnpinIcon, PluginIcon } from './icons.js';
+import { CanvasIcon, ChatIcon, SettingsIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PinIcon, UnpinIcon, PluginIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -110,7 +114,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [showAllAgents, setShowAllAgents] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ sessionId: string; title: string } | null>(null);
 
-  const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects' | `plugin:${string}`>('chat');
+  const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects' | 'canvas' | `plugin:${string}`>('chat');
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
   const [orchestrationPending, setOrchestrationPending] = useState(0);
   const [settingsData, setSettingsData] = useState<{
@@ -146,6 +150,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [pluginChoices, setPluginChoices] = useState<Record<string, string>>({});
   const [pluginInstructions, setPluginInstructions] = useState<Record<string, string>>({});
   const [pluginFiles, setPluginFiles] = useState(0);
+  // The open conversation's canvases; those with `open` have a tab.
+  const [canvases, setCanvases] = useState<CanvasSummary[]>([]);
+  const [activeCanvas, setActiveCanvas] = useState<string | null>(null);
+  const [canvasHidden, setCanvasHidden] = useState(false);
+  const [canvasWidth, setCanvasWidth] = useState(55);
+  const [writingCanvas, setWritingCanvas] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
   // What the `/` menu offers, with the agent it belongs to.
   const [slash, setSlash] = useState<{ agentId: string; entries: SlashEntry[] } | null>(null);
   const [composerDraft, setComposerDraft] = useState('');
@@ -190,7 +201,18 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         case 'thinking':
           dispatch({ kind: 'append-thinking', text: msg.text });
           return;
+        case 'tool_draft':
+          setWritingCanvas(writesCanvas(msg.name));
+          return;
+        case 'canvasesLoaded':
+          setCanvases(msg.canvases);
+          if (msg.show) {
+            setActiveCanvas(msg.show);
+            setCanvasHidden(false);
+          }
+          return;
         case 'tool_call':
+          setWritingCanvas(false);
           dispatch({ kind: 'tool-call', id: msg.id, name: msg.name, args: msg.args });
           return;
         case 'tool_result':
@@ -205,9 +227,11 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           });
           return;
         case 'done':
+          setWritingCanvas(false);
           dispatch({ kind: 'done' });
           return;
         case 'error':
+          setWritingCanvas(false);
           dispatch({ kind: 'error', text: serverText(msg.message, msg) });
           // A refused agent switch (e.g. missing provider) never gets its
           // `agentSelected`; drop a waiting assistant activation.
@@ -367,6 +391,33 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     [chatState.pendingConfirms, onConfirm],
   );
 
+  // Another conversation: its own canvases arrive, on screen if any is open.
+  const showCanvasesAgain = (): void => {
+    setCanvases([]);
+    setCanvasHidden(false);
+    setWritingCanvas(false);
+  };
+
+  // Stable, as MessageList needs. The new list comes from the server.
+  const onOpenCanvas = useCallback((id: string): void => {
+    setActiveCanvas(id);
+    setCanvasHidden(false);
+    void canvasRequest(id, 'PATCH', { open: true });
+  }, []);
+
+  const saveCanvasWidth = (width: number): void => {
+    void fetch('/api/ui-state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canvasWidth: width }),
+    }).catch(() => {});
+  };
+  const resizeCanvas = (percent: number): number => {
+    const width = clampWidth(percent, splitRef.current?.clientWidth ?? 0);
+    setCanvasWidth(width);
+    return width;
+  };
+
   const onSelectAgent = (agentId: string): void => {
     if (!agentId) return; // Ignore empty selection
     setSelectedAgentId(agentId);
@@ -374,6 +425,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setShowSessions(false);
     setShowAllAgents(false);
     postMessage({ type: 'selectAgent', agentId });
+    showCanvasesAgain();
     // Clear chat state when switching agent
     dispatch({ kind: 'clear' });
   };
@@ -385,9 +437,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     }
     void fetch('/api/ui-state')
       .then((res) => (res.ok ? res.json() : {}))
-      .then(({ collapsedSessionGroups, pinnedSessions, thinkingOpen }: Record<string, unknown>) => {
+      .then(({ collapsedSessionGroups, pinnedSessions, thinkingOpen, canvasWidth: savedWidth }: Record<string, unknown>) => {
         loadThinkingFromServer(thinkingOpen);
         if (Array.isArray(collapsedSessionGroups)) setCollapsedGroups(collapsedSessionGroups);
+        if (typeof savedWidth === 'number') setCanvasWidth(savedWidth);
         if (Array.isArray(pinnedSessions)) setPinnedSessions(pinnedSessions);
       })
       .catch(() => {});
@@ -420,6 +473,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setSelectedSessionId(sessionId);
     setShowSessions(false);
     postMessage({ type: 'selectSession', sessionId });
+    showCanvasesAgain();
     // Clear chat state when switching session
     dispatch({ kind: 'clear' });
   };
@@ -428,6 +482,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setSelectedSessionId(null);
     setShowSessions(false);
     postMessage({ type: 'createSession' });
+    showCanvasesAgain();
     // Clear chat state when creating new session
     dispatch({ kind: 'clear' });
   };
@@ -615,6 +670,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const navItems = [
     { id: 'chat' as const, label: t('nav.chat'), Icon: ChatIcon },
     { id: 'projects' as const, label: t('nav.projects'), Icon: ProjectsIcon },
+    { id: 'canvas' as const, label: t('nav.canvas'), Icon: CanvasIcon },
     ...pluginViews.map((page) => ({ id: `plugin:${page.key}` as const, label: page.label ?? page.plugin, Icon: PluginIcon })),
     { id: 'settings' as const, label: t('nav.settings'), Icon: SettingsIcon },
   ];
@@ -650,6 +706,15 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         <div className="app__screen">
           <ProjectsTab agents={agents} onOpenSettings={() => openScreen('settings', 'projects')} postMessage={postMessage} />
         </div>
+      </div>,
+    );
+  }
+
+  if (activeScreen === 'canvas' && layout === 'sidebar') {
+    return withShell(
+      <div className="app app--with-sidebar">
+        {navRail}
+        <div className="app__screen"><CanvasScreen /></div>
       </div>,
     );
   }
@@ -733,6 +798,14 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   );
 
   if (layout === 'sidebar') {
+    const canvasTabs = canvases.filter((c) => c.open);
+    const canvasShown = canvasTabs.length > 0 && !canvasHidden;
+    const toggleCanvas = () => {
+      const target = canvasToShow(canvases);
+      if (canvasShown) setCanvasHidden(true);
+      else if (canvasTabs.length > 0) setCanvasHidden(false);
+      else if (target) onOpenCanvas(target.id);
+    };
     return withShell(
       <div className="app app--with-sidebar">
         {navRail}
@@ -854,76 +927,124 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           </div>
         </aside>
 
-        <main className="app__chat-pane">
-          {selectedAgentId ? (
-            <>
-              <header className="app__chat-header">
-                <div className="app__chat-header-info">
-                  <h2 className="app__chat-header-title">{selectedAgentName}</h2>
-                  <span className="app__chat-header-status">
-                    <span className={`agent-status-dot agent-status-dot--active ${chatState.status === 'streaming' ? 'agent-status-dot--pulsing' : ''}`} />
-                    {chatState.status === 'streaming' ? t('chat.streaming') : t('chat.ready')}
-                  </span>
+        <div className="chat-split" ref={splitRef}>
+          <main className="app__chat-pane">
+            {selectedAgentId ? (
+              <>
+                <header className="app__chat-header app__chat-header--row">
+                  <div className="app__chat-header-info">
+                    <h2 className="app__chat-header-title">{selectedAgentName}</h2>
+                    <span className="app__chat-header-status">
+                      <span className={`agent-status-dot agent-status-dot--active ${chatState.status === 'streaming' ? 'agent-status-dot--pulsing' : ''}`} />
+                      {chatState.status === 'streaming' ? t('chat.streaming') : t('chat.ready')}
+                    </span>
+                  </div>
+                  {canvases.length > 0 && (
+                    <button
+                      className="app__canvas-toggle"
+                      aria-pressed={canvasShown}
+                      title={canvasShown ? t('canvas.hide') : t('canvas.show')}
+                      onClick={toggleCanvas}
+                    >
+                      <CanvasIcon size={15} /> {t('canvas.count', { count: canvases.length })}
+                    </button>
+                  )}
+                </header>
+                <div className="chat-stage">
+                  {pluginPages
+                    .filter((page) => page.point === 'ui.backdrop')
+                    .map((page) => pluginFrame(page, 'chat-stage__backdrop'))}
+                  <MessageList
+                    items={chatState.items}
+                    sessionId={selectedSessionId}
+                    isStreaming={chatState.status === 'streaming'}
+                    agentName={selectedAgentName}
+                    trailing={confirmCards}
+                    canvases={canvases}
+                    onOpenCanvas={onOpenCanvas}
+                    writingCanvas={writingCanvas}
+                  />
                 </div>
-              </header>
-              <div className="chat-stage">
-                {pluginPages
-                  .filter((page) => page.point === 'ui.backdrop')
-                  .map((page) => pluginFrame(page, 'chat-stage__backdrop'))}
-                <MessageList
-                  items={chatState.items}
-                  sessionId={selectedSessionId}
-                  isStreaming={chatState.status === 'streaming'}
-                  agentName={selectedAgentName}
-                  trailing={confirmCards}
+                {(chatState.errorText || voice.error) && (
+                  <div className="app__error"><WarningIcon size={14} /> {chatState.errorText || voice.error}</div>
+                )}
+                <PluginMenus
+                  pages={pluginPages}
+                  options={pluginOptions}
+                  choices={pluginChoices}
+                  instructions={pluginInstructions}
+                  onChoose={(key, value) => {
+                    setPluginChoices((prev) => ({ ...prev, [key]: value }));
+                    postMessage({ type: 'setPluginChoice', key, value });
+                  }}
                 />
+                <Composer
+                  disabled={composerDisabled}
+                  focusToken={composerFocusToken}
+                  onSend={onSend}
+                  canAbort={chatState.status === 'streaming'}
+                  onAbort={onAbort}
+                  contextUsage={chatState.contextUsage}
+                  voice={
+                    voice.available
+                      ? {
+                          phase: voice.phase,
+                          mode: voice.mode,
+                          canSpeak: voiceConfig?.canSpeak ?? false,
+                          setMode: voice.setMode,
+                          toggle: voice.toggle,
+                        }
+                      : null
+                  }
+                  slashEntries={slashEntries}
+                  value={composerDraft}
+                  onValueChange={setComposerDraft}
+                  attachments={composerFiles}
+                  onAttachmentsChange={setComposerFiles}
+                  queued={chatState.queue}
+                  onUnqueue={onUnqueue}
+                />
+              </>
+            ) : (
+              <div className="app__empty-state">
+                <p>{t('chat.selectAgentSidebar')}</p>
               </div>
-              {(chatState.errorText || voice.error) && (
-                <div className="app__error"><WarningIcon size={14} /> {chatState.errorText || voice.error}</div>
-              )}
-              <PluginMenus
-                pages={pluginPages}
-                options={pluginOptions}
-                choices={pluginChoices}
-                instructions={pluginInstructions}
-                onChoose={(key, value) => {
-                  setPluginChoices((prev) => ({ ...prev, [key]: value }));
-                  postMessage({ type: 'setPluginChoice', key, value });
+            )}
+          </main>
+          {canvasShown && (
+            <div className="chat-split__side" style={{ width: `${canvasWidth}%` }}>
+              <div
+                className="chat-split__grip"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t('canvas.resize')}
+                aria-valuenow={Math.round(canvasWidth)}
+                tabIndex={0}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  const area = splitRef.current?.getBoundingClientRect();
+                  if (!area || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                  resizeCanvas(((area.right - e.clientX) / area.width) * 100);
+                }}
+                onPointerUp={() => saveCanvasWidth(canvasWidth)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') saveCanvasWidth(resizeCanvas(canvasWidth + 2));
+                  if (e.key === 'ArrowRight') saveCanvasWidth(resizeCanvas(canvasWidth - 2));
                 }}
               />
-              <Composer
-                disabled={composerDisabled}
-                focusToken={composerFocusToken}
-                onSend={onSend}
-                canAbort={chatState.status === 'streaming'}
-                onAbort={onAbort}
-                contextUsage={chatState.contextUsage}
-                voice={
-                  voice.available
-                    ? {
-                        phase: voice.phase,
-                        mode: voice.mode,
-                        canSpeak: voiceConfig?.canSpeak ?? false,
-                        setMode: voice.setMode,
-                        toggle: voice.toggle,
-                      }
-                    : null
-                }
-                slashEntries={slashEntries}
-                value={composerDraft}
-                onValueChange={setComposerDraft}
-                attachments={composerFiles}
-                onAttachmentsChange={setComposerFiles}
-                queued={chatState.queue}
-                onUnqueue={onUnqueue}
+              <CanvasPanel
+                tabs={canvasTabs}
+                activeId={activeCanvas}
+                onActivate={setActiveCanvas}
+                onClose={(id) => void canvasRequest(id, 'PATCH', { open: false })}
+                onHide={() => setCanvasHidden(true)}
               />
-            </>
-          ) : (
-            <div className="app__empty-state">
-              <p>{t('chat.selectAgentSidebar')}</p>
             </div>
           )}
-        </main>
+        </div>
         {deleteOverlay}
       </div>,
     );

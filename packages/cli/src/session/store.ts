@@ -8,6 +8,7 @@
 // is updated for free on every append, so we never have to rewrite the file
 // just to bump a timestamp.
 
+import { releaseSessionCanvases } from '../canvas/store.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -319,6 +320,7 @@ export async function deleteSession(agentId: string, sessionId: string): Promise
   await rm(path, { force: true });
   const attDir = attachmentsDir(sessionId);
   await rm(attDir, { recursive: true, force: true });
+  await releaseSessionCanvases(sessionId);
 }
 
 // ─── Message builders ───────────────────────────────────────────────────────

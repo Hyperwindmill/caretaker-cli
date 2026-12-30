@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { CaretakerConfig, AgentConfig, PluginsFile, McpServerConfig } from 'caretaker-types';
 import type { ViewToHost, HostToView, ModelsResult } from './bridge.js';
-import { ToolPolicyPicker, type ServerToolsState } from './ToolPolicyPicker.js';
-import { externalRunnerFields, stateFromAgent, toAgentFields, type PolicyState } from './tool_policy.js';
+import { ModeControl, ToolPolicyPicker, type ServerToolsState } from './ToolPolicyPicker.js';
+import { CANVAS_POLICY, externalRunnerFields, stateFromAgent, toAgentFields, withCanvasMode, type Mode, type PolicyState } from './tool_policy.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { Trans, useTranslation } from 'react-i18next';
@@ -78,6 +78,7 @@ export function AgentsTab({
   );
 
   const [fetchingModels, setFetchingModels] = useState(false);
+  const [externalCanvas, setExternalCanvas] = useState<Mode>('off');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const providerType = config.providers.find(p => p.name === provider)?.type ?? 'openai';
@@ -113,7 +114,9 @@ export function AgentsTab({
     setStrictMcp(false);
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
-    setPolicy(stateFromAgent(availableTools.filter(tool => tool === 'read_file' || tool === 'grep_search'), []));
+    // and the canvases. An external agent starts without them.
+    setExternalCanvas('off');
+    setPolicy(stateFromAgent(availableTools.filter(tool => tool === 'read_file' || tool === 'grep_search' || tool === CANVAS_POLICY), []));
     setSelectedPlugins({});
     setSelectedMcpServers({});
     setModelsResult(null);
@@ -134,6 +137,7 @@ export function AgentsTab({
     setStrictMcp(agent.strictMcp ?? false);
 
     setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? []));
+    setExternalCanvas(stateFromAgent(agent.allowedTools, agent.confirmTools ?? [])[CANVAS_POLICY] ?? 'off');
 
     const initialPlugins: Record<string, boolean> = {};
     pluginsFile.plugins.forEach(p => {
@@ -227,7 +231,10 @@ export function AgentsTab({
       // are kept verbatim minus the entries of servers they no longer mount.
       const mcpServers = Object.keys(selectedMcpServers).filter(s => selectedMcpServers[s]);
       toolFields = {
-        ...externalRunnerFields(previous, mcpServers, mcpServersFile.servers.map(s => s.id)),
+        ...withCanvasMode(
+          externalRunnerFields(previous, mcpServers, mcpServersFile.servers.map(s => s.id)),
+          externalCanvas,
+        ),
         mcpServers,
       };
     } else {
@@ -491,6 +498,20 @@ export function AgentsTab({
                 </div>
               )}
             </>
+          )}
+
+          {/* An external agent has its own tools, but the canvases are caretaker's.
+              Offered where they exist (not in VSCode). */}
+          {isExternalRunner && availableTools.includes(CANVAS_POLICY) && (
+            <div className="form-group">
+              <label>{t('agents.canvas')}</label>
+              <div style={{ display: 'flex' }}>
+                <ModeControl value={externalCanvas} disabled={false} label={t('agents.canvas')} onSet={setExternalCanvas} />
+              </div>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+                {t('agents.canvasHint')}
+              </p>
+            </div>
           )}
 
           {/* MCP Servers Selection — external runners only; native agents pick

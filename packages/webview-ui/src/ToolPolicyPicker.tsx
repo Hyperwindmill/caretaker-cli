@@ -44,7 +44,7 @@ interface Cell {
 
 const MODES: Mode[] = ['off', 'allow', 'ask'];
 
-function ModeControl({ value, disabled, label, onSet }: {
+export function ModeControl({ value, disabled, label, onSet }: {
   value: Mode;
   disabled: boolean;
   label: string;

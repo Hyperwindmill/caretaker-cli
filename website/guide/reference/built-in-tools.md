@@ -30,6 +30,12 @@ Every tool is off on a new agent until you turn it on in the tool picker, except
 | `list_agents` / `invoke_agent` | Delegate to another agent, named or anonymous. See [Sub-agents](../extending/sub-agents). |
 | `set_workspace` | Move the current chat into a project, or back to the agent's folder (web and desktop). |
 
+## Canvas
+
+| Group | Tools |
+|---|---|
+| `mcp__canvas__*` | `canvas_create`, `canvas_update`, `canvas_read`, `canvas_open`, `canvas_close`, `canvas_rename`: content shown beside the chat (web and desktop chats only). On for new agents. See [Canvas](../introduction/canvas). |
+
 ## Tasks, email, memory
 
 | Group | Tools |

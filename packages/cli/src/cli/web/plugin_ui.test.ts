@@ -135,6 +135,6 @@ test('the origin guard lets a page without an origin read plugin files, and noth
 });
 
 test('the app may frame plugin pages only', () => {
-  assert.equal(appPageCsp(new Headers({ host: 'box:3000', 'x-forwarded-host': 'care.example.com' })), 'frame-src box:3000/plugin-ui/ care.example.com/plugin-ui/');
+  assert.equal(appPageCsp(new Headers({ host: 'box:3000', 'x-forwarded-host': 'care.example.com' })), 'frame-src box:3000/plugin-ui/ care.example.com/plugin-ui/ box:3000/canvas/ care.example.com/canvas/');
   assert.equal(appPageCsp(new Headers({ host: 'a b' })), "frame-src 'none'");
 });

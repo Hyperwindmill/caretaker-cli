@@ -1,0 +1,261 @@
+// The canvases on screen: a tab each, the page of the active one, and what the
+// user can do with it. Used beside the chat and in the Canvas section.
+
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { CanvasSummary } from './bridge.js';
+import { activeTab, linkToOpen, scrollOf } from './canvas_state.js';
+import { CloseIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
+import { listenToFrame } from './plugin_frames.js';
+
+export async function canvasRequest(id: string, method: 'PATCH' | 'DELETE' | 'POST', body?: unknown): Promise<boolean> {
+  const url = `/api/canvases/${id}${method === 'POST' ? '/copy' : ''}`;
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => null);
+  return res?.ok ?? false;
+}
+
+/** The sandbox gives the page no origin, hence the "*" target. The address
+ *  changes with the content only, so nothing else reloads it. */
+function CanvasFrame({ canvas, hidden }: { canvas: CanvasSummary; hidden: boolean }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const scroll = useRef(0);
+  useEffect(() => {
+    const frame = ref.current?.contentWindow;
+    if (!frame) return;
+    return listenToFrame(frame, (data) => {
+      scroll.current = scrollOf(data) ?? scroll.current;
+      const href = linkToOpen(data);
+      // The page's scripts can say this too: only a click of the user counts.
+      if (href && navigator.userActivation?.isActive !== false) window.open(href, '_blank', 'noopener');
+    });
+  }, []);
+  return (
+    <iframe
+      ref={ref}
+      className="canvas-panel__frame"
+      hidden={hidden}
+      title={canvas.name}
+      src={`/canvas/${canvas.id}?r=${canvas.revision}`}
+      sandbox="allow-scripts"
+      referrerPolicy="no-referrer"
+      onLoad={() => ref.current?.contentWindow?.postMessage({ caretaker: 1, type: 'scroll', y: scroll.current }, '*')}
+    />
+  );
+}
+
+/** Off screen, and the only frame allowed to open a dialog: the print one. */
+function PrintFrame({ id }: { id: string }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  return (
+    <iframe
+      ref={ref}
+      className="canvas-panel__print"
+      aria-hidden
+      tabIndex={-1}
+      src={`/canvas/${id}?print`}
+      sandbox="allow-scripts allow-modals"
+      onLoad={() => ref.current?.contentWindow?.postMessage({ caretaker: 1, type: 'print' }, '*')}
+    />
+  );
+}
+
+export interface CanvasPanelProps {
+  tabs: CanvasSummary[];
+  activeId: string | null;
+  onActivate: (id: string) => void;
+  onClose: (id: string) => void;
+  /** Absent where the panel cannot be hidden. */
+  onHide?: () => void;
+}
+
+export function CanvasPanel({ tabs, activeId, onActivate, onClose, onHide }: CanvasPanelProps) {
+  const { t } = useTranslation();
+  const active = activeTab(tabs, activeId);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<CanvasSummary | null>(null);
+  const [printing, setPrinting] = useState<{ id: string; n: number } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // A page is loaded when it is first looked at, then kept with its state.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (active && !seen.has(active.id)) setSeen(new Set([...seen, active.id]));
+  }, [active, seen]);
+
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), 4000);
+    return () => clearTimeout(timer);
+  }, [note]);
+
+  useEffect(() => {
+    if (!menuOpen && !deleting) return;
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      setDeleting(null);
+    };
+    // A click inside the page never reaches this window: it only takes the focus.
+    const onBlur = () => setMenuOpen(false);
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [menuOpen, deleting]);
+
+  if (!active) return null;
+
+  const request = async (method: 'PATCH' | 'DELETE' | 'POST', id: string, body?: unknown, done?: string) => {
+    const ok = await canvasRequest(id, method, body);
+    setNote(ok ? (done ?? null) : t('canvas.failed'));
+  };
+  const finishRename = () => {
+    if (!renaming) return;
+    const before = tabs.find((c) => c.id === renaming.id)?.name;
+    const name = renaming.name.trim();
+    setRenaming(null);
+    if (name && name !== before) void request('PATCH', renaming.id, { name });
+  };
+  const item = (label: string, act: () => void, danger = false) => (
+    <button
+      role="menuitem"
+      className={danger ? 'canvas-panel__menu-danger' : undefined}
+      onClick={() => {
+        setMenuOpen(false);
+        act();
+      }}
+    >
+      {label}
+    </button>
+  );
+  const download = (as: 'page' | 'source') => {
+    const link = document.createElement('a');
+    link.href = `/canvas/${active.id}/export?as=${as}`;
+    link.download = '';
+    link.click();
+  };
+
+  return (
+    <section className="canvas-panel" aria-label={t('canvas.title')}>
+      <header className="canvas-panel__bar">
+        <div className="canvas-panel__tabs" role="tablist">
+          {tabs.map((c) =>
+            renaming?.id === c.id ? (
+              <input
+                key={c.id}
+                className="canvas-panel__rename"
+                aria-label={t('canvas.rename')}
+                autoFocus
+                maxLength={120}
+                value={renaming.name}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setRenaming({ id: c.id, name: e.target.value })}
+                onBlur={finishRename}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') finishRename();
+                  if (e.key === 'Escape') setRenaming(null);
+                }}
+              />
+            ) : (
+              <div key={c.id} className={`canvas-panel__tab${c.id === active.id ? ' canvas-panel__tab--active' : ''}`}>
+                <button
+                  role="tab"
+                  aria-selected={c.id === active.id}
+                  title={c.name}
+                  onClick={() => onActivate(c.id)}
+                  onDoubleClick={() => setRenaming({ id: c.id, name: c.name })}
+                >
+                  {c.name}
+                </button>
+                <button className="canvas-panel__close" title={t('canvas.closeTab')} onClick={() => onClose(c.id)}>
+                  <CloseIcon size={12} />
+                </button>
+              </div>
+            ),
+          )}
+        </div>
+        {note && <span className="canvas-panel__note" role="status">{note}</span>}
+        {active.sessionId !== null && (
+          <button
+            className={`canvas-panel__btn${active.saved ? ' canvas-panel__btn--on' : ''}`}
+            title={active.saved ? t('canvas.unsave') : t('canvas.save')}
+            aria-pressed={active.saved}
+            onClick={() =>
+              void request('PATCH', active.id, { saved: !active.saved }, active.saved ? t('canvas.unsavedNote') : t('canvas.savedNote'))
+            }
+          >
+            {active.saved ? <UnpinIcon size={15} /> : <PinIcon size={15} />}
+          </button>
+        )}
+        <div className="canvas-panel__more" ref={menuRef}>
+          <button
+            className="canvas-panel__btn"
+            title={t('canvas.more')}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            <MoreIcon size={15} />
+          </button>
+          {menuOpen && (
+            <div className="canvas-panel__menu" role="menu">
+              {item(t('canvas.rename'), () => setRenaming({ id: active.id, name: active.name }))}
+              {item(t('canvas.copy'), () =>
+                void request('POST', active.id, { name: t('canvas.copyName', { name: active.name }) }, t('canvas.copiedNote')),
+              )}
+              {item(t('canvas.pdf'), () => setPrinting({ id: active.id, n: (printing?.n ?? 0) + 1 }))}
+              {item(t('canvas.html'), () => download('page'))}
+              {active.format === 'markdown' && item(t('canvas.markdown'), () => download('source'))}
+              {item(t('canvas.delete'), () => setDeleting(active), true)}
+            </div>
+          )}
+        </div>
+        {onHide && (
+          <button className="canvas-panel__btn" title={t('canvas.hide')} onClick={onHide}>
+            <HidePanelIcon size={15} />
+          </button>
+        )}
+      </header>
+      <div className="canvas-panel__pages">
+        {tabs
+          .filter((c) => c.id === active.id || seen.has(c.id))
+          .map((c) => (
+            <CanvasFrame key={c.id} canvas={c} hidden={c.id !== active.id} />
+          ))}
+      </div>
+      {printing && <PrintFrame key={printing.n} id={printing.id} />}
+      {deleting && (
+        <div className="app__confirm-overlay" onClick={() => setDeleting(null)}>
+          <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="app__confirm-title">{t('canvas.delete')}</div>
+            <p className="app__confirm-message">{t('canvas.deleteConfirm', { name: deleting.name })}</p>
+            <div className="app__confirm-buttons">
+              <button className="app__confirm-btn" onClick={() => setDeleting(null)}>{t('common.cancel')}</button>
+              <button
+                className="app__confirm-btn app__confirm-btn--danger"
+                onClick={() => {
+                  setDeleting(null);
+                  void request('DELETE', deleting.id);
+                }}
+              >
+                {t('common.delete')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

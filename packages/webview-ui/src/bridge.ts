@@ -148,6 +148,20 @@ export interface PageInstructions {
   text: string;
 }
 
+/** A canvas without its content, which the view loads as a page. */
+export interface CanvasSummary {
+  id: string;
+  name: string;
+  format: 'markdown' | 'html';
+  /** null when it belongs to no conversation: a copy, or one that outlived it. */
+  sessionId: string | null;
+  saved: boolean;
+  open: boolean;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type HostToView =
   | { type: 'ready' }
   | { type: 'agentsLoaded'; agents: AgentSummary[] }
@@ -162,6 +176,8 @@ export type HostToView =
   | { type: 'sessionLoaded'; messages: ChatMessage[] }
   | { type: 'chunk'; text: string }
   | { type: 'thinking'; text: string }
+  /** The model began writing a call to this tool. */
+  | { type: 'tool_draft'; name: string }
   | { type: 'tool_call'; id: string; name: string; args: unknown }
   | { type: 'tool_result'; id: string; content: string }
   | { type: 'permission_request'; id: string; toolName: string; args: unknown }
@@ -205,6 +221,10 @@ export type HostToView =
   | { type: 'pluginPagesLoaded'; pages: PluginPage[] }
   /** What the open session has chosen in the plugins' menus, by menu key. */
   | { type: 'pluginChoices'; choices: Record<string, string> }
+  /** The open conversation's canvases; `show` is the one the agent wants seen. */
+  | { type: 'canvasesLoaded'; canvases: CanvasSummary[]; show?: string }
+  /** Some canvas changed, of any conversation: the saved ones may be others. */
+  | { type: 'canvasesChanged' }
   | { type: 'pluginToolCall'; page: string; tool: string; args: unknown }
   | { type: 'refreshingPlugin'; sourceId: string }
   | { type: 'refreshPluginOutcome'; outcome: RefreshOutcome }

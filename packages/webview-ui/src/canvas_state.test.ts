@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { CanvasSummary } from './bridge.js';
+import { activeTab, canvasCall, canvasToShow, clampWidth, linkToOpen, scrollOf, writesCanvas } from './canvas_state.js';
+
+const call = (name: string, result: string | null, args: unknown = {}) => canvasCall({ kind: 'tool', id: 't', name, args, result });
+const canvas = (id: string, open: boolean, updatedAt = '2026-01-01') => ({ id, open, updatedAt }) as CanvasSummary;
+
+test('a call about a canvas is recognised however the agent names the tool', () => {
+  const done = 'Created and shown. Canvas c-0123456789ab: "Plan "B" (v2)".';
+  for (const name of ['mcp__canvas__canvas_create', 'mcp__caretaker-canvas__canvas_create', 'caretaker-canvas/canvas_create', 'canvas_create']) {
+    assert.deepEqual(call(name, done), { action: 'create', id: 'c-0123456789ab', name: 'Plan "B" (v2)' });
+  }
+  assert.deepEqual(call('canvas_create', null, { name: 'Plan' }), { action: 'create', id: null, name: 'Plan' });
+  assert.equal(call('canvas_update', 'Error: old_text was not found.'), null);
+  assert.equal(call('read_file', done), null);
+  assert.equal(call('canvas_read', done), null);
+});
+
+test('only a call that writes content announces a canvas', () => {
+  assert.equal(writesCanvas('mcp__canvas__canvas_update'), true);
+  assert.equal(writesCanvas('mcp__canvas__canvas_read'), false);
+});
+
+test('the tab on screen, and what the button shows', () => {
+  const a = canvas('a', true);
+  const b = canvas('b', true);
+  assert.equal(activeTab([a, b], 'a'), a);
+  assert.equal(activeTab([a, b], 'gone'), b);
+  assert.equal(activeTab([], 'a'), undefined);
+  assert.equal(canvasToShow([a, canvas('c', false, '2027-01-01')]), a);
+  assert.equal(canvasToShow([canvas('x', false, '2026-01-02'), canvas('y', false)])?.id, 'x');
+});
+
+test('the panel leaves room for the chat, and the other way round', () => {
+  assert.equal(clampWidth(55, 1000), 55);
+  assert.equal(clampWidth(95, 1000), 68);
+  assert.equal(clampWidth(5, 1000), 32);
+  assert.equal(clampWidth(80, 400), 50);
+});
+
+test('only web and mail links of a canvas are opened', () => {
+  const link = (href: unknown) => linkToOpen({ caretaker: 1, type: 'link', href });
+  assert.equal(link('https://example.com/a'), 'https://example.com/a');
+  for (const href of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 5]) assert.equal(link(href), null);
+  assert.equal(linkToOpen({ type: 'link', href: 'https://example.com' }), null);
+  assert.equal(linkToOpen(null), null);
+  assert.equal(scrollOf({ caretaker: 1, type: 'scroll', y: 12 }), 12);
+  for (const other of [null, 'x', { type: 'scroll', y: 1 }, { caretaker: 1, type: 'scroll', y: '1' }]) assert.equal(scrollOf(other), null);
+});

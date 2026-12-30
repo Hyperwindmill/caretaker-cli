@@ -53,6 +53,8 @@ export interface RunCallbacks {
    * call's input after announcing it: consumers upsert by id, or keep the first.
    */
   onToolCall?: (id: string, name: string, args: unknown) => void;
+  /** The model began writing a call to this tool: its arguments may take long. */
+  onToolDraft?: (name: string) => void;
   /**
    * Optional gate. When provided, the loop awaits the decision before
    * executing each tool call. `"once"` and `"always"` both proceed (the
@@ -366,7 +368,10 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
         case 'tool_call_delta': {
           const rec = pending.get(evt.index) ?? { id: '', name: '', args: '' };
           if (evt.id) rec.id = evt.id;
-          if (evt.name) rec.name = evt.name;
+          if (evt.name) {
+            if (!rec.name) cb.onToolDraft?.(evt.name);
+            rec.name = evt.name;
+          }
           if (evt.argumentsDelta) rec.args += evt.argumentsDelta;
           pending.set(evt.index, rec);
           break;

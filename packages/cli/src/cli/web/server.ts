@@ -87,7 +87,11 @@ import { registerVoiceBackend, maybeAutoStartBackend } from './voice_backend.js'
 import { registerVoiceBuiltin } from './voice_builtin.js';
 import { onPluginToolCall, pluginTools } from '../../plugins/extension_tools.js';
 import { pluginInstructionsBlock } from '../../plugins/extension_instructions.js';
-import { pluginTurnExtras } from './plugin_turn.js';
+import { onCanvasChange, sessionCanvases } from '../../canvas/store.js';
+import { CANVAS_POLICY } from '../../canvas/tools.js';
+import { registerCanvases } from './canvas_page.js';
+import { canvasTurnExtras } from './canvas_turn.js';
+import { externalExtras, pluginTurnExtras } from './plugin_turn.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { rememberPluginChoice, startingPluginChoices } from './plugin_choices.js';
 import { registerUpdate } from './update_routes.js';
@@ -118,6 +122,8 @@ function toChatMessage(m: MessageRecord): ChatMessage {
 export interface ChatCallbacks {
   onChunk: (text: string) => void;
   onThinking: (text: string) => void;
+  /** The model began writing a call to this tool. */
+  onToolDraft?: (name: string) => void;
   onToolCall: (id: string, name: string, args: unknown) => void;
   onToolResult: (id: string, content: string) => void;
   askConfirm: (id: string, toolName: string, args: unknown) => Promise<ConfirmDecision>;
@@ -247,13 +253,15 @@ export class WebSessionController {
     this.history.push(userMsg);
 
     const fromPlugins = await pluginTurnExtras(this.opts.agent, this.opts.provider.type, meta.id);
+    const canvas = canvasTurnExtras(this.opts.agent, this.opts.provider.type, meta.id, this.confirmGate, cb.askConfirm);
+    const servers = { ...fromPlugins.servers, ...canvas.servers };
+    const approved = new Set([...fromPlugins.approved, ...canvas.approved]);
     await harness.run(
       {
         agent: this.opts.agent,
         provider: this.opts.provider,
-        tools: [...this.opts.tools, ...fromPlugins.tools],
-        claudeCode: fromPlugins.claudeCode,
-        acp: fromPlugins.acp,
+        tools: [...this.opts.tools, ...fromPlugins.tools, ...canvas.tools],
+        ...externalExtras(servers),
         pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
         prompt: userMsg.expanded ?? userMsg.content,
         typedPrompt: userMsg.content,
@@ -269,10 +277,11 @@ export class WebSessionController {
       {
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
+        onToolDraft: cb.onToolDraft,
         onToolCall: cb.onToolCall,
         onToolResult: cb.onToolResult,
         confirmTool: async (id, name, args) => {
-          if (!this.confirmGate.needsAsk(name) || fromPlugins.approved.has(name)) return 'once';
+          if (!this.confirmGate.needsAsk(name) || approved.has(name)) return 'once';
           const decision = await cb.askConfirm(id, name, args);
           this.confirmGate.remember(name, decision);
           return decision;
@@ -321,6 +330,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   registerVoiceBuiltin(app);
   registerOrchestrator(app, fetchImpl);
   registerUpdate(app);
+  registerCanvases(app);
   registerPluginUi(app, path.join(webviewDistPath, 'plugin-runtime'));
 
 
@@ -428,7 +438,12 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (thinkingOpen !== undefined && typeof thinkingOpen !== 'boolean') {
       return c.json({ error: 'thinkingOpen must be a boolean' }, 400);
     }
+    const canvasWidth = body?.canvasWidth;
+    if (canvasWidth !== undefined && !(typeof canvasWidth === 'number' && canvasWidth > 0 && canvasWidth < 100)) {
+      return c.json({ error: 'canvasWidth must be a percentage' }, 400);
+    }
     const state = await loadUiState();
+    if (canvasWidth !== undefined) state.canvasWidth = canvasWidth;
     if (id) state.lastProjectId = id;
     else if (id !== undefined) delete state.lastProjectId;
     if (groups) state.collapsedSessionGroups = groups;
@@ -1170,6 +1185,21 @@ export async function startServer(
     const stopPluginToolCalls = onPluginToolCall((call) => {
       if (call.sessionId === currentSessionId) post({ type: 'pluginToolCall', page: call.page, tool: call.tool, args: call.args });
     });
+    // The open conversation's canvases, whoever changes them.
+    let canvasesSent: Promise<void> = Promise.resolve();
+    // One at a time, or an older list could arrive last.
+    const sendCanvases = (show?: string): Promise<void> => {
+      canvasesSent = canvasesSent.then(async () => {
+        const sessionId = currentSessionId;
+        const canvases = sessionId ? await sessionCanvases(sessionId) : [];
+        if (sessionId === currentSessionId) post({ type: 'canvasesLoaded', canvases, show });
+      });
+      return canvasesSent;
+    };
+    const stopCanvasChanges = onCanvasChange(({ sessionId, show }) => {
+      post({ type: 'canvasesChanged' });
+      if (sessionId && sessionId === currentSessionId) void sendCanvases(show);
+    });
     const pendingConfirms = new Map<string, (d: ConfirmDecision) => void>();
     // Task cycles this socket is following, by session id (see scheduler/cycle_events.ts).
     const cycleWatchers = new Map<string, () => void>();
@@ -1270,6 +1300,7 @@ export async function startServer(
       currentSessionId = null;
       controller = null;
       post({ type: 'contextUsage', usage: null });
+      await sendCanvases();
       await resetPluginChoices();
 
       await loadSessionsAndSend(agent.id);
@@ -1318,6 +1349,7 @@ export async function startServer(
         ]);
         const availableTools = [
           ...harness.pickerToolNames(harness.tools.list()),
+          CANVAS_POLICY,
           ...(await pluginTools('')).map((t) => t.name),
         ];
         const enrichedServers = mcpServersFile.servers.map((server) => {
@@ -1373,6 +1405,7 @@ export async function startServer(
       controller?.abort();
       watcher.close();
       stopPluginToolCalls();
+      stopCanvasChanges();
       stopAcpCommands();
       for (const sessionId of [...cycleWatchers.keys()]) unwatchCycle(sessionId);
     });
@@ -1420,6 +1453,7 @@ export async function startServer(
               guardTurnCallbacks({
                 onChunk: (text) => post({ type: 'chunk', text }),
                 onThinking: (text) => post({ type: 'thinking', text }),
+                onToolDraft: (name) => post({ type: 'tool_draft', name }),
                 onToolCall: (id, name, args) => post({ type: 'tool_call', id, name, args }),
                 onToolResult: (id, content) => post({ type: 'tool_result', id, content }),
                 askConfirm: (id, toolName, args) =>
@@ -1481,6 +1515,7 @@ export async function startServer(
           case 'selectSession': {
             currentSessionId = msg.sessionId;
             controller = null; // Reset controller to load existing session
+            await sendCanvases();
             if (currentAgent) {
               await loadSessionMessagesAndSend(currentAgent.id, msg.sessionId);
             }
@@ -1493,6 +1528,7 @@ export async function startServer(
             currentSessionId = null;
             controller = null;
             post({ type: 'contextUsage', usage: null });
+            await sendCanvases();
             await resetPluginChoices();
             return;
           }

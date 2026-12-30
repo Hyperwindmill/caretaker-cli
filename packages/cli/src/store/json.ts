@@ -144,6 +144,8 @@ export interface UiState {
   thinkingOpen?: boolean;
   /** Conversations pinned in the chat sidebar, as `<agentId>/<sessionId>`. */
   pinnedSessions?: string[];
+  /** Width of the canvas panel, in percent of the chat area. */
+  canvasWidth?: number;
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
   dismissedUpdateVersion?: string;
   /** Last choice in each plugin menu, with any agent and by agent id: what a
