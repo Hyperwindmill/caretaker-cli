@@ -66,3 +66,14 @@ test('character-by-character feed reconstructs the same split as bulk feed', () 
   const trickle = feed(new ThinkTagSplitter(), text.split(''));
   assert.deepEqual(trickle, bulk);
 });
+
+test('an emoji is never cut in two, wherever the chunks end', () => {
+  const text = 'Ahah, ricevuto! 🚀 Allora ecco il rapporto 🫡🫡 dello smoke test.';
+  for (let size = 1; size <= text.length; size++) {
+    const splitter = new ThinkTagSplitter();
+    const chunks = text.match(new RegExp(`.{1,${size}}`, 'gsu'))!;
+    const events = [...chunks.flatMap((c) => splitter.push(c)), ...splitter.flush()];
+    assert.equal(events.map((e) => e.text).join(''), text);
+    for (const e of events) assert.doesNotMatch(e.text, /\p{Surrogate}/u);
+  }
+});

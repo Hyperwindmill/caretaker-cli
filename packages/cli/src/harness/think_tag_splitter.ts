@@ -46,8 +46,12 @@ export class ThinkTagSplitter {
         // No tag found. Emit all but the last MAX_PARTIAL chars (which might
         // be the start of an upcoming tag we can't yet verify).
         if (this.buffer.length > MAX_PARTIAL) {
-          const head = this.buffer.slice(0, this.buffer.length - MAX_PARTIAL);
-          this.buffer = this.buffer.slice(this.buffer.length - MAX_PARTIAL);
+          let cut = this.buffer.length - MAX_PARTIAL;
+          // Never between the two halves of an emoji: half of one is not valid
+          // text, and a strict JSON reader (Zed) drops the message that has it.
+          if (/[\uD800-\uDBFF]/.test(this.buffer[cut - 1])) cut--;
+          const head = this.buffer.slice(0, cut);
+          this.buffer = this.buffer.slice(cut);
           if (head) out.push({ kind: this.inThink ? 'thinking' : 'content', text: head });
         }
         break;
