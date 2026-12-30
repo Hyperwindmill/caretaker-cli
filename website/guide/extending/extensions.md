@@ -61,7 +61,7 @@ A wrong `version` or an unknown requirement stops all the extensions of the plug
 | `permissions` | What the page may do. Optional; see [Permissions](#permissions). |
 | `label` | `ui.view` only, required: the name in the menu, up to 12 characters. |
 
-A backdrop is transparent, covers the area of the messages and gets no clicks or keys. It is loaded while the chat is on screen, a view while it is open.
+A backdrop is transparent, covers the area of the messages and gets no clicks or keys. On a wide window it is wider than the conversation, which is a centred column of at most 720 pixels: what you place against the left or right edge stands beside the messages, and ends up behind them when the window is narrow. It is loaded while the chat is on screen, a view while it is open.
 
 ### A page with React
 
