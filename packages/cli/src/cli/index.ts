@@ -122,7 +122,7 @@ export async function runCli(argv: string[]): Promise<void> {
     .command('acp')
     .description('Serve the caretaker agents over stdio to an ACP client, such as the Zed editor.')
     .option('-a, --agent <name>', 'agent new conversations start with (default: the first one)')
-    .option('--setup', 'configure a provider and an agent in the browser, then exit (what editors run when there is none)')
+    .option('--setup', 'configure a provider and an agent, in the browser or in the terminal without one, then exit (what editors run when there is none)')
     .action(async (opts: { agent?: string; setup?: boolean }) => {
       if (opts.setup) {
         const { runSetup } = await import('./acp/setup.js');
