@@ -1,5 +1,16 @@
 # caretaker-cli
 
+## 0.56.0
+
+### Minor Changes
+
+- abdd548: `caretaker acp` can be set up from the editor. With no agent to talk to yet, the editor offers "Set up caretaker", which opens caretaker's settings in the browser to add a provider and create an agent, and the conversation starts when you press Done. The same command is `caretaker acp --setup`.
+- 9592be2: New `caretaker config jetbrains` command: adds your caretaker agents to the AI chat of the JetBrains IDEs (IntelliJ IDEA, PyCharm, WebStorm and the others), next to `caretaker config zed`.
+
+### Patch Changes
+
+- @hyperwindmill/caretaker-protocol@0.56.0
+
 ## 0.55.0
 
 ### Minor Changes
