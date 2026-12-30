@@ -327,25 +327,31 @@ test("without a usable agent the editor is asked to authenticate, which is caret
     return true;
   };
   const connect = (
-    auth: { terminal?: boolean },
+    client: { terminal?: boolean; name?: string; hasBrowser?: boolean },
     op: (agent: ClientContext, methods: any[]) => Promise<void>,
   ) =>
-    editor().app.connectWith(createAcpAgent(undefined, setup), async (agent) => {
+    editor().app.connectWith(createAcpAgent(undefined, setup, client.hasBrowser ?? true), async (agent) => {
       const init: InitializeResponse = await agent.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: { auth },
+        clientCapabilities: { auth: { terminal: client.terminal } },
+        clientInfo: { name: client.name ?? 'some-ide', version: '1' },
       });
       await op(agent, init.authMethods ?? []);
     });
 
-  await connect({ terminal: true }, async (agent, [method]) => {
+  await connect({ terminal: true, name: 'zed' }, async (agent, [method]) => {
     assert.equal(method.type, 'terminal');
     assert.deepEqual(method.args, ['--setup']);
     await assert.rejects(open(agent), AUTH_REQUIRED);
     await assert.rejects(agent.request('authenticate', { methodId: 'setup' }), AUTH_REQUIRED);
     assert.equal(setups, 0, 'the terminal does it');
   });
-  await connect({}, async (agent, [method]) => {
+  await connect({ terminal: true, hasBrowser: false }, async (_agent, [method]) => {
+    assert.equal(method.type, 'terminal', 'nothing to open: the TUI is the only way');
+  });
+  await connect({}, async (_agent, [method]) => assert.equal(method.type, undefined));
+  // JetBrains can run terminals too, but drops the command's own arguments.
+  await connect({ terminal: true }, async (agent, [method]) => {
     assert.equal(method.type, undefined, 'the default type: the agent does it');
     await assert.rejects(open(agent), AUTH_REQUIRED);
     await agent.request('authenticate', { methodId: 'setup' });
