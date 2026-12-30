@@ -75,7 +75,7 @@ export function ProjectRepoSync({ projectId }: { projectId: string }) {
         {status.state === 'absent' ? 'Clone now' : 'Sync now'}
       </button>
       {progress && (
-        <span style={{ fontSize: '10px', opacity: 0.75, fontFamily: 'var(--font-mono)' }}>{progress}</span>
+        <span style={{ fontSize: 'var(--text-xs)', opacity: 0.75, fontFamily: 'var(--font-mono)' }}>{progress}</span>
       )}
     </div>
   );

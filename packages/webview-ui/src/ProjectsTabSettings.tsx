@@ -399,15 +399,15 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               onChange={setWorkingDir}
             />
             {importNotice && (
-              <p style={{ fontSize: '11px', opacity: 0.8, margin: '6px 0 0 0' }}>{importNotice}</p>
+              <p style={{ fontSize: 'var(--text-sm)', opacity: 0.8, margin: '6px 0 0 0' }}>{importNotice}</p>
             )}
             {!importNotice && inspect?.projectFileError && (
-              <p style={{ fontSize: '11px', opacity: 0.8, margin: '6px 0 0 0' }}>
+              <p style={{ fontSize: 'var(--text-sm)', opacity: 0.8, margin: '6px 0 0 0' }}>
                 <WarningIcon size={12} /> {PROJECT_FILE} not imported: {inspect.projectFileError}
               </p>
             )}
             {!importNotice && editingProject && inspect?.differs && (
-              <p style={{ fontSize: '11px', opacity: 0.8, margin: '6px 0 0 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <p style={{ fontSize: 'var(--text-sm)', opacity: 0.8, margin: '6px 0 0 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span>{PROJECT_FILE} in the repo differs from this project.</span>
                 <button type="button" className="btn btn--secondary btn--xs" onClick={reimport}>
                   Reimport
@@ -437,7 +437,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
                 Import
               </button>
             </div>
-            <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+            <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
               Remote-backed project: caretaker clones this HTTPS repository itself (into the
               directory above, or a managed folder under <code>~/.caretaker/repos/</code> when the
               directory is left empty), pulls right before each task starts, and pushes task
@@ -458,7 +458,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
                 onRemoveChange={setRemoveRepoToken}
                 placeholder="e.g. a GitHub/GitLab PAT"
               />
-              <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0' }}>
+              <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0' }}>
                 Stored encrypted. Sent as the <code>x-access-token</code> password over HTTPS only —
                 never embedded in the URL. Leave empty for public repositories.
               </p>
@@ -551,7 +551,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               </select>
             </div>
           </div>
-          <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0' }}>
+          <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0' }}>
             SDD mode lets the planner write markdown documents (specs, plans) during the planning
             phase. How and where they are written is up to this project's own conventions
             (AGENTS.md, agent prompt — e.g. superpowers specs). Everything else stays read-only.
@@ -565,9 +565,9 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               onChange={(e) => setBootstrapText(e.target.value)}
               placeholder={'pnpm install\npnpm build'}
               rows={3}
-              style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}
+              style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-sm)' }}
             />
-            <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+            <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
               Run once, in order, right after a task worktree is created (git projects only) — before
               the agent's first cycle, so it doesn't spend tokens on setup like <code>pnpm install</code>.
               The run stops and the task is blocked if any command fails.
@@ -595,9 +595,9 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               onChange={(e) => setTeardownText(e.target.value)}
               placeholder={'sh dev/worktree-env.sh --drop'}
               rows={3}
-              style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}
+              style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-sm)' }}
             />
-            <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+            <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
               Run once, in order, right before a task worktree is removed — task done, manual discard,
               task deletion — to release what bootstrap set up (databases, containers, ports). Same rules
               as bootstrap: one line = one separate shell in the same directory. Unlike bootstrap, a
@@ -617,7 +617,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               onChange={(e) => setMaxRunSecondsText(e.target.value)}
               placeholder="Default: 120 (native) / 900 (claude-code)"
             />
-            <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0' }}>
+            <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0' }}>
               Wall-clock budget for a single heartbeat cycle, enforced as an abort for every provider.
               Tasks inherit this and can override it. Leave empty for the default.
             </p>
@@ -632,7 +632,7 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
               onChange={(e) => setDockerImage(e.target.value)}
               placeholder="e.g. node:22  or  ./Dockerfile"
             />
-            <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+            <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
               Run this project's autonomous task agents (dev, planning &amp; review) inside this image. Empty = run on the host.
               <br />
               A value starting with <code>.</code>, <code>/</code> or <code>\</code> is treated as a path to a <strong>Dockerfile</strong> (built per-project); anything else is a pullable image ref (e.g. <code>node:22</code>).
@@ -651,11 +651,11 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
                   onChange={(e) => setSyncProjectFile(e.target.checked)}
                   style={{ width: 'auto', cursor: 'pointer' }}
                 />
-                <label htmlFor="project-sync-file" style={{ cursor: 'pointer', fontWeight: 600, fontSize: '12px' }}>
+                <label htmlFor="project-sync-file" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-md)' }}>
                   Keep {PROJECT_FILE} in sync
                 </label>
               </div>
-              <p style={{ fontSize: '11px', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+              <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
                 On save, write this project's shared settings (bootstrap, teardown, Docker image, budget,
                 planning/review/SDD) to <code>{PROJECT_FILE}</code> in the directory above, for your team to
                 commit. Agents, paths and tokens are never written. Leave it off to keep your changes local.
@@ -684,8 +684,8 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
                 <div key={proj.id} className="settings-card">
                   <div className="settings-card__body">
                     <div className="settings-card__title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><FolderIcon size={14} /> {proj.name}</div>
-                    {proj.description && <div className="settings-card__subtitle" style={{ fontSize: '11px', opacity: 0.8, marginBottom: '4px' }}>{proj.description}</div>}
-                    <div className="settings-card__subtitle" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px' }}>{proj.workingDir}</div>
+                    {proj.description && <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', opacity: 0.8, marginBottom: '4px' }}>{proj.description}</div>}
+                    <div className="settings-card__subtitle" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>{proj.workingDir}</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
                       <div className="settings-card__badge">Agent: {assignedAgent}</div>
                       {proj.dockerImage && <div className="settings-card__badge">Docker: {proj.dockerImage}</div>}

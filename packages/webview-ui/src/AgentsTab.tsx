@@ -409,7 +409,7 @@ export function AgentsTab({
                   <option key={m} value={m}>{m}</option>
                 ))}
               </select>
-              <p style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                 Claude Code uses its own tools and permissions. Uses your local Claude Code session;
                 Anthropic may bill programmatic use as extra usage.
               </p>
@@ -423,7 +423,7 @@ export function AgentsTab({
                 />
                 Strict MCP config
               </label>
-              <p style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                 Off (default): merge your native ~/.claude MCP servers with caretaker's — e.g. add a{' '}
                 <code>caretaker mcp</code> stdio server to ~/.claude for task tools in chat. On: use only
                 caretaker's servers (--strict-mcp-config).
@@ -442,13 +442,13 @@ export function AgentsTab({
                 value={acpMode}
                 onChange={(e) => setAcpMode(e.target.value)}
               />
-              <p style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                 Pins the agent to one of its own permission modes at session start (session/set_mode).
                 Unknown modes are ignored with a warning; autonomous task runs ignore this.
               </p>
             </div>
             <div className="form-group">
-              <p style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                 ACP agents use the agent's own tools and permission model. When the agent asks for
                 permission, caretaker shows a confirmation card in interactive chats; unattended runs
                 (scheduler, tasks) are auto-approved with the task policy applied.
