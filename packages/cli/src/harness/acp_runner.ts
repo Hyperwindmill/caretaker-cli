@@ -217,6 +217,49 @@ async function chooseModel(handle: AcpAgentHandle, session: NewSessionResponse, 
   }
 }
 
+/** A confined run needs the agent to ask, or the policy never sees the call. */
+async function confine({ conn, modes, acpSessionId }: AcpAgentHandle, agentName: string): Promise<void> {
+  const confined = confinedModeId(modes);
+  if (confined) {
+    try {
+      await conn.agent.request('session/set_mode', { sessionId: acpSessionId!, modeId: confined });
+    } catch (err) {
+      console.warn(`[acp] session/set_mode "${confined}" failed; the agent may not ask before writing:`, err);
+    }
+  } else if (!modes || !ASKING_MODES.includes(modes.currentModeId)) {
+    console.warn(`[acp] agent "${agentName}" advertises no session mode known to ask before writing; a read-only run relies on its own permission mode`);
+  }
+}
+
+/** Start an agent that is to answer one question as the supervisor: no context
+ *  files, no tools where the agent lets a client take them away, the model named
+ *  by `AgentConfig.model`. Nothing is sent to the model. `signal` ends the child
+ *  at any time, so it must not outlive the start. */
+export async function openAcpJudge(
+  agent: RunOptions['agent'],
+  provider: RunOptions['provider'],
+  cwd: string,
+  signal: AbortSignal,
+): Promise<AcpAgentHandle> {
+  const handle = await acquireAcpAgent(provider, null, undefined, signal);
+  try {
+    const _meta = claudeJudgeMeta(handle.init, await resolveFileReferences(agent.systemPrompt, cwd));
+    const params = { cwd, mcpServers: [], ...(_meta ? { _meta } : {}) };
+    const session = await newSessionWithAuth(handle, params, provider, { mode: 'deny-all' }, {});
+    if (agent.model.trim()) await chooseModel(handle, session, agent.model);
+    handle.acpSessionId = session.sessionId;
+    handle.modes = session.modes;
+    handle.modeId = session.modes?.currentModeId;
+    // Without a place of their own, the instructions go with the question.
+    handle.contextOwed = _meta ? undefined : 0;
+    await confine(handle, agent.name);
+    return handle;
+  } catch (err) {
+    releaseAcpAgent(null, handle);
+    throw err;
+  }
+}
+
 export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunResult> {
   const { agent, provider } = opts;
   const extras: AcpRunExtras = opts.acp ?? {};
@@ -258,7 +301,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     : undefined;
   let handle: AcpAgentHandle;
   try {
-    handle = await acquireAcpAgent(provider, poolKey, onCommands);
+    handle = extras.judge ?? (await acquireAcpAgent(provider, poolKey, onCommands));
   } catch (err: any) {
     throw new Error(
       `acp runner failed to start the agent for provider "${provider.name}": ${err?.message ?? err} ` +
@@ -266,7 +309,6 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     );
   }
 
-  const judgeMeta = extras.judge ? claudeJudgeMeta(handle.init, stableBlock) : undefined;
   const killNow = () => handle.kill();
   if (extras.judge) opts.signal?.addEventListener('abort', killNow, { once: true });
 
@@ -438,12 +480,11 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       if (!acpSessionId) {
         const res = await newSessionWithAuth(
           handle,
-          { cwd: workingDir, mcpServers, ...(judgeMeta ? { _meta: judgeMeta } : {}) },
+          { cwd: workingDir, mcpServers },
           provider,
           extras,
           cb,
         );
-        if (extras.judge && agent.model.trim()) await chooseModel(handle, res, agent.model);
         acpSessionId = res.sessionId;
         modes = res.modes;
         handle.contextOwed = opts.history?.length ?? 0;
@@ -453,20 +494,8 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       handle.modes = modes;
       handle.modeId = modes?.currentModeId;
 
-      // A confined run needs the agent to ask, or the policy never sees the call.
       const policyMode = extras.mode ?? 'interactive';
-      if (policyMode === 'planner' || policyMode === 'deny-all') {
-        const confined = confinedModeId(modes);
-        if (confined) {
-          try {
-            await handle.conn.agent.request('session/set_mode', { sessionId: acpSessionId, modeId: confined });
-          } catch (err) {
-            console.warn(`[acp] session/set_mode "${confined}" failed; the agent may not ask before writing:`, err);
-          }
-        } else if (!modes || !ASKING_MODES.includes(modes.currentModeId)) {
-          console.warn(`[acp] agent "${agent.name}" advertises no session mode known to ask before writing; a read-only run relies on its own permission mode`);
-        }
-      }
+      if (policyMode === 'planner' || policyMode === 'deny-all') await confine(handle, agent.name);
     }
 
     // Agent-level session mode (AgentConfig.acpMode): pin the agent to one of its
@@ -502,7 +531,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     } else {
       const owed = handle.contextOwed;
       handle.contextOwed = undefined;
-      if (owed !== undefined && stableBlock && !judgeMeta) {
+      if (owed !== undefined && stableBlock) {
         blocks.push({ type: 'text', text: `<caretaker-context>\n${stableBlock}\n</caretaker-context>` });
       }
       if (volatileBlock) blocks.push({ type: 'text', text: volatileBlock });

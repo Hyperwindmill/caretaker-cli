@@ -8,6 +8,7 @@ import type {
   RequestPermissionRequest,
   RequestPermissionResponse,
 } from '@agentclientprotocol/sdk/unstable';
+import type { AcpAgentHandle } from './acp_pool.js';
 import type { ConfirmDecision } from './tools/index.js';
 
 export type AcpPolicyMode = 'interactive' | 'unattended' | 'planner' | 'deny-all';
@@ -25,10 +26,9 @@ export type AcpRunExtras = {
   /** Interactive only: caretaker's supervisor answers the requests, so the agent
    *  must make them instead of using an automatic mode of its own. */
   supervised?: boolean;
-  /** The agent is the supervisor: it answers one question and does nothing else.
-   *  No context files, no tools where the agent lets a client take them away,
-   *  the model named by `AgentConfig.model`, and an abort ends it at once. */
-  judge?: boolean;
+  /** The agent is the supervisor, and this is its session, ready for its one
+   *  question (`openAcpJudge`). The run closes it, and an abort does so at once. */
+  judge?: AcpAgentHandle;
 };
 
 export type PermissionDecision = 'allow' | 'deny' | 'ask';

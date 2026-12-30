@@ -5,7 +5,8 @@
 
 export { run } from './loop.js';
 export { ConfirmGateState } from './confirm_gate.js';
-export { canBeSupervised, supervisorOn } from './supervisor/chat.js';
+export { canBeSupervised, supervisorOn, supervisorStatus } from './supervisor/chat.js';
+export { onReadiness } from './supervisor/standby.js';
 export { MessageQueue, chatInputRecord, queuedTaker } from './message_queue.js';
 export type { ChatInput } from './message_queue.js';
 export { refreshAgentRuntime } from './agent_refresh.js';

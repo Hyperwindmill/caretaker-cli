@@ -30,6 +30,14 @@ export interface SupervisorDoubt {
   failed?: 'timeout' | 'unreadable' | 'too-long' | 'tool' | 'error' | 'unavailable' | 'no-args';
 }
 
+/** Whether the supervisor can answer at once. `asleep`: it starts again with the
+ *  next message. `failed`: confirmations come to the user, `detail` says more. */
+export interface SupervisorStatus {
+  state: 'warming' | 'ready' | 'asleep' | 'failed';
+  failed?: 'timeout' | 'error' | 'unavailable';
+  detail?: string;
+}
+
 export interface SessionSummary {
   id: string;
   title: string;
@@ -191,6 +199,8 @@ export type HostToView =
   | { type: 'tool_call'; id: string; name: string; args: unknown }
   | { type: 'tool_result'; id: string; content: string }
   | { type: 'permission_request'; id: string; toolName: string; args: unknown; supervisor?: SupervisorDoubt }
+  /** Sent whenever it changes; null when the agent has no supervisor. */
+  | { type: 'supervisorStatus'; agentId: string; status: SupervisorStatus | null }
   /** The supervisor is judging a call to this tool; null when it has done. */
   | { type: 'supervising'; tool: string | null }
   /** It approved the call `id`, or one made by the sub-agent that call runs. */

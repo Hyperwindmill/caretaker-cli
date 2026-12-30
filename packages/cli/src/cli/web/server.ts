@@ -1299,6 +1299,17 @@ export async function startServer(
       if (agentId === currentAgent?.id) void sendSlashEntries();
     });
 
+    // Only the last answer asked for is sent: an older one may come after it.
+    let statusAsked = 0;
+    const sendSupervisorStatus = async (wake = false) => {
+      const asked = ++statusAsked;
+      const agentId = currentAgent?.id;
+      if (!agentId) return;
+      const status = await harness.supervisorStatus(agentId, wake).catch(() => null);
+      if (asked === statusAsked) post({ type: 'supervisorStatus', agentId, status });
+    };
+    const stopReadiness = harness.onReadiness(() => void sendSupervisorStatus());
+
     const loadAgentsAndSend = async () => {
       try {
         const [agentsRes, configRes] = await Promise.all([loadAgents(), loadConfig()]);
@@ -1350,6 +1361,8 @@ export async function startServer(
           type: 'error',
           ...codedMessage('error.loadConfig', undefined, ` ${err instanceof Error ? err.message : String(err)}`),
         });
+      } finally {
+        void sendSupervisorStatus(true);
       }
     };
 
@@ -1365,6 +1378,7 @@ export async function startServer(
 
       currentAgent = agent;
       currentProvider = provider;
+      void sendSupervisorStatus(true);
       await sendSlashEntries();
       currentTools = await harness.resolveAgentTools(agent, harness.tools);
       currentSessionId = null;
@@ -1477,6 +1491,7 @@ export async function startServer(
       stopPluginToolCalls();
       stopCanvasChanges();
       stopAcpCommands();
+      stopReadiness();
       for (const sessionId of [...cycleWatchers.keys()]) unwatchCycle(sessionId);
     });
 
@@ -1517,6 +1532,7 @@ export async function startServer(
               });
             }
 
+            void sendSupervisorStatus(true);
             const turnController = controller;
             await controller.start(
               msg.prompt,

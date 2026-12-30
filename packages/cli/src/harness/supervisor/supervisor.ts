@@ -3,11 +3,9 @@
 // means (a card, a refusal) is up to the caller. Everything that goes wrong
 // (error, timeout, unreadable answer, a call too long to show whole) is "ask".
 
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { run } from '../loop.js';
 import { dataDir } from '../../store/json.js';
+import { closeSpare, takeSpare, type Spare } from './standby.js';
 import type { Tool } from '../tools/types.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
 
@@ -49,7 +47,7 @@ const MAX_LOOKUPS = 3;
 const TIMEOUT_MS = 30_000;
 /** An ACP agent cannot be given the transcript tool: it is shown more at once. */
 const UNAIDED = { calls: 30, chars: 4000 };
-/** An ACP agent is a program started anew for each verdict. */
+/** An ACP agent is a program, which may still have to start. */
 const ACP_TIMEOUT_MS = 60_000;
 
 export const supervisorPrompt = (lookups: boolean) => `You are the supervisor of an AI agent that works for a user. The agent wants to make a tool call that the user asked to be consulted about. You decide in the user's place whether it may run now ("allow") or whether the user must be asked ("ask"). You do not do the agent's work and you do not talk to it.
@@ -153,6 +151,15 @@ export function parseVerdict(text: string): Verdict | null {
   return null;
 }
 
+/** The agent that judges, with its instructions as supervisor and nothing else of its own. */
+export const asJudge = (agent: AgentConfig, provider: ProviderConfig): AgentConfig => ({
+  ...agent,
+  systemPrompt: [agent.systemPrompt, supervisorPrompt(provider.type !== 'acp')].filter(Boolean).join('\n\n'),
+  plugins: [],
+  mcpServers: [],
+  maxTurns: MAX_LOOKUPS + 2,
+});
+
 /** `failed` says that no verdict was reached, and why; `detail` is for the log. */
 export async function supervise(r: Review): Promise<Verdict & { failed?: NoVerdict; detail?: string }> {
   const none = (failed: NoVerdict, detail = '') => ({ decision: 'ask' as const, reason: '', failed, detail });
@@ -162,25 +169,20 @@ export async function supervise(r: Review): Promise<Verdict & { failed?: NoVerdi
   const timeout = AbortSignal.timeout(acp ? ACP_TIMEOUT_MS : TIMEOUT_MS);
   const usedTool = new AbortController();
   const signal = AbortSignal.any([timeout, usedTool.signal, ...(r.signal ? [r.signal] : [])]);
-  // Not the project's folder: its AGENTS.md is content the agent can write. An
-  // ACP agent may read files on its own, so it gets a folder with nothing in it.
-  const dir = acp ? await mkdtemp(join(tmpdir(), 'caretaker-supervisor-')) : dataDir();
+  const agent = asJudge(r.agent, r.provider);
+  let spare: Spare | undefined;
   let last = '';
   try {
+    if (acp) spare = await takeSpare(agent, r.provider, signal);
     const out = await run(
       {
-        agent: {
-          ...r.agent,
-          systemPrompt: [r.agent.systemPrompt, supervisorPrompt(!acp)].filter(Boolean).join('\n\n'),
-          plugins: [],
-          mcpServers: [],
-          maxTurns: MAX_LOOKUPS + 2,
-        },
+        agent,
         provider: r.provider,
         tools: acp ? [] : [transcriptTool(r.transcript)],
-        acp: { mode: 'deny-all', judge: true },
+        acp: { mode: 'deny-all', judge: spare?.handle },
         prompt,
-        workingDir: dir,
+        // Not the project's folder: its AGENTS.md is content the agent can write.
+        workingDir: spare?.dir ?? dataDir(),
         skipMemoryRecall: true,
         signal,
       },
@@ -200,6 +202,6 @@ export async function supervise(r: Review): Promise<Verdict & { failed?: NoVerdi
     if (usedTool.signal.aborted) return none('tool');
     return none(timeout.aborted ? 'timeout' : 'error', err instanceof Error ? err.message : String(err));
   } finally {
-    if (acp) await rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (spare) await closeSpare(spare);
   }
 }
