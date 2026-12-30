@@ -4,7 +4,7 @@ All of caretaker's state lives in one folder: `~/.caretaker/`, or the folder nam
 
 | Path | Contents |
 |---|---|
-| `caretaker.json` | Providers, projects, services, voice, memory and desktop settings. |
+| `caretaker.json` | Providers, projects, services, voice, memory and desktop settings, and the language of the interface. |
 | `agents.json` | Your agents. |
 | `plugins.json`, `mcp.json` | Plugin sources and MCP servers. |
 | `api.json` | API port and token hashes. |

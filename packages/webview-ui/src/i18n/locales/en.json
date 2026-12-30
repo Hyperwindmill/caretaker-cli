@@ -492,6 +492,7 @@
     "inProgress": "In progress",
     "noRuns": "No execution runs recorded yet.",
     "selectRun": "Select an execution run from the left sidebar to view details",
+    "runLabel": "Run: {{id}}",
     "liveRunning": "Running…",
     "liveEnded": "Finished without writing a log",
     "allowedSendersPlaceholder": "e.g. *@example.com — empty = anyone",

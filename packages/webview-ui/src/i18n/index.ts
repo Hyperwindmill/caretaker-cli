@@ -49,9 +49,10 @@ let chosen = chosenLanguage(root?.dataset.language);
 
 /** VSCode has a display language of its own and writes it on <html>. */
 function currentLanguage(): Language {
+  if (chosen) return chosen;
   if (!root) return 'en';
   const { autoLanguage } = root.dataset;
-  return chosen ?? automaticLanguage(autoLanguage ? [autoLanguage] : navigator.languages);
+  return automaticLanguage(autoLanguage ? [autoLanguage] : navigator.languages);
 }
 
 const i18n = i18next.createInstance();

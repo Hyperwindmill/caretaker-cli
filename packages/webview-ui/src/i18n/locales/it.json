@@ -492,6 +492,7 @@
     "inProgress": "In corso",
     "noRuns": "Nessuna esecuzione registrata.",
     "selectRun": "Scegli un'esecuzione dall'elenco a sinistra per vedere i dettagli",
+    "runLabel": "Esecuzione: {{id}}",
     "liveRunning": "In esecuzione…",
     "liveEnded": "Finita senza scrivere un log",
     "allowedSendersPlaceholder": "es. *@example.com — vuoto = chiunque",

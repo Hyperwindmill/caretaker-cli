@@ -111,13 +111,13 @@ function LiveServiceRun({
     <>
       <div className="execution-console__run-header">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{ fontSize: 'var(--text-md)', fontWeight: 700 }}>Run: {runId}</span>
+          <span style={{ fontSize: 'var(--text-md)', fontWeight: 700 }}>{t('services.runLabel', { id: runId })}</span>
           <span style={{ fontSize: 'var(--text-xs)', color: 'var(--vscode-descriptionForeground)' }}>
             {running ? t('services.liveRunning') : t('services.liveEnded')}
           </span>
         </div>
         <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
-          Agent: <strong>{agentName}</strong>
+          {t('services.agentLabel')} <strong>{agentName}</strong>
         </span>
       </div>
       <div className="messages" style={{ padding: '20px 24px', flex: 1, overflowY: 'auto' }}>

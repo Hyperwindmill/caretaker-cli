@@ -11,4 +11,6 @@ Caretaker speaks Italian as well as English, in the web interface, the desktop a
 
 Errors and the notes caretaker writes in a task keep their English text and now carry an optional `code` and `params`, so that a client can show them in another language. Plugin pages know the language through `useLanguage()`.
 
+The navigation column on the left is a little wider, to fit the longer names.
+
 The agent behind a Telegram bot now reads an English line, no longer an Italian one, when a message has images and no text.

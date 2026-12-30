@@ -15,8 +15,8 @@ export function serverText(text: string, by: Coded): string {
   const key = `server.${by.code}` as 'server.task.archived';
   if (!by.code || !i18n.exists(key)) return text;
   const params = by.params ?? {};
-  const english: string = i18n.t(key, { ...params, lng: 'en' });
-  return text.startsWith(english) ? `${i18n.t(key, params)}${text.slice(english.length)}` : text;
+  const english = String(i18n.t(key, { ...params, lng: 'en' }));
+  return text.startsWith(english) ? `${String(i18n.t(key, params))}${text.slice(english.length)}` : text;
 }
 
 /** The `error` of a JSON answer, undefined when there is none. */
