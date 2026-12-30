@@ -34,8 +34,35 @@
   /* Typography and animation speeds */
   --font-sans: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
   --font-mono: var(--vscode-editor-font-family, "SF Mono", Monaco, Consolas, "Courier New", monospace);
+
+  /* Text sizes. These are the compact ones, for the VSCode sidebar; the web
+     page (index.html sets data-surface) replaces them with larger ones below.
+     Never write a font size in px: use one of these. */
+  --text-2xs: 9px;
+  --text-xs: 10px;
+  --text-sm: 11px;
+  --text-md: 12px;
+  --text-base: 13px;
+  --text-lg: 14px;
+  --text-xl: 15px;
+  --text-2xl: 16px;
+  --text-chat: 13px;
+
   --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-fast: all 0.12s ease;
+}
+
+/* The web GUI and the desktop app: a whole window, not a narrow sidebar. */
+:root[data-surface='web'] {
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 14px;
+  --text-lg: 15px;
+  --text-xl: 17px;
+  --text-2xl: 18px;
+  --text-chat: 16px;
 }
 
 /* Dynamic styling adjustments for VSCode Light themes */
@@ -64,7 +91,7 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-size: var(--vscode-font-size, 13px);
+  font-size: var(--text-base);
   color: var(--vscode-foreground);
   background: var(--vscode-sideBar-background, var(--vscode-editor-background, #1e1e1e));
   -webkit-font-smoothing: antialiased;
@@ -118,7 +145,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-size: 11px;
+  font-size: var(--text-sm);
   background: linear-gradient(135deg, var(--primary-blue), var(--accent-cyan));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -138,7 +165,7 @@ body {
 
 .app__agent-select {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 500;
   padding: 4px 24px 4px 8px;
   background: var(--vscode-dropdown-background, #252526);
@@ -154,7 +181,7 @@ body {
 /* Custom dropdown indicator */
 .app__agent-select-wrapper::after {
   content: "▾";
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-dropdown-foreground, #cccccc);
   position: absolute;
   right: 8px;
@@ -178,7 +205,7 @@ body {
 .app__sessions-btn,
 .app__settings-btn {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   padding: 4px 10px;
   border-radius: var(--radius-sm);
@@ -302,7 +329,7 @@ body {
 }
 
 .app__sessions-title {
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -312,7 +339,7 @@ body {
 }
 
 .app__sessions-empty {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground, #8c8c8c);
   margin: 8px 0;
   font-style: italic;
@@ -326,7 +353,7 @@ body {
 
 .app__session-item {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--text-md);
   padding: 6px 10px;
   background: transparent;
   color: var(--vscode-foreground);
@@ -404,7 +431,7 @@ body {
   justify-content: center;
   padding: 60px 24px;
   color: var(--vscode-descriptionForeground, #8c8c8c);
-  font-size: 13px;
+  font-size: var(--text-base);
   text-align: center;
   flex: 1;
 }
@@ -455,7 +482,7 @@ body {
   background: var(--vscode-inputValidation-errorBackground, #5a1d1d);
   color: var(--vscode-inputValidation-errorForeground, #f3f3f3);
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: var(--text-md);
   line-height: 1.4;
   box-shadow: 0 4px 12px oklch(0 0 0 / 0.15);
   animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -471,7 +498,7 @@ body {
 .messages,
 .plugin-menus,
 .composer {
-  --chat-width: 720px;
+  --chat-width: 864px;
   --chat-gutter: max(14px, calc((100% - var(--chat-width)) / 2));
 }
 
@@ -491,7 +518,7 @@ body {
   align-items: center;
   gap: 4px 12px;
   padding: 4px var(--chat-gutter);
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
 
@@ -581,7 +608,7 @@ body {
 }
 
 .bubble__role {
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -606,7 +633,7 @@ body {
 /* Hidden at rest so the thread looks unchanged; shown while the bubble is
    hovered or holds focus. */
 .bubble__time {
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-descriptionForeground);
   margin-bottom: 2px;
   opacity: 0;
@@ -624,7 +651,7 @@ body {
   align-items: center;
   gap: 10px;
   margin: 6px 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
 
@@ -637,7 +664,7 @@ body {
 }
 
 .bubble__text {
-  font-size: 13px;
+  font-size: var(--text-chat);
   line-height: 1.5;
   word-break: break-word;
   white-space: pre-wrap;
@@ -691,7 +718,7 @@ body.vscode-light .bubble--user .bubble__text {
 .bubble__caret {
   display: inline-block;
   margin-left: 4px;
-  font-size: 14px;
+  font-size: var(--text-lg);
   color: var(--accent-cyan);
   animation: blinkAndGlow 0.9s steps(2, start) infinite;
   text-shadow: 0 0 8px oklch(0.78 0.16 200 / 0.6);
@@ -718,7 +745,7 @@ body.vscode-light .bubble--user .bubble__text {
   border-left: 3px solid var(--accent-cyan);
   background: oklch(0.18 0.02 240 / 0.65);
   border-radius: var(--radius-md);
-  font-size: 12px;
+  font-size: var(--text-md);
   box-shadow: 0 4px 12px oklch(0 0 0 / 0.08);
   border-top: 1px solid var(--glass-border);
   border-right: 1px solid var(--glass-border);
@@ -749,7 +776,7 @@ body.vscode-light .tool {
 
 .tool__icon {
   color: var(--accent-cyan);
-  font-size: 14px;
+  font-size: var(--text-lg);
 }
 
 .tool__name {
@@ -760,7 +787,7 @@ body.vscode-light .tool {
 
 .tool__args {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   background: oklch(1 0 0 / 0.06);
   padding: 2px 6px;
   border-radius: var(--radius-xs);
@@ -776,7 +803,7 @@ body.vscode-light .tool {
   margin-left: auto;
   flex: none;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-descriptionForeground, #8c8c8c);
   opacity: 0.8;
 }
@@ -817,7 +844,7 @@ body.vscode-light .tool {
 
 .tool__args-full {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   background: oklch(1 0 0 / 0.06);
   padding: 8px;
   border-radius: var(--radius-xs);
@@ -848,11 +875,11 @@ body.vscode-light .tool {
 }
 
 .tool__result-content .markdown-body {
-  font-size: 11.5px;
+  font-size: var(--text-sm);
 }
 
 .tool__result-content .markdown-body pre {
-  font-size: 10px;
+  font-size: var(--text-xs);
   padding: 8px;
   max-height: 180px;
 }
@@ -885,7 +912,7 @@ body.vscode-light .tool {
   max-width: 100%;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground, #8c8c8c);
   background: oklch(0.2 0.02 240 / 0.6);
   border: 1px solid var(--glass-border);
@@ -952,7 +979,7 @@ body.vscode-light .tool {
 .tool-bubble__args {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-foreground);
   white-space: pre-wrap;
   word-break: break-all;
@@ -962,7 +989,7 @@ body.vscode-light .tool {
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px dashed oklch(1 0 0 / 0.08);
-  font-size: 11.5px;
+  font-size: var(--text-sm);
 }
 
 body.vscode-light .tool-bubble {
@@ -1003,7 +1030,7 @@ body.vscode-light .confirm {
 }
 
 .confirm__icon {
-  font-size: 16px;
+  font-size: var(--text-2xl);
   animation: pulseOrange 2s infinite;
 }
 
@@ -1020,7 +1047,7 @@ body.vscode-light .confirm {
 
 .confirm__prompt {
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: var(--text-md);
 }
 
 .confirm__tool {
@@ -1035,7 +1062,7 @@ body.vscode-light .confirm {
   margin: 0;
   padding: 8px 10px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   background: oklch(0 0 0 / 0.25);
   border-radius: var(--radius-sm);
   border: 1px solid oklch(1 0 0 / 0.05);
@@ -1060,7 +1087,7 @@ body.vscode-light .confirm__args {
 
 .confirm__btn {
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   padding: 5px 12px;
   background: var(--vscode-button-secondaryBackground, #3a3d3e);
@@ -1144,7 +1171,7 @@ body.vscode-light .confirm__args {
   gap: 8px;
   padding: 5px 8px;
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  font-size: var(--text-md);
   cursor: pointer;
 }
 
@@ -1170,7 +1197,7 @@ body.vscode-light .confirm__args {
 .composer__slash-hint,
 .composer__slash-kind {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
   opacity: 0.65;
 }
 
@@ -1194,7 +1221,7 @@ body.vscode-light .confirm__args {
   width: 100%;
   resize: none;
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--text-chat);
   line-height: 1.5;
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background, #252526);
@@ -1234,7 +1261,7 @@ body.vscode-light .confirm__args {
   align-self: flex-end;
   font-family: inherit;
   font-weight: 700;
-  font-size: 11.5px;
+  font-size: var(--text-sm);
   padding: 5px 16px;
   background: var(--primary-blue);
   color: var(--vscode-button-foreground, #ffffff);
@@ -1304,7 +1331,7 @@ body.vscode-light .confirm__args {
   display: flex;
   justify-content: space-between;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-2xs);
   color: var(--vscode-descriptionForeground, #8c8c8c);
   opacity: 0.85;
   user-select: none;
@@ -1353,7 +1380,7 @@ body.vscode-light .composer__usage-bar {
 
 .composer__usage-simple {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-2xs);
   color: var(--vscode-descriptionForeground, #8c8c8c);
   opacity: 0.8;
   user-select: none;
@@ -1365,7 +1392,7 @@ body.vscode-light .composer__usage-bar {
 
 .markdown-body {
   line-height: 1.5;
-  font-size: 12.5px;
+  font-size: var(--text-chat);
   white-space: normal;
 }
 
@@ -1538,7 +1565,7 @@ body.vscode-light .markdown-body pre {
 }
 
 .bubble__text .markdown-body code {
-  font-size: 0.9em;
+  font-size: 0.875em;
 }
 
 /* ==========================================================================
@@ -1554,7 +1581,7 @@ body.vscode-light .markdown-body pre {
   border-radius: var(--radius-md);
   padding: 10px var(--spacing-md);
   margin: 4px 0;
-  font-size: 12px;
+  font-size: var(--text-md);
   animation: fadeInUp 0.24s ease forwards;
   transition: border-color var(--transition-fast) ease, background var(--transition-fast) ease;
 }
@@ -1593,7 +1620,7 @@ body.vscode-light .thinking[open] {
 }
 
 .thinking__icon {
-  font-size: 14px;
+  font-size: var(--text-lg);
   opacity: 0.85;
 }
 
@@ -1643,7 +1670,7 @@ body.vscode-light .thinking__content {
   margin: 4px auto;
   padding: 6px 12px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
   background: rgba(127, 127, 127, 0.08);
   border: 1px solid rgba(127, 127, 127, 0.16);
@@ -1658,7 +1685,7 @@ body.vscode-light .thinking__content {
   margin: 4px 0;
   padding: 8px 12px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--text-md);
   background: rgba(127, 127, 127, 0.08);
   border: 1px solid rgba(127, 127, 127, 0.16);
 }
@@ -1675,18 +1702,18 @@ body.vscode-light .thinking__content {
 }
 .cycle-card__label {
   color: var(--vscode-descriptionForeground);
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .cycle-card__outcome {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .cycle-card__time {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
 .notice .markdown-body {
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .notice--block {
   color: #ef4444;
@@ -1716,7 +1743,7 @@ body.vscode-light .thinking__content {
 }
 
 .messages__loading-text {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--accent-cyan);
@@ -1801,7 +1828,7 @@ body.vscode-light .thinking__content {
   align-items: center;
   gap: var(--spacing-md);
   color: var(--vscode-descriptionForeground);
-  font-size: 12px;
+  font-size: var(--text-md);
 }
 
 .spinner {
@@ -1829,7 +1856,7 @@ body.vscode-light .thinking__content {
 
 .settings-panel__back-btn {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   padding: 4px 8px;
   background: var(--vscode-button-secondaryBackground, #3a3d3e);
@@ -1847,7 +1874,7 @@ body.vscode-light .thinking__content {
 
 .settings-panel__title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1867,7 +1894,7 @@ body.vscode-light .thinking__content {
 .settings-panel__tab-btn {
   flex: 1;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 500;
   padding: 6px 2px;
   background: transparent;
@@ -1932,7 +1959,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   justify-content: space-between;
   text-align: left;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--text-md);
 }
 
 .settings-panel--vertical .settings-panel__content {
@@ -1949,7 +1976,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 700;
   background: var(--primary-blue);
   color: #ffffff;
@@ -1969,7 +1996,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   right: 4px;
   min-width: 16px;
   height: 16px;
-  font-size: 9px;
+  font-size: var(--text-2xs);
 }
 
 .orchestration-tab__header {
@@ -1981,7 +2008,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .orchestration-tab__status {
-  font-size: 12px;
+  font-size: var(--text-md);
   color: var(--vscode-descriptionForeground);
 }
 
@@ -2021,7 +2048,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 
 .orchestration-tab__section h5 {
   margin: 0 0 8px 0;
-  font-size: 12px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -2069,7 +2096,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-md);
 }
 
 .orchestration-tab__row-actions {
@@ -2080,7 +2107,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 
 .orchestration-tab__details {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .orchestration-tab__details pre {
@@ -2095,7 +2122,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-md);
   padding: 4px 0;
 }
 
@@ -2144,13 +2171,14 @@ body.vscode-light .settings-panel__tab-btn--active {
 
 .tab-pane__header h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--vscode-foreground);
 }
 
 /* Custom buttons */
 .btn {
+  font-size: var(--text-base);
   font-family: var(--font-sans);
   font-weight: 600;
   cursor: pointer;
@@ -2186,7 +2214,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .btn--xs {
-  font-size: 10px;
+  font-size: var(--text-xs);
   padding: 3px 8px;
 }
 
@@ -2206,7 +2234,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: var(--text-sm);
   /* SVG icons inherit currentColor — keep them legible on dark cards. */
   color: var(--vscode-descriptionForeground, #a0a0a0);
 }
@@ -2228,7 +2256,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
   color: var(--vscode-inputValidation-errorForeground, #f3f3f3);
   border-radius: var(--radius-sm);
-  font-size: 11px;
+  font-size: var(--text-sm);
   line-height: 1.4;
 }
 
@@ -2239,7 +2267,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .sync-banner--success {
@@ -2260,7 +2288,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   align-items: center;
   font-weight: 700;
   text-transform: uppercase;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   letter-spacing: 0.05em;
 }
 
@@ -2278,7 +2306,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   background: oklch(1 0 0 / 0.06);
   padding: 1px 4px;
   border-radius: var(--radius-xs);
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 
 /* Cards & Lists */
@@ -2289,7 +2317,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .empty-message {
-  font-size: 12px;
+  font-size: var(--text-md);
   color: var(--vscode-descriptionForeground);
   text-align: center;
   padding: 24px 10px;
@@ -2329,7 +2357,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .settings-card__title {
-  font-size: 12px;
+  font-size: var(--text-md);
   font-weight: 700;
   color: var(--vscode-foreground);
   display: flex;
@@ -2339,7 +2367,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .settings-card__subtitle {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2347,14 +2375,14 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .settings-card__metadata {
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-descriptionForeground);
   opacity: 0.8;
   margin-top: 2px;
 }
 
 .settings-card__badge {
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   padding: 1px 6px;
   background: oklch(0.78 0.16 200 / 0.12);
@@ -2366,7 +2394,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .settings-card__badge-managed {
-  font-size: 8.5px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   padding: 1px 5px;
   background: oklch(0.65 0.1 240 / 0.15);
@@ -2377,14 +2405,14 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .settings-card__footer {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
   opacity: 0.75;
   margin-top: var(--spacing-sm);
 }
 
 .settings-card__error-text {
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-inputValidation-errorForeground, #ff6b6b);
   margin-top: 4px;
 }
@@ -2482,7 +2510,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 
 .glass-form h4 {
   margin: 0 0 var(--spacing-xs) 0;
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 700;
   color: var(--vscode-foreground);
 }
@@ -2494,7 +2522,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .form-group label {
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -2507,7 +2535,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 .form-group select,
 .form-group textarea {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--text-md);
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background, #252526);
   border: 1px solid var(--vscode-input-border, oklch(1 0 0 / 0.08));
@@ -2559,7 +2587,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px !important;
+  font-size: var(--text-md) !important;
   color: var(--vscode-foreground) !important;
   text-transform: none !important;
   letter-spacing: normal !important;
@@ -2594,7 +2622,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 
 .form-error {
   color: var(--danger-red, #f87171);
-  font-size: 11px;
+  font-size: var(--text-sm);
   line-height: 1.4;
   margin: 4px 0 0;
 }
@@ -2603,7 +2631,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   margin-top: 8px;
   padding: 8px;
   font-family: monospace;
-  font-size: 11px;
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   word-break: break-all;
   background: rgba(0, 0, 0, 0.2);
@@ -2650,7 +2678,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   border-bottom: 1px solid var(--glass-border);
   padding: 6px 10px;
   font-weight: 700;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   text-transform: uppercase;
   color: var(--vscode-descriptionForeground);
   position: sticky;
@@ -2682,7 +2710,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 .chip-name {
   flex: 1;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2717,13 +2745,13 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .tool-policy__bulk-label {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
 
 .tool-policy__bulk {
   padding: 3px 10px;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .tool-policy__group {
@@ -2731,7 +2759,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   align-items: center;
   gap: 6px;
   margin-top: 8px;
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -2761,7 +2789,7 @@ button.tool-policy__group--server:hover {
 }
 
 .tool-policy__note {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
 
@@ -2808,7 +2836,7 @@ button.tool-policy__group--server:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
 
@@ -2833,7 +2861,7 @@ button.tool-policy__group--server:hover {
   padding: 2px 7px;
   border: none;
   background: transparent;
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-descriptionForeground);
   cursor: pointer;
 }
@@ -2882,7 +2910,7 @@ button.tool-policy__group--server:hover {
   background: oklch(1 0 0 / 0.04);
   border: 1px solid var(--glass-border);
   border-radius: 20px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   cursor: pointer;
   transition: var(--transition-fast);
 }
@@ -2948,7 +2976,7 @@ button.tool-policy__group--server:hover {
 }
 
 .discovered-plugins__title {
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 700;
   color: var(--vscode-descriptionForeground);
   text-transform: uppercase;
@@ -2969,11 +2997,11 @@ button.tool-policy__group--server:hover {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--text-md);
 }
 
 .plugin-extensions {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
   margin: 2px 0 6px;
 }
@@ -3006,7 +3034,7 @@ button.tool-policy__group--server:hover {
 }
 
 .plugin-manifest-badge {
-  font-size: 9.5px;
+  font-size: var(--text-2xs);
   background: oklch(1 0 0 / 0.05);
   border: 1px solid oklch(1 0 0 / 0.03);
   color: var(--vscode-descriptionForeground);
@@ -3016,7 +3044,7 @@ button.tool-policy__group--server:hover {
 }
 
 .discovered-plugins--empty {
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-style: italic;
   color: var(--vscode-descriptionForeground);
   text-align: center;
@@ -3088,7 +3116,7 @@ button.tool-policy__group--server:hover {
 }
 
 .app__sidebar-section-title {
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -3101,7 +3129,7 @@ button.tool-policy__group--server:hover {
   background: oklch(0.55 0.22 250 / 0.1);
   border: 1px solid oklch(0.55 0.22 250 / 0.3);
   color: var(--accent-cyan, #a5f3fc);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 700;
   padding: 2px 8px;
   border-radius: var(--radius-sm);
@@ -3133,7 +3161,7 @@ button.tool-policy__group--server:hover {
   border: none;
   border-radius: var(--radius-sm);
   font-family: var(--font-sans);
-  font-size: var(--text-sm, 11px);
+  font-size: var(--text-sm);
   font-weight: 600;
   text-align: left;
   color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
@@ -3153,7 +3181,7 @@ button.tool-policy__group--server:hover {
 .app__sidebar-agent-item,
 .app__sidebar-session-item {
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--text-base);
   text-align: left;
   padding: 8px 12px;
   background: transparent;
@@ -3194,7 +3222,7 @@ button.tool-policy__group--server:hover {
 }
 
 .app__sidebar-session-icon {
-  font-size: 13px;
+  font-size: var(--text-base);
   opacity: 0.7;
   color: var(--primary-blue);
 }
@@ -3219,9 +3247,16 @@ button.tool-policy__group--server:hover {
 }
 
 .app__sidebar-session-item:hover .app__sidebar-session-pin,
-.app__sidebar-session-pin:focus-visible,
-.app__sidebar-session-item:hover .app__sidebar-session-delete {
+.app__sidebar-session-item:hover .app__sidebar-session-delete,
+.app__sidebar-session-item:focus-within .app__sidebar-session-pin,
+.app__sidebar-session-item:focus-within .app__sidebar-session-delete {
   opacity: 1;
+}
+
+/* Hidden buttons give their room (width + gap) back to the title. */
+.app__sidebar-session-item:not(:hover, :focus-within) .app__sidebar-session-pin,
+.app__sidebar-session-item:not(:hover, :focus-within) .app__sidebar-session-delete {
+  margin-left: calc(-20px - var(--spacing-sm));
 }
 
 .app__sidebar-session-pin:hover {
@@ -3235,7 +3270,7 @@ button.tool-policy__group--server:hover {
 }
 
 .app__sidebar-empty-text {
-  font-size: 12px;
+  font-size: var(--text-md);
   color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.4));
   font-style: italic;
   padding: 8px 12px;
@@ -3269,7 +3304,7 @@ button.tool-policy__group--server:hover {
   gap: 4px;
   padding: 8px 0;
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 600;
   background: transparent;
   border: none;
@@ -3406,14 +3441,14 @@ button.tool-policy__group--server:hover {
 
 .app__chat-header-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-xl);
   font-weight: 700;
   color: var(--vscode-foreground, #ffffff);
   letter-spacing: -0.01em;
 }
 
 .app__chat-header-status {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.45));
   display: flex;
   align-items: center;
@@ -3479,7 +3514,7 @@ button.tool-policy__group--server:hover {
 .execution-console__close-btn {
   background: transparent;
   border: none;
-  font-size: 16px;
+  font-size: var(--text-2xl);
   font-weight: 700;
   color: var(--vscode-foreground, #ffffff);
   cursor: pointer;
@@ -3599,7 +3634,7 @@ button.tool-policy__group--server:hover {
   justify-content: center;
   color: var(--primary-blue);
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--text-base);
   backdrop-filter: blur(2px);
   box-shadow: var(--blue-glow);
   text-shadow: 0 0 8px oklch(0.55 0.22 250 / 0.4);
@@ -3636,13 +3671,13 @@ button.tool-policy__group--server:hover {
   gap: 8px;
   flex-shrink: 0;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--text-md);
   border: 1px dashed var(--vscode-panel-border, oklch(1 0 0 / 0.14));
   border-radius: var(--radius-sm);
 }
 
 .composer__queued-tag {
-  font-size: 11px;
+  font-size: var(--text-sm);
   opacity: 0.65;
 }
 
@@ -3676,7 +3711,7 @@ button.tool-policy__group--server:hover {
   border: 1px solid oklch(1 0 0 / 0.08);
   border-radius: var(--radius-sm);
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   max-width: 180px;
   position: relative;
   animation: fadeInUp 0.2s ease forwards;
@@ -3695,7 +3730,7 @@ body.vscode-light .composer__attachment {
 }
 
 .composer__attachment-icon {
-  font-size: 14px;
+  font-size: var(--text-lg);
 }
 
 .composer__attachment-name {
@@ -3711,7 +3746,7 @@ body.vscode-light .composer__attachment {
   color: var(--vscode-descriptionForeground, #8c8c8c);
   cursor: pointer;
   padding: 0 2px;
-  font-size: 14px;
+  font-size: var(--text-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3727,7 +3762,7 @@ body.vscode-light .composer__attachment {
   border: none;
   color: var(--vscode-descriptionForeground, #8c8c8c);
   cursor: pointer;
-  font-size: 16px;
+  font-size: var(--text-2xl);
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   display: flex;
@@ -3761,7 +3796,7 @@ body.vscode-light .composer__attachment {
   border: 1px solid oklch(1 0 0 / 0.06);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--text-md);
   text-decoration: none;
   color: inherit;
   transition: all var(--transition-fast);
@@ -3820,14 +3855,14 @@ body.vscode-light .composer__attachment {
 }
 
 .app__confirm-title {
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--vscode-foreground);
   margin-bottom: var(--spacing-sm, 8px);
 }
 
 .app__confirm-message {
-  font-size: 12px;
+  font-size: var(--text-md);
   color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
   margin: 0 0 var(--spacing-md, 12px);
   line-height: 1.5;
@@ -3841,7 +3876,7 @@ body.vscode-light .composer__attachment {
 
 .app__confirm-btn {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--text-md);
   padding: 6px 14px;
   background: var(--vscode-button-secondary-background, oklch(1 0 0 / 0.1));
   color: var(--vscode-button-secondary-foreground, var(--vscode-foreground));
@@ -3871,7 +3906,7 @@ body.vscode-light .composer__attachment {
   transform: translateX(-50%);
   background: oklch(0.55 0.22 25 / 0.95);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--text-md);
   font-family: var(--font-sans);
   padding: 8px 16px;
   border-radius: var(--radius-sm, 4px);
@@ -3900,7 +3935,7 @@ body.vscode-light .composer__attachment {
 }
 
 .task-view__archived-toggle {
-  font-size: 11px;
+  font-size: var(--text-sm);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -3913,13 +3948,13 @@ body.vscode-light .composer__attachment {
 .task-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--text-md);
 }
 
 .task-table__th {
   text-align: left;
   padding: 8px 10px;
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -3953,12 +3988,12 @@ body.vscode-light .composer__attachment {
 
 .task-table__td--mono {
   font-family: var(--font-mono, monospace);
-  font-size: 11px;
+  font-size: var(--text-sm);
   opacity: 0.7;
 }
 
 .task-table__td--muted {
-  font-size: 11px;
+  font-size: var(--text-sm);
   opacity: 0.6;
 }
 
@@ -3971,7 +4006,7 @@ body.vscode-light .composer__attachment {
 
 .task-table__badge {
   display: inline-block;
-  font-size: 9px;
+  font-size: var(--text-2xs);
   font-weight: bold;
   color: #ffffff;
   padding: 1px 6px;
@@ -4003,7 +4038,7 @@ body.vscode-light .composer__attachment {
 }
 
 .task-table__progress-text {
-  font-size: 10px;
+  font-size: var(--text-xs);
   opacity: 0.6;
   white-space: nowrap;
 }
@@ -4012,12 +4047,12 @@ body.vscode-light .composer__attachment {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .task-table__branch code {
   font-family: var(--font-mono, monospace);
-  font-size: 10px;
+  font-size: var(--text-xs);
   opacity: 0.75;
 }
 
@@ -4053,7 +4088,7 @@ body.vscode-light .composer__attachment {
 
 .task-table__page-btn {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   padding: 4px 12px;
   background: var(--vscode-button-secondaryBackground, #3a3d3e);
@@ -4074,7 +4109,7 @@ body.vscode-light .composer__attachment {
 }
 
 .task-table__page-info {
-  font-size: 11px;
+  font-size: var(--text-sm);
   opacity: 0.7;
   white-space: nowrap;
 }
@@ -4099,7 +4134,7 @@ body.vscode-light .composer__attachment {
 }
 
 .composer__voice-mode {
-  font-size: 11px;
+  font-size: var(--text-sm);
   padding: 2px 4px;
   background: transparent;
   color: inherit;
@@ -4116,7 +4151,7 @@ body.vscode-light .composer__attachment {
 }
 
 .composer__voice-status {
-  font-size: 11px;
+  font-size: var(--text-sm);
   opacity: 0.7;
   min-width: 74px;
 }
@@ -4143,7 +4178,7 @@ body.vscode-light .composer__attachment {
 
 .form-save-state {
   margin-left: 10px;
-  font-size: 12px;
+  font-size: var(--text-md);
   opacity: 0.75;
   align-self: center;
 }
@@ -4173,7 +4208,7 @@ body.vscode-light .composer__attachment {
   padding: var(--spacing-sm) var(--spacing-lg);
   border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.1));
   background: oklch(0.55 0.22 250 / 0.14);
-  font-size: 12px;
+  font-size: var(--text-md);
 }
 
 .update-banner__text {
@@ -4203,7 +4238,7 @@ body.vscode-light .composer__attachment {
   overflow: auto;
   white-space: pre-wrap;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 
 .update-banner__actions {
@@ -4214,14 +4249,14 @@ body.vscode-light .composer__attachment {
 
 .update-banner__actions .btn {
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-md);
   border-radius: var(--radius-sm);
   text-decoration: none;
 }
 
 .app__nav-version {
   margin-top: auto;
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.45));
   user-select: text;
 }

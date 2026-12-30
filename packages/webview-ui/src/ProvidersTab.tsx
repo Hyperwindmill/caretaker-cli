@@ -344,7 +344,7 @@ export function ProvidersTab({
                   value={args}
                   onChange={(e) => setArgs(e.target.value)}
                 />
-                <p style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                   Space-separated. Env vars can be added by editing caretaker.json.
                 </p>
               </div>
@@ -359,7 +359,7 @@ export function ProvidersTab({
                 value={command}
                 onChange={(e) => setCommand(e.target.value)}
               />
-              <p style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                 Uses your local Claude Code session; Anthropic may bill programmatic use as extra usage.
               </p>
             </div>

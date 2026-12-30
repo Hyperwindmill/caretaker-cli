@@ -35,7 +35,7 @@ Teams can keep the shareable part of these settings in the repository: see [Shar
 
 Tasks can also be archived (hidden and never scheduled) or deleted for good.
 
-The **Projects** screen lists the tasks of the project picked in its dropdown. Pick **All** to see the tasks of every project together; a new task then asks which project it belongs to.
+The **Projects** screen lists the tasks of the project picked in its dropdown. Pick **All** to see the tasks of every project together; a new task then asks which project it belongs to. The **Project** column shows where each task lives, whatever the filter.
 
 If caretaker stops while a cycle is running (shutdown, crash, killed process), the next start marks that cycle aborted, notes it on the task and releases the task, which then resumes from its last handoff.
 

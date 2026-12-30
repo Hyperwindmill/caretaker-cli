@@ -256,7 +256,7 @@ purpose. What keeps that affordable on a 200k-token session:
   is the right affordance there; task-log tool calls carry no result (`result: ''`),
   so the block would only add chrome.
 - **Chat state is shared.** The reducer and item types live in `chat_state.ts` (`chatReducer`, `initialChatState`, `load-history` with `streaming` for a cycle opened mid-run); `App.tsx` and `TaskCycleView.tsx` both use it. A message with `recap: true` renders as an assistant bubble labeled `Cycle recap` (handoffs are long markdown; the centered notice mangles them). `task_timeline.ts` maps task messages to items: legacy messages keep the compact path, `cycle` messages become `CycleItem` cards (`MessageList` `onOpenCycle`, stable callback required). Clicking a card opens `TaskCycleView` full pane: `watchCycle` on mount, `unwatchCycle` on unmount, events filtered by `sessionId`, rendered by the non-compact `MessageList`; on the live `done` event the viewer re-sends `watchCycle`, which now loads the finished session from disk (recap included — it is persisted before `done`). A task whose latest cycle is `running` auto-opens that cycle once per task open. The task composer is the shared `Composer` with `allowAttachments={false}` and `canAbort={false}`: Send stays available while the task is active (messages queue for the next cycle) and Pause lives in the task header. Its draft is controlled, so a failed POST puts the text back.
-- **The conversation is a centred column** of at most `--chat-width` (720px, `styles.css`),
+- **The conversation is a centred column** of at most `--chat-width` (864px, `styles.css`),
   made with inline padding (`--chat-gutter`) on `.messages`, `.plugin-menus` and
   `.composer`, never with a `max-width` on them: the scroll area, the plugins' backdrop
   and the composer bar keep the whole pane, so a companion at the edge stands beside the
@@ -269,6 +269,11 @@ purpose. What keeps that affordable on a 200k-token session:
   in `ui-state.json`, not localStorage (the desktop app's origin changes per launch), and
   so are the pins (`pinnedSessions`, `<agentId>/<sessionId>`), set one at a time through
   `POST /api/ui-state/pin`: a pin in the session file would change its mtime, so its date.
+- **Text sizes are tokens.** `--text-2xs` … `--text-2xl` and `--text-chat` (messages and
+  message box) in `styles.css`, used by the inline styles too; never write a font size in
+  px. `:root` holds the compact set, which is the VSCode sidebar's (chat 13px, like
+  VSCode's own chat); `:root[data-surface='web']`, set by `src/index.html` and so true for
+  the web GUI and the desktop app, holds the larger one (chat 16px, nothing under 11px).
 - **Message timestamps.** Every `ChatItem` carries an optional `createdAt`: the stored
   record's (`reconstructChatItems`, `taskMessagesToChatItems`) or, for a live item, the
   browser's clock at creation in `chatReducer` (replaced by the stored time on reload). A
