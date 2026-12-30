@@ -3,7 +3,7 @@
 The AI chat of IntelliJ IDEA, PyCharm, WebStorm and the other JetBrains IDEs accepts agents that speak the [Agent Client Protocol](https://agentclientprotocol.com). With `caretaker acp` your caretaker agents can be used there, with their providers, tools, plugins and MCP servers.
 
 ::: warning Experimental
-The connection follows [the JetBrains documentation](https://www.jetbrains.com/help/ai-assistant/acp.html) but was tried only in [Zed](./zed) so far.
+This is a first version. See [JetBrains' own page](https://www.jetbrains.com/help/ai-assistant/acp.html) for the editor's side.
 :::
 
 ## Set it up
