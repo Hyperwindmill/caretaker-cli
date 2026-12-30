@@ -1,5 +1,16 @@
 # caretaker-cli
 
+## 0.55.0
+
+### Minor Changes
+
+- de928ce: New `caretaker acp` command (experimental): use your caretaker agents from Zed, or another editor that speaks the Agent Client Protocol, in the editor's own agent panel. `caretaker config zed` adds it to Zed's settings. Choose the agent from the panel, answer permission requests there with the change shown as a diff, and find the conversation in caretaker too.
+
+### Patch Changes
+
+- 618a6e2: Streamed replies no longer cut an emoji in two between pieces. In Zed, the text on both sides of such an emoji went missing.
+- @hyperwindmill/caretaker-protocol@0.55.0
+
 ## 0.54.0
 
 ### Minor Changes
