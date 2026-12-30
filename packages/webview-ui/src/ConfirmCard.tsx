@@ -15,7 +15,7 @@ export interface ConfirmCardProps {
 
 export function ConfirmCard({ pending, onDecide }: ConfirmCardProps) {
   const { t } = useTranslation();
-  const argsText = previewJson(pending.args);
+  const argsText = argsJson(pending.args);
   return (
     <div className="confirm">
       <div className="confirm__header">
@@ -46,11 +46,10 @@ export function ConfirmCard({ pending, onDecide }: ConfirmCardProps) {
   );
 }
 
-function previewJson(value: unknown, max = 400): string {
+/** The whole of it (the box scrolls): nobody can approve what they cannot see. */
+function argsJson(value: unknown): string {
   try {
-    const s = JSON.stringify(value, null, 2);
-    if (s === undefined) return '';
-    return s.length > max ? `${s.slice(0, max)}…` : s;
+    return JSON.stringify(value, null, 2) ?? '';
   } catch {
     return '';
   }

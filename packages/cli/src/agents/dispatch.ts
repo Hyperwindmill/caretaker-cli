@@ -149,6 +149,8 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
     };
   }
 
+  const gate = opts.ctx.confirmTool;
+  const rules = { providerType: provider.type, confirmTools: effective.confirmTools };
   const result = await runLoop(
     {
       agent: effective,
@@ -165,8 +167,10 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
     },
     {
       // Pass the parent's confirm gate down so the user still gates child
-      // tool calls.
-      confirmTool: opts.ctx.confirmTool,
+      // tool calls, with the child's own "Ask" list: the gate knows only the
+      // rules of the chat's agent.
+      confirmTool:
+        gate && ((id, name, args, below = []) => gate(id, name, args, [...below, rules])),
     },
   );
 
