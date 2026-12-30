@@ -21,6 +21,7 @@ import {
   type ClientApp,
   type ClientConnection,
   type InitializeResponse,
+  type SessionModeState,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
   type SessionNotification,
@@ -46,6 +47,9 @@ export type AcpAgentHandle = {
   /** Set while the session has not received the context block: how many messages
    *  of the caretaker history it has not seen either. */
   contextOwed?: number;
+  /** The modes the session was created with, and the one last asked for. */
+  modes?: SessionModeState | null;
+  modeId?: string;
   /** Last session-cumulative usage snapshot (per-turn usage is the diff). */
   lastUsage?: Usage;
   kill: () => void;

@@ -42,3 +42,9 @@ test('parseViewToHost: a start may carry a queue id; unqueue needs one', () => {
   assert.deepEqual(parseViewToHost({ type: 'unqueue', id: 'q1' }), { type: 'unqueue', id: 'q1' });
   assert.equal(parseViewToHost({ type: 'unqueue' }), null);
 });
+
+test('parseViewToHost: setSupervisor needs an agent and a boolean', () => {
+  assert.deepEqual(parseViewToHost({ type: 'setSupervisor', agentId: 'a', on: false }), { type: 'setSupervisor', agentId: 'a', on: false });
+  assert.equal(parseViewToHost({ type: 'setSupervisor', agentId: 'a', on: 'yes' }), null);
+  assert.equal(parseViewToHost({ type: 'setSupervisor', on: true }), null);
+});

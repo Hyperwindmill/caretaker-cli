@@ -8,7 +8,7 @@ import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
 import { daySeparators, fullDateTime, shortTime } from './message_time.js';
 import { prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
-import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, WarningIcon, SettingsIcon } from './icons.js';
+import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, SupervisorIcon, WarningIcon, SettingsIcon } from './icons.js';
 import { rememberThinking, thinkingOpenByDefault } from './thinking_default.js';
 import logo from './caretaker_cli.png';
 import { dateLocale } from './i18n/index.js';
@@ -30,8 +30,9 @@ export interface MessageListProps {
    *  cards that open them. Reference-stable, both. */
   canvases?: CanvasSummary[];
   onOpenCanvas?: (id: string) => void;
-  /** The model is writing a canvas, which shows nothing until it is done. */
-  writingCanvas?: boolean;
+  /** What keeps the chat still: a canvas being written, which shows nothing
+   *  until it is done, or the supervisor judging a call. */
+  activity?: 'canvas' | 'supervisor';
 }
 
 const STICK_THRESHOLD = 100;
@@ -53,7 +54,7 @@ export const MessageList = memo(function MessageList({
   onOpenCycle,
   canvases,
   onOpenCanvas,
-  writingCanvas = false,
+  activity,
 }: MessageListProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -140,7 +141,7 @@ export const MessageList = memo(function MessageList({
       {isStreaming && (
         <div className="messages__loading-indicator">
           <img src={logo} alt={t('common.loading')} className="messages__loading-logo" />
-          <span className="messages__loading-text">{t(writingCanvas ? 'canvas.writing' : 'chat.thinking', { agent: agentName || 'Caretaker' })}</span>
+          <span className="messages__loading-text">{t(activity === 'canvas' ? 'canvas.writing' : activity === 'supervisor' ? 'supervisor.judging' : 'chat.thinking', { agent: agentName || 'Caretaker' })}</span>
         </div>
       )}
     </div>
@@ -166,6 +167,7 @@ function CanvasCard({ call, canvases, onOpen }: { call: CanvasCall; canvases: Ca
 // biggest strings in a long conversation, so keep them out of the DOM (and out
 // of the markdown parser) until the user actually opens the block.
 const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const summary = toolSummary(item.args);
   const fullArgs = prettyArgs(item.args);
@@ -175,6 +177,11 @@ const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { 
         <span className="tool__icon"><ToolIcon size={14} /></span>
         <span className="tool__name">{item.name}</span>
         {summary && <span className="tool__args">{summary}</span>}
+        {item.supervised && (
+          <span className="tool__supervised" title={item.supervised.map((s) => s.reason).filter(Boolean).join('\n')}>
+            <SupervisorIcon size={12} /> {t('supervisor.approved')}
+          </span>
+        )}
         <span className="tool__status">
           {item.result === null ? (
             <SpinnerIcon className="tool__spinner" size={14} />
@@ -187,6 +194,11 @@ const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { 
       {open && (
         <div className="tool__body">
           {fullArgs && <pre className="tool__args-full">{fullArgs}</pre>}
+          {item.supervised?.map((s, i) => (
+            <p key={i} className="tool__supervised-reason">
+              {t('supervisor.approvedWhy', { tool: s.tool, reason: s.reason || t('supervisor.noReason') })}
+            </p>
+          ))}
           {/* ponytail: '' result = no stored result (autonomous task tool calls); render args only */}
           {item.result !== null && item.result !== '' && (
             <div className="tool__result">

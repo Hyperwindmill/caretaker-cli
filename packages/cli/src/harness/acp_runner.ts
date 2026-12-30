@@ -31,6 +31,7 @@ import { foldHistory } from './claude_code_runner.js';
 import {
   decidePermission,
   buildPermissionResponse,
+  chatModeId,
   confinedModeId,
   ASKING_MODES,
   type AcpRunExtras,
@@ -408,29 +409,8 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       }
       handle.acpSessionId = acpSessionId;
 
-      // Agent-level session mode (AgentConfig.acpMode): pin the agent to one
-      // of its OWN permission modes so it stops asking at the source. Only for
-      // interactive-policy runs — task runs' policy (unattended/planner/
-      // deny-all) stays authoritative. Unknown/unadvertised modes warn and
-      // continue: a wrong mode id must never brick the chat.
-      const wantMode = agent.acpMode?.trim();
-      if (wantMode && (extras.mode ?? 'interactive') === 'interactive') {
-        const available = modes?.availableModes.some((m) => m.id === wantMode);
-        if (!available) {
-          console.warn(
-            `[acp] agent "${agent.name}": acpMode "${wantMode}" is not among the agent's advertised modes — ignored`,
-          );
-        } else if (modes!.currentModeId !== wantMode) {
-          try {
-            await handle.conn.agent.request('session/set_mode', {
-              sessionId: acpSessionId,
-              modeId: wantMode,
-            });
-          } catch (err) {
-            console.warn(`[acp] session/set_mode "${wantMode}" failed:`, err);
-          }
-        }
-      }
+      handle.modes = modes;
+      handle.modeId = modes?.currentModeId;
 
       // A confined run needs the agent to ask, or the policy never sees the call.
       const policyMode = extras.mode ?? 'interactive';
@@ -444,6 +424,29 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
           }
         } else if (!modes || !ASKING_MODES.includes(modes.currentModeId)) {
           console.warn(`[acp] agent "${agent.name}" advertises no session mode known to ask before writing; a read-only run relies on its own permission mode`);
+        }
+      }
+    }
+
+    // Agent-level session mode (AgentConfig.acpMode): pin the agent to one of its
+    // OWN permission modes. Only for interactive-policy runs — task runs' policy
+    // (unattended/planner/deny-all) stays authoritative. Looked at every turn,
+    // because the supervisor can be turned on and off in the middle of a chat.
+    // Unknown/unadvertised modes warn and continue: a wrong id must never brick it.
+    if ((extras.mode ?? 'interactive') === 'interactive') {
+      const wantMode = chatModeId(agent.acpMode?.trim(), extras.supervised, handle.modes) ?? handle.modes?.currentModeId;
+      if (wantMode && wantMode !== handle.modeId) {
+        handle.modeId = wantMode;
+        if (!handle.modes?.availableModes.some((m) => m.id === wantMode)) {
+          console.warn(
+            `[acp] agent "${agent.name}": acpMode "${wantMode}" is not among the agent's advertised modes — ignored`,
+          );
+        } else {
+          try {
+            await handle.conn.agent.request('session/set_mode', { sessionId: acpSessionId, modeId: wantMode });
+          } catch (err) {
+            console.warn(`[acp] session/set_mode "${wantMode}" failed:`, err);
+          }
         }
       }
     }

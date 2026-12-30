@@ -69,8 +69,10 @@ import { updateSessionPluginChoices } from '../../session/store.js';
 import { sessionRunScope } from './session_scope.js';
 import { pageInLanguage } from './page_language.js';
 import { guardTurnCallbacks } from './turn_guard.js';
-import type { AgentConfig, ProviderConfig, PluginsFile, McpServerConfig } from '../../types.js';
-import type { ChatMessage, ConfirmDecision, HostToView, PageInstructions, ViewToHost } from 'webview-ui/bridge';
+import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall } from '../../types.js';
+import type { PastCall } from '../../harness/supervisor/supervisor.js';
+import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
+import type { ChatMessage, ConfirmDecision, HostToView, PageInstructions, SupervisorDoubt, ViewToHost } from 'webview-ui/bridge';
 import { watchCycleStream } from './scheduler/cycle_events.js';
 import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNow } from './scheduler.js';
 import { activeServiceRun } from './scheduler/service_runs.js';
@@ -115,8 +117,25 @@ function toChatMessage(m: MessageRecord): ChatMessage {
     parts: m.parts,
     toolCallId: m.toolCallId,
     ...(m.recap ? { recap: true as const } : {}),
+    ...(m.supervised ? { supervised: m.supervised } : {}),
     createdAt: m.createdAt,
   };
+}
+
+/** Whether a supervisor answers for the agent now, as set on disk. */
+async function isSupervised(agent: AgentConfig, provider: ProviderConfig): Promise<boolean> {
+  try {
+    const [config, agents] = await Promise.all([loadConfig(), loadAgents()]);
+    return harness.supervisorOn(config, agents.find((a) => a.id === agent.id) ?? agent, provider);
+  } catch {
+    return false;
+  }
+}
+
+/** The selector next to the message box; absent where nobody can supervise. */
+function supervisorChoice(config: CaretakerConfig, agent: AgentConfig): { supervisor?: boolean } {
+  const provider = config.providers.find((p) => p.name === agent.provider);
+  return harness.canBeSupervised(provider) ? { supervisor: harness.supervisorOn(config, agent, provider) } : {};
 }
 
 export interface ChatCallbacks {
@@ -126,7 +145,12 @@ export interface ChatCallbacks {
   onToolDraft?: (name: string) => void;
   onToolCall: (id: string, name: string, args: unknown) => void;
   onToolResult: (id: string, content: string) => void;
-  askConfirm: (id: string, toolName: string, args: unknown) => Promise<ConfirmDecision>;
+  /** `supervisor`: why it did not decide by itself. */
+  askConfirm: (id: string, toolName: string, args: unknown, supervisor?: SupervisorDoubt) => Promise<ConfirmDecision>;
+  /** The supervisor is judging a call to this tool; null when it has done. */
+  onSupervising?: (tool: string | null) => void;
+  /** It approved, in the user's place, the call `id` or one made inside it. */
+  onSupervised?: (id: string, approval: SupervisedCall) => void;
   onError: (message: string) => void;
   onDone: () => void;
   onSessionCreated?: (sessionId: string) => void;
@@ -252,16 +276,54 @@ export class WebSessionController {
     const priorHistory = [...this.history];
     this.history.push(userMsg);
 
+    // What is set to "Ask" goes to the supervisor first, when it is on: its yes
+    // counts for that call only, anything else is the usual card.
+    const log = new CallLog(this.history, this.opts.provider.type === 'acp');
+    const approvals = new Approvals();
+    const decide = async (id: string, call: PastCall): Promise<ConfirmDecision> => {
+      let ruling;
+      try {
+        ruling = await review({
+          agent: this.opts.agent,
+          provider: this.opts.provider,
+          log,
+          call,
+          workingDir: scope.workingDir,
+          signal,
+          onStart: () => cb.onSupervising?.(call.name),
+        });
+      } finally {
+        cb.onSupervising?.(null);
+      }
+      if (signal.aborted) return 'reject';
+      if (ruling?.decision === 'allow') {
+        const shownAs = log.shownAs(id, call);
+        const approval = { tool: call.name, reason: ruling.reason };
+        approvals.add(shownAs, approval);
+        cb.onSupervised?.(shownAs, approval);
+        return 'once';
+      }
+      const doubt = ruling ? { reason: ruling.reason, ...(ruling.failed ? { failed: ruling.failed } : {}) } : undefined;
+      const decision = await cb.askConfirm(id, call.name, call.args, doubt);
+      if (decision === 'reject') call.refused = true;
+      return decision;
+    };
+    const supervised = await isSupervised(this.opts.agent, this.opts.provider);
+
     const fromPlugins = await pluginTurnExtras(this.opts.agent, this.opts.provider.type, meta.id);
-    const canvas = canvasTurnExtras(this.opts.agent, this.opts.provider.type, meta.id, this.confirmGate, cb.askConfirm);
+    const canvas = canvasTurnExtras(this.opts.agent, this.opts.provider.type, meta.id, this.confirmGate, (id, name, args) =>
+      decide(id, log.pending(id, name, args)),
+    );
     const servers = { ...fromPlugins.servers, ...canvas.servers };
+    const external = externalExtras(servers);
     const approved = new Set([...fromPlugins.approved, ...canvas.approved]);
     await harness.run(
       {
         agent: this.opts.agent,
         provider: this.opts.provider,
         tools: [...this.opts.tools, ...fromPlugins.tools, ...canvas.tools],
-        ...externalExtras(servers),
+        ...external,
+        acp: { ...external.acp, supervised },
         pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
         prompt: userMsg.expanded ?? userMsg.content,
         typedPrompt: userMsg.content,
@@ -278,15 +340,22 @@ export class WebSessionController {
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
         onToolDraft: cb.onToolDraft,
-        onToolCall: cb.onToolCall,
+        onToolCall: (id, name, args) => {
+          log.call(id, name, args);
+          cb.onToolCall(id, name, args);
+        },
         onToolResult: cb.onToolResult,
         confirmTool: async (id, name, args, subAgents) => {
+          // Every call of a sub-agent passes here, and only here.
+          const call = subAgents?.length ? log.subAgentCall(name, args) : log.pending(id, name, args);
           if (!this.confirmGate.needsAsk(name, subAgents) || approved.has(name)) return 'once';
-          const decision = await cb.askConfirm(id, name, args);
+          const decision = await decide(id, call);
           this.confirmGate.remember(name, decision);
           return decision;
         },
-        onMessage: async (msg) => {
+        onMessage: async (record) => {
+          const msg = approvals.mark(record);
+          if (msg.role === 'user') log.user(msg.content);
           await appendMessage(meta, msg);
           this.history.push(msg);
         },
@@ -1241,6 +1310,7 @@ export async function startServer(
           name: a.name,
           model: a.model,
           provider: a.provider,
+          ...supervisorChoice(configRes, a),
         }));
         post({ type: 'agentsLoaded', agents: agentSummaries });
         post({ type: 'voiceConfig', voice: voiceClientConfig(await loadConfig()) });
@@ -1456,10 +1526,12 @@ export async function startServer(
                 onToolDraft: (name) => post({ type: 'tool_draft', name }),
                 onToolCall: (id, name, args) => post({ type: 'tool_call', id, name, args }),
                 onToolResult: (id, content) => post({ type: 'tool_result', id, content }),
-                askConfirm: (id, toolName, args) =>
+                onSupervising: (tool) => post({ type: 'supervising', tool }),
+                onSupervised: (id, approval) => post({ type: 'supervised', id, approval }),
+                askConfirm: (id, toolName, args, supervisor) =>
                   new Promise<ConfirmDecision>((resolve) => {
                     pendingConfirms.set(id, resolve);
-                    post({ type: 'permission_request', id, toolName, args });
+                    post({ type: 'permission_request', id, toolName, args, supervisor });
                   }),
                 onError: (message) => {
                   resolveAllPending('reject');
@@ -1589,6 +1661,19 @@ export async function startServer(
               } else {
                 agentsList.push(msg.agent);
               }
+              await saveAgents(agentsList);
+              void loadAgentsAndSend();
+              void sendSettingsData();
+            } catch (err) {
+              post({ type: 'error', ...codedMessage('error.saveAgent', undefined, ` ${err}`) });
+            }
+            return;
+          case 'setSupervisor':
+            try {
+              const agentsList = await loadAgents();
+              const agent = agentsList.find((a) => a.id === msg.agentId);
+              if (!agent) return;
+              agent.supervisor = { ...agent.supervisor, enabled: msg.on };
               await saveAgents(agentsList);
               void loadAgentsAndSend();
               void sendSettingsData();

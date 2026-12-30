@@ -7,6 +7,7 @@ export type TabId =
   | 'mcp'
   | 'services'
   | 'voice'
+  | 'supervisor'
   | 'memory'
   | 'desktop'
   | 'api'
@@ -22,6 +23,8 @@ const ALL_TABS: SettingsTabDef[] = [
   { id: 'providers' },
   { id: 'projects', sidebarOnly: true },
   { id: 'agents' },
+  // Only the web server's chat has a supervisor.
+  { id: 'supervisor', sidebarOnly: true },
   { id: 'plugins' },
   { id: 'mcp' },
   { id: 'services', sidebarOnly: true },

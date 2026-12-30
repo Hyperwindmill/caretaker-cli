@@ -26,6 +26,7 @@ export {
   Pencil as EditIcon,
   X as CloseIcon,
   Lock as LockIcon,
+  ShieldCheck as SupervisorIcon,
   Lightbulb as TipIcon,
   GitBranch as GitIcon,
   ScrollText as LogsIcon,

@@ -9,6 +9,7 @@ import { agent as acpAgent, PROTOCOL_VERSION, RequestError } from '@agentclientp
 import type { PromptRequest, RequestPermissionRequest } from '@agentclientprotocol/sdk/unstable';
 import { runAcp } from './acp_runner.js';
 import { __setConnector, __resetConnector, __shutdownAcpPool } from './acp_pool.js';
+import { chatModeId } from './acp_policy.js';
 import { isAcpCommand, loadAcpCommands, onAcpCommands } from './acp_commands.js';
 import { createSession, readSession, userMessage } from '../session/store.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
@@ -276,11 +277,11 @@ const MODES = {
   ],
 };
 
-function fakeAgentWithModes() {
+function fakeAgentWithModes(modes = MODES) {
   const setModes: string[] = [];
   const app = acpAgent({ name: 'fake' })
     .onRequest('initialize', () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} }))
-    .onRequest('session/new', () => ({ sessionId: 'acp-1', modes: MODES }))
+    .onRequest('session/new', () => ({ sessionId: 'acp-1', modes }))
     .onRequest('session/set_mode', (ctx: any) => {
       setModes.push(ctx.params.modeId);
       return {};
@@ -322,6 +323,30 @@ test('acpMode: skipped with a warning when not advertised; skipped for task-poli
   assert.deepEqual(b.setModes, []); // task policy is authoritative — acpMode ignored
 });
 
+test('the supervisor puts an agent with an automatic mode on `default`, and gives it back when it is turned off', async () => {
+  const { setModes } = fakeAgentWithModes({
+    currentModeId: 'auto',
+    availableModes: ['auto', 'default', 'acceptEdits'].map((id) => ({ id, name: id })),
+  });
+  const turn = (supervised: boolean) =>
+    runAcp({ agent: agentCfg, provider, tools: [], prompt: 'x', sessionId: 'mode-1', acp: { supervised } }, {});
+  await turn(false);
+  assert.deepEqual(setModes, []);
+  await turn(true);
+  await turn(true);
+  assert.deepEqual(setModes, ['default']);
+  await turn(false);
+  assert.deepEqual(setModes, ['default', 'auto']);
+  __shutdownAcpPool();
+});
+
+test('chatModeId: only an automatic mode gives way to the supervisor', () => {
+  const modes = { availableModes: [{ id: 'auto' }, { id: 'default' }, { id: 'acceptEdits' }] };
+  assert.equal(chatModeId('auto', true, modes), 'default');
+  assert.equal(chatModeId('auto', false, modes), 'auto');
+  assert.equal(chatModeId('acceptEdits', true, modes), 'acceptEdits');
+  assert.equal(chatModeId(undefined, true, { availableModes: [{ id: 'auto' }, { id: 'read-only' }] }), undefined);
+});
 
 function fakeAgentNeedingAuth() {
   const authCalls: string[] = [];
