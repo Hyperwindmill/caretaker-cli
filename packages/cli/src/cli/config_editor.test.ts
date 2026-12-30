@@ -4,13 +4,13 @@ import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from 'jsonc-parser';
-import { addZedAgent, configureZed, zedAgentEntry, zedConfigDir } from './config_zed.js';
+import { addAgent, configureJetBrains, configureZed, zedAgentEntry, zedConfigDir } from './config_editor.js';
 
 const entry = { type: 'custom', command: 'caretaker', args: ['acp'] };
 const quiet = () => {};
 const tmp = () => mkdtempSync(path.join(os.tmpdir(), 'ct-zed-'));
 
-test('addZedAgent: keeps every other setting and comment', () => {
+test('addAgent: keeps every other setting and comment', () => {
   const before = `// My settings
 {
   // big
@@ -22,25 +22,25 @@ test('addZedAgent: keeps every other setting and comment', () => {
   "theme": "One Dark" // last
 }
 `;
-  const after = addZedAgent(before, entry);
+  const after = addAgent(before, entry);
   const settings = parse(after, [], { allowTrailingComma: true });
   assert.deepEqual(settings.agent_servers, { caretaker: entry, gemini: { type: 'registry' } });
   for (const line of before.split('\n')) assert.ok(after.includes(line), `lost: ${line}`);
 });
 
-test('addZedAgent: a file without agents, an empty one, a missing one', () => {
-  const after = addZedAgent('{\n  "theme": "One Dark" // last\n}\n', entry);
+test('addAgent: a file without agents, an empty one, a missing one', () => {
+  const after = addAgent('{\n  "theme": "One Dark" // last\n}\n', entry);
   assert.ok(after.includes('"theme": "One Dark" // last'));
   assert.deepEqual(parse(after), { agent_servers: { caretaker: entry }, theme: 'One Dark' });
   for (const empty of ['', '{}', '{\n}\n']) {
-    assert.deepEqual(JSON.parse(addZedAgent(empty, entry)), { agent_servers: { caretaker: entry } });
+    assert.deepEqual(JSON.parse(addAgent(empty, entry)), { agent_servers: { caretaker: entry } });
   }
 });
 
-test('addZedAgent: an entry already there, or a file it cannot read, is not touched', () => {
-  assert.equal(addZedAgent('{"agent_servers":{"caretaker":{"command":"mine"}}}', entry), 'present');
+test('addAgent: an entry already there, or a file it cannot read, is not touched', () => {
+  assert.equal(addAgent('{"agent_servers":{"caretaker":{"command":"mine"}}}', entry), 'present');
   for (const bad of ['{"a": ', '[]', '{"agent_servers": 3}', '// nothing']) {
-    assert.equal(addZedAgent(bad, entry), 'unreadable', bad);
+    assert.equal(addAgent(bad, entry), 'unreadable', bad);
   }
 });
 
@@ -83,4 +83,27 @@ test('configureZed: writes through a linked file, once; without Zed it writes no
   assert.equal(await configureZed(dir, '/x/index.js', quiet), 0);
   assert.equal(readFileSync(dotfiles, 'utf8'), written);
   assert.equal(await configureZed(path.join(dir, 'none'), '/x/index.js', quiet), 1);
+});
+
+test('configureJetBrains: makes the file with full paths, keeps the other agents, once', async () => {
+  const dir = path.join(tmp(), '.jetbrains');
+  const file = path.join(dir, 'acp.json');
+  assert.equal(await configureJetBrains(dir, '/x/caretaker', quiet), 0);
+  const { command, args, type } = JSON.parse(readFileSync(file, 'utf8')).agent_servers.caretaker;
+  assert.deepEqual([command, args, type], [process.execPath, [path.resolve('/x/caretaker'), 'acp'], undefined]);
+
+  const gemini = { command: '/g/gemini', args: ['--acp'] };
+  writeFileSync(file, JSON.stringify({ default_mcp_settings: {}, agent_servers: { gemini } }, null, 2));
+  assert.equal(await configureJetBrains(dir, '/x/caretaker', quiet), 0);
+  const written = readFileSync(file, 'utf8');
+  const config = JSON.parse(written);
+  assert.deepEqual(config.default_mcp_settings, {});
+  assert.deepEqual(config.agent_servers.gemini, gemini);
+  assert.equal(config.agent_servers.caretaker.command, process.execPath);
+  assert.equal(await configureJetBrains(dir, '/x/caretaker', quiet), 0);
+  assert.equal(readFileSync(file, 'utf8'), written);
+
+  writeFileSync(file, '{ "agent_servers": ');
+  assert.equal(await configureJetBrains(dir, '/x/caretaker', quiet), 1);
+  assert.equal(readFileSync(file, 'utf8'), '{ "agent_servers": ');
 });

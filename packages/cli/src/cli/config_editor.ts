@@ -1,8 +1,9 @@
-// `caretaker config zed` — registers `caretaker acp` as an agent in the user's
-// Zed settings. Zed has no command for it, so this edits its settings.json:
-// one entry is inserted, and every other setting and comment stays as it is.
+// `caretaker config zed` and `caretaker config jetbrains` — register `caretaker
+// acp` as an agent in the editor's settings. Neither editor has a command for
+// it, so this edits the file: one entry is inserted under `agent_servers`, and
+// everything else in it, comments included, stays as it is.
 
-import { access, readFile, realpath, stat } from 'node:fs/promises';
+import { access, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
@@ -37,18 +38,24 @@ export async function zedAgentEntry(
   const real = await realpath(script).catch(() => script);
   const installed = real.split(path.sep).includes('node_modules');
   const byName = platform !== 'win32' && installed && (await onPath('caretaker', env));
-  return {
-    type: 'custom',
-    ...(byName ? { command: 'caretaker', args: ['acp'] } : { command: process.execPath, args: [path.resolve(script), 'acp'] }),
-    ...(env.CARETAKER_HOME ? { env: { CARETAKER_HOME: path.resolve(env.CARETAKER_HOME) } } : {}),
-  };
+  return { type: 'custom', ...(byName ? { command: 'caretaker', args: ['acp'], ...homeEnv(env) } : agentEntryByPath(script, env)) };
+}
+
+const homeEnv = (env: NodeJS.ProcessEnv) =>
+  env.CARETAKER_HOME ? { env: { CARETAKER_HOME: path.resolve(env.CARETAKER_HOME) } } : {};
+
+/** The entry with full paths, Node's included. JetBrains asks for the full path
+ *  of the command; `caretaker` itself is a script that looks `node` up on PATH,
+ *  and an IDE opened from the desktop may not have a version manager's there. */
+export function agentEntryByPath(script: string, env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
+  return { command: process.execPath, args: [path.resolve(script), 'acp'], ...homeEnv(env) };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** The settings with the entry added; `'present'` when there is one already,
- *  `'unreadable'` when the file is not what Zed would accept. */
-export function addZedAgent(text: string, entry: Record<string, unknown>): string | 'present' | 'unreadable' {
+ *  `'unreadable'` when the file is not what the editor would accept. */
+export function addAgent(text: string, entry: Record<string, unknown>): string | 'present' | 'unreadable' {
   if (text.trim()) {
     const errors: ParseError[] = [];
     const settings: unknown = parse(text, errors, { allowTrailingComma: true });
@@ -79,26 +86,47 @@ export async function configureZed(
   }
 
   const file = path.join(dir, 'settings.json');
-  const entry = await zedAgentEntry(script);
+  return register(file, await zedAgentEntry(script), 'Zed', 'In Zed, open the agent panel and start a new caretaker thread.', log);
+}
+
+/** All JetBrains IDEs read `~/.jetbrains/acp.json`, on every system. The IDE
+ *  makes it only at the first "Add Custom Agent", so it may not exist yet. */
+export async function configureJetBrains(
+  dir = path.join(homedir(), '.jetbrains'),
+  script = process.argv[1] ?? '',
+  log: (msg: string) => void = console.log,
+): Promise<number> {
+  await mkdir(dir, { recursive: true });
+  const next = 'In the IDE, open AI Chat and choose caretaker from the list of agents. If it is not there, restart the IDE.';
+  return register(path.join(dir, 'acp.json'), agentEntryByPath(script), 'JetBrains', next, log);
+}
+
+async function register(
+  file: string,
+  entry: Record<string, unknown>,
+  editor: string,
+  nextStep: string,
+  log: (msg: string) => void,
+): Promise<number> {
   let text = '';
   try {
     text = await readFile(file, 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
-  const next = addZedAgent(text, entry);
+  const next = addAgent(text, entry);
   if (next === 'present') {
-    log(`✓ caretaker is already an agent in Zed's settings (${file}). Nothing to do.`);
+    log(`✓ caretaker is already an agent in the ${editor} settings (${file}). Nothing to do.`);
     return 0;
   }
   if (next === 'unreadable') {
-    log(`✗ ${file} could not be read as Zed settings, so it was left alone. Add this to it by hand:`);
+    log(`✗ ${file} could not be read as ${editor} settings, so it was left alone. Add this to it by hand:`);
     log(JSON.stringify({ agent_servers: { caretaker: entry } }, null, 2));
     return 1;
   }
   // Through a link (dotfiles kept elsewhere), not over it.
   await atomicWriteFile(await realpath(file).catch(() => file), next);
-  log(`✓ Added caretaker to Zed's settings (${file}).`);
-  log('  In Zed, open the agent panel and start a new caretaker thread.');
+  log(`✓ Added caretaker to the ${editor} settings (${file}).`);
+  log(`  ${nextStep}`);
   return 0;
 }

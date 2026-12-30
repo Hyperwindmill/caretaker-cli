@@ -32,7 +32,7 @@ The web port has no authentication, so it refuses requests and WebSocket connect
 
 ## `acp`
 
-Serve your agents over stdio to an editor that speaks the Agent Client Protocol. See [Use from Zed](../integrations/zed).
+Serve your agents over stdio to an editor that speaks the Agent Client Protocol. See [Use from Zed](../integrations/zed) and [Use from JetBrains IDEs](../integrations/jetbrains).
 
 | Option | Meaning |
 |---|---|
@@ -49,6 +49,10 @@ Register the `mcp` server in your user-level Claude Code configuration.
 ## `config zed`
 
 Add caretaker to the agents in your Zed settings. See [Use from Zed](../integrations/zed).
+
+## `config jetbrains`
+
+Add caretaker to the agents of your JetBrains IDEs. See [Use from JetBrains IDEs](../integrations/jetbrains).
 
 ## `orchestrator-demo`
 
