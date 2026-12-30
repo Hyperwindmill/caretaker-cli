@@ -5,7 +5,8 @@
 import type { AgentConfig, CaretakerConfig, ProviderConfig, SupervisedCall } from '../../types.js';
 import type { MessageRecord } from '../../session/index.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
-import { supervise, type Entry, type NoVerdict, type PastCall, type Verdict } from './supervisor.js';
+import { noteVerdict, readiness, warmUp, type Readiness } from './standby.js';
+import { asJudge, supervise, type Entry, type NoVerdict, type PastCall, type Verdict } from './supervisor.js';
 
 /** `unavailable`: no model can judge. `no-args`: an external agent did not say what it wants to do. */
 export type SupervisorFailure = NoVerdict | 'unavailable' | 'no-args';
@@ -39,6 +40,22 @@ export function supervisorJudge(
   const judge = agents.find((a) => a.id === id);
   const judgeProvider = config.providers.find((p) => p.name === judge?.provider);
   return judge && canBeSupervised(judgeProvider) && judgeProvider ? { agent: judge, provider: judgeProvider } : null;
+}
+
+export type SupervisorStatus = Readiness | { state: 'failed'; failed: 'unavailable' };
+
+/** How ready the agent's supervisor is, as the settings on disk have it; null
+ *  when it is off. `wake` also has it start what it needs to answer at once. */
+export async function supervisorStatus(agentId: string, wake = false): Promise<SupervisorStatus | null> {
+  const [config, agents] = await Promise.all([loadConfig(), loadAgents()]);
+  const agent = agents.find((a) => a.id === agentId);
+  const provider = config.providers.find((p) => p.name === agent?.provider);
+  if (!agent || !provider || !supervisorOn(config, agent, provider)) return null;
+  const judge = supervisorJudge(config, agents, agent, provider);
+  if (!judge) return { state: 'failed', failed: 'unavailable' };
+  const who = asJudge(judge.agent, judge.provider);
+  if (wake) warmUp(who, judge.provider);
+  return readiness(who, judge.provider);
 }
 
 /** What the loop writes as the result of a call the user refused. */
@@ -126,6 +143,8 @@ export async function review(p: {
     else if (isExternal(p.provider) && isEmpty(p.call.args)) ruling = { decision: 'ask', reason: '', failed: 'no-args' };
     else {
       p.onStart?.();
+      const who = asJudge(judge.agent, judge.provider);
+      warmUp(who, judge.provider);
       ruling = await supervise({
         ...judge,
         transcript: p.log.before(p.call),
@@ -135,6 +154,8 @@ export async function review(p: {
         userRules: config.supervisor?.rules,
         signal: p.signal,
       });
+      const { failed, detail } = ruling;
+      if (!p.signal.aborted) noteVerdict(who, judge.provider, failed === 'timeout' || failed === 'error' ? failed : undefined, detail);
     }
   } catch (err) {
     ruling = { decision: 'ask', reason: '', failed: 'error', detail: String(err) };

@@ -10,6 +10,18 @@ The supervisor is a model and can make mistakes, more so a small one. It saves y
 
 The menu next to the message box says who answers for the current agent: **Ask me** or **Supervisor**. The choice is saved for that agent, in every conversation, and counts at once, even while the agent is working.
 
+A light next to the menu says whether the supervisor can answer now:
+
+| Light | Meaning |
+|---|---|
+| Grey, blinking: *Warming up* | Its program is starting. A confirmation that comes now waits for it. |
+| Green | Ready. |
+| Blue: *Checking* | It is judging a request. |
+| Yellow: *Not answering* | It did not start, or did not answer last time; hold the pointer on it for the reason. Confirmations come to you, and it tries again at the next one. |
+| Empty | Closed because nobody needed it for ten minutes. It starts again with your next message. |
+
+Only an ACP agent has to warm up. A supervisor on any other provider goes straight to green.
+
 In **Settings → Supervisor** you set what holds for every agent:
 
 - whether it is on for the agents that have no choice of their own;
@@ -34,7 +46,7 @@ Every judgement is one more request to the model, and the agent waits for it.
 
 The supervisor answers the permission requests of an [ACP agent](../providers/acp) too.
 
-An ACP agent can also **be** the supervisor, for example Claude with your subscription, for itself or for agents on other providers. Its answers are slower, because the agent's program starts anew for each one.
+An ACP agent can also **be** the supervisor, for example Claude with your subscription, for itself or for agents on other providers. Its program takes a few seconds to start, so caretaker keeps one ready while you use the chat, with an empty conversation. It answers one question and is replaced, so no judgement weighs on the next. The price is one more program in memory until the chat has been quiet for ten minutes.
 
 - **The model**: write it in the *model* field of the agent that supervises, with the name the ACP agent gives it, such as `haiku` or `sonnet` for Claude. A name it does not have is ignored, and the agent uses its default.
 - **Its tools**: Claude supervises with none. Other agents, such as Codex, cannot have theirs taken away: caretaker refuses every permission they ask for and starts them in an empty folder, and if they reach for a tool anyway the answer does not count and you get the card. For this reason Claude is the better choice.

@@ -720,13 +720,27 @@
     "enableHint": "The menu next to the message box turns it on or off for one agent, and that choice stays.",
     "who": "Who supervises",
     "sameModel": "The agent's own model",
-    "whoHint": "The agent's own model judges with an empty context and its own instructions as supervisor. A separate agent judges with its model and instructions, and never with its tools. An ACP agent (Claude, Codex…) can supervise too, more slowly because it starts anew each time: write in its “model” field the one to use, for example “haiku”.",
+    "whoHint": "The agent's own model judges with an empty context and its own instructions as supervisor. A separate agent judges with its model and instructions, and never with its tools. An ACP agent (Claude, Codex…) can supervise too, more slowly, and it keeps a program of its own open while you use the chat: write in its “model” field the one to use, for example “haiku”.",
     "rules": "Your rules",
     "rulesPlaceholder": "e.g. Pushing to work branches is always fine. Never touch the infra folder without asking me.",
     "rulesHint": "In your words. They count as permissions and limits given by you, for every agent.",
     "agentAsk": "Who answers the confirmations",
     "general": "As in Settings ({{value}})",
     "acpHint": "With the supervisor, an agent with an automatic mode of its own (Claude) is asked to use “default” instead: one or the other judges, never both.",
+    "light": {
+      "warming": "Warming up…",
+      "ready": "Supervisor ready",
+      "judging": "Checking…",
+      "asleep": "Supervisor resting",
+      "failed": "Not answering"
+    },
+    "lightHint": {
+      "warming": "The supervisor is starting. A confirmation that comes now waits for it.",
+      "ready": "The supervisor is ready to answer.",
+      "judging": "The supervisor is checking a request.",
+      "asleep": "The supervisor was closed because it had not been needed for a while. It starts again with your next message.",
+      "failed": "Until it answers, confirmations come to you. It tries again at the next one."
+    },
     "judging": "The supervisor is checking a request from {{agent}}",
     "approved": "Supervisor",
     "approvedWhy": "The supervisor approved {{tool}}: {{reason}}",

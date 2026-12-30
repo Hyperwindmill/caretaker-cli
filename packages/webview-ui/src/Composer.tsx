@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect, type Dispatch, type SetStateAction, type KeyboardEvent, type ClipboardEvent, type DragEvent } from 'react';
 import type { SlashEntry } from 'caretaker-types';
-import type { ContextUsage } from './bridge.js';
+import type { ContextUsage, SupervisorStatus } from './bridge.js';
 import type { QueuedMessage } from './chat_state.js';
 import { DocIcon, CloseIcon, AttachIcon, MicIcon } from './icons.js';
+import { SupervisorLight } from './SupervisorLight.js';
 import { shouldFocusComposer } from './composer_utils.js';
 import { filterSlashEntries, slashQuery } from './slash_menu.js';
 import { dateLocale } from './i18n/index.js';
@@ -25,7 +26,7 @@ export interface ComposerProps {
     toggle: () => void;
   } | null;
   /** Who answers the agent's confirmations, or null where only the user can. */
-  supervisor?: { on: boolean; set: (on: boolean) => void } | null;
+  supervisor?: { on: boolean; set: (on: boolean) => void; status: SupervisorStatus | null; judging: boolean } | null;
   value?: string;
   onValueChange?: (val: string) => void;
   /** false hides the attach control and ignores files (drop, paste, picker);
@@ -399,6 +400,9 @@ export function Composer({
             <option value="user">{t('supervisor.askMe')}</option>
             <option value="supervisor">{t('supervisor.name')}</option>
           </select>
+        )}
+        {supervisor?.on && supervisor.status && (
+          <SupervisorLight status={supervisor.status} judging={supervisor.judging} />
         )}
         <div className="composer__usage">
           {contextUsage && (

@@ -22,6 +22,7 @@ import type {
   ChatMessage, 
   ConfirmDecision, 
   HostToView, 
+  SupervisorStatus,
   SessionSummary, 
   ViewToHost, 
   ContextUsage, 
@@ -103,6 +104,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [chatState, dispatch] = useReducer(chatReducer, initialChatState);
 
   const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [supervisorStatus, setSupervisorStatus] = useState<{ agentId: string; status: SupervisorStatus | null } | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
@@ -226,6 +228,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
             args: msg.args,
             supervisor: msg.supervisor,
           });
+          return;
+        case 'supervisorStatus':
+          setSupervisorStatus({ agentId: msg.agentId, status: msg.status });
           return;
         case 'supervising':
           dispatch({ kind: 'supervising', tool: msg.tool });
@@ -1012,7 +1017,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                   supervisor={
                     activeAgent?.supervisor === undefined
                       ? null
-                      : { on: activeAgent.supervisor, set: (on) => onSetSupervisor(activeAgent.id, on) }
+                      : {
+                          on: activeAgent.supervisor,
+                          set: (on) => onSetSupervisor(activeAgent.id, on),
+                          status: supervisorStatus?.agentId === activeAgent.id ? supervisorStatus.status : null,
+                          judging: chatState.supervising !== null,
+                        }
                   }
                   slashEntries={slashEntries}
                   value={composerDraft}

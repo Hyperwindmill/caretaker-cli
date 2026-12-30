@@ -4173,6 +4173,50 @@ body.vscode-light .composer__attachment {
   color: var(--vscode-dropdown-foreground, #cccccc);
 }
 
+.supervisor-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.supervisor-light__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b929c;
+}
+.supervisor-light__text {
+  opacity: 0.8;
+}
+.supervisor-light--ready .supervisor-light__dot {
+  background: #3fb950;
+}
+.supervisor-light--judging .supervisor-light__dot {
+  background: #4c9aff;
+}
+.supervisor-light--failed .supervisor-light__dot {
+  background: #e3b341;
+}
+.supervisor-light--asleep .supervisor-light__dot {
+  background: transparent;
+  border: 1px solid #8b929c;
+}
+.supervisor-light--warming .supervisor-light__dot,
+.supervisor-light--judging .supervisor-light__dot {
+  animation: supervisor-light 1.2s ease-in-out infinite;
+}
+@keyframes supervisor-light {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .supervisor-light__dot {
+    animation: none !important;
+  }
+}
+
 .composer__voice-status {
   font-size: var(--text-sm);
   opacity: 0.7;

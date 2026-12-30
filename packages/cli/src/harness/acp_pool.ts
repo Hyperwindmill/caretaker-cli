@@ -80,6 +80,8 @@ const defaultConnector: Connector = (provider, app) => {
   });
   child.on('error', (err) => {
     console.warn(`[acp] failed to start "${provider.command}": ${err.message}`);
+    stderrTail ||= err.message;
+    conn.close(); // or the handshake would wait for a process that is not there
   });
   child.on('close', (code) => {
     if (code !== 0 && code !== null && stderrTail) {
@@ -125,7 +127,9 @@ function ensureReaper(): void {
 async function createHandle(
   provider: ProviderConfig,
   onCommands?: (commands: unknown) => void,
+  signal?: AbortSignal,
 ): Promise<AcpAgentHandle> {
+  signal?.throwIfAborted();
   const binding: { current: TurnBinding | null } = { current: null };
   const app = client({ name: 'caretaker' })
     .onNotification('session/update', async (ctx) => {
@@ -146,6 +150,10 @@ async function createHandle(
       return b.onPermission(ctx.params);
     });
   const { conn, kill, stderr } = connector(provider, app);
+  signal?.addEventListener('abort', () => {
+    kill();
+    conn.close();
+  });
   let init: InitializeResponse;
   try {
     init = await conn.agent.request('initialize', {
@@ -179,6 +187,8 @@ export async function acquireAcpAgent(
   poolKey: string | null,
   /** The commands the agent advertises, for as long as the child lives. */
   onCommands?: (commands: unknown) => void,
+  /** Ends the child when it aborts, also while it is starting. */
+  signal?: AbortSignal,
 ): Promise<AcpAgentHandle> {
   if (poolKey) {
     const existing = pool.get(poolKey);
@@ -190,7 +200,7 @@ export async function acquireAcpAgent(
       pool.delete(poolKey); // dead child: recreate below
     }
   }
-  const handle = await createHandle(provider, onCommands);
+  const handle = await createHandle(provider, onCommands, signal);
   if (poolKey) {
     pool.set(poolKey, handle);
     ensureReaper();
