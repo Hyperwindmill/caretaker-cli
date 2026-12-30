@@ -48,7 +48,7 @@ import type { Session } from '../../session/types.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
 import { sessionRunScope } from '../web/session_scope.js';
-import { firstUsableAgent, runSetup } from './setup.js';
+import { canOpenBrowser, firstUsableAgent, runSetup } from './setup.js';
 import {
   doubtContent,
   promptToInput,
@@ -62,8 +62,11 @@ const AGENT_OPTION = 'agent';
 const ANSWERS_OPTION = 'confirmations';
 
 /** The credentials are those of caretaker's providers, so what an editor calls
- *  signing in is configuring caretaker. A client that can run this command in a
- *  terminal gets that method, any other one calls `authenticate`. */
+ *  signing in is configuring caretaker, which `authenticate` does from this
+ *  process. The `terminal` type reruns our command instead, and only Zed is known
+ *  to do it as ACP says, adding `args` to it: JetBrains puts them in place of the
+ *  command's own (`node --setup`). So the others get it only without a browser,
+ *  where `authenticate` would have nothing to open. */
 const SETUP_METHOD = {
   id: 'setup',
   name: 'Set up caretaker',
@@ -122,10 +125,14 @@ async function findSession(id: string): Promise<Session | null> {
 }
 
 /** `defaultAgent` is the name of the agent new sessions start with; unset, the first one. */
-export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentApp {
+export function createAcpAgent(
+  defaultAgent?: string,
+  setup = runSetup,
+  hasBrowser = canOpenBrowser(),
+): AgentApp {
   const sessions = new Map<string, AcpSession>();
   let drawsTerminals = false;
-  let runsTerminals = false;
+  let setupInTerminal = false;
   let settingUp: AbortController | null = null;
   const cards = (cwd: string) => (drawsTerminals ? terminalCards(cwd) : (u: SessionUpdate) => u);
 
@@ -368,7 +375,9 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
   return acpAgent({ name: 'caretaker' })
     .onRequest('initialize', ({ params }) => {
       drawsTerminals = params.clientCapabilities?._meta?.terminal_output === true;
-      runsTerminals = params.clientCapabilities?.auth?.terminal === true;
+      setupInTerminal =
+        params.clientCapabilities?.auth?.terminal === true &&
+        (params.clientInfo?.name === 'zed' || !hasBrowser);
       return {
         protocolVersion: PROTOCOL_VERSION,
         agentInfo: { name: 'caretaker', title: 'Caretaker', version: cliVersion() },
@@ -378,7 +387,7 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
           sessionCapabilities: { list: {} },
         },
         authMethods: [
-          runsTerminals ? { ...SETUP_METHOD, type: 'terminal', args: ['--setup'] } : SETUP_METHOD,
+          setupInTerminal ? { ...SETUP_METHOD, type: 'terminal', args: ['--setup'] } : SETUP_METHOD,
         ],
       };
     })
@@ -387,7 +396,7 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
         throw RequestError.invalidParams(undefined, `unknown method "${params.methodId}"`);
       // Some clients call this at every start, so nothing opens unless it is needed.
       if (await firstUsableAgent()) return {};
-      if (runsTerminals) throw needsSetup();
+      if (setupInTerminal) throw needsSetup();
       // Asked again, with the page closed or lost: start over.
       settingUp?.abort();
       const mine = (settingUp = new AbortController());

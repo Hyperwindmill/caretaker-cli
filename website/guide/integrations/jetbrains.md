@@ -8,7 +8,7 @@ This is a first version. See [JetBrains' own page](https://www.jetbrains.com/hel
 
 ## Set it up
 
-You need version 2025.3 or later of the IDE with the AI Assistant plugin. A JetBrains AI subscription is not required. Install the [command line version](../introduction/getting-started) of caretaker, create at least one agent, then:
+You need version 2025.3 or later of the IDE with the AI Assistant plugin. A JetBrains AI subscription is not required. Install the [command line version](../introduction/getting-started) of caretaker, then:
 
 ```bash
 caretaker config jetbrains
@@ -25,6 +25,8 @@ It adds caretaker to `~/.jetbrains/acp.json`, the file the IDEs read, and leaves
 ```
 
 Open **AI Chat** and choose **caretaker** from the list of agents. If it is not there, restart the IDE.
+
+With no agent to talk to yet, the IDE offers **Set up caretaker**, which opens caretaker's settings in your browser. Add a provider, create an agent and press **Done**, then go back to the chat. This needs a browser on the computer the agent runs on: without one, run `caretaker` in a terminal there and add them from its menu.
 
 The entry holds the full path of Node. If you later move to another Node version and the agent no longer starts, remove the entry and run the command again.
 
