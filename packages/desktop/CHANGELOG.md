@@ -1,5 +1,19 @@
 # caretaker-desktop
 
+## 0.53.0
+
+### Minor Changes
+
+- afb8d76: Larger text in the web GUI and the desktop app: the chat and its message box go from 13px to 16px, everything else is one or two pixels larger, and the conversation column is 20% wider (864px). The VSCode sidebar keeps its compact sizes.
+
+### Patch Changes
+
+- Updated dependencies [afb8d76]
+- Updated dependencies [26850a5]
+- Updated dependencies [50b06c1]
+  - @hyperwindmill/caretaker-cli@0.53.0
+  - webview-ui@0.53.0
+
 ## 0.52.0
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # caretaker-cli
 
+## 0.53.0
+
+### Minor Changes
+
+- afb8d76: Larger text in the web GUI and the desktop app: the chat and its message box go from 13px to 16px, everything else is one or two pixels larger, and the conversation column is 20% wider (864px). The VSCode sidebar keeps its compact sizes.
+- 26850a5: The web and desktop chat sidebar groups conversations by the date of their last message. Groups can be closed, and the choice is remembered. A conversation can be pinned: it stays in a Pinned group at the top, whatever its date.
+
+### Patch Changes
+
+- 50b06c1: The task list on the Projects screen has a Project column, so with the "All" filter you can tell which project each task belongs to.
+- @hyperwindmill/caretaker-protocol@0.53.0
+
 ## 0.52.0
 
 ### Minor Changes
