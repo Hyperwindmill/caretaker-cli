@@ -24,6 +24,13 @@ export function ConfirmCard({ pending, onDecide }: ConfirmCardProps) {
           <Trans t={t} i18nKey="confirm.prompt" values={{ tool: pending.toolName }} components={{ tool: <code className="confirm__tool" /> }} />
         </span>
       </div>
+      {pending.supervisor && (
+        <p className="confirm__supervisor">
+          {pending.supervisor.failed
+            ? t(`supervisor.failed.${pending.supervisor.failed}`)
+            : t('supervisor.doubt', { reason: pending.supervisor.reason || t('supervisor.noReason') })}
+        </p>
+      )}
       {argsText && <pre className="confirm__args">{argsText}</pre>}
       <div className="confirm__buttons">
         <button

@@ -29,8 +29,10 @@ export function refreshAgentRuntime(
     freshAgent.allowedTools.join('|') !== prev.allowedTools.join('|') ||
     (freshAgent.plugins ?? []).join('|') !== (prev.plugins ?? []).join('|') ||
     (freshAgent.mcpServers ?? []).join('|') !== (prev.mcpServers ?? []).join('|');
+  // The supervisor's settings are read at every call: turning it on or off must
+  // not cost the controller, and with it what the user allowed "always".
   const changed =
-    JSON.stringify(freshAgent) !== JSON.stringify(prev) ||
+    JSON.stringify({ ...freshAgent, supervisor: null }) !== JSON.stringify({ ...prev, supervisor: null }) ||
     JSON.stringify(provider) !== JSON.stringify(current.provider);
   return { ok: true, agent: { ...freshAgent }, provider, toolsChanged, changed };
 }

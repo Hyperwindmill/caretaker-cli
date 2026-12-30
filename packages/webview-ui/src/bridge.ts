@@ -20,6 +20,14 @@ export interface AgentSummary {
   name: string;
   model: string;
   provider: string;
+  /** Whether a supervisor answers its confirmations. Absent where it cannot. */
+  supervisor?: boolean;
+}
+
+/** Why the supervisor left a call to the user: its reason, or why it has none. */
+export interface SupervisorDoubt {
+  reason: string;
+  failed?: 'timeout' | 'unreadable' | 'too-long' | 'error' | 'unavailable' | 'no-args';
 }
 
 export interface SessionSummary {
@@ -48,6 +56,8 @@ export interface ChatMessage {
   attachments?: ToolAttachmentRecord[];
   /** Task cycle closing notice (handoff recap); rendered as a notice. */
   recap?: true;
+  /** Of a tool result: what the supervisor approved in the user's place. */
+  supervised?: SupervisedCall[];
   createdAt: string;
 }
 
@@ -69,7 +79,7 @@ export interface ContextUsage {
   percent: number | null;
 }
 
-import type { AcpAgentPreset, PronunciationEntry, ProviderConfig, SlashEntry } from 'caretaker-types';
+import type { AcpAgentPreset, PronunciationEntry, ProviderConfig, SlashEntry, SupervisedCall } from 'caretaker-types';
 
 export type ModelsResult = { ok: true; ids: string[] } | { ok: false; error: string };
 
@@ -180,7 +190,11 @@ export type HostToView =
   | { type: 'tool_draft'; name: string }
   | { type: 'tool_call'; id: string; name: string; args: unknown }
   | { type: 'tool_result'; id: string; content: string }
-  | { type: 'permission_request'; id: string; toolName: string; args: unknown }
+  | { type: 'permission_request'; id: string; toolName: string; args: unknown; supervisor?: SupervisorDoubt }
+  /** The supervisor is judging a call to this tool; null when it has done. */
+  | { type: 'supervising'; tool: string | null }
+  /** It approved the call `id`, or one made by the sub-agent that call runs. */
+  | { type: 'supervised'; id: string; approval: SupervisedCall }
   | { type: 'done' }
   /** `code` and `params`: what the view translates the message by. */
   | { type: 'error'; message: string; code?: string; params?: Record<string, string | number> }
@@ -253,6 +267,7 @@ export type ViewToHost =
   | { type: 'saveConfig'; config: CaretakerConfig }
   | { type: 'saveAgent'; agent: AgentConfig }
   | { type: 'deleteAgent'; agentId: string }
+  | { type: 'setSupervisor'; agentId: string; on: boolean }
   | { type: 'savePluginSource'; source: any }
   | { type: 'deletePluginSource'; sourceId: string }
   | { type: 'refreshPluginSource'; sourceId: string }
@@ -343,6 +358,10 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       return isRecord(value.agent) ? { type, agent: value.agent as any } : null;
     case 'deleteAgent':
       return typeof value.agentId === 'string' ? { type, agentId: value.agentId } : null;
+    case 'setSupervisor':
+      return typeof value.agentId === 'string' && typeof value.on === 'boolean'
+        ? { type, agentId: value.agentId, on: value.on }
+        : null;
     case 'savePluginSource':
       return isRecord(value.source) ? { type, source: value.source } : null;
     case 'deletePluginSource':

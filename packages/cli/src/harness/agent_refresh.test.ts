@@ -42,6 +42,13 @@ describe('refreshAgentRuntime', () => {
     assert.equal(r.toolsChanged, false);
   });
 
+  it('the supervisor turned on or off is no change: what was always allowed stays so', () => {
+    const r = refreshAgentRuntime({ agent, provider: oldProv }, { ...agent, supervisor: { enabled: true } }, [oldProv]);
+    assert.ok(r.ok);
+    assert.equal(r.changed, false);
+    assert.deepEqual(r.agent.supervisor, { enabled: true });
+  });
+
   it('flags tool changes', () => {
     const r = refreshAgentRuntime(
       { agent, provider: oldProv },

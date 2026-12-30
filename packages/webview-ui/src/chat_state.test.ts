@@ -86,3 +86,21 @@ test('queued messages: sent ones become one user turn, returned ones wait for th
   const cleared = chatReducer(s, { kind: 'clear' });
   assert.equal(chatReducer(cleared, { kind: 'queue-sent', ids: ['a'] }), cleared);
 });
+
+test('an approval of the supervisor goes on the last call with its id, live and from the stored result', () => {
+  const approval = { tool: 'bash', reason: 'asked for' };
+  // Some providers number their calls anew at every turn.
+  let s = chatReducer(initialChatState, { kind: 'tool-call', id: '0', name: 'bash', args: {} });
+  s = { ...s, items: [...s.items, { ...s.items[0] }] };
+  s = chatReducer(s, { kind: 'supervised', id: '0', approval });
+  assert.deepEqual(s.items.map((it) => it.kind === 'tool' && it.supervised), [undefined, [approval]]);
+
+  const loaded = chatReducer(initialChatState, {
+    kind: 'load-history',
+    messages: [
+      { id: '1', role: 'assistant', content: '', parts: [{ type: 'tool_use', id: 't', name: 'bash', args: {} }], createdAt: '' },
+      { id: '2', role: 'tool', toolCallId: 't', content: 'out', supervised: [approval], createdAt: '' },
+    ],
+  });
+  assert.deepEqual(loaded.items.map((it) => it.kind === 'tool' && it.supervised), [[approval]]);
+});

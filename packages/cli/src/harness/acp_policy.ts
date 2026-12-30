@@ -22,6 +22,9 @@ export type AcpRunExtras = {
   /** Docker confinement: 'execute' tool calls are denied (the bridge-injected
    *  run_command tool is the only shell path). */
   docker?: { container: string; workdir: string };
+  /** Interactive only: caretaker's supervisor answers the requests, so the agent
+   *  must make them instead of using an automatic mode of its own. */
+  supervised?: boolean;
 };
 
 export type PermissionDecision = 'allow' | 'deny' | 'ask';
@@ -99,6 +102,20 @@ export function acpTaskExtras(p: {
  *  ids the known ACP agents use (Codex `read-only`; Claude Code and Gemini
  *  `default`), in order of preference. */
 export const ASKING_MODES = ['read-only', 'default'];
+
+/** The session mode of a chat: the one the user pinned, but for an agent with an
+ *  automatic mode of its own (Claude Code `auto`, where a session also starts
+ *  when nobody chose) `default` while caretaker's supervisor is on: one or the
+ *  other judges, never both. Undefined = the one the session started in. */
+export function chatModeId(
+  pinned: string | undefined,
+  supervised: boolean | undefined,
+  modes: { availableModes: { id: string }[] } | null | undefined,
+): string | undefined {
+  const has = (id: string) => modes?.availableModes.some((m) => m.id === id);
+  const automatic = !pinned || pinned === 'auto';
+  return supervised && automatic && has('auto') && has('default') ? 'default' : pinned || undefined;
+}
 
 /** The session mode a confined run (`planner`, `deny-all`) must switch the
  *  agent to, or null when it is already there or advertises none we know.

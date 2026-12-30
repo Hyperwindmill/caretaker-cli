@@ -2,7 +2,8 @@
 // reducer, so a cycle replayed from disk and a cycle streamed live fold into
 // the same ChatItem[] the chat renders. Pure TypeScript: no React imports.
 
-import type { ChatMessage, ContextUsage, ToolAttachmentRecord } from './bridge.js';
+import type { SupervisedCall } from 'caretaker-types';
+import type { ChatMessage, ContextUsage, SupervisorDoubt, ToolAttachmentRecord } from './bridge.js';
 import i18n from './i18n/index.js';
 
 export interface UserItem {
@@ -27,6 +28,8 @@ export interface ToolItem {
   name: string;
   args: unknown;
   result: string | null;
+  /** What the supervisor approved: this call, or those of the sub-agent it ran. */
+  supervised?: SupervisedCall[];
   createdAt?: string;
 }
 export interface ThinkingItem {
@@ -57,6 +60,8 @@ export interface PendingConfirm {
   id: string;
   toolName: string;
   args: unknown;
+  /** The supervisor is on and left this one to the user. */
+  supervisor?: SupervisorDoubt;
 }
 
 /** A message typed while the agent works, not sent yet. */
@@ -73,6 +78,8 @@ export interface State {
   status: Status;
   errorText: string | null;
   pendingConfirms: PendingConfirm[];
+  /** The tool of the call the supervisor is judging. */
+  supervising: string | null;
   contextUsage: ContextUsage | null;
   queue: QueuedMessage[];
   /** Queued messages that were not sent, on their way back to the message box. */
@@ -90,7 +97,9 @@ export type Action =
   | { kind: 'append-thinking'; text: string }
   | { kind: 'tool-call'; id: string; name: string; args: unknown }
   | { kind: 'tool-result'; id: string; content: string }
-  | { kind: 'permission-request'; id: string; toolName: string; args: unknown }
+  | { kind: 'permission-request'; id: string; toolName: string; args: unknown; supervisor?: SupervisorDoubt }
+  | { kind: 'supervising'; tool: string | null }
+  | { kind: 'supervised'; id: string; approval: SupervisedCall }
   | { kind: 'permission-resolved'; id: string }
   | { kind: 'done' }
   | { kind: 'clear' }
@@ -158,7 +167,7 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
         );
         if (idx !== -1) {
           const toolItem = items[idx] as ToolItem;
-          items[idx] = { ...toolItem, result: msg.content };
+          items[idx] = { ...toolItem, result: msg.content, ...(msg.supervised ? { supervised: msg.supervised } : {}) };
         } else {
           items.push({
             kind: 'tool',
@@ -280,12 +289,25 @@ export function chatReducer(state: State, action: Action): State {
       };
     }
 
+    case 'supervising':
+      return { ...state, supervising: action.tool };
+
+    case 'supervised': {
+      // The last with this id: some providers number their calls anew each turn.
+      const idx = state.items.map((it) => it.kind === 'tool' && it.id === action.id).lastIndexOf(true);
+      if (idx < 0) return state;
+      const items = [...state.items];
+      const tool = items[idx] as ToolItem;
+      items[idx] = { ...tool, supervised: [...(tool.supervised ?? []), action.approval] };
+      return { ...state, items };
+    }
+
     case 'permission-request':
       return {
         ...state,
         pendingConfirms: [
           ...state.pendingConfirms,
-          { id: action.id, toolName: action.toolName, args: action.args },
+          { id: action.id, toolName: action.toolName, args: action.args, supervisor: action.supervisor },
         ],
       };
 
@@ -300,6 +322,7 @@ export function chatReducer(state: State, action: Action): State {
         ...state,
         status: 'idle',
         pendingConfirms: [],
+        supervising: null,
         items: closeStreamingAssistant(state.items),
       };
 
@@ -310,6 +333,7 @@ export function chatReducer(state: State, action: Action): State {
         status: 'idle',
         errorText: null,
         pendingConfirms: [],
+        supervising: null,
         contextUsage: null,
         queue: [],
         returned: [],
@@ -321,6 +345,7 @@ export function chatReducer(state: State, action: Action): State {
         status: 'error',
         errorText: action.text,
         pendingConfirms: [],
+        supervising: null,
         items: closeStreamingAssistant(state.items),
       };
 
@@ -333,6 +358,7 @@ export function chatReducer(state: State, action: Action): State {
         status: action.streaming ? 'streaming' : 'idle',
         errorText: null,
         pendingConfirms: [],
+        supervising: null,
       };
     }
 
@@ -349,6 +375,7 @@ export const initialChatState: State = {
   status: 'idle',
   errorText: null,
   pendingConfirms: [],
+  supervising: null,
   contextUsage: null,
   queue: [],
   returned: [],

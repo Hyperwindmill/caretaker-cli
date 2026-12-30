@@ -182,7 +182,8 @@
       "memory": "Memory",
       "desktop": "Desktop",
       "api": "API",
-      "orchestration": "Orchestration"
+      "orchestration": "Orchestration",
+      "supervisor": "Supervisor"
     },
     "managedHint": "Managed by a plugin sync",
     "managed": "Managed",
@@ -706,6 +707,39 @@
     "delete": "Delete agent",
     "canvas": "Canvases",
     "canvasHint": "Lets the agent show plans, reports and pages in a panel beside the chat. A change applies from the next conversation."
+  },
+  "supervisor": {
+    "title": "Supervisor",
+    "name": "Supervisor",
+    "askMe": "Ask me",
+    "selector": "Who answers the confirmations",
+    "selectorHint": "Who answers when the agent wants to use a tool set to “Ask”",
+    "intro": "A second model answers the “Ask” confirmations in your place. What is clearly part of what you asked runs; for anything else you get the usual card, with the reason of the doubt. Tools set to “Allow” run as before, without passing through it. It works in the web and desktop chat.",
+    "warning": "It is not a guarantee: it can make mistakes, more so with a small model. Keep on “Ask me” an agent that can do damage you could not repair.",
+    "enable": "On for the agents that have not chosen",
+    "enableHint": "The menu next to the message box turns it on or off for one agent, and that choice stays.",
+    "who": "Who supervises",
+    "sameModel": "The agent's own model",
+    "whoHint": "The agent's own model judges with an empty context and its own instructions as supervisor. A separate agent judges with its model and instructions, and never with its tools. Claude Code and ACP agents cannot supervise; an ACP agent needs a separate one.",
+    "rules": "Your rules",
+    "rulesPlaceholder": "e.g. Pushing to work branches is always fine. Never touch the infra folder without asking me.",
+    "rulesHint": "In your words. They count as permissions and limits given by you, for every agent.",
+    "agentAsk": "Who answers the confirmations",
+    "general": "As in Settings ({{value}})",
+    "acpHint": "With the supervisor, an agent with an automatic mode of its own (Claude) is asked to use “default” instead: one or the other judges, never both.",
+    "judging": "The supervisor is checking a request from {{agent}}",
+    "approved": "Supervisor",
+    "approvedWhy": "The supervisor approved {{tool}}: {{reason}}",
+    "doubt": "The supervisor leaves it to you: {{reason}}",
+    "noReason": "no reason given",
+    "failed": {
+      "timeout": "The supervisor did not answer in time.",
+      "unreadable": "The supervisor's answer could not be read.",
+      "too-long": "The request is too long for the supervisor to see it whole.",
+      "error": "The supervisor could not be reached.",
+      "unavailable": "The supervisor has no model to use: choose an agent that supervises in Settings → Supervisor.",
+      "no-args": "The agent did not say exactly what it wants to do, so the supervisor cannot judge."
+    }
   },
   "tools": {
     "mode": {

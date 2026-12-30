@@ -293,6 +293,21 @@ export type MemoryConfig = {
   minNewMessages?: number;
 };
 
+/** Supervisor: a second model that answers the "Ask" confirmations of a chat in
+ *  the user's place. Unset ⇒ off for every agent that does not turn it on. */
+export type SupervisorConfig = {
+  /** For the agents that have not chosen (`AgentConfig.supervisor`). */
+  enabled?: boolean;
+  /** Agent whose model and instructions judge. Unset ⇒ the supervised agent's
+   *  own model, without its instructions nor its conversation. */
+  agentId?: string;
+  /** The user's own rules, in their words. */
+  rules?: string;
+};
+
+/** A call the supervisor approved, and why. */
+export type SupervisedCall = { tool: string; reason: string };
+
 /** Desktop assistant (Electron desktop app only). Unset or blank `agentId`
  *  ⇒ feature off: no global shortcut registered, `--assistant` ignored.
  *  See docs/superpowers/specs/2026-11-07-desktop-assistant-design.md */
@@ -313,6 +328,7 @@ export type CaretakerConfig = {
   voice?: VoiceConfig;
   memory?: MemoryConfig;
   desktopAssistant?: DesktopAssistantConfig;
+  supervisor?: SupervisorConfig;
   /** false disables the release check (no network call). Default on. */
   updateCheck?: boolean;
   /** Language of the GUI, e.g. 'it'. Unset, or one the GUI does not have: English. */
@@ -606,6 +622,9 @@ export type AgentConfig = {
    *  caretaker's — e.g. so a `caretaker mcp` stdio server in ~/.claude is
    *  available in chat. Applies uniformly, autonomous task runs included. */
   strictMcp?: boolean;
+  /** This agent's own choices about its supervisor; each one unset ⇒ the general
+   *  one (`CaretakerConfig.supervisor`). `agentId: ''` ⇒ its own model. */
+  supervisor?: { enabled?: boolean; agentId?: string };
   // ─── plugin-managed origin ──────────────────────────────────────────
   /** PluginRecord.id this agent was derived from. Set on rows synthesized
    *  from a plugin manifest's `agents/*.md` files. Re-sync rewrites

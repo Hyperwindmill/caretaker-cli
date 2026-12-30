@@ -9,6 +9,6 @@ describe('settingsTabs', () => {
 
   test('sidebar shows every tab in order', () => {
     assert.deepEqual(settingsTabs('sidebar').map((t) => t.id),
-      ['general', 'providers', 'projects', 'agents', 'plugins', 'mcp', 'services', 'voice', 'memory', 'desktop', 'api', 'orchestration']);
+      ['general', 'providers', 'projects', 'agents', 'supervisor', 'plugins', 'mcp', 'services', 'voice', 'memory', 'desktop', 'api', 'orchestration']);
   });
 });

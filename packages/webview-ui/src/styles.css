@@ -799,6 +799,23 @@ body.vscode-light .tool {
   white-space: nowrap;
 }
 
+.tool__supervised {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--accent-cyan);
+}
+
+.tool__supervised-reason,
+.supervisor-intro {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--vscode-descriptionForeground, #8c8c8c);
+}
+
 .tool__status {
   margin-left: auto;
   flex: none;
@@ -1056,6 +1073,12 @@ body.vscode-light .confirm {
   padding: 2px 6px;
   border-radius: var(--radius-xs);
   color: var(--accent-cyan);
+}
+
+.confirm__supervisor {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
 .confirm__args {

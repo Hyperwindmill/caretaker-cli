@@ -224,7 +224,14 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
             id: msg.id,
             toolName: msg.toolName,
             args: msg.args,
+            supervisor: msg.supervisor,
           });
+          return;
+        case 'supervising':
+          dispatch({ kind: 'supervising', tool: msg.tool });
+          return;
+        case 'supervised':
+          dispatch({ kind: 'supervised', id: msg.id, approval: msg.approval });
           return;
         case 'done':
           setWritingCanvas(false);
@@ -372,6 +379,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const onAbort = (): void => {
     postMessage({ type: 'abort' });
     setComposerFocusToken((t) => t + 1);
+  };
+
+  // Shown at once; the server saves it and sends the agents again.
+  const onSetSupervisor = (agentId: string, on: boolean): void => {
+    setAgents((prev) => prev.map((a) => (a.id === agentId ? { ...a, supervisor: on } : a)));
+    postMessage({ type: 'setSupervisor', agentId, on });
   };
 
   const onUnqueue = (id: string): void => postMessage({ type: 'unqueue', id });
@@ -962,7 +975,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     trailing={confirmCards}
                     canvases={canvases}
                     onOpenCanvas={onOpenCanvas}
-                    writingCanvas={writingCanvas}
+                    activity={writingCanvas ? 'canvas' : chatState.supervising ? 'supervisor' : undefined}
                   />
                 </div>
                 {(chatState.errorText || voice.error) && (
@@ -995,6 +1008,11 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                           toggle: voice.toggle,
                         }
                       : null
+                  }
+                  supervisor={
+                    activeAgent?.supervisor === undefined
+                      ? null
+                      : { on: activeAgent.supervisor, set: (on) => onSetSupervisor(activeAgent.id, on) }
                   }
                   slashEntries={slashEntries}
                   value={composerDraft}

@@ -36,6 +36,7 @@ export default defineConfig({
           { text: 'Surfaces', link: guide('introduction', 'surfaces') },
           { text: 'Core concepts', link: guide('introduction', 'core-concepts') },
           { text: 'Canvas', link: guide('introduction', 'canvas') },
+          { text: 'Supervisor', link: guide('introduction', 'supervisor') },
         ],
       },
       {

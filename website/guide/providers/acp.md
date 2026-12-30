@@ -20,7 +20,7 @@ Credentials belong to the agent, never to caretaker. When the agent says it need
 
 ## Permissions
 
-An ACP agent asks before it does something it considers sensitive. In a chat, every such request becomes a confirmation card (**Run once**, **Always (this session)**, **Reject**). caretaker's own tool picker does not apply, because the agent's tools are its own. Unattended runs (scheduler, autonomous tasks) answer the requests automatically, and the planning phase of a task automatically refuses anything that would modify files or run commands (with [SDD mode](../autonomous/projects-and-tasks#three-roles), edits to markdown files are allowed).
+An ACP agent asks before it does something it considers sensitive. In a chat, every such request becomes a confirmation card (**Run once**, **Always (this session)**, **Reject**), or goes to the [supervisor](../introduction/supervisor#with-acp-agents-and-claude) when you turned it on. caretaker's own tool picker does not apply, because the agent's tools are its own. Unattended runs (scheduler, autonomous tasks) answer the requests automatically, and the planning phase of a task automatically refuses anything that would modify files or run commands (with [SDD mode](../autonomous/projects-and-tasks#three-roles), edits to markdown files are allowed).
 
 ## Canvas
 

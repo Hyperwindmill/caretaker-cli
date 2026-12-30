@@ -6,6 +6,7 @@ import { CANVAS_POLICY, externalRunnerFields, stateFromAgent, toAgentFields, wit
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { Trans, useTranslation } from 'react-i18next';
+import { fromOwnChoice, judges, ownChoice, type OwnChoice } from './supervisor_utils.js';
 import { TAGS } from './i18n/tags.js';
 
 interface AgentsTabProps {
@@ -17,6 +18,8 @@ interface AgentsTabProps {
   modelsResult: ModelsResult | null;
   setModelsResult: (res: ModelsResult | null) => void;
   postMessage: (msg: ViewToHost) => void;
+  /** Where chats have a supervisor (not in VSCode). */
+  showSupervisor?: boolean;
 }
 
 export function AgentsTab({
@@ -28,6 +31,7 @@ export function AgentsTab({
   modelsResult,
   setModelsResult,
   postMessage,
+  showSupervisor = false,
 }: AgentsTabProps) {
   const { t } = useTranslation();
   const [editingAgent, setEditingAgent] = useState<AgentConfig | null>(null);
@@ -43,6 +47,7 @@ export function AgentsTab({
   const [permissionMode, setPermissionMode] = useState('');
   const [acpMode, setAcpMode] = useState('');
   const [strictMcp, setStrictMcp] = useState(false);
+  const [supervisor, setSupervisor] = useState<OwnChoice>(ownChoice(undefined));
 
   // Native agents' tool policy (builtins + MCP server tools), see tool_policy.ts.
   const [policy, setPolicy] = useState<PolicyState>({});
@@ -84,6 +89,11 @@ export function AgentsTab({
   const providerType = config.providers.find(p => p.name === provider)?.type ?? 'openai';
   const isClaudeCode = providerType === 'claude-code';
   const isAcp = providerType === 'acp';
+  // The saved judge is no choice any more: its agent is gone or changed provider.
+  const supervisorGone =
+    supervisor.judge === 'same'
+      ? isAcp
+      : supervisor.judge !== 'general' && !judges(agents, config.providers).some((a) => `agent:${a.id}` === supervisor.judge);
   // External runners (claude-code, acp) own their tools/loop: the native
   // pickers and model listing don't apply and are hidden (UI/runtime parity).
   const isExternalRunner = isClaudeCode || isAcp;
@@ -112,6 +122,7 @@ export function AgentsTab({
     setPermissionMode('');
     setAcpMode('');
     setStrictMcp(false);
+    setSupervisor(ownChoice(undefined));
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
     // and the canvases. An external agent starts without them.
@@ -135,6 +146,7 @@ export function AgentsTab({
     setPermissionMode(agent.permissionMode ?? '');
     setAcpMode(agent.acpMode ?? '');
     setStrictMcp(agent.strictMcp ?? false);
+    setSupervisor(ownChoice(agent.supervisor));
 
     setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? []));
     setExternalCanvas(stateFromAgent(agent.allowedTools, agent.confirmTools ?? [])[CANVAS_POLICY] ?? 'off');
@@ -264,6 +276,7 @@ export function AgentsTab({
       ...(isClaudeCode && permissionMode ? { permissionMode } : {}),
       ...(isAcp && acpMode.trim() ? { acpMode: acpMode.trim() } : {}),
       ...(isClaudeCode && strictMcp ? { strictMcp: true } : {}),
+      ...fromOwnChoice(supervisor),
       // Preserve plugin-managed properties
       ...(editingAgent?.pluginId ? { pluginId: editingAgent.pluginId } : {}),
       ...(editingAgent?.pluginScopedName ? { pluginScopedName: editingAgent.pluginScopedName } : {}),
@@ -499,6 +512,52 @@ export function AgentsTab({
                 </div>
               )}
             </>
+          )}
+
+          {showSupervisor && !isClaudeCode && (
+            <div className="form-row">
+              <div className="form-group">
+                <label htmlFor="agent-supervisor">{t('supervisor.agentAsk')}</label>
+                <select
+                  id="agent-supervisor"
+                  value={supervisor.enabled}
+                  onChange={(e) => setSupervisor({ ...supervisor, enabled: e.target.value as OwnChoice['enabled'] })}
+                >
+                  <option value="general">
+                    {t('supervisor.general', { value: t(config.supervisor?.enabled ? 'supervisor.name' : 'supervisor.askMe') })}
+                  </option>
+                  <option value="off">{t('supervisor.askMe')}</option>
+                  <option value="on">{t('supervisor.name')}</option>
+                </select>
+                {isAcp && <small>{t('supervisor.acpHint')}</small>}
+              </div>
+              <div className="form-group">
+                <label htmlFor="agent-supervisor-who">{t('supervisor.who')}</label>
+                <select
+                  id="agent-supervisor-who"
+                  value={supervisor.judge}
+                  onChange={(e) => setSupervisor({ ...supervisor, judge: e.target.value as OwnChoice['judge'] })}
+                >
+                  <option value="general">
+                    {t('supervisor.general', {
+                      value: agents.find((a) => a.id === config.supervisor?.agentId)?.name ?? t('supervisor.sameModel'),
+                    })}
+                  </option>
+                  {!isAcp && <option value="same">{t('supervisor.sameModel')}</option>}
+                  {judges(agents, config.providers).map((a) => (
+                    <option key={a.id} value={`agent:${a.id}`}>
+                      {a.name} · {a.model}
+                    </option>
+                  ))}
+                  {supervisorGone && (
+                    <option value={supervisor.judge}>
+                      {supervisor.judge === 'same' ? t('supervisor.sameModel') : supervisor.judge.slice('agent:'.length)}
+                    </option>
+                  )}
+                </select>
+                {supervisorGone && <small className="form-error">{t('supervisor.failed.unavailable')}</small>}
+              </div>
+            </div>
           )}
 
           {/* An external agent has its own tools, but the canvases are caretaker's.

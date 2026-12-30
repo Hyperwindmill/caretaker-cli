@@ -1,0 +1,43 @@
+# Supervisor
+
+An agent stops for your confirmation at every tool you set to **Ask**. With the supervisor on, a second model answers in your place: what is clearly part of what you asked runs, and for anything else you get the usual card, with the reason of the doubt. It is available in the chat of the web and desktop app, and it is off until you turn it on.
+
+::: warning It is not a guarantee
+The supervisor is a model and can make mistakes, more so a small one. It saves you clicks on ordinary work; it is not a security barrier. Keep on **Ask me** an agent that can do damage you could not repair.
+:::
+
+## Turning it on
+
+The menu next to the message box says who answers for the current agent: **Ask me** or **Supervisor**. The choice is saved for that agent, in every conversation, and counts at once, even while the agent is working.
+
+In **Settings → Supervisor** you set what holds for every agent:
+
+- whether it is on for the agents that have no choice of their own;
+- **who supervises**: the agent's own model, which judges with an empty context and its own instructions as supervisor, or an agent you choose, which judges with its model and its instructions but never with its tools;
+- **your rules**, in your words: "pushing to work branches is always fine", "never touch the infra folder without asking me". They count as permissions and limits given by you.
+
+An agent's settings can have both choices of their own.
+
+## What it decides
+
+Only calls that would show you a card go to the supervisor, those of sub-agents included. Tools on **Allow** run as before and tools on **Off** stay unavailable. The supervisor can only let a call run or leave it to you: it never refuses in your place, and its yes counts for that call only.
+
+It sees your messages, your rules, the agent's instructions, the calls made so far, and the call it has to judge. It does not see what the agent says, nor what the tools answered, so a web page or a file cannot talk it into something. For older parts of a long conversation it has one tool, which reads and searches that same list.
+
+When it cannot decide (no answer within 30 seconds, an answer that cannot be read, a request too long to show in full, a provider that fails) you get the card, and the card says why.
+
+A call it approved carries a **Supervisor** mark in the conversation: open the call to read the reason. The mark is saved with the conversation.
+
+Every judgement is one more request to the model, and the agent waits for it.
+
+## With ACP agents and Claude
+
+The supervisor answers the permission requests of an [ACP agent](../providers/acp) too. It must be a separate agent on an OpenAI-compatible, OpenAI, Grok or Anthropic API provider, because caretaker cannot use an ACP agent's model by itself.
+
+Claude has an automatic mode of its own, `auto`, where Claude decides and asks nobody. You choose one or the other: with caretaker's supervisor on, an agent that would start in `auto` is put in `default`, so that it asks; with it off, it keeps its own mode. A session mode you chose yourself, other than `auto`, is not changed.
+
+The deprecated Claude Code provider cannot be supervised, because it never asks caretaker.
+
+## Where it does not work
+
+The VSCode sidebar, the terminal interface and the editors connected with `caretaker acp` always ask you. Scheduled runs and autonomous tasks have nobody to ask and run *Ask* tools as they did before.

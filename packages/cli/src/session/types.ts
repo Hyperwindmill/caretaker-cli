@@ -9,6 +9,8 @@
 // schema (role + content + optional parts/toolCallId/usage), so the server's
 // `mapRowsToChatMessages` logic can be ported here with minimal adaptation.
 
+import type { SupervisedCall } from '../types.js';
+
 export type AssistantPart =
   | { type: 'text'; text: string }
   | { type: 'thinking'; text: string }
@@ -80,6 +82,9 @@ export interface MessageRecord {
   /** Task cycle closing notice (handoff recap). Feeds the memory sweep for
    *  task sessions; rendered as a notice in the cycle viewer. */
   recap?: true;
+  /** Tool only: what the supervisor approved in the user's place, the call
+   *  itself or those of the sub-agent it ran. */
+  supervised?: SupervisedCall[];
   createdAt: string;
 }
 

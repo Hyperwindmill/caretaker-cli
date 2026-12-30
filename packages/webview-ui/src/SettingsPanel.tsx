@@ -10,6 +10,7 @@ import { PluginsTab } from './PluginsTab.js';
 import { McpTab } from './McpTab.js';
 import { ServicesTab } from './ServicesTab.js';
 import { VoiceTab } from './VoiceTab.js';
+import { SupervisorTab } from './SupervisorTab.js';
 import { MemoryTab } from './MemoryTab.js';
 import { DesktopTab } from './DesktopTab.js';
 import { ApiAccessTab } from './ApiAccessTab.js';
@@ -134,6 +135,15 @@ export function SettingsPanel({
             modelsResult={modelsResult}
             setModelsResult={setModelsResult}
             postMessage={postMessage}
+            showSupervisor={layout === 'sidebar' && !setup}
+          />
+        );
+      case 'supervisor':
+        return (
+          <SupervisorTab
+            config={config}
+            agents={agents}
+            onSave={(updatedConfig) => postMessage({ type: 'saveConfig', config: updatedConfig })}
           />
         );
       case 'plugins':

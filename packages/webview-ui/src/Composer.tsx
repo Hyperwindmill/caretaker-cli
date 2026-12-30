@@ -24,6 +24,8 @@ export interface ComposerProps {
     setMode: (mode: 'dictate' | 'conversation') => void;
     toggle: () => void;
   } | null;
+  /** Who answers the agent's confirmations, or null where only the user can. */
+  supervisor?: { on: boolean; set: (on: boolean) => void } | null;
   value?: string;
   onValueChange?: (val: string) => void;
   /** false hides the attach control and ignores files (drop, paste, picker);
@@ -49,6 +51,7 @@ export function Composer({
   onAbort,
   contextUsage,
   voice = null,
+  supervisor = null,
   value: propValue,
   onValueChange: propOnValueChange,
   allowAttachments = true,
@@ -384,6 +387,18 @@ export function Composer({
                     : ''}
             </span>
           </div>
+        )}
+        {supervisor && (
+          <select
+            className="composer__voice-mode"
+            value={supervisor.on ? 'supervisor' : 'user'}
+            onChange={(e) => supervisor.set(e.target.value === 'supervisor')}
+            aria-label={t('supervisor.selector')}
+            title={t('supervisor.selectorHint')}
+          >
+            <option value="user">{t('supervisor.askMe')}</option>
+            <option value="supervisor">{t('supervisor.name')}</option>
+          </select>
         )}
         <div className="composer__usage">
           {contextUsage && (

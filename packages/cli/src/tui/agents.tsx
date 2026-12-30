@@ -656,6 +656,8 @@ function AgentForm({
       ...(isClaudeCode && pm ? { permissionMode: pm } : {}),
       ...(isClaudeCode && sm ? { strictMcp: true } : {}),
       ...(isAcp && am.trim() ? { acpMode: am.trim() } : {}),
+      // Chosen in the web GUI: this form does not show it.
+      ...(initial?.supervisor ? { supervisor: initial.supervisor } : {}),
       // Preserve plugin-managed origin tags so the next sync recognizes
       // this row instead of orphaning it.
       ...(initial?.pluginId ? { pluginId: initial.pluginId } : {}),
