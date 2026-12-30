@@ -843,6 +843,7 @@
     "addTitle": "Add Provider",
     "type": "Type",
     "typeOpenai": "OpenAI-compatible endpoint",
+    "typeAnthropic": "Anthropic API (Claude)",
     "typeClaude": "Claude Code (local CLI)",
     "typeAcp": "External agent (ACP)",
     "name": "Name",

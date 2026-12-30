@@ -6,7 +6,7 @@ import { Box, Text, useInput } from 'ink';
 import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import { loadAgents, loadConfig, saveAgents, dataDir } from '../store/json.js';
-import { fetchOpenAiStyleModels } from '../harness/models.js';
+import { fetchProviderModels } from '../harness/models.js';
 import { tools as toolRegistry } from '../harness/tools/instance.js';
 import type { Tool } from '../harness/tools/index.js';
 import { listPlugins as listDiscoveredPlugins } from '../plugins/source_manager.js';
@@ -482,7 +482,7 @@ function namespacedToolList(allTools: Tool[]): Tool[] {
 // every transition.
 function stepSequence(
   managed: boolean,
-  flavor: 'openai' | 'claude-code' | 'acp',
+  flavor: NonNullable<ProviderConfig['type']>,
 ): FormStep[] {
   const seq: FormStep[] = [];
   if (!managed) seq.push('name');
@@ -1063,11 +1063,11 @@ function ModelStep({
   const [manualValue, setManualValue] = useState(initialModel ?? '');
 
   useEffect(() => {
-    // External-runner providers (claude-code, acp) never expose an OpenAI-style
+    // External-runner providers (claude-code, acp) never expose a
     // model-listing endpoint — always go straight to manual entry.
     if (isExternalRunner) return;
     let cancelled = false;
-    void fetchOpenAiStyleModels(provider.endpoint, provider.apiKey ?? null).then((res) => {
+    void fetchProviderModels(provider).then((res) => {
       if (cancelled) return;
       if (res.ok && res.ids.length > 0) {
         setState({ mode: 'select', ids: res.ids.sort() });
@@ -1080,7 +1080,7 @@ function ModelStep({
     return () => {
       cancelled = true;
     };
-  }, [isExternalRunner, provider.endpoint, provider.apiKey]);
+  }, [isExternalRunner, provider.type, provider.endpoint, provider.apiKey]);
 
   if (state.mode === 'loading') {
     return <Text dimColor>fetching models from {provider.name}…</Text>;

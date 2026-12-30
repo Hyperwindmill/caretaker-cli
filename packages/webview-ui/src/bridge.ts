@@ -69,7 +69,7 @@ export interface ContextUsage {
   percent: number | null;
 }
 
-import type { AcpAgentPreset, PronunciationEntry, SlashEntry } from 'caretaker-types';
+import type { AcpAgentPreset, PronunciationEntry, ProviderConfig, SlashEntry } from 'caretaker-types';
 
 export type ModelsResult = { ok: true; ids: string[] } | { ok: false; error: string };
 
@@ -261,7 +261,7 @@ export type ViewToHost =
   | { type: 'setPluginChoice'; key: string; value: string }
   | { type: 'saveMcpServer'; server: any }
   | { type: 'deleteMcpServer'; serverId: string }
-  | { type: 'fetchModels'; endpoint: string; apiKey?: string }
+  | { type: 'fetchModels'; providerType?: ProviderConfig['type']; endpoint: string; apiKey?: string }
   | { type: 'fetchAcpRegistry' }
   /** List one configured MCP server's tools for the agent tool picker. */
   | { type: 'fetchMcpServerTools'; serverId: string }
@@ -367,7 +367,12 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       return typeof value.serverId === 'string' ? { type, serverId: value.serverId } : null;
     case 'fetchModels':
       return typeof value.endpoint === 'string'
-        ? { type, endpoint: value.endpoint, apiKey: typeof value.apiKey === 'string' ? value.apiKey : undefined }
+        ? {
+            type,
+            ...(value.providerType === 'anthropic' ? { providerType: 'anthropic' } : {}),
+            endpoint: value.endpoint,
+            apiKey: typeof value.apiKey === 'string' ? value.apiKey : undefined,
+          }
         : null;
     case 'fetchAcpRegistry':
       return { type };

@@ -35,6 +35,10 @@ export type ChatMessage =
         type: 'function';
         function: { name: string; arguments: string };
       }>;
+      /** The turn as the provider sent it, for the wires that must give it back
+       *  unchanged (Anthropic's signed thinking). Set only by the run that
+       *  received it: never saved, so a later run replays plain text and calls. */
+      replay?: unknown[];
     }
   | { role: 'tool'; tool_call_id: string; content: string };
 
@@ -67,6 +71,8 @@ export type SseEvent =
   | { kind: 'tool_call_delta'; index: number; id?: string; name?: string; argumentsDelta?: string }
   | { kind: 'finish'; reason: string }
   | { kind: 'usage'; usage: AssistantUsage }
+  | { kind: 'replay'; content: unknown[] }
+  | { kind: 'error'; message: string }
   | { kind: 'done' };
 
 /** Parse a single SSE line from an OpenAI-compatible chat completions stream. */
@@ -145,6 +151,7 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
 export async function readStream(
   response: Response,
   onEvent: (e: SseEvent) => void,
+  parse: (line: string) => SseEvent[] = parseSseChunk,
 ): Promise<void> {
   if (!response.body) return;
   const reader = response.body.getReader();
@@ -169,11 +176,11 @@ export async function readStream(
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
-        for (const evt of parseSseChunk(line)) dispatch(evt);
+        for (const evt of parse(line)) dispatch(evt);
       }
     }
     if (buf.length > 0) {
-      for (const evt of parseSseChunk(buf)) dispatch(evt);
+      for (const evt of parse(buf)) dispatch(evt);
     }
   } catch (err) {
     streamErrored = true;

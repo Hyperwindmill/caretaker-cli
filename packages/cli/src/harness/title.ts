@@ -5,6 +5,7 @@
 // (no UI surfacing, no retry).
 
 import type { AgentConfig, ProviderConfig } from '../types.js';
+import { apiUrl, wireFor } from './wire.js';
 
 const TITLE_INSTRUCTION =
   'Summarize this conversation in 5–7 words for a chat title. ' +
@@ -27,20 +28,18 @@ export async function generateTitle(input: GenerateTitleInput): Promise<string |
   if (input.provider.type === 'claude-code' || input.provider.type === 'acp') return null; // no HTTP endpoint; keep fallback title
   if (!firstUserPrompt.trim() && !firstAssistantText.trim()) return null;
 
-  const baseUrl = provider.endpoint.replace(/\/+$/, '');
-  const endpoint = `${baseUrl}/v1/chat/completions`;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (provider.apiKey) headers.Authorization = `Bearer ${provider.apiKey}`;
+  const wire = wireFor(provider.type);
+  const endpoint = apiUrl(provider.endpoint, wire.path);
+  const headers = { 'Content-Type': 'application/json', ...wire.headers(provider) };
 
-  const body = {
+  const body = wire.plainBody({
     model: agent.model,
-    stream: false,
     messages: [
       { role: 'user', content: firstUserPrompt },
       { role: 'assistant', content: firstAssistantText },
       { role: 'user', content: TITLE_INSTRUCTION },
     ],
-  };
+  });
 
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 15_000);
@@ -55,10 +54,7 @@ export async function generateTitle(input: GenerateTitleInput): Promise<string |
       signal: ac.signal,
     });
     if (!res.ok) return null;
-    const json = (await res.json().catch(() => null)) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    } | null;
-    const raw = json?.choices?.[0]?.message?.content?.trim();
+    const raw = wire.plainText(await res.json().catch(() => null))?.trim();
     if (!raw) return null;
     return cleanTitle(raw);
   } catch {

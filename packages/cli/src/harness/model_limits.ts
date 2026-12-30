@@ -2,6 +2,7 @@ const MODELS_DEV_URL = 'https://models.dev/api.json';
 const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24h
 
 let registry: Map<string, number> = new Map();
+let claudeOutput: Map<string, number> = new Map();
 let refreshTimer: NodeJS.Timeout | null = null;
 
 type ModelsDevModel = { id?: string; limit?: { context?: number; output?: number } };
@@ -21,15 +22,24 @@ export function parseModelsDevApi(api: ModelsDevApi): Map<string, number> {
   return out;
 }
 
-async function fetchOnce(): Promise<Map<string, number> | null> {
+/** The most tokens each Claude model can write in one answer, as Anthropic
+ *  serves it: resellers in the same file list other limits for the same id. */
+export function parseClaudeOutputLimits(api: ModelsDevApi): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [id, m] of Object.entries(api?.anthropic?.models ?? {})) {
+    if (typeof m?.limit?.output === 'number' && m.limit.output > 0) out.set(id, m.limit.output);
+  }
+  return out;
+}
+
+async function fetchOnce(): Promise<ModelsDevApi | null> {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 10_000);
     const res = await fetch(MODELS_DEV_URL, { signal: ctrl.signal });
     clearTimeout(t);
     if (!res.ok) return null;
-    const json = (await res.json()) as ModelsDevApi;
-    return parseModelsDevApi(json);
+    return (await res.json()) as ModelsDevApi;
   } catch {
     return null;
   }
@@ -38,8 +48,12 @@ async function fetchOnce(): Promise<Map<string, number> | null> {
 /** Populate the registry from models.dev. Idempotent; safe to call multiple times.
  *  On failure, the existing cache (possibly empty) is retained. */
 export async function refreshModelLimits(): Promise<void> {
-  const fresh = await fetchOnce();
-  if (fresh && fresh.size > 0) registry = fresh;
+  const api = await fetchOnce();
+  if (!api) return;
+  const fresh = parseModelsDevApi(api);
+  if (fresh.size > 0) registry = fresh;
+  const output = parseClaudeOutputLimits(api);
+  if (output.size > 0) claudeOutput = output;
 }
 
 /** Boot-time hook: kicks off a background refresh and schedules a periodic one.
@@ -62,6 +76,10 @@ export function resolveContextWindow(model: string): number | null {
     if (typeof fallback === 'number' && fallback > 0) return fallback;
   }
   return null;
+}
+
+export function resolveClaudeOutputLimit(model: string): number | null {
+  return claudeOutput.get(model) ?? null;
 }
 
 /** Test hook — replace the in-memory registry directly. */
