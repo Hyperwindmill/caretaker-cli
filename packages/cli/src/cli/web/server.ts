@@ -412,7 +412,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
 
   // Projects REST endpoints
   // UI preferences (ui-state.json, see store/json.ts). A key absent from the
-  // body is left alone: two screens save here, each its own key.
+  // body is left alone: each part of the UI saves its own key.
   app.get('/api/ui-state', async (c) => c.json(await loadUiState()));
   app.put('/api/ui-state', async (c) => {
     const body = await c.req.json().catch(() => null);
@@ -424,10 +424,15 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (groups !== undefined && !(Array.isArray(groups) && groups.every((g) => typeof g === 'string'))) {
       return c.json({ error: 'collapsedSessionGroups must be an array of strings' }, 400);
     }
+    const thinkingOpen = body?.thinkingOpen;
+    if (thinkingOpen !== undefined && typeof thinkingOpen !== 'boolean') {
+      return c.json({ error: 'thinkingOpen must be a boolean' }, 400);
+    }
     const state = await loadUiState();
     if (id) state.lastProjectId = id;
     else if (id !== undefined) delete state.lastProjectId;
     if (groups) state.collapsedSessionGroups = groups;
+    if (thinkingOpen !== undefined) state.thinkingOpen = thinkingOpen;
     await saveUiState(state);
     return c.json(state);
   });

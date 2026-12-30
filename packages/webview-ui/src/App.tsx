@@ -62,6 +62,7 @@ import { chatReducer, initialChatState, localAttachments, type QueuedMessage, ty
 import { groupSessions } from './session_groups.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
+import { loadThinkingFromBrowser, loadThinkingFromServer } from './thinking_default.js';
 
 interface AppState {
   agents: AgentSummary[];
@@ -373,10 +374,14 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   };
 
   useEffect(() => {
-    if (layout !== 'sidebar') return;
+    if (layout !== 'sidebar') {
+      loadThinkingFromBrowser();
+      return;
+    }
     void fetch('/api/ui-state')
       .then((res) => (res.ok ? res.json() : {}))
-      .then(({ collapsedSessionGroups, pinnedSessions }: { collapsedSessionGroups?: unknown; pinnedSessions?: unknown }) => {
+      .then(({ collapsedSessionGroups, pinnedSessions, thinkingOpen }: Record<string, unknown>) => {
+        loadThinkingFromServer(thinkingOpen);
         if (Array.isArray(collapsedSessionGroups)) setCollapsedGroups(collapsedSessionGroups);
         if (Array.isArray(pinnedSessions)) setPinnedSessions(pinnedSessions);
       })

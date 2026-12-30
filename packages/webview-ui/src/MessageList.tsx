@@ -7,6 +7,7 @@ import { groupCompactItems } from './compactGroups.js';
 import { daySeparators, fullDateTime, shortTime } from './message_time.js';
 import { prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
 import { DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, WarningIcon, SettingsIcon } from './icons.js';
+import { rememberThinking, thinkingOpenByDefault } from './thinking_default.js';
 import logo from './caretaker_cli.png';
 import { dateLocale } from './i18n/index.js';
 import { useTranslation } from 'react-i18next';
@@ -166,6 +167,39 @@ const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { 
     </details>
   );
 });
+
+// Controlled from the summary's click, not from `onToggle`, which also fires when
+// a block is drawn open: only the user's own toggle may change the default.
+function ThinkingBlock({ item }: { item: Extract<ChatItem, { kind: 'thinking' }> }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(thinkingOpenByDefault);
+  return (
+    <details className="thinking" open={open}>
+      <summary
+        className="thinking__header"
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen(!open);
+          rememberThinking(!open);
+        }}
+      >
+        <span className="thinking__icon"><ThinkingIcon size={14} /></span>
+        <span className="thinking__title">{t('chat.thinkingTitle')}</span>
+        <span className="thinking__chevron"></span>
+      </summary>
+      {open && (
+        <div className="thinking__content">
+          {/* cache=false: thinking items stream via append-thinking (one
+              growing-prefix key per SSE delta), so caching them would evict
+              the settled conversation — same failure mode as streaming
+              assistant bubbles. A settled thinking item is not re-parsed
+              anyway because Item is memoized. */}
+          <MarkdownText content={item.text} cache={false} />
+        </div>
+      )}
+    </details>
+  );
+}
 
 // Compact left-aligned "chip" rendering of a tool call for the task log, where
 // results are not persisted so a full-width block per call is pure noise. The
@@ -403,23 +437,7 @@ const Item = memo(function Item({
         </div>
       );
     case 'thinking':
-      return (
-        <details className="thinking" open>
-          <summary className="thinking__header">
-            <span className="thinking__icon"><ThinkingIcon size={14} /></span>
-            <span className="thinking__title">{t('chat.thinkingTitle')}</span>
-            <span className="thinking__chevron"></span>
-          </summary>
-          <div className="thinking__content">
-            {/* cache=false: thinking items stream via append-thinking (one
-                growing-prefix key per SSE delta), so caching them would evict
-                the settled conversation — same failure mode as streaming
-                assistant bubbles. A settled thinking item is never re-parsed
-                anyway because Item is memoized. */}
-            <MarkdownText content={item.text} cache={false} />
-          </div>
-        </details>
-      );
+      return <ThinkingBlock item={item} />;
     case 'tool':
       return compact ? <ToolBubble item={item} /> : <ToolBlock item={item} />;
     case 'notice':

@@ -46,6 +46,12 @@ describe('PUT /api/ui-state', () => {
     assert.deepEqual(await (await put({ collapsedSessionGroups: [] })).json(), { collapsedSessionGroups: [] });
   });
 
+  test('saves whether thinking blocks start open, false included', async () => {
+    assert.equal(((await (await put({ thinkingOpen: false })).json()) as any).thinkingOpen, false);
+    assert.equal(((await (await put({ collapsedSessionGroups: [] })).json()) as any).thinkingOpen, false);
+    assert.equal((await put({ thinkingOpen: 'no' })).status, 400);
+  });
+
   test('pins one conversation at a time', async () => {
     const pin = (body: unknown) => app.request('/api/ui-state/pin', { method: 'POST', body: JSON.stringify(body) });
     const pins = async () => ((await (await app.request('/api/ui-state')).json()) as any).pinnedSessions;

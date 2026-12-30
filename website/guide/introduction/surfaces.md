@@ -16,6 +16,10 @@ In the web and desktop app the sidebar groups the selected agent's conversations
 
 To keep a conversation at hand, point at it and click the pin: it moves to a **Pinned** group at the top, whatever its date, until you unpin it.
 
+## Thinking blocks
+
+Some models show long reasoning. Click a thinking block's title to close or open it: the blocks that appear from then on start the way you left that one, in every conversation and after a restart. The blocks already on screen do not move.
+
 ## Writing while the agent works
 
 In every chat you can send more messages without waiting for the agent to finish. They wait in a queue above the message box, and each one can be removed with its × until it is sent (in the TUI, ↑ on an empty line takes the last one back into the box).
