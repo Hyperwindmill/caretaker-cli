@@ -1,5 +1,17 @@
 # caretaker-cli
 
+## 0.52.0
+
+### Minor Changes
+
+- 3992dcf: Conversations are now a centred column of at most 720 pixels, in chats, task threads and run logs. The background keeps the full width, so on a wide window a plugin's companion stands beside the messages instead of behind them.
+- 00faa28: You can keep writing while the agent works. Messages wait in a queue above the message box, where each can be removed until it is sent, and go out together at the agent's next step (as soon as the turn ends with Claude Code `-p` and with ACP agents that do not accept messages mid-turn). Stop puts the ones not sent back in the message box. In the web and desktop apps, the VSCode sidebar and the TUI.
+
+### Patch Changes
+
+- bce1f9a: Long unbroken text in a thinking block, such as an agent's list of tools, now wraps instead of adding a horizontal scrollbar to the whole chat.
+- @hyperwindmill/caretaker-protocol@0.52.0
+
 ## 0.51.0
 
 ### Minor Changes
