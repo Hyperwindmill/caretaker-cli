@@ -125,6 +125,7 @@ export default function Providers({ onBack }: { onBack: () => void }) {
         ) : (
           <>
             {selected.type === 'anthropic' && <Text>type: Anthropic API</Text>}
+            {selected.type === 'openai-responses' && <Text>type: Responses API</Text>}
             <Text>endpoint: {selected.endpoint}</Text>
             <Text>apiKey: {selected.apiKey ? '(set)' : '(none)'}</Text>
           </>
@@ -193,10 +194,14 @@ export default function Providers({ onBack }: { onBack: () => void }) {
 type FormStep = 'type' | 'name' | 'preset' | 'endpoint' | 'apiKey' | 'command' | 'args';
 type ProviderType = NonNullable<ProviderConfig['type']>;
 
-const ANTHROPIC_URL = 'https://api.anthropic.com';
+const DEFAULT_URLS: Partial<Record<ProviderType, string>> = {
+  'openai-responses': 'https://api.openai.com',
+  anthropic: 'https://api.anthropic.com',
+};
 
 const TYPE_ITEMS: Array<{ label: string; value: ProviderType }> = [
   { label: 'OpenAI-compatible endpoint', value: 'openai' },
+  { label: 'OpenAI and Grok (Responses API)', value: 'openai-responses' },
   { label: 'Anthropic API (Claude)', value: 'anthropic' },
   { label: 'Claude Code (local CLI)', value: 'claude-code' },
   { label: 'External agent (ACP)', value: 'acp' },
@@ -309,7 +314,7 @@ function ProviderForm({
     }
     const p: ProviderConfig = {
       name: name.trim(),
-      ...(type === 'anthropic' ? { type } : {}),
+      ...(type === 'anthropic' || type === 'openai-responses' ? { type } : {}),
       endpoint: endpoint.trim(),
     };
     if (apiKey.trim()) p.apiKey = apiKey.trim();
@@ -375,7 +380,7 @@ function ProviderForm({
             initialIndex={TYPE_ITEMS.findIndex((i) => i.value === type)}
             onSelect={(item) => {
               setType(item.value);
-              if (item.value === 'anthropic') setEndpoint(ANTHROPIC_URL);
+              setEndpoint(DEFAULT_URLS[item.value] ?? '');
               setError(null);
               setStep('name');
             }}

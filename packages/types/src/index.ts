@@ -1,9 +1,10 @@
 export type ProviderConfig = {
   name: string;
-  /** Absent = 'openai' (OpenAI-compatible HTTP endpoint). 'anthropic' = an
-   *  endpoint speaking the Anthropic Messages API, driven by the same loop.
+  /** Absent = 'openai' (OpenAI-compatible HTTP endpoint). 'openai-responses'
+   *  and 'anthropic' = an endpoint speaking the OpenAI Responses API or the
+   *  Anthropic Messages API, driven by the same loop.
    *  'claude-code' and 'acp' are external runners with a loop of their own. */
-  type?: 'openai' | 'anthropic' | 'claude-code' | 'acp';
+  type?: 'openai' | 'openai-responses' | 'anthropic' | 'claude-code' | 'acp';
   /** Base URL, with or without the final `/v1`. Unused when type === 'claude-code' | 'acp'. */
   endpoint: string;
   apiKey?: string;

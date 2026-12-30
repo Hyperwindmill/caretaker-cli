@@ -5,6 +5,7 @@
 
 import type { ProviderConfig } from '../types.js';
 import { anthropicWire } from './anthropic.js';
+import { responsesWire } from './responses.js';
 import {
   buildRequestBody,
   parseSseChunk,
@@ -20,6 +21,9 @@ export interface WireRequest {
   /** The leading part of the system prompt that does not change from one user
    *  turn to the next, for the formats that mark what to cache. */
   stableSystem?: string;
+  /** The same for every request of a conversation, for the formats that use it
+   *  to find the cache again. */
+  conversationId?: string;
 }
 
 type Endpoint = Pick<ProviderConfig, 'endpoint' | 'apiKey'>;
@@ -32,8 +36,8 @@ export interface Wire {
   headers(provider: Endpoint): Record<string, string>;
   /** Body of a streamed request. */
   body(req: WireRequest, provider: Endpoint): unknown;
-  /** The body to send once more after a refusal the format knows how to get
-   *  around, or null. */
+  /** The body to send again after a refusal the format knows how to get around,
+   *  or null. Asked after each refusal, so it must end up answering null. */
   retryBody?(status: number, error: string, req: WireRequest, provider: Endpoint): unknown;
   /** A parser for one response: it is called with each line of the stream. */
   parser(req: Pick<WireRequest, 'tools'>): (line: string) => SseEvent[];
@@ -57,7 +61,8 @@ const openAiWire: Wire = {
 };
 
 export function wireFor(type: ProviderConfig['type']): Wire {
-  return type === 'anthropic' ? anthropicWire : openAiWire;
+  if (type === 'anthropic') return anthropicWire;
+  return type === 'openai-responses' ? responsesWire : openAiWire;
 }
 
 /** `endpoint` is a base URL, with or without its final `/v1`. */

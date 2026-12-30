@@ -843,6 +843,8 @@
     "addTitle": "Nuovo provider",
     "type": "Tipo",
     "typeOpenai": "Endpoint compatibile con OpenAI",
+    "typeResponses": "OpenAI e Grok (Responses API)",
+    "responsesHint": "Per Grok: https://api.grok.com. Non ancora provato con una vera chiave Grok.",
     "typeAnthropic": "API Anthropic (Claude)",
     "typeClaude": "Claude Code (CLI locale)",
     "typeAcp": "Agente esterno (ACP)",

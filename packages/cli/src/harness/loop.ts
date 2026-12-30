@@ -210,6 +210,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
   effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${runtimeBlock}`.trim();
   // What follows can change at every user turn.
   const stableSystem = effectiveSystemPrompt;
+  const conversationId = opts.sessionId ?? randomUUID();
 
   // Memory recall (read path): per-turn <memories> block — titles matched
   // host-side against the user prompt, zero model calls. '' when memory is
@@ -326,7 +327,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     if (opts.signal?.aborted)
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
 
-    const request = { messages: chat, tools: openAiTools, model: agent.model, stableSystem };
+    const request = { messages: chat, tools: openAiTools, model: agent.model, stableSystem, conversationId };
     const post = (body: unknown) =>
       fetchImpl(endpoint, {
         method: 'POST',

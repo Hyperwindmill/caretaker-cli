@@ -8,7 +8,11 @@ import { useTranslation } from 'react-i18next';
 
 type ProviderType = NonNullable<ProviderConfig['type']>;
 
-const ANTHROPIC_URL = 'https://api.anthropic.com';
+/** The address that comes with the types that are one company's API. */
+const DEFAULT_URLS: Partial<Record<ProviderType, string>> = {
+  'openai-responses': 'https://api.openai.com',
+  anthropic: 'https://api.anthropic.com',
+};
 
 interface ProvidersTabProps {
   config: CaretakerConfig;
@@ -90,8 +94,8 @@ export function ProvidersTab({
 
   const changeType = (next: ProviderType) => {
     setType(next);
-    if (next === 'anthropic' && !endpoint.trim()) setEndpoint(ANTHROPIC_URL);
-    else if (next !== 'anthropic' && endpoint === ANTHROPIC_URL) setEndpoint('');
+    // One typed by the user stays.
+    if (!endpoint.trim() || endpoint === DEFAULT_URLS[type]) setEndpoint(DEFAULT_URLS[next] ?? '');
   };
 
   const startEdit = (provider: ProviderConfig) => {
@@ -207,7 +211,7 @@ export function ProvidersTab({
     } else {
       newProv = {
         name: trimmedName,
-        ...(type === 'anthropic' ? { type } : {}),
+        ...(type === 'anthropic' || type === 'openai-responses' ? { type } : {}),
         endpoint: trimmedEndpoint,
         ...(trimmedApiKey ? { apiKey: trimmedApiKey } : {}),
       };
@@ -282,6 +286,7 @@ export function ProvidersTab({
               disabled={editingProvider !== null} // Changing an existing provider's type could break agents that reference it
             >
               <option value="openai">{t('providers.typeOpenai')}</option>
+              <option value="openai-responses">{t('providers.typeResponses')}</option>
               <option value="anthropic">{t('providers.typeAnthropic')}</option>
               <option value="claude-code">{t('providers.typeClaude')}</option>
               <option value="acp">{t('providers.typeAcp')}</option>
@@ -384,10 +389,15 @@ export function ProvidersTab({
                 <input
                   id="provider-endpoint"
                   type="text"
-                  placeholder={type === 'anthropic' ? ANTHROPIC_URL : t('providers.endpointPlaceholder')}
+                  placeholder={DEFAULT_URLS[type] ?? t('providers.endpointPlaceholder')}
                   value={endpoint}
                   onChange={(e) => setEndpoint(e.target.value)}
                 />
+                {type === 'openai-responses' && (
+                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+                    {t('providers.responsesHint')}
+                  </p>
+                )}
               </div>
               <div className="form-group">
                 <label htmlFor="provider-key">{t('providers.apiKey')}</label>
@@ -429,7 +439,9 @@ export function ProvidersTab({
                         ? `${t('providers.typeClaude')}${prov.command ? ` — ${prov.command}` : ''}`
                         : prov.type === 'anthropic'
                           ? `${t('providers.typeAnthropic')} — ${prov.endpoint}`
-                          : prov.endpoint}
+                          : prov.type === 'openai-responses'
+                            ? `${t('providers.typeResponses')} — ${prov.endpoint}`
+                            : prov.endpoint}
                   </div>
                   {prov.apiKey && <div className="settings-card__badge">{t('providers.keySet')}</div>}
                 </div>
