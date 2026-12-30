@@ -263,9 +263,9 @@ export default function ChatScreen({
       {
         onChunk: (s) => setLiveText((prev) => prev + s),
         onThinking: (s) => setLiveThinking((prev) => prev + s),
-        confirmTool: (id, name, args) =>
+        confirmTool: (id, name, args, subAgents) =>
           new Promise<ConfirmDecision>((resolve) => {
-            if (!confirmGateRef.current.needsAsk(name)) {
+            if (!confirmGateRef.current.needsAsk(name, subAgents)) {
               resolve('once');
               return;
             }

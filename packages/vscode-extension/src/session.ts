@@ -187,8 +187,8 @@ export class ChatSessionController {
         onThinking: cb.onThinking,
         onToolCall: cb.onToolCall,
         onToolResult: cb.onToolResult,
-        confirmTool: async (id, name, args) => {
-          if (!this.confirmGate.needsAsk(name)) return 'once';
+        confirmTool: async (id, name, args, subAgents) => {
+          if (!this.confirmGate.needsAsk(name, subAgents)) return 'once';
           const decision = await cb.askConfirm(id, name, args);
           this.confirmGate.remember(name, decision);
           return decision;

@@ -257,6 +257,38 @@ describe('dispatchAgent', () => {
     assert.match(system, new RegExp(`working_dir: ${switchedDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   });
 
+  it("hands the gate the sub-agents' own confirm rules, nested ones included", async () => {
+    await seedConfig();
+    const seen: unknown[] = [];
+    const target = agent({ provider: 'anthropic', model: 'child', allowedTools: ['invoke_agent'], confirmTools: ['write'] });
+    const nested = agent({ name: 'nested', provider: 'anthropic', model: 'nested', allowedTools: ['bash'], confirmTools: ['bash'] });
+    await store.saveAgents([nested]);
+    __setFetch(async (_url, init) => {
+      const body = JSON.parse(String((init as RequestInit).body));
+      if (body.messages.at(-1).role === 'tool') return sseResponse(SINGLE_TURN('ok'));
+      const [name, args] =
+        body.model === 'child' ? ['invoke_agent', { name: 'nested', task: 'go' }] : ['bash', { command: 'true' }];
+      const call = { index: 0, id: name, function: { name, arguments: JSON.stringify(args) } };
+      return sseResponse([
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] }, finish_reason: null }] })}\n\n`,
+        'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    });
+    const context: ToolContext = {
+      ...ctx(agent({ provider: 'anthropic', model: 'm' })),
+      confirmTool: async (_id, name, _args, subAgents) => {
+        seen.push([name, subAgents?.map((r) => r.confirmTools)]);
+        return name === 'invoke_agent' ? 'once' : 'reject';
+      },
+    };
+    await dispatchAgent({ invoked: target, task: 'go', ctx: context });
+    assert.deepEqual(seen, [
+      ['invoke_agent', [['write']]],
+      ['bash', [['bash'], ['write']]],
+    ]);
+  });
+
   it('propagates abort signal to the child run', async () => {
     await seedConfig();
     __setFetch(async (_url, init) => {

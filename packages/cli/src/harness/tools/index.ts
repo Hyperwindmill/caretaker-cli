@@ -9,6 +9,7 @@ export type {
   OpenAiFunctionTool,
   ConfirmDecision,
   ConfirmGate,
+  ConfirmRules,
 } from './types.js';
 export { toOpenAiTool } from './types.js';
 export { ToolRegistry } from './registry.js';

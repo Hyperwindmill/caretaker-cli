@@ -45,3 +45,22 @@ test("native: 'always' under a wildcard stops asking for that tool only", () => 
   assert.equal(gate.needsAsk('mcp__task__task_create'), false);
   assert.equal(gate.needsAsk('mcp__task__task_delete'), true);
 });
+
+test("sub-agent: its own confirmTools ask, even when the chat's agent does not list them", () => {
+  const gate = new ConfirmGateState('openai', ['write']);
+  const child = [{ providerType: 'openai', confirmTools: ['bash'] }];
+  assert.equal(gate.needsAsk('bash'), false);
+  assert.equal(gate.needsAsk('bash', child), true);
+  assert.equal(gate.needsAsk('write', child), true); // the chat's agent still counts
+  assert.equal(gate.needsAsk('read_file', child), false);
+  gate.remember('bash', 'always');
+  assert.equal(gate.needsAsk('bash', child), false);
+});
+
+test('sub-agent: an acp one asks for every request, until always', () => {
+  const gate = new ConfirmGateState('openai', []);
+  const child = [{ providerType: 'acp', confirmTools: [] }];
+  assert.equal(gate.needsAsk('Edit', child), true);
+  gate.remember('Edit', 'always');
+  assert.equal(gate.needsAsk('Edit', child), false);
+});

@@ -11,8 +11,11 @@
 // the agent's OWN permission model already decided this call was worth asking
 // about — so every request surfaces a card, and "always" is remembered
 // per tool name in-memory.
+//
+// A sub-agent's call reaches the gate of the chat's agent with the sub-agent's
+// own rules: it asks when either says so, and one "always" covers both.
 
-import type { ConfirmDecision } from './tools/index.js';
+import type { ConfirmDecision, ConfirmRules } from './tools/index.js';
 
 export class ConfirmGateState {
   private readonly isAcp: boolean;
@@ -33,9 +36,16 @@ export class ConfirmGateState {
       .map((n) => n.slice(0, -1));
   }
 
-  needsAsk(name: string): boolean {
-    if (this.isAcp) return !this.acpAllowed.has(name);
-    if (this.granted.has(name)) return false;
+  needsAsk(name: string, subAgents: ConfirmRules[] = []): boolean {
+    if (this.granted.has(name) || this.acpAllowed.has(name)) return false;
+    return (
+      this.asks(name) ||
+      subAgents.some((r) => new ConfirmGateState(r.providerType, r.confirmTools).asks(name))
+    );
+  }
+
+  private asks(name: string): boolean {
+    if (this.isAcp) return true;
     return this.confirmSet.has(name) || this.confirmPrefixes.some((p) => name.startsWith(p));
   }
 

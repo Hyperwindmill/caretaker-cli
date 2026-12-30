@@ -229,9 +229,9 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
           send({ sessionUpdate, status: 'in_progress', ...fields });
         },
         onToolResult: (id, content) => send(toolResultUpdate(id, content, shown.get(id) === true)),
-        confirmTool: async (id, name, args): Promise<ConfirmDecision> => {
+        confirmTool: async (id, name, args, subAgents): Promise<ConfirmDecision> => {
           if (signal.aborted) return 'reject';
-          if (!gate.needsAsk(name)) return 'once';
+          if (!gate.needsAsk(name, subAgents)) return 'once';
           const request: RequestPermissionRequest = {
             sessionId: s.id,
             toolCall: {
