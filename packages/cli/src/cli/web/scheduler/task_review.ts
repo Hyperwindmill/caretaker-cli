@@ -1,10 +1,11 @@
 import * as harness from '../../../harness/index.js';
-import type { RunOptions } from '../../../harness/index.js';
+import type { RunCallbacks, RunOptions } from '../../../harness/index.js';
 import type { AgentConfig, ProviderConfig } from '../../../types.js';
 import type { Tool } from '../../../harness/tools/types.js';
 import { CLAUDE_CODE_DEFAULT_RUN_SECONDS } from './task_roles.js';
 import { dockerDevAllowlist } from '../../../lib/docker.js';
 import { getTaskBridgeUrl, issueBridgeToken, revokeBridgeToken } from '../mcp_bridge.js';
+import { runBudget, type TaskSupervisor } from './task_supervisor.js';
 import { resolveCycleOutcome, type CycleRecorder } from './task_cycle.js';
 
 // The round rules and the verdict line are the task phase rules of
@@ -85,6 +86,8 @@ export async function runDoneReview(opts: {
   dockerContainer?: string;
   /** Whether git is available inside the container; drives a prompt hint. */
   dockerHasGit?: boolean;
+  /** Judges the calls that need a confirmation; without one they all run. */
+  supervisor?: TaskSupervisor | null;
   /** Opens the review's chat session once the prompt is final. The caller
    *  closes the returned recorder; a throwing review closes it here. */
   openCycle?: (prompt: string) => Promise<CycleRecorder>;
@@ -126,7 +129,7 @@ export async function runDoneReview(opts: {
         };
       }
     }
-    acp = { mode: 'unattended', docker: exec, extraMcpServers };
+    acp = { mode: 'unattended', docker: exec, extraMcpServers, supervised: !!opts.supervisor };
   }
 
   // Wall-clock backstop for the review pass, enforced for every provider (the
@@ -134,7 +137,7 @@ export async function runDoneReview(opts: {
   // signal (a Pause landing mid-review) so either can abort the run.
   const budgetMs = (opts.maxRunSeconds ?? CLAUDE_CODE_DEFAULT_RUN_SECONDS) * 1000;
   const budgetController = new AbortController();
-  const runTimer = setTimeout(() => budgetController.abort(), budgetMs);
+  const budget = runBudget(budgetMs, () => budgetController.abort());
   const signal: AbortSignal = opts.signal
     ? AbortSignal.any([opts.signal, budgetController.signal])
     : budgetController.signal;
@@ -145,7 +148,9 @@ export async function runDoneReview(opts: {
       prompt += ` Note: \`git\` is NOT available in this container — inspect the changes by reading the files directly instead of running git commands.`;
     }
   }
+  if (opts.supervisor) prompt += opts.supervisor.promptNote;
   const cycle = opts.openCycle ? await opts.openCycle(prompt) : undefined;
+  const callbacks: RunCallbacks = { ...cycle?.callbacks, confirmTool: async () => 'once' }; // unattended
   try {
     const result = await (opts.run ?? harness.run)(
       {
@@ -160,21 +165,24 @@ export async function runDoneReview(opts: {
         dockerContainer: opts.dockerContainer,
         ...(claudeCode ? { claudeCode } : {}),
         ...(acp ? { acp } : {}),
+        ...(opts.supervisor
+          ? { takeQueued: opts.supervisor.takeQueued, subAgents: { acp: { mode: 'unattended' as const, supervised: true } } }
+          : {}),
       },
-      {
-        ...cycle?.callbacks,
-        confirmTool: async () => 'once', // unattended
-      },
+      opts.supervisor?.watch(callbacks, { signal, budget, stop: () => budgetController.abort() }) ?? callbacks,
     );
     // An aborted run may still return its partial text (the loop stops between
     // turns, external runners just end). That is a review that did not finish,
     // not a CHANGES_REQUESTED verdict: throw, so the caller blocks the task (or
     // honours the Pause) without using up a round.
     if (signal.aborted) {
+      const refused = opts.supervisor?.stoppedAfter();
       throw new Error(
-        budgetController.signal.aborted
-          ? `the review ran out of its ${budgetMs / 1000}s time budget before giving a verdict`
-          : 'the review was aborted before giving a verdict',
+        refused
+          ? `the supervisor refused ${refused} calls of the reviewer`
+          : budgetController.signal.aborted
+            ? `the review ran out of its ${budgetMs / 1000}s time budget before giving a verdict`
+            : 'the review was aborted before giving a verdict',
       );
     }
     return { verdict: parseReviewVerdict(result.text), text: result.text, cycle };
@@ -184,7 +192,7 @@ export async function runDoneReview(opts: {
     });
     throw err;
   } finally {
-    clearTimeout(runTimer);
+    budget.clear();
     if (reviewBridgeToken) revokeBridgeToken(reviewBridgeToken);
   }
 }

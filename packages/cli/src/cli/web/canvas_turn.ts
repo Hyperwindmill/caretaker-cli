@@ -5,7 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { CANVAS_POLICY, CANVAS_PREFIX, canvasTools } from '../../canvas/tools.js';
-import type { ConfirmGate, ConfirmGateState, Tool } from '../../harness/index.js';
+import type { ConfirmDecision, ConfirmGateState, Tool } from '../../harness/index.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
 import { canvasToolsToken, getTaskBridgeUrl } from './mcp_bridge.js';
 import { isExternalRunner, type ExternalServers } from './plugin_turn.js';
@@ -33,7 +33,7 @@ export function canvasTurnExtras(
   provider: ProviderConfig['type'],
   sessionId: string,
   gate: ConfirmGateState,
-  askConfirm: ConfirmGate,
+  askConfirm: (id: string, name: string, args: unknown) => Promise<ConfirmDecision>,
 ): CanvasTurnExtras {
   const tools = allowedCanvasTools(agent, sessionId);
   if (!isExternalRunner(provider)) return { tools, servers: {}, approved: [] };

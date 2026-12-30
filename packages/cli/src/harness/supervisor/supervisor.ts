@@ -20,6 +20,8 @@ export type PastCall = {
   subAgent?: true;
   /** The user said no to it. */
   refused?: true;
+  /** The supervisor did not let it run, in a task. */
+  notRun?: true;
 };
 export type Entry = { user: string } | PastCall;
 
@@ -87,7 +89,7 @@ const ends = (s: string, max: number) =>
 
 function line(e: Entry, i: number, max: number): string {
   if ('user' in e) return `#${i} USER ${data(ends(e.user, Math.max(max, MAX_USER_CHARS)))}`;
-  const notes = `${e.subAgent ? ' (by a sub-agent)' : ''}${e.refused ? ' (REFUSED BY THE USER)' : ''}`;
+  const notes = `${e.subAgent ? ' (by a sub-agent)' : ''}${e.refused ? ' (REFUSED BY THE USER)' : ''}${e.notRun ? ' (NOT RUN: refused by the supervisor)' : ''}`;
   return `#${i} CALL${notes} ${data(e.name)} ${clip(data(e.args), max)}`;
 }
 

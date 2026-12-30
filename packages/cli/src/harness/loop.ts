@@ -535,7 +535,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
         if (cb.confirmTool) {
           try {
             const decision = await cb.confirmTool(tc.id, tc.function.name, parsedArgs);
-            gateOutcome = decision === 'reject' ? 'reject' : 'proceed';
+            gateOutcome = typeof decision === 'object' ? `Error: ${decision.refused}` : decision === 'reject' ? 'reject' : 'proceed';
           } catch (err) {
             // Treat a thrown gate as a rejection so a buggy UI can never
             // silently auto-approve. The tool message records why.

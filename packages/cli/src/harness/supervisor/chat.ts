@@ -1,6 +1,7 @@
-// The supervisor of an interactive chat: who judges, what they are shown, and
-// what happens with the answer. The surface keeps its confirm gate and its
-// cards; it asks here first, and shows the card when the answer is not "allow".
+// The supervisor at work: who judges, what they are shown, and what happens
+// with the answer. A chat keeps its confirm gate and its cards; it asks here
+// first, and shows the card when the answer is not "allow". A task's cycle
+// (`task_supervisor.ts`) refuses instead.
 
 import type { AgentConfig, CaretakerConfig, ProviderConfig, SupervisedCall } from '../../types.js';
 import type { MessageRecord } from '../../session/index.js';
@@ -20,12 +21,19 @@ const isExternal = (p: ProviderConfig | undefined): boolean => p?.type === 'clau
 export const canBeSupervised = (provider: ProviderConfig | undefined): boolean =>
   !!provider && provider.type !== 'claude-code';
 
+/** Chats and autonomous tasks are turned on apart. */
+export type Where = 'chat' | 'tasks';
+
 /** The agent's own choice, else the general one, else off. */
 export const supervisorOn = (
   config: CaretakerConfig,
   agent: AgentConfig,
   provider: ProviderConfig | undefined,
-): boolean => canBeSupervised(provider) && (agent.supervisor?.enabled ?? config.supervisor?.enabled ?? false);
+  where: Where = 'chat',
+): boolean => {
+  const key = where === 'tasks' ? 'tasks' : 'enabled';
+  return canBeSupervised(provider) && (agent.supervisor?.[key] ?? config.supervisor?.[key] ?? false);
+};
 
 /** Who judges: the chosen agent, or the supervised agent's own model with none
  *  of its instructions. Null when it is gone, or on `claude -p`. */
@@ -46,11 +54,11 @@ export type SupervisorStatus = Readiness | { state: 'failed'; failed: 'unavailab
 
 /** How ready the agent's supervisor is, as the settings on disk have it; null
  *  when it is off. `wake` also has it start what it needs to answer at once. */
-export async function supervisorStatus(agentId: string, wake = false): Promise<SupervisorStatus | null> {
+export async function supervisorStatus(agentId: string, wake = false, where: Where = 'chat'): Promise<SupervisorStatus | null> {
   const [config, agents] = await Promise.all([loadConfig(), loadAgents()]);
   const agent = agents.find((a) => a.id === agentId);
   const provider = config.providers.find((p) => p.name === agent?.provider);
-  if (!agent || !provider || !supervisorOn(config, agent, provider)) return null;
+  if (!agent || !provider || !supervisorOn(config, agent, provider, where)) return null;
   const judge = supervisorJudge(config, agents, agent, provider);
   if (!judge) return { state: 'failed', failed: 'unavailable' };
   const who = asJudge(judge.agent, judge.provider);
@@ -125,6 +133,7 @@ export class CallLog {
 /** Judge a call, or null when the supervisor is off. The settings are read at
  *  every call, so a change made while the agent works counts at once. */
 export async function review(p: {
+  where?: Where;
   agent: AgentConfig;
   provider: ProviderConfig;
   log: CallLog;
@@ -137,7 +146,7 @@ export async function review(p: {
   try {
     const [config, agents] = await Promise.all([loadConfig(), loadAgents()]);
     const agent = agents.find((a) => a.id === p.agent.id) ?? p.agent;
-    if (!supervisorOn(config, agent, p.provider)) return null;
+    if (!supervisorOn(config, agent, p.provider, p.where)) return null;
     const judge = supervisorJudge(config, agents, agent, p.provider);
     if (!judge) ruling = { decision: 'ask', reason: '', failed: 'unavailable' };
     else if (isExternal(p.provider) && isEmpty(p.call.args)) ruling = { decision: 'ask', reason: '', failed: 'no-args' };

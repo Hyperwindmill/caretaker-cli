@@ -2,7 +2,7 @@
 // tool_call) keep their compact rendering; `cycle` messages become cards that
 // open the cycle's session. Pure TypeScript, shared by the task log and tests.
 
-import { serverText } from './server_text.js';
+import { serverText, type Coded } from './server_text.js';
 import type { ChatItem, CycleItem } from './chat_state.js';
 import i18n from './i18n/index.js';
 
@@ -37,10 +37,16 @@ export function cycleOutcomeLabel(outcome: string): string {
 }
 
 /** A task keeps why it is blocked as text alone. Most reasons are the output of
- *  a program; two are caretaker's own. */
+ *  a program; these are caretaker's own. */
 export function blockedReasonText(reason: string): string {
   const rounds = /\((\d+)\)/.exec(reason)?.[1] ?? '';
-  return serverText(serverText(reason, { code: 'task.reviewFailed' }), { code: 'task.reviewExhausted', params: { rounds } });
+  const count = /refused (\d+) calls/.exec(reason)?.[1] ?? '';
+  const known: Coded[] = [
+    { code: 'task.reviewFailed' },
+    { code: 'task.reviewExhausted', params: { rounds } },
+    { code: 'task.supervisorStopped', params: { count } },
+  ];
+  return known.reduce(serverText, reason);
 }
 
 export function taskMessagesToChatItems(
@@ -99,7 +105,7 @@ export function taskMessagesToChatItems(
       continue;
     }
     // assistant (chat / heartbeat / heartbeat_live / review / yield)
-    let text = msg.content;
+    let text = serverText(msg.content, msg);
     let thinking = '';
     if (msg.content.startsWith('[')) {
       try {

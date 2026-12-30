@@ -6,11 +6,12 @@ import { getDb, Task, Project, TaskMessage, getTaskById, saveTask, addTaskMessag
 import { runningTasks, runningTaskControllers, syncingProjects } from './locks.js';
 import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
 import { runDoneReview, ownerNotes, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
+import { runBudget, taskSupervisor } from './task_supervisor.js';
 import { finalizeTaskWorktree } from './task_teardown.js';
 import { openCycle, filterHandoffMessages, resolveCycleOutcome, type CycleRecorder, type CycleRole } from './task_cycle.js';
 import type { AgentConfig, ProviderConfig, ProjectConfig } from '../../../types.js';
 import type { Tool } from '../../../harness/tools/types.js';
-import type { RunOptions } from '../../../harness/index.js';
+import type { RunCallbacks, RunOptions } from '../../../harness/index.js';
 import { claudeCodeTaskExtras } from '../../../harness/claude_code_runner.js';
 import { acpTaskExtras } from '../../../harness/acp_policy.js';
 import { issueBridgeToken, revokeBridgeToken, getTaskBridgeUrl } from '../mcp_bridge.js';
@@ -399,6 +400,9 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     const historyMessages = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as TaskMessage[];
     historyMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
+    const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(historyMessages), workingDir });
+    if (supervisor) effectivePrompt += supervisor.promptNote;
+
     // Map history to loop-compatible message records
     const historyRecords = filterHandoffMessages(historyMessages)
       .map((m) => ({
@@ -423,7 +427,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     // aborts it. Enforced for every provider — native runs stay additionally
     // turn-bounded by maxTurns.
     const signal: AbortSignal = abortController.signal;
-    const runTimer: NodeJS.Timeout = setTimeout(() => abortController.abort(), maxRunSeconds * 1000);
+    const budget = runBudget(maxRunSeconds * 1000, () => abortController.abort());
     if (isClaudeCode) {
       const bridgeUrl = getTaskBridgeUrl();
       // The token carries the role-resolved agent's id: it is the only identity
@@ -463,6 +467,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
         sdd,
         bridge: bridgeUrl && bridgeToken ? { url: bridgeUrl, token: bridgeToken } : undefined,
         docker: exec,
+        supervised: !!supervisor,
       });
       if (!bridgeUrl) {
         console.warn('[tasks] acp agent without task bridge URL — task tools unavailable this run');
@@ -483,6 +488,8 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
       prompt: effectivePrompt,
     });
 
+    const limits = planning ? plannerSubAgentLimits(sdd) : undefined;
+    const callbacks: RunCallbacks = { ...cycle.callbacks, confirmTool: async () => 'once' }; // Autonomous execution auto-approves tools
     let runFailed = false;
     try {
       await harness.run(
@@ -498,26 +505,36 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
           memoryProjectId: task.projectId,
           claudeCode,
           acp,
-          subAgents: planning ? plannerSubAgentLimits(sdd) : undefined,
+          subAgents: supervisor ? { ...limits, acp: { mode: 'unattended', ...limits?.acp, supervised: true } } : limits,
+          takeQueued: supervisor?.takeQueued,
           dockerContainer,
           signal,
         },
-        {
-          ...cycle.callbacks,
-          confirmTool: async () => 'once', // Autonomous execution auto-approves tools
-        },
+        supervisor?.watch(callbacks, { signal, budget, stop: () => abortController.abort() }) ?? callbacks,
       );
     } catch (runErr) {
       // A Pause or wall-clock abort is an outcome, not a failure.
       if (!signal.aborted) runFailed = true;
-      throw runErr;
+      if (!supervisor?.stoppedAfter()) throw runErr;
     } finally {
       if (bridgeToken) revokeBridgeToken(bridgeToken);
-      clearTimeout(runTimer);
-      const statusAfter = (await getTaskById(task.id))?.status ?? null;
+      budget.clear();
+      const stoppedAfter = supervisor?.stoppedAfter() ?? 0;
+      const after = await getTaskById(task.id);
+      if (after && stoppedAfter && (after.status === 'active' || after.status === 'planning')) {
+        const note = codedNote('task.supervisorStopped', { count: stoppedAfter });
+        after.status = 'blocked';
+        after.blockedReason = note.content;
+        after.updatedAt = new Date().toISOString();
+        await saveTask(after);
+        await addTaskMessage({ taskId: task.id, role: 'assistant', messageType: 'block', ...note });
+      }
+      const aborted = signal.aborted && !stoppedAfter;
       await cycle.close({
-        outcome: resolveCycleOutcome({ role: cycleRole, statusAfter, aborted: signal.aborted, failed: runFailed }),
+        outcome: resolveCycleOutcome({ role: cycleRole, statusAfter: after?.status ?? null, aborted, failed: runFailed }),
       });
+      // After the close, which takes any note of the cycle for the agent's own.
+      await supervisor?.saveRefusals();
     }
 
     // 6. Reload task to evaluate checklist progress
@@ -678,6 +695,7 @@ async function runReviewCycle(opts: {
   let reviewText = '';
   let reviewError: string | null = null;
   let cycle: CycleRecorder | undefined;
+  const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(taskMessages), workingDir });
   try {
     const review = await runDoneReview({
       agent,
@@ -693,6 +711,7 @@ async function runReviewCycle(opts: {
       maxRunSeconds,
       dockerContainer,
       dockerHasGit,
+      supervisor,
       openCycle: (prompt) =>
         openCycle({ task, agent, role: 'reviewer', agentLabel: `${agent.name} · ${agent.model}`, prompt }),
     });
@@ -705,6 +724,7 @@ async function runReviewCycle(opts: {
     reviewError = reviewErr instanceof Error ? reviewErr.message : String(reviewErr);
     console.error(`[task_heartbeat] Task #${task.id} review failed:`, reviewErr);
   }
+  await supervisor?.saveRefusals();
 
   // The review cycle's session closes once its verdict is written (the recap
   // is the review text), or at once when a Pause lands mid-review.

@@ -531,6 +531,20 @@ export function AgentsTab({
                 {isAcp && <small>{t('supervisor.acpHint')}</small>}
               </div>
               <div className="form-group">
+                <label htmlFor="agent-supervisor-tasks">{t('supervisor.agentTasks')}</label>
+                <select
+                  id="agent-supervisor-tasks"
+                  value={supervisor.tasks}
+                  onChange={(e) => setSupervisor({ ...supervisor, tasks: e.target.value as OwnChoice['tasks'] })}
+                >
+                  <option value="general">
+                    {t('supervisor.general', { value: t(config.supervisor?.tasks ? 'supervisor.name' : 'supervisor.allRun') })}
+                  </option>
+                  <option value="off">{t('supervisor.allRun')}</option>
+                  <option value="on">{t('supervisor.name')}</option>
+                </select>
+              </div>
+              <div className="form-group">
                 <label htmlFor="agent-supervisor-who">{t('supervisor.who')}</label>
                 <select
                   id="agent-supervisor-who"
