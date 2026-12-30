@@ -140,6 +140,8 @@ export interface UiState {
   lastProjectId?: string;
   /** Date groups closed in the chat sidebar (ids of webview-ui's session_groups.ts). */
   collapsedSessionGroups?: string[];
+  /** Whether thinking blocks start open: the user's last toggle. Unset = open. */
+  thinkingOpen?: boolean;
   /** Conversations pinned in the chat sidebar, as `<agentId>/<sessionId>`. */
   pinnedSessions?: string[];
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
