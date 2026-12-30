@@ -1,5 +1,14 @@
 # caretaker-types
 
+## 0.59.0
+
+### Minor Changes
+
+- f347b22: New provider type, **Anthropic API (Claude)**: Claude models with your own API key, and other servers that speak the Anthropic Messages API, with caretaker's own tools, prompt caching and thinking. The endpoint of a provider can now end in `/v1`, as the form's own example did: it used to give a wrong address.
+- 7bda076: New provider types, **OpenAI** and **Grok (xAI)**, through the Responses API: OpenAI's newest models accept tools only there. They come with reasoning summaries, prompt caching and images, and nothing is stored on the provider's side. Other OpenAI-compatible endpoints stay as they are. Grok has not been tried with a real key yet.
+- 4df0553: Supervisor mode in the web and desktop chat: a second model answers the "Ask" confirmations in your place. What is clearly part of the requested work runs, with a mark on the call; anything else asks you as before, with the supervisor's reason on the card. Off by default: turn it on next to the message box, choose who supervises (an ACP agent such as Claude can too) and write your own rules in Settings → Supervisor.
+- bfa0690: The supervisor can work in scheduled services too (heartbeat, Telegram, email triage), with a switch of its own, off by default. What it does not approve does not run. Only the instructions of the service count as the owner's permission, never the text of an email; on Telegram, only what an allowed person wrote and did not forward. There the refused calls are listed in the chat, and the owner can allow one by answering. Without it, services run as before.
+
 ## 0.58.0
 
 No changes in this release.

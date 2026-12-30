@@ -1,5 +1,35 @@
 # caretaker-vscode
 
+## 0.59.0
+
+### Minor Changes
+
+- f347b22: New provider type, **Anthropic API (Claude)**: Claude models with your own API key, and other servers that speak the Anthropic Messages API, with caretaker's own tools, prompt caching and thinking. The endpoint of a provider can now end in `/v1`, as the form's own example did: it used to give a wrong address.
+- 5209807: New provider type, **Gemini (Google)**, through Google's OpenAI-compatible endpoint: caretaker gives back the signatures Gemini 3 asks for with its tool calls, and tells its parallel calls apart. It has not been tried with a real key yet.
+- 7bda076: New provider types, **OpenAI** and **Grok (xAI)**, through the Responses API: OpenAI's newest models accept tools only there. They come with reasoning summaries, prompt caching and images, and nothing is stored on the provider's side. Other OpenAI-compatible endpoints stay as they are. Grok has not been tried with a real key yet.
+- 2de4350: New provider type, **OpenRouter**, with its address filled in. Models get their reasoning back after each tool call, Claude models use prompt caching, and a failure in the middle of an answer is reported instead of passing for an empty one. It has not been tried with a real key yet.
+- 883c8e4: A tool call is shown while the model is still writing it, with its size and its last lines, in the web app, the desktop app and VSCode. A very long command used to leave the chat looking frozen until it was complete. Stop, pressed while the model writes, no longer ends in an error message. The card for a request too long for the supervisor says how long it is.
+
+### Patch Changes
+
+- f6c49a5: Tool confirmations: a tool set to "Ask" on a sub-agent now asks even when the main agent does not have it on "Ask" (before, it ran without a word), and so does every permission request of an ACP sub-agent. The confirmation card shows the whole arguments of the call instead of their first 400 characters.
+- Updated dependencies [f347b22]
+- Updated dependencies [64e83ec]
+- Updated dependencies [1421166]
+- Updated dependencies [5209807]
+- Updated dependencies [7bda076]
+- Updated dependencies [2de4350]
+- Updated dependencies [f6c49a5]
+- Updated dependencies [8730259]
+- Updated dependencies [4df0553]
+- Updated dependencies [bfa0690]
+- Updated dependencies [9447275]
+- Updated dependencies [c890dbf]
+- Updated dependencies [b79a63d]
+- Updated dependencies [883c8e4]
+  - @hyperwindmill/caretaker-cli@0.59.0
+  - webview-ui@0.59.0
+
 ## 0.58.0
 
 ### Patch Changes

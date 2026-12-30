@@ -1,5 +1,23 @@
 # webview-ui
 
+## 0.59.0
+
+### Minor Changes
+
+- f347b22: New provider type, **Anthropic API (Claude)**: Claude models with your own API key, and other servers that speak the Anthropic Messages API, with caretaker's own tools, prompt caching and thinking. The endpoint of a provider can now end in `/v1`, as the form's own example did: it used to give a wrong address.
+- 5209807: New provider type, **Gemini (Google)**, through Google's OpenAI-compatible endpoint: caretaker gives back the signatures Gemini 3 asks for with its tool calls, and tells its parallel calls apart. It has not been tried with a real key yet.
+- 7bda076: New provider types, **OpenAI** and **Grok (xAI)**, through the Responses API: OpenAI's newest models accept tools only there. They come with reasoning summaries, prompt caching and images, and nothing is stored on the provider's side. Other OpenAI-compatible endpoints stay as they are. Grok has not been tried with a real key yet.
+- 2de4350: New provider type, **OpenRouter**, with its address filled in. Models get their reasoning back after each tool call, Claude models use prompt caching, and a failure in the middle of an answer is reported instead of passing for an empty one. It has not been tried with a real key yet.
+- 4df0553: Supervisor mode in the web and desktop chat: a second model answers the "Ask" confirmations in your place. What is clearly part of the requested work runs, with a mark on the call; anything else asks you as before, with the supervisor's reason on the card. Off by default: turn it on next to the message box, choose who supervises (an ACP agent such as Claude can too) and write your own rules in Settings → Supervisor.
+- bfa0690: The supervisor can work in scheduled services too (heartbeat, Telegram, email triage), with a switch of its own, off by default. What it does not approve does not run. Only the instructions of the service count as the owner's permission, never the text of an email; on Telegram, only what an allowed person wrote and did not forward. There the refused calls are listed in the chat, and the owner can allow one by answering. Without it, services run as before.
+- 883c8e4: A tool call is shown while the model is still writing it, with its size and its last lines, in the web app, the desktop app and VSCode. A very long command used to leave the chat looking frozen until it was complete. Stop, pressed while the model writes, no longer ends in an error message. The card for a request too long for the supervisor says how long it is.
+
+### Patch Changes
+
+- 1421166: Printing a canvas, or saving it as PDF, gives a proper page: its own margins and text sizes, backgrounds and colours kept, charts drawn at the width of the sheet. In the desktop app backgrounds were lost, light text on dark came out faded and some charts were empty.
+- f6c49a5: Tool confirmations: a tool set to "Ask" on a sub-agent now asks even when the main agent does not have it on "Ask" (before, it ran without a word), and so does every permission request of an ACP sub-agent. The confirmation card shows the whole arguments of the call instead of their first 400 characters.
+- 8730259: Zed and JetBrains (`caretaker acp`) now show who answers the confirmations of a conversation: **Ask me** or **Supervisor**. With the supervisor, what is clearly part of your request runs, and the rest is asked in the editor with the reason of the doubt.
+
 ## 0.58.0
 
 ### Minor Changes
