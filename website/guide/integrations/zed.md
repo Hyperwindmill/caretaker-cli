@@ -41,6 +41,7 @@ This works while the web or desktop app is running too. The setup page only chan
 - **Agent.** Choose it from the selector next to the send button, before the first message: a conversation belongs to one agent. `"args": ["acp", "--agent", "Reviewer"]` changes the one new threads start with.
 - **Directory.** The agent works in the project open in the editor, not in its own working directory.
 - **Permissions.** Tools set to *Ask* in caretaker ask in the editor, showing the change an edit would make. Tools set to *Allow* run at once. *Always allow* lasts for the conversation, until the editor closes.
+- **Supervisor.** The other selector says who answers those questions: **Ask me**, or **Supervisor**, where a [second model](../introduction/supervisor) lets run what is clearly part of your request and leaves you the rest, with its reason. In Zed, `Shift+Tab` switches between the two. The choice is of the conversation; a new one starts from the agent's setting in caretaker, but Zed remembers your last choice and applies it again.
 - **Commands.** Typing `/` lists the commands and skills of the agent's plugins.
 - **Conversations.** They are saved with the others: reopen them from Zed, or find them in the web app under the same agent.
 

@@ -716,7 +716,7 @@
     "askMe": "Ask me",
     "selector": "Who answers the confirmations",
     "selectorHint": "Who answers when the agent wants to use a tool set to “Ask”",
-    "intro": "A second model answers the “Ask” confirmations in your place. What is clearly part of what you asked runs; for anything else you get the usual card, with the reason of the doubt. Tools set to “Allow” run as before, without passing through it. It works in the web and desktop chat, in autonomous tasks and in scheduled services.",
+    "intro": "A second model answers the “Ask” confirmations in your place. What is clearly part of what you asked runs; for anything else you get the usual card, with the reason of the doubt. Tools set to “Allow” run as before, without passing through it. It works in the web and desktop chat, in Zed and JetBrains, in autonomous tasks and in scheduled services.",
     "warning": "It is not a guarantee: it can make mistakes, more so with a small model. Keep on “Ask me” an agent that can do damage you could not repair.",
     "enable": "In chats, for agents that have not chosen",
     "enableHint": "The menu next to the message box turns it on or off for one agent, and that choice stays.",

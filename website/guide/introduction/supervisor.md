@@ -1,6 +1,6 @@
 # Supervisor
 
-An agent stops for your confirmation at every tool you set to **Ask**. With the supervisor on, a second model answers in your place: what is clearly part of what you asked runs, and for anything else you get the usual card, with the reason of the doubt. It is available in the chat of the web and desktop app, in [autonomous tasks](#in-autonomous-tasks) and in [scheduled services](#in-scheduled-services), where nobody is there for a card and the doubt is a no. The three are turned on apart, and all are off until you do.
+An agent stops for your confirmation at every tool you set to **Ask**. With the supervisor on, a second model answers in your place: what is clearly part of what you asked runs, and for anything else you get the usual card, with the reason of the doubt. It is available in the chat of the web and desktop app, in [Zed and JetBrains](#in-zed-and-jetbrains), in [autonomous tasks](#in-autonomous-tasks) and in [scheduled services](#in-scheduled-services), where nobody is there for a card and the doubt is a no. Chats, tasks and services are turned on apart, and all are off until you do.
 
 ::: warning It is not a guarantee
 The supervisor is a model and can make mistakes, more so a small one. It saves you clicks on ordinary work; it is not a security barrier. Keep on **Ask me** an agent that can do damage you could not repair.
@@ -71,6 +71,10 @@ An [ACP agent](../providers/acp) in a supervised task or service is put in a ses
 - After 3 refusals in a row, or 10 in a run, everything else that needs a confirmation is refused without asking, and the agent can only finish. A heartbeat is then logged as failed. A triage still sends its report.
 - Reading the mailbox it triages is never judged. Creating a task or rewriting an objective always is, even on *Allow*.
 
+## In Zed and JetBrains
+
+An editor connected with [`caretaker acp`](../integrations/zed) shows the same choice, **Ask me** or **Supervisor**, among the options of the conversation. A new conversation starts as the agent does in the chat; what you choose in the editor holds for that conversation only and changes nothing in caretaker. The doubt is written on the editor's own confirmation, and the reason of an approval on the finished call. There is no light: who supervises and your rules are set in caretaker, as above.
+
 ## With ACP agents and Claude
 
 The supervisor answers the permission requests of an [ACP agent](../providers/acp) too.
@@ -89,4 +93,4 @@ The deprecated Claude Code provider cannot be supervised, because it never asks 
 
 ## Where it does not work
 
-The VSCode sidebar, the terminal interface and the editors connected with `caretaker acp` always ask you.
+The VSCode sidebar and the terminal interface always ask you.

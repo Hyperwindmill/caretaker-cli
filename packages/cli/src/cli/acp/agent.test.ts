@@ -16,10 +16,11 @@ import {
   type ClientContext,
   type InitializeResponse,
   type RequestPermissionRequest,
+  type SessionConfigOption,
   type SessionUpdate,
 } from '@agentclientprotocol/sdk/unstable';
 import { listForAgent, readSession } from '../../session/index.js';
-import { saveAgents, saveConfig, loadConfig } from '../../store/json.js';
+import { loadAgents, saveAgents, saveConfig, loadConfig } from '../../store/json.js';
 import type { AgentConfig } from '../../types.js';
 import { createAcpAgent } from './agent.js';
 
@@ -131,6 +132,14 @@ const open = (agent: ClientContext) => agent.request('session/new', { cwd, mcpSe
 const ask = (agent: ClientContext, sessionId: string, text: string) =>
   agent.request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
 
+const option = (options: SessionConfigOption[] | null | undefined, id: string) =>
+  options?.find((o) => o.id === id);
+const answers = (agent: ClientContext, sessionId: string, value: string) =>
+  agent.request('session/set_config_option', { sessionId, configId: 'confirmations', value });
+const verdict = (decision: string, reason: string): Reply => ({
+  text: JSON.stringify({ decision, reason }),
+});
+
 test('a turn streams the answer and is stored as an ordinary chat, in the editor project', async () => {
   const e = editor();
   replies = [{ text: 'hello there' }, { text: 'again' }];
@@ -190,15 +199,102 @@ test('a rejected tool does not run', async () => {
   assert.ok(e.updates.some((u) => u.sessionUpdate === 'tool_call_update' && u.status === 'failed'));
 });
 
+test('with the supervisor chosen, what it approves runs and is marked; the doubt is asked', async () => {
+  const e = editor('reject');
+  replies = [
+    { tool: { name: 'write', args: { path: 'b.txt', content: 'x' } } },
+    verdict('allow', 'you asked for b'),
+    { tool: { name: 'write', args: { path: 'c.txt', content: 'x' } } },
+    verdict('ask', 'c was not asked for'),
+    { text: 'only b' },
+  ];
+  await withAgent(e, async (agent) => {
+    const { sessionId, configOptions } = await open(agent);
+    assert.equal(option(configOptions, 'confirmations')?.currentValue, 'ask');
+    const chosen = await answers(agent, sessionId, 'supervisor');
+    assert.equal(option(chosen.configOptions, 'confirmations')?.currentValue, 'supervisor');
+    await assert.rejects(answers(agent, sessionId, 'always'), /unknown value/);
+    await ask(agent, sessionId, 'write b');
+
+    assert.equal(readFileSync(path.join(cwd, 'b.txt'), 'utf8'), 'x');
+    assert.throws(() => readFileSync(path.join(cwd, 'c.txt')));
+    assert.match(JSON.stringify(e.updates), /The supervisor approved write: you asked for b/);
+    assert.equal(e.asked.length, 1);
+    const [note, diff] = e.asked[0]!.toolCall.content!;
+    assert.match(JSON.stringify(note), /leaves it to you: c was not asked for/);
+    assert.equal(diff?.type, 'diff');
+    assert.match(JSON.stringify(requests[1].messages), /write b/, 'it reads what the user asked');
+    const { messages } = await readSession('one', sessionId);
+    assert.deepEqual(
+      messages.filter((m) => m.role === 'tool').map((m) => m.supervised),
+      [[{ tool: 'write', reason: 'you asked for b' }], undefined],
+    );
+    // The choice is of this conversation: neither the agent nor another one has it.
+    assert.equal((await loadAgents())[0]!.supervisor, undefined);
+    assert.equal(option((await open(agent)).configOptions, 'confirmations')?.currentValue, 'ask');
+
+    const again = editor();
+    await withAgent(again, (a) => a.request('session/load', { sessionId, cwd, mcpServers: [] }));
+    assert.match(JSON.stringify(again.updates), /The supervisor approved write: you asked for b/);
+  });
+});
+
+test('a conversation starts as the settings say, and its own choice wins over them', async () => {
+  await saveAgents([agentConfig('one', { supervisor: { enabled: true } })]);
+  const e = editor();
+  replies = [
+    { tool: { name: 'write', args: { path: 'b.txt', content: 'x' } } },
+    { text: 'written' },
+    { text: 'bye' },
+  ];
+  await withAgent(e, async (agent) => {
+    const { sessionId, configOptions } = await open(agent);
+    assert.equal(option(configOptions, 'confirmations')?.currentValue, 'supervisor');
+    await answers(agent, sessionId, 'ask');
+    await ask(agent, sessionId, 'write b');
+    assert.equal(e.asked.length, 1);
+    assert.equal(requests.length, 2, 'nobody else was asked');
+    assert.equal(e.asked[0]!.toolCall.content!.length, 1, 'no doubt to tell');
+
+    // An agent that never asks caretaker has nothing to choose.
+    const config = await loadConfig();
+    await saveConfig({
+      ...config,
+      providers: [...config.providers, { name: 'cc', endpoint: '', type: 'claude-code' }],
+    });
+    await saveAgents([agentConfig('one', { provider: 'cc' })]);
+    assert.equal(option((await open(agent)).configOptions, 'confirmations'), undefined);
+  });
+});
+
+test('a change made in caretaker shows in the open conversation at the next message', async () => {
+  const e = editor();
+  await withAgent(e, async (agent) => {
+    const { sessionId } = await open(agent);
+    await ask(agent, sessionId, 'hi');
+    const shown = () =>
+      e.updates.flatMap((u) =>
+        u.sessionUpdate === 'config_option_update'
+          ? [option(u.configOptions, 'confirmations')?.currentValue]
+          : [],
+      );
+    await ask(agent, sessionId, 'again');
+    assert.deepEqual(shown(), ['ask'], 'sent only when something changed');
+    await saveAgents([agentConfig('one', { supervisor: { enabled: true } })]);
+    await ask(agent, sessionId, 'and now');
+    assert.deepEqual(shown(), ['ask', 'supervisor']);
+  });
+});
+
 test('the agent is chosen before the first message and fixed after it', async () => {
   const e = editor();
   replies = [{ text: 'hi' }];
   await withAgent(e, async (agent) => {
     const { sessionId, configOptions } = await open(agent);
-    assert.equal(configOptions?.[0]?.currentValue, 'one');
+    assert.equal(option(configOptions, 'agent')?.currentValue, 'one');
     const pick = (value: string) =>
       agent.request('session/set_config_option', { sessionId, configId: 'agent', value });
-    assert.equal((await pick('two')).configOptions[0]?.currentValue, 'two');
+    assert.equal(option((await pick('two')).configOptions, 'agent')?.currentValue, 'two');
     await ask(agent, sessionId, 'hi');
     assert.match(requests[0].messages[0].content, /You are two\./);
     await assert.rejects(pick('one'), /cannot be changed/);
@@ -210,7 +306,7 @@ test('--agent names the starting agent; a wrong name or none at all is explained
   await withAgent(
     editor(),
     async (agent) => {
-      assert.equal((await open(agent)).configOptions?.[0]?.currentValue, 'two');
+      assert.equal(option((await open(agent)).configOptions, 'agent')?.currentValue, 'two');
     },
     'TWO',
   );
@@ -221,7 +317,7 @@ test('--agent names the starting agent; a wrong name or none at all is explained
   );
 });
 
-test('without a usable agent the editor is asked to authenticate, which is caretaker\'s setup', async () => {
+test("without a usable agent the editor is asked to authenticate, which is caretaker's setup", async () => {
   await saveAgents([agentConfig('one', { provider: 'gone' })]);
   const AUTH_REQUIRED = { code: -32000 };
   let setups = 0;
@@ -230,7 +326,10 @@ test('without a usable agent the editor is asked to authenticate, which is caret
     await saveAgents([agentConfig('one', { provider: 'gone' }), agentConfig('two')]);
     return true;
   };
-  const connect = (auth: { terminal?: boolean }, op: (agent: ClientContext, methods: any[]) => Promise<void>) =>
+  const connect = (
+    auth: { terminal?: boolean },
+    op: (agent: ClientContext, methods: any[]) => Promise<void>,
+  ) =>
     editor().app.connectWith(createAcpAgent(undefined, setup), async (agent) => {
       const init: InitializeResponse = await agent.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
@@ -250,7 +349,11 @@ test('without a usable agent the editor is asked to authenticate, which is caret
     assert.equal(method.type, undefined, 'the default type: the agent does it');
     await assert.rejects(open(agent), AUTH_REQUIRED);
     await agent.request('authenticate', { methodId: 'setup' });
-    assert.equal((await open(agent)).configOptions?.[0]?.currentValue, 'two', 'the usable one');
+    assert.equal(
+      option((await open(agent)).configOptions, 'agent')?.currentValue,
+      'two',
+      'the usable one',
+    );
     await agent.request('authenticate', { methodId: 'setup' });
     assert.equal(setups, 1, 'nothing opens once there is an agent');
   });
