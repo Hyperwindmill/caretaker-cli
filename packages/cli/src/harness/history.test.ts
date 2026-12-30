@@ -60,7 +60,7 @@ test('assistant with tool_use parts → tool_calls populated', () => {
       { type: 'tool_use', id: 'tc1', name: 'ls', args: { path: '/' } },
     ]),
   ]);
-  assert.equal(out.length, 1);
+  assert.equal(out.length, 2, 'the call without a result gets one');
   const msg = out[0]! as {
     role: string;
     content: string | null;

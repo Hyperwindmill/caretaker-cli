@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run, __setFetch, __resetFetch } from './loop.js';
 import { toAnthropicMessages } from './anthropic.js';
+import { apiToolName, toolNameFrom } from './provider.js';
 import { apiUrl, wireFor } from './wire.js';
 import type { MessageRecord } from '../session/types.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
@@ -168,12 +169,13 @@ test('anthropic: another host also gets the key as a bearer token', () => {
   assert.equal(headers.Authorization, 'Bearer k');
 });
 
-test('toAnthropicMessages: results come first, all in one message', () => {
-  const call = (id: string) => ({ id, type: 'function' as const, function: { name: 'look', arguments: '{}' } });
+test('toAnthropicMessages: results and what the user says next are one message', () => {
+  const call = (id: string) => ({ id, type: 'function' as const, function: { name: 'a.b', arguments: '{bad' } });
   const out = toAnthropicMessages([
-    { role: 'user', content: 'go' },
+    { role: 'assistant', content: 'note' },
     { role: 'assistant', content: null, tool_calls: [call('a:1'), call('b')] },
     { role: 'tool', tool_call_id: 'a:1', content: '1' },
+    { role: 'tool', tool_call_id: 'b', content: '2' },
     {
       role: 'user',
       content: [
@@ -181,8 +183,13 @@ test('toAnthropicMessages: results come first, all in one message', () => {
         { type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } },
       ],
     },
-    { role: 'tool', tool_call_id: 'b', content: '2' },
   ]);
+  // It must start with the user.
+  assert.deepEqual(
+    out.map((m) => m.role),
+    ['user', 'assistant', 'user'],
+  );
+  assert.deepEqual(out[1].content[1], { type: 'tool_use', id: 'a_1', name: apiToolName('a.b'), input: {} });
   assert.deepEqual(out[2].content, [
     { type: 'tool_result', tool_use_id: 'a_1', content: '1' },
     { type: 'tool_result', tool_use_id: 'b', content: '2' },
@@ -191,23 +198,15 @@ test('toAnthropicMessages: results come first, all in one message', () => {
   ]);
 });
 
-test('toAnthropicMessages: repairs a call without result and a history that starts with the agent', () => {
-  const out = toAnthropicMessages([
-    { role: 'assistant', content: 'note' },
-    {
-      role: 'assistant',
-      content: '',
-      tool_calls: [{ id: 't', type: 'function', function: { name: 'look', arguments: '{bad' } }],
-    },
-    { role: 'user', content: 'still there?' },
-  ]);
-  assert.deepEqual(
-    out.map((m) => m.role),
-    ['user', 'assistant', 'user'],
-  );
-  assert.deepEqual(out[1].content[1], { type: 'tool_use', id: 't', name: 'look', input: {} });
-  assert.equal(out[2].content[0].is_error, true);
-  assert.equal(out[2].content[1].text, 'still there?');
+test('apiToolName: valid names stay, others become valid and are found again', () => {
+  assert.equal(apiToolName('mcp__x__read-1'), 'mcp__x__read-1');
+  const names = ['a.b', 'a b', 'x'.repeat(130)];
+  const tools = names.map((name) => ({ type: 'function' as const, function: { name, description: '', parameters: {} } }));
+  assert.equal(new Set(names.map(apiToolName)).size, 3);
+  for (const name of names) {
+    assert.match(apiToolName(name), /^[a-zA-Z0-9_-]{1,128}$/);
+    assert.equal(toolNameFrom(apiToolName(name), tools), name);
+  }
 });
 
 test('apiUrl accepts a base URL with or without /v1', () => {

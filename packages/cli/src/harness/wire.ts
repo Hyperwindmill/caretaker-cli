@@ -36,7 +36,9 @@ export interface Wire {
    *  around, or null. */
   retryBody?(status: number, error: string, req: WireRequest, provider: Endpoint): unknown;
   /** A parser for one response: it is called with each line of the stream. */
-  parser(): (line: string) => SseEvent[];
+  parser(req: Pick<WireRequest, 'tools'>): (line: string) => SseEvent[];
+  /** Whether models can write their thinking in the text, as `<think>` tags. */
+  thinkTags: boolean;
   /** A short request without streaming nor tools. */
   plainBody(req: { model: string; messages: ChatMessage[] }): unknown;
   /** The text of its answer. */
@@ -49,6 +51,7 @@ const openAiWire: Wire = {
   headers: ({ apiKey }): Record<string, string> => (apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
   body: ({ messages, tools, model }) => buildRequestBody({ messages, tools, model }),
   parser: () => parseSseChunk,
+  thinkTags: true,
   plainBody: ({ model, messages }) => ({ model, stream: false, messages }),
   plainText: (json) => json?.choices?.[0]?.message?.content,
 };

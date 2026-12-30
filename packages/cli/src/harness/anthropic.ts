@@ -2,7 +2,14 @@
 // other servers. Translates the loop's chat-completions shape both ways.
 
 import { resolveClaudeOutputLimit } from './model_limits.js';
-import type { AssistantUsage, ChatMessage, SseEvent, UserContentPart } from './provider.js';
+import {
+  apiToolName,
+  toolNameFrom,
+  type AssistantUsage,
+  type ChatMessage,
+  type SseEvent,
+  type UserContentPart,
+} from './provider.js';
 import type { Wire, WireRequest } from './wire.js';
 
 type Block = { type: string; [key: string]: any };
@@ -58,14 +65,14 @@ function assistantBlocks(m: Extract<ChatMessage, { role: 'assistant' }>): Block[
     ...(m.tool_calls ?? []).map((tc) => ({
       type: 'tool_use',
       id: toolId(tc.id),
-      name: tc.function.name,
+      name: apiToolName(tc.function.name),
       input: parseArgs(tc.function.arguments),
     })),
   ];
 }
 
-/** Conversation → alternating messages, with the results of an assistant turn's
- *  tool calls all in the user message right after it, before anything else. */
+/** Conversation → alternating messages: the results of an assistant turn's tool
+ *  calls, and what the user says next, are one message. */
 export function toAnthropicMessages(messages: ChatMessage[]): AnthropicMessage[] {
   const out: AnthropicMessage[] = [];
   const push = (role: AnthropicMessage['role'], blocks: Block[]) => {
@@ -84,21 +91,6 @@ export function toAnthropicMessages(messages: ChatMessage[]): AnthropicMessage[]
   // A task's history can start with the notes of its agent.
   if (out[0]?.role === 'assistant') {
     out.unshift({ role: 'user', content: [{ type: 'text', text: '(earlier conversation)' }] });
-  }
-  for (let i = 0; i < out.length; i++) {
-    if (out[i].role !== 'assistant') continue;
-    const calls = out[i].content.filter((b) => b.type === 'tool_use').map((b) => b.id as string);
-    if (calls.length === 0) continue;
-    if (!out[i + 1]) out.push({ role: 'user', content: [] });
-    const next = out[i + 1];
-    const results = next.content.filter((b) => b.type === 'tool_result');
-    // A run killed while a tool was working left its call without a result.
-    for (const id of calls) {
-      if (!results.some((r) => r.tool_use_id === id)) {
-        results.push({ type: 'tool_result', tool_use_id: id, content: 'Error: interrupted', is_error: true });
-      }
-    }
-    next.content = [...results, ...next.content.filter((b) => b.type !== 'tool_result')];
   }
   return out;
 }
@@ -129,7 +121,7 @@ function requestBody(req: WireRequest, thinking: boolean): Record<string, unknow
     ...(req.tools.length > 0
       ? {
           tools: req.tools.map(({ function: f }) => ({
-            name: f.name,
+            name: apiToolName(f.name),
             description: f.description,
             input_schema: { type: 'object', ...f.parameters },
           })),
@@ -142,7 +134,7 @@ function requestBody(req: WireRequest, thinking: boolean): Record<string, unknow
 /** The events of one response. The complete turn comes out at the end as a
  *  `replay` event: the API wants its thinking blocks back, signatures included,
  *  while the run goes on. */
-function parser(): (line: string) => SseEvent[] {
+function parser({ tools }: Pick<WireRequest, 'tools'>): (line: string) => SseEvent[] {
   const blocks = new Map<number, Block>();
   const inputs = new Map<number, string>();
   const usage: Record<string, number> = {};
@@ -167,7 +159,7 @@ function parser(): (line: string) => SseEvent[] {
         const block: Block = { ...e.content_block };
         blocks.set(e.index, block);
         if (block.type === 'tool_use') {
-          return [{ kind: 'tool_call_delta', index: e.index, id: block.id, name: block.name }];
+          return [{ kind: 'tool_call_delta', index: e.index, id: block.id, name: toolNameFrom(block.name, tools) }];
         }
         if (block.type === 'text' && block.text) return [{ kind: 'content', text: block.text }];
         if (block.type === 'thinking' && block.thinking) return [{ kind: 'thinking', text: block.thinking }];
@@ -247,6 +239,7 @@ export const anthropicWire: Wire = {
     return requestBody(req, false);
   },
   parser,
+  thinkTags: false,
   plainBody: ({ model, messages }) => ({ model, max_tokens: 4096, messages: toAnthropicMessages(messages) }),
   plainText: (json) =>
     (Array.isArray(json?.content) ? (json.content as Block[]) : [])

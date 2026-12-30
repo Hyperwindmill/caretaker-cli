@@ -10,6 +10,10 @@
 //  - tool → {role:"tool", tool_call_id, content}; orphan tool rows (no
 //    matching tool_use id in any prior assistant row) are dropped.
 
+//
+// Every tool call comes out with exactly one result, right after its turn, and
+// with an id of its own: the APIs refuse a conversation where that is not so.
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AssistantPart, MessageRecord } from '../session/types.js';
@@ -25,9 +29,21 @@ function textConcat(parts: AssistantPart[]): string {
 
 export function mapMessagesToChat(messages: MessageRecord[], sessionId?: string): ChatMessage[] {
   const out: ChatMessage[] = [];
-  const knownToolCallIds = new Set<string>();
+  const usedIds = new Set<string>();
+  /** The last turn's calls still without a result; `saved` = the stored id. */
+  let open: Array<{ saved: string; id: string }> = [];
+  let images: any[] = [];
+
+  const closeCalls = () => {
+    // A run stopped while a tool was working left its call without a result.
+    for (const { id } of open) out.push({ role: 'tool', tool_call_id: id, content: 'Error: interrupted' });
+    if (images.length > 0) out.push({ role: 'user', content: images });
+    open = [];
+    images = [];
+  };
 
   for (const m of messages) {
+    if (m.role !== 'tool') closeCalls();
     if (m.role === 'user') {
       const text = m.expanded ?? m.content;
       if (m.attachments && m.attachments.length > 0) {
@@ -73,12 +89,18 @@ export function mapMessagesToChat(messages: MessageRecord[], sessionId?: string)
         const text = textConcat(m.parts);
         const toolCalls = m.parts
           .filter((p): p is Extract<AssistantPart, { type: 'tool_use' }> => p.type === 'tool_use')
-          .map((p) => ({
-            id: p.id,
-            type: 'function' as const,
-            function: { name: p.name, arguments: JSON.stringify(p.args ?? {}) },
-          }));
-        for (const tc of toolCalls) knownToolCallIds.add(tc.id);
+          .map((p) => {
+            // Some providers number the calls of each answer from zero.
+            let id = p.id || 'call';
+            for (let n = 2; usedIds.has(id); n++) id = `${p.id || 'call'}_${n}`;
+            usedIds.add(id);
+            open.push({ saved: p.id, id });
+            return {
+              id,
+              type: 'function' as const,
+              function: { name: p.name, arguments: JSON.stringify(p.args ?? {}) },
+            };
+          });
         out.push({
           role: 'assistant',
           content: text.length > 0 ? text : null,
@@ -90,8 +112,9 @@ export function mapMessagesToChat(messages: MessageRecord[], sessionId?: string)
       continue;
     }
     if (m.role === 'tool') {
-      const id = m.toolCallId ?? '';
-      if (!id || !knownToolCallIds.has(id)) continue;
+      const at = open.findIndex((c) => c.saved === m.toolCallId);
+      if (at < 0) continue;
+      const [{ id }] = open.splice(at, 1);
       out.push({ role: 'tool', tool_call_id: id, content: m.content });
 
       if (m.attachments && m.attachments.length > 0) {
@@ -112,11 +135,12 @@ export function mapMessagesToChat(messages: MessageRecord[], sessionId?: string)
           }
         }
         if (parts.length > 1) {
-          out.push({ role: 'user', content: parts });
+          images.push(...parts);
         }
       }
     }
   }
+  closeCalls();
 
   return out;
 }
