@@ -31,5 +31,5 @@ export { onAcpCommands } from './acp_commands.js';
 
 export { tools } from './tools/instance.js';
 
-export { fetchOpenAiStyleModels } from './models.js';
+export { fetchOpenAiStyleModels, fetchProviderModels } from './models.js';
 export type { ModelsResult } from './models.js';

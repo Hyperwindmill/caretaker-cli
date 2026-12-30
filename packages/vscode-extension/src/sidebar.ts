@@ -565,7 +565,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         return;
       case 'fetchModels':
         try {
-          const result = await harness.fetchOpenAiStyleModels(msg.endpoint, msg.apiKey ?? null);
+          const result = await harness.fetchProviderModels({ type: msg.providerType, endpoint: msg.endpoint, apiKey: msg.apiKey });
           this.post(webview, { type: 'modelsFetched', result });
         } catch (err) {
           this.post(webview, {

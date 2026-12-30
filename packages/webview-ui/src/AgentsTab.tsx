@@ -173,6 +173,7 @@ export function AgentsTab({
     setErrorMsg(null);
     postMessage({
       type: 'fetchModels',
+      providerType: selectedProv.type,
       endpoint: selectedProv.endpoint,
       apiKey: selectedProv.apiKey,
     });

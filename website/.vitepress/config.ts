@@ -42,6 +42,7 @@ export default defineConfig({
         text: 'Providers',
         items: [
           { text: 'OpenAI-compatible (BYOK)', link: guide('providers', 'openai-compatible') },
+          { text: 'Anthropic API', link: guide('providers', 'anthropic') },
           { text: 'ACP agents', link: guide('providers', 'acp') },
           { text: 'Claude Code (deprecated)', link: guide('providers', 'claude-code') },
         ],

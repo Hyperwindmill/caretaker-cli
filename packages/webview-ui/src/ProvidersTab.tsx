@@ -6,6 +6,10 @@ import { mergedSecret } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
 import { useTranslation } from 'react-i18next';
 
+type ProviderType = NonNullable<ProviderConfig['type']>;
+
+const ANTHROPIC_URL = 'https://api.anthropic.com';
+
 interface ProvidersTabProps {
   config: CaretakerConfig;
   agents: AgentConfig[];
@@ -33,7 +37,7 @@ export function ProvidersTab({
 
   // Form states
   const [name, setName] = useState('');
-  const [type, setType] = useState<'openai' | 'claude-code' | 'acp'>('openai');
+  const [type, setType] = useState<ProviderType>('openai');
   const [endpoint, setEndpoint] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [removeApiKey, setRemoveApiKey] = useState(false);
@@ -82,6 +86,12 @@ export function ProvidersTab({
     // `--uid=` or it aborts at boot); only the command waits for Install/paste.
     setCommand(preset.dist.kind === 'binary' ? '' : preset.dist.command);
     setArgs((preset.dist.args ?? []).join(' '));
+  };
+
+  const changeType = (next: ProviderType) => {
+    setType(next);
+    if (next === 'anthropic' && !endpoint.trim()) setEndpoint(ANTHROPIC_URL);
+    else if (next !== 'anthropic' && endpoint === ANTHROPIC_URL) setEndpoint('');
   };
 
   const startEdit = (provider: ProviderConfig) => {
@@ -197,6 +207,7 @@ export function ProvidersTab({
     } else {
       newProv = {
         name: trimmedName,
+        ...(type === 'anthropic' ? { type } : {}),
         endpoint: trimmedEndpoint,
         ...(trimmedApiKey ? { apiKey: trimmedApiKey } : {}),
       };
@@ -267,10 +278,11 @@ export function ProvidersTab({
             <select
               id="provider-type"
               value={type}
-              onChange={(e) => setType(e.target.value as 'openai' | 'claude-code' | 'acp')}
+              onChange={(e) => changeType(e.target.value as ProviderType)}
               disabled={editingProvider !== null} // Changing an existing provider's type could break agents that reference it
             >
               <option value="openai">{t('providers.typeOpenai')}</option>
+              <option value="anthropic">{t('providers.typeAnthropic')}</option>
               <option value="claude-code">{t('providers.typeClaude')}</option>
               <option value="acp">{t('providers.typeAcp')}</option>
             </select>
@@ -372,7 +384,7 @@ export function ProvidersTab({
                 <input
                   id="provider-endpoint"
                   type="text"
-                  placeholder={t('providers.endpointPlaceholder')}
+                  placeholder={type === 'anthropic' ? ANTHROPIC_URL : t('providers.endpointPlaceholder')}
                   value={endpoint}
                   onChange={(e) => setEndpoint(e.target.value)}
                 />
@@ -415,7 +427,9 @@ export function ProvidersTab({
                       ? `${t('providers.typeAcp')} — ${prov.command ?? ''} ${(prov.args ?? []).join(' ')}`.trim()
                       : prov.type === 'claude-code'
                         ? `${t('providers.typeClaude')}${prov.command ? ` — ${prov.command}` : ''}`
-                        : prov.endpoint}
+                        : prov.type === 'anthropic'
+                          ? `${t('providers.typeAnthropic')} — ${prov.endpoint}`
+                          : prov.endpoint}
                   </div>
                   {prov.apiKey && <div className="settings-card__badge">{t('providers.keySet')}</div>}
                 </div>

@@ -124,6 +124,7 @@ export default function Providers({ onBack }: { onBack: () => void }) {
           </>
         ) : (
           <>
+            {selected.type === 'anthropic' && <Text>type: Anthropic API</Text>}
             <Text>endpoint: {selected.endpoint}</Text>
             <Text>apiKey: {selected.apiKey ? '(set)' : '(none)'}</Text>
           </>
@@ -190,7 +191,16 @@ export default function Providers({ onBack }: { onBack: () => void }) {
 }
 
 type FormStep = 'type' | 'name' | 'preset' | 'endpoint' | 'apiKey' | 'command' | 'args';
-type ProviderType = 'openai' | 'claude-code' | 'acp';
+type ProviderType = NonNullable<ProviderConfig['type']>;
+
+const ANTHROPIC_URL = 'https://api.anthropic.com';
+
+const TYPE_ITEMS: Array<{ label: string; value: ProviderType }> = [
+  { label: 'OpenAI-compatible endpoint', value: 'openai' },
+  { label: 'Anthropic API (Claude)', value: 'anthropic' },
+  { label: 'Claude Code (local CLI)', value: 'claude-code' },
+  { label: 'External agent (ACP)', value: 'acp' },
+];
 
 function ProviderForm({
   existingNames,
@@ -297,7 +307,11 @@ function ProviderForm({
       void onSave(p);
       return;
     }
-    const p: ProviderConfig = { name: name.trim(), endpoint: endpoint.trim() };
+    const p: ProviderConfig = {
+      name: name.trim(),
+      ...(type === 'anthropic' ? { type } : {}),
+      endpoint: endpoint.trim(),
+    };
     if (apiKey.trim()) p.apiKey = apiKey.trim();
     void onSave(p);
   };
@@ -357,25 +371,18 @@ function ProviderForm({
         <Text>type: </Text>
         {!isEdit && step === 'type' ? (
           <SelectInput
-            items={[
-              { label: 'OpenAI-compatible endpoint', value: 'openai' },
-              { label: 'Claude Code (local CLI)', value: 'claude-code' },
-              { label: 'External agent (ACP)', value: 'acp' },
-            ]}
-            initialIndex={type === 'acp' ? 2 : type === 'claude-code' ? 1 : 0}
+            items={TYPE_ITEMS}
+            initialIndex={TYPE_ITEMS.findIndex((i) => i.value === type)}
             onSelect={(item) => {
-              setType(item.value as ProviderType);
+              setType(item.value);
+              if (item.value === 'anthropic') setEndpoint(ANTHROPIC_URL);
               setError(null);
               setStep('name');
             }}
           />
         ) : (
           <Text>
-            {type === 'acp'
-              ? 'External agent (ACP)'
-              : type === 'claude-code'
-                ? 'Claude Code (local CLI)'
-                : 'OpenAI-compatible endpoint'}
+            {TYPE_ITEMS.find((i) => i.value === type)?.label}
           </Text>
         )}
       </Box>

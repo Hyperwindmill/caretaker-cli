@@ -16,7 +16,8 @@ import { join } from 'node:path';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 import { assistantMessage, toolMessage, saveAttachment, attachmentsDir } from '../session/store.js';
 import type { AssistantPart, MessageRecord, ToolAttachmentRecord } from '../session/types.js';
-import { buildRequestBody, readStream, type AssistantUsage, type ChatMessage } from './provider.js';
+import { readStream, type AssistantUsage, type ChatMessage } from './provider.js';
+import { apiUrl, wireFor } from './wire.js';
 import { mapMessagesToChat } from './history.js';
 import {
   type ConfirmGate,
@@ -155,8 +156,8 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     return runAcp(opts, cb);
   }
   const { agent, provider, tools, prompt } = opts;
-  const baseUrl = provider.endpoint.replace(/\/+$/, '');
-  const endpoint = `${baseUrl}/v1/chat/completions`;
+  const wire = wireFor(provider.type);
+  const endpoint = apiUrl(provider.endpoint, wire.path);
   // 0 → unlimited; >0 → that cap; anything else (negative / NaN) → 30 fallback.
   const maxTurns = agent.maxTurns === 0 ? Infinity : agent.maxTurns > 0 ? agent.maxTurns : 30;
 
@@ -205,6 +206,8 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     workingDir: toolCtx.workingDir,
   });
   effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${runtimeBlock}`.trim();
+  // What follows can change at every user turn.
+  const stableSystem = effectiveSystemPrompt;
 
   // Memory recall (read path): per-turn <memories> block — titles matched
   // host-side against the user prompt, zero model calls. '' when memory is
@@ -317,24 +320,31 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     if (opts.signal?.aborted)
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
 
-    const body = buildRequestBody({ messages: chat, tools: openAiTools, model: agent.model });
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (provider.apiKey) headers['Authorization'] = `Bearer ${provider.apiKey}`;
+    const request = { messages: chat, tools: openAiTools, model: agent.model, stableSystem };
+    const post = (body: unknown) =>
+      fetchImpl(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...wire.headers(provider) },
+        body: JSON.stringify(body),
+        signal: opts.signal,
+      });
+    const errorText = async (r: Response) => (await r.text().catch(() => '')).slice(0, 8192);
 
-    const response = await fetchImpl(endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      signal: opts.signal,
-    });
+    let response = await post(wire.body(request, provider));
+    let errText = response.ok ? '' : await errorText(response);
+    const retry = response.ok ? null : wire.retryBody?.(response.status, errText, request, provider);
+    if (retry) {
+      response = await post(retry);
+      errText = response.ok ? '' : await errorText(response);
+    }
     if (!response.ok) {
-      const errText = (await response.text().catch(() => '')).slice(0, 8192);
       throw new Error(`provider ${provider.name} returned ${response.status}: ${errText}`);
     }
 
     let assistantText = '';
     const assistantParts: AssistantPart[] = [];
     let turnUsage: AssistantUsage | undefined;
+    let replay: unknown[] | undefined;
     const pending = new Map<number, { id: string; name: string; args: string }>();
 
     // Merge consecutive same-kind streamed deltas into a single part. This
@@ -386,11 +396,16 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
           cumulative.cacheWrite = (cumulative.cacheWrite ?? 0) + (evt.usage.cacheWrite ?? 0);
           cumulative.reasoning = (cumulative.reasoning ?? 0) + (evt.usage.reasoning ?? 0);
           break;
+        case 'replay':
+          replay = evt.content;
+          break;
+        case 'error':
+          throw new Error(`provider ${provider.name}: ${evt.message}`);
         case 'finish':
         case 'done':
           break;
       }
-    });
+    }, wire.parser());
 
     if (opts.signal?.aborted)
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
@@ -434,6 +449,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
       role: 'assistant',
       content: assistantText.length > 0 ? assistantText : null,
       ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+      ...(replay ? { replay } : {}),
     });
 
     if (toolCalls.length === 0) {

@@ -1,23 +1,24 @@
 // Ported from caretaker server's src/api/models.ts (fetchOpenAiStyleModels).
-// Queries /v1/models on an OpenAI-compatible provider; returns the list of ids
-// or a structured error. 5s timeout.
+// Queries /v1/models on a provider with an HTTP endpoint; returns the list of
+// ids or a structured error. 5s timeout.
+
+import type { ProviderConfig } from '../types.js';
+import { apiUrl, wireFor } from './wire.js';
 
 export type ModelsResult = { ok: true; ids: string[] } | { ok: false; error: string };
 
-export async function fetchOpenAiStyleModels(
-  baseUrl: string,
-  apiKey: string | null,
+export async function fetchProviderModels(
+  provider: Pick<ProviderConfig, 'type' | 'endpoint' | 'apiKey'>,
   signal?: AbortSignal,
 ): Promise<ModelsResult> {
-  const normalized = baseUrl.replace(/\/+$/, '');
+  const wire = wireFor(provider.type);
+  const url = apiUrl(provider.endpoint, wire.modelsPath);
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 5_000);
   if (signal) signal.addEventListener('abort', () => ac.abort(), { once: true });
 
   try {
-    const headers: Record<string, string> = {};
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    const res = await fetch(`${normalized}/v1/models`, { headers, signal: ac.signal });
+    const res = await fetch(url, { headers: wire.headers(provider), signal: ac.signal });
     if (!res.ok) {
       const text = (await res.text().catch(() => '')).slice(0, 512);
       return { ok: false, error: `Provider returned ${res.status}: ${text}` };
@@ -27,7 +28,7 @@ export async function fetchOpenAiStyleModels(
       const text = (await res.text().catch(() => '')).slice(0, 200);
       return {
         ok: false,
-        error: `Provider at ${normalized}/v1/models did not return JSON (content-type: ${contentType || 'unknown'}). First bytes: ${text.replace(/\s+/g, ' ')}`,
+        error: `Provider at ${url} did not return JSON (content-type: ${contentType || 'unknown'}). First bytes: ${text.replace(/\s+/g, ' ')}`,
       };
     }
     const payload = (await res.json()) as { data?: Array<{ id: string }> };
@@ -40,3 +41,9 @@ export async function fetchOpenAiStyleModels(
     clearTimeout(timer);
   }
 }
+
+export const fetchOpenAiStyleModels = (
+  endpoint: string,
+  apiKey: string | null,
+  signal?: AbortSignal,
+): Promise<ModelsResult> => fetchProviderModels({ endpoint, apiKey: apiKey ?? undefined }, signal);
