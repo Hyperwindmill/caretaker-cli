@@ -9,7 +9,7 @@
 // span. Pending confirms live outside the message list and render as
 // ConfirmCard rows at the tail until the user resolves them.
 
-import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { localSelectionFor, onAgentSelected, onSelectFailed, resolvePending, type Activation } from './assistant_activation.js';
 
 import type { 
@@ -42,7 +42,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { ChatIcon, SettingsIcon, ChevronDownIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon } from './icons.js';
+import { ChatIcon, SettingsIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PinIcon, UnpinIcon, PluginIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -58,6 +58,7 @@ export type {
   PendingConfirm,
 } from './chat_state.js';
 import { chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
+import { groupSessions } from './session_groups.js';
 
 interface AppState {
   agents: AgentSummary[];
@@ -93,6 +94,10 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [showSessions, setShowSessions] = useState(false);
+  // Closed date groups of the sidebar's conversations, kept in ui-state.json.
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  // Pinned conversations, `<agentId>/<sessionId>`, same file.
+  const [pinnedSessions, setPinnedSessions] = useState<string[]>([]);
   const [showAllAgents, setShowAllAgents] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ sessionId: string; title: string } | null>(null);
 
@@ -358,6 +363,40 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
     postMessage({ type: 'selectAgent', agentId });
     // Clear chat state when switching agent
     dispatch({ kind: 'clear' });
+  };
+
+  useEffect(() => {
+    if (layout !== 'sidebar') return;
+    void fetch('/api/ui-state')
+      .then((res) => (res.ok ? res.json() : {}))
+      .then(({ collapsedSessionGroups, pinnedSessions }: { collapsedSessionGroups?: unknown; pinnedSessions?: unknown }) => {
+        if (Array.isArray(collapsedSessionGroups)) setCollapsedGroups(collapsedSessionGroups);
+        if (Array.isArray(pinnedSessions)) setPinnedSessions(pinnedSessions);
+      })
+      .catch(() => {});
+  }, [layout]);
+
+  const onToggleSessionGroup = (id: string): void => {
+    const next = collapsedGroups.includes(id) ? collapsedGroups.filter((g) => g !== id) : [...collapsedGroups, id];
+    setCollapsedGroups(next);
+    void fetch('/api/ui-state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collapsedSessionGroups: next }),
+    }).catch(() => {});
+  };
+
+  const isPinned = (sessionId: string): boolean => pinnedSessions.includes(`${selectedAgentId}/${sessionId}`);
+
+  const onTogglePin = (sessionId: string): void => {
+    const key = `${selectedAgentId}/${sessionId}`;
+    const pinned = !pinnedSessions.includes(key);
+    setPinnedSessions(pinned ? [...pinnedSessions, key] : pinnedSessions.filter((k) => k !== key));
+    void fetch('/api/ui-state/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agentId: selectedAgentId, sessionId, pinned }),
+    }).catch(() => {});
   };
 
   const onSelectSession = (sessionId: string): void => {
@@ -732,26 +771,52 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                   {sessions.length === 0 ? (
                     <div className="app__sidebar-empty-text">No conversations yet</div>
                   ) : (
-                    sessions.map((session) => (
-                      <div
-                        key={session.id}
-                        className={`app__sidebar-session-item ${selectedSessionId === session.id ? 'app__sidebar-session-item--active' : ''}`}
-                        onClick={() => onSelectSession(session.id)}
-                      >
-                        <span className="app__sidebar-session-icon"><ChatIcon size={13} /></span>
-                        <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
-                        <button
-                          className="app__sidebar-session-delete"
-                          title="Delete conversation"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteSession(session.id, session.title);
-                          }}
-                        >
-                          <DeleteIcon size={12} />
-                        </button>
-                      </div>
-                    ))
+                    groupSessions(sessions, isPinned, new Date()).map((group) => {
+                      const collapsed = collapsedGroups.includes(group.id);
+                      return (
+                        <Fragment key={group.id}>
+                          <button
+                            className="app__sidebar-session-group"
+                            aria-expanded={!collapsed}
+                            onClick={() => onToggleSessionGroup(group.id)}
+                          >
+                            {collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
+                            <span>{group.label}</span>
+                            {collapsed && <span className="app__sidebar-session-group-count">{group.sessions.length}</span>}
+                          </button>
+                          {!collapsed && group.sessions.map((session) => (
+                            <div
+                              key={session.id}
+                              className={`app__sidebar-session-item ${selectedSessionId === session.id ? 'app__sidebar-session-item--active' : ''}`}
+                              onClick={() => onSelectSession(session.id)}
+                            >
+                              <span className="app__sidebar-session-icon"><ChatIcon size={13} /></span>
+                              <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
+                              <button
+                                className="app__sidebar-session-pin"
+                                title={isPinned(session.id) ? 'Unpin conversation' : 'Pin conversation'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onTogglePin(session.id);
+                                }}
+                              >
+                                {isPinned(session.id) ? <UnpinIcon size={12} /> : <PinIcon size={12} />}
+                              </button>
+                              <button
+                                className="app__sidebar-session-delete"
+                                title="Delete conversation"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteSession(session.id, session.title);
+                                }}
+                              >
+                                <DeleteIcon size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </Fragment>
+                      );
+                    })
                   )}
                 </div>
               </div>

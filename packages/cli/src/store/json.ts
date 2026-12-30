@@ -136,6 +136,10 @@ export async function saveConfig(c: CaretakerConfig): Promise<void> {
  *  copy it loaded, which would put back a stale value. */
 export interface UiState {
   lastProjectId?: string;
+  /** Date groups closed in the chat sidebar (ids of webview-ui's session_groups.ts). */
+  collapsedSessionGroups?: string[];
+  /** Conversations pinned in the chat sidebar, as `<agentId>/<sessionId>`. */
+  pinnedSessions?: string[];
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
   dismissedUpdateVersion?: string;
   /** Last choice in each plugin menu: what a new chat session starts with. */
@@ -148,6 +152,16 @@ export async function loadUiState(): Promise<UiState> {
 
 export async function saveUiState(s: UiState): Promise<void> {
   await writeJson(uiStatePath(), s);
+}
+
+/** One pin at a time, so two open windows do not drop each other's. */
+export async function setSessionPinned(agentId: string, sessionId: string, pinned: boolean): Promise<void> {
+  const state = await loadUiState();
+  const key = `${agentId}/${sessionId}`;
+  const current = state.pinnedSessions ?? [];
+  if (current.includes(key) === pinned) return;
+  state.pinnedSessions = pinned ? [...current, key] : current.filter((k) => k !== key);
+  await saveUiState(state);
 }
 
 /** One API token as stored: the token itself is shown once at creation and
