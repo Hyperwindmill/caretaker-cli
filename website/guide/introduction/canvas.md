@@ -14,6 +14,8 @@ Ask for it ("show me the plan in a canvas") or let the agent decide. The panel o
 
 The **⋯** menu holds the rest: make a copy, print or save as PDF, download as HTML or Markdown, delete.
 
+On paper and in a PDF a canvas has its own style: light, with page margins and smaller text, and with the colours of its backgrounds. The HTML file you download prints the same way. A canvas whose page has fixed dark colours stays dark: ask the agent for a light version to print.
+
 A canvas follows the conversation: when the agent changes it, the page updates and stays where you had scrolled.
 
 ## Saving a canvas

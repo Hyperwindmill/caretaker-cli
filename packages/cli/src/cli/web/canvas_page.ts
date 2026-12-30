@@ -30,6 +30,19 @@ const CSP = [
   "form-action 'none'",
 ].join('; ');
 
+// On paper this takes the place of the sizes and spaces above. The margins are
+// the page's own, so they do not depend on the print dialog nor on a reset in
+// the content; backgrounds are kept because the desktop app's dialog has no
+// option for them, and a page that counts on them came out unreadable.
+const PRINT = `@page{margin:16mm 15mm}
+@media print{*,::before,::after{print-color-adjust:exact}
+body{padding:0;max-width:none;font-size:10.5pt;line-height:1.5}
+h1{font-size:20pt;margin:0 0 8pt}h2{font-size:14pt;margin:18pt 0 6pt}h3{font-size:11.5pt;margin:14pt 0 4pt}h4,h5,h6{font-size:10.5pt;margin:12pt 0 4pt}
+p,ul,ol,dl,table,pre,blockquote,details,figure{margin-bottom:9pt}li{margin:2.5pt 0}
+code,pre,kbd,small,caption,figcaption,th{font-size:9pt}pre{padding:8pt 10pt;white-space:pre-wrap}blockquote{padding:8pt 11pt}th,td{padding:4.5pt 9pt 4.5pt 0}hr{margin:16pt 0}
+h1,h2,h3,h4,h5,h6{break-after:avoid}tr,li,pre,blockquote,figure,img,svg{break-inside:avoid}p,li{orphans:3;widows:3}
+details::details-content{content-visibility:visible;height:auto}}`;
+
 const STYLE = `:root{color-scheme:light;--text:#1f2937;--muted:#5b6675;--bg:#fff;--panel:#f4f6f9;--line:#d9dee6;--accent:#0b7285;--ok:#2b8a3e;--warn:#a65300;--bad:#c92a2a}
 @media screen{:root[data-theme=dark]{color-scheme:dark;--text:#cbd5e1;--muted:#94a3b8;--bg:#161618;--panel:#20232a;--line:#33373f;--accent:oklch(.78 .16 200);--ok:#69db7c;--warn:#ffc078;--bad:#ff8787}}
 *{box-sizing:border-box}
@@ -47,7 +60,7 @@ input[type=checkbox]:disabled:checked{border-color:var(--accent);background-colo
 [data-theme=dark] input[type=checkbox]:disabled:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3 5 8.7l4.5-5.2' fill='none' stroke='%23161618' stroke-width='2'/%3E%3C/svg%3E")}
 button,select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=color]){font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px}button{cursor:pointer}
 progress,input[type=range]{accent-color:var(--accent);width:100%}img,svg,video,canvas{max-width:100%}
-@media print{body{padding:0;max-width:none;font-size:11pt}h1,h2,h3{break-after:avoid}tr,li,pre,blockquote,figure{break-inside:avoid}pre{white-space:pre-wrap}}`;
+${PRINT}`;
 
 // Runs before the content. WebRTC is the one way out a CSP does not close (the
 // `webrtc` directive is not implemented by Chromium); a frame made by a script

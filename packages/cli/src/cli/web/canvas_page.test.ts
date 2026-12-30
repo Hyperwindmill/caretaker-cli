@@ -89,6 +89,16 @@ test('exports: a page of its own that stays offline, and the Markdown source', a
   );
 });
 
+test('on paper: margins of its own, and backgrounds kept', () => {
+  for (const mode of ['app', 'file'] as const) {
+    const page = canvasDocument(
+      { name: 'x', format: 'html', content: '<style>*{margin:0}</style>' },
+      mode,
+    );
+    assert.match(page, /@page\{margin:16mm 15mm\}\n@media print\{[^}]*print-color-adjust:exact/);
+  }
+});
+
 test('the name cannot break out of the title', () => {
   assert.match(
     canvasDocument({ name: '</title><script>x', format: 'html', content: '<p>c' }, 'app'),

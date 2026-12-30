@@ -4508,10 +4508,13 @@ body.vscode-light .composer__attachment {
   display: none;
 }
 
+/* As wide as a sheet between its margins: scripts measure it to draw. */
 .canvas-panel__print {
-  position: absolute;
-  width: 0;
-  height: 0;
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 680px;
+  height: 1000px;
   border: 0;
   visibility: hidden;
 }
