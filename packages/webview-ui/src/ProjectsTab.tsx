@@ -1063,6 +1063,7 @@ function TaskListView({
             <thead>
               <tr>
                 <th className="task-table__th" style={{ width: '60px' }}>#</th>
+                <th className="task-table__th" style={{ width: '130px' }}>Project</th>
                 <th className="task-table__th">Title</th>
                 <th className="task-table__th" style={{ width: '90px' }}>Status</th>
                 <th className="task-table__th" style={{ width: '100px' }}>Agent</th>
@@ -1088,6 +1089,9 @@ function TaskListView({
                     onClick={() => onOpenLog(task)}
                   >
                     <td className="task-table__td task-table__td--mono">{task.id}</td>
+                    <td className="task-table__td">
+                      {projects.find((p) => p.id === task.projectId)?.name || task.projectId}
+                    </td>
                     <td className="task-table__td">
                       <span className="task-table__title">
                         {isArchived && <ArchiveIcon size={11} />}
