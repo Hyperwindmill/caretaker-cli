@@ -4,15 +4,8 @@ import type { ViewToHost, AcpRegistryResult } from './bridge.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { mergedSecret } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
+import { DEFAULT_URLS, kindOf, typeOf, type ProviderKind } from './provider_kind.js';
 import { useTranslation } from 'react-i18next';
-
-type ProviderType = NonNullable<ProviderConfig['type']>;
-
-/** The address that comes with the types that are one company's API. */
-const DEFAULT_URLS: Partial<Record<ProviderType, string>> = {
-  'openai-responses': 'https://api.openai.com',
-  anthropic: 'https://api.anthropic.com',
-};
 
 interface ProvidersTabProps {
   config: CaretakerConfig;
@@ -41,7 +34,8 @@ export function ProvidersTab({
 
   // Form states
   const [name, setName] = useState('');
-  const [type, setType] = useState<ProviderType>('openai');
+  const [kind, setKind] = useState<ProviderKind>('openai');
+  const type = typeOf(kind);
   const [endpoint, setEndpoint] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [removeApiKey, setRemoveApiKey] = useState(false);
@@ -92,17 +86,17 @@ export function ProvidersTab({
     setArgs((preset.dist.args ?? []).join(' '));
   };
 
-  const changeType = (next: ProviderType) => {
-    setType(next);
+  const changeKind = (next: ProviderKind) => {
+    setKind(next);
     // One typed by the user stays.
-    if (!endpoint.trim() || endpoint === DEFAULT_URLS[type]) setEndpoint(DEFAULT_URLS[next] ?? '');
+    if (!endpoint.trim() || endpoint === DEFAULT_URLS[kind]) setEndpoint(DEFAULT_URLS[next] ?? '');
   };
 
   const startEdit = (provider: ProviderConfig) => {
     setEditingProvider(provider);
     setIsCreating(false);
     setName(provider.name);
-    setType(provider.type ?? 'openai');
+    setKind(kindOf(provider));
     setEndpoint(provider.endpoint);
     // Never pre-fill a stored secret: empty = keep (see mergedSecret).
     setApiKey('');
@@ -120,7 +114,7 @@ export function ProvidersTab({
     setIsCreating(true);
     setEditingProvider(null);
     setName('');
-    setType('openai');
+    setKind('openai');
     setEndpoint('');
     setApiKey('');
     setRemoveApiKey(false);
@@ -281,12 +275,13 @@ export function ProvidersTab({
             <label htmlFor="provider-type">{t('providers.type')}</label>
             <select
               id="provider-type"
-              value={type}
-              onChange={(e) => changeType(e.target.value as ProviderType)}
+              value={kind}
+              onChange={(e) => changeKind(e.target.value as ProviderKind)}
               disabled={editingProvider !== null} // Changing an existing provider's type could break agents that reference it
             >
               <option value="openai">{t('providers.typeOpenai')}</option>
-              <option value="openai-responses">{t('providers.typeResponses')}</option>
+              <option value="openai-responses">{t('providers.typeOpenaiApi')}</option>
+              <option value="grok">{t('providers.typeGrok')}</option>
               <option value="anthropic">{t('providers.typeAnthropic')}</option>
               <option value="claude-code">{t('providers.typeClaude')}</option>
               <option value="acp">{t('providers.typeAcp')}</option>
@@ -389,13 +384,13 @@ export function ProvidersTab({
                 <input
                   id="provider-endpoint"
                   type="text"
-                  placeholder={DEFAULT_URLS[type] ?? t('providers.endpointPlaceholder')}
+                  placeholder={DEFAULT_URLS[kind] ?? t('providers.endpointPlaceholder')}
                   value={endpoint}
                   onChange={(e) => setEndpoint(e.target.value)}
                 />
-                {type === 'openai-responses' && (
+                {kind === 'grok' && (
                   <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                    {t('providers.responsesHint')}
+                    {t('providers.grokHint')}
                   </p>
                 )}
               </div>
@@ -440,7 +435,7 @@ export function ProvidersTab({
                         : prov.type === 'anthropic'
                           ? `${t('providers.typeAnthropic')} — ${prov.endpoint}`
                           : prov.type === 'openai-responses'
-                            ? `${t('providers.typeResponses')} — ${prov.endpoint}`
+                            ? `${t(kindOf(prov) === 'grok' ? 'providers.typeGrok' : 'providers.typeOpenaiApi')} — ${prov.endpoint}`
                             : prov.endpoint}
                   </div>
                   {prov.apiKey && <div className="settings-card__badge">{t('providers.keySet')}</div>}

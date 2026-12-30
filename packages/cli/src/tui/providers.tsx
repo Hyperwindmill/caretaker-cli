@@ -193,15 +193,19 @@ export default function Providers({ onBack }: { onBack: () => void }) {
 
 type FormStep = 'type' | 'name' | 'preset' | 'endpoint' | 'apiKey' | 'command' | 'args';
 type ProviderType = NonNullable<ProviderConfig['type']>;
+/** Grok is OpenAI's API at another address: saved as `openai-responses`. */
+type ProviderKind = ProviderType | 'grok';
 
-const DEFAULT_URLS: Partial<Record<ProviderType, string>> = {
+const DEFAULT_URLS: Partial<Record<ProviderKind, string>> = {
   'openai-responses': 'https://api.openai.com',
+  grok: 'https://api.grok.com',
   anthropic: 'https://api.anthropic.com',
 };
 
-const TYPE_ITEMS: Array<{ label: string; value: ProviderType }> = [
+const TYPE_ITEMS: Array<{ label: string; value: ProviderKind }> = [
   { label: 'OpenAI-compatible endpoint', value: 'openai' },
-  { label: 'OpenAI and Grok (Responses API)', value: 'openai-responses' },
+  { label: 'OpenAI', value: 'openai-responses' },
+  { label: 'Grok (xAI), not yet tried with a real key', value: 'grok' },
   { label: 'Anthropic API (Claude)', value: 'anthropic' },
   { label: 'Claude Code (local CLI)', value: 'claude-code' },
   { label: 'External agent (ACP)', value: 'acp' },
@@ -222,7 +226,8 @@ function ProviderForm({
   // Editing an existing provider keeps its type fixed — agents reference
   // providers by name, so switching type out from under them is a footgun
   // (same rationale as the webview form).
-  const [type, setType] = useState<ProviderType>(initial?.type ?? 'openai');
+  const [kind, setKind] = useState<ProviderKind>(initial?.type ?? 'openai');
+  const type: ProviderType = kind === 'grok' ? 'openai-responses' : kind;
   const [step, setStep] = useState<FormStep>(
     isEdit ? (type === 'acp' || type === 'claude-code' ? 'command' : 'endpoint') : 'type',
   );
@@ -377,9 +382,9 @@ function ProviderForm({
         {!isEdit && step === 'type' ? (
           <SelectInput
             items={TYPE_ITEMS}
-            initialIndex={TYPE_ITEMS.findIndex((i) => i.value === type)}
+            initialIndex={TYPE_ITEMS.findIndex((i) => i.value === kind)}
             onSelect={(item) => {
-              setType(item.value);
+              setKind(item.value);
               setEndpoint(DEFAULT_URLS[item.value] ?? '');
               setError(null);
               setStep('name');
@@ -387,7 +392,9 @@ function ProviderForm({
           />
         ) : (
           <Text>
-            {TYPE_ITEMS.find((i) => i.value === type)?.label}
+            {isEdit && type === 'openai-responses'
+              ? 'Responses API'
+              : TYPE_ITEMS.find((i) => i.value === kind)?.label}
           </Text>
         )}
       </Box>

@@ -6,10 +6,10 @@ For other services and local servers that say they are OpenAI-compatible, use th
 
 ## Add one
 
-**Settings → Providers → Add Provider**, type **OpenAI and Grok (Responses API)**:
+**Settings → Providers → Add Provider**, type **OpenAI** or **Grok (xAI)**:
 
 - **Name**: how agents refer to it
-- **Endpoint**: `https://api.openai.com`, already filled in. For Grok, `https://api.grok.com`
+- **Endpoint**: already filled in, `https://api.openai.com` or `https://api.grok.com`
 - **API key**: stored encrypted
 
 In the agent form, **Fetch** next to the model field lists the models your key can use. The list can also hold models that do not chat, such as those for images or audio.
@@ -27,4 +27,4 @@ Grok support follows xAI's documentation and has not been tried with a real key 
 
 ## Moving from the OpenAI-compatible type
 
-The type of a provider cannot be changed. Add a new provider of this type, then pick it in your agents.
+The type of a provider cannot be changed. Add a new provider of type **OpenAI** or **Grok (xAI)**, then pick it in your agents.

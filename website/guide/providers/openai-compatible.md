@@ -22,4 +22,4 @@ When something goes wrong on the way:
 - **The connection closes halfway**: the run stops with an error, and no tool of the unfinished answer is run.
 - **The answer reaches the model's output limit**: it ends with a note that says so. A tool call cut at that point is not run, and the model is told.
 
-OpenAI's own models and Grok have a provider type of their own, [OpenAI and Grok](./openai-responses), and so do Claude models, the [Anthropic API](./anthropic), with the same loop and the same tools. Agents on [ACP](./acp) providers bring their own loop and tools instead.
+OpenAI's own models and Grok have provider types of their own, [OpenAI and Grok](./openai-responses), and so do Claude models, the [Anthropic API](./anthropic), with the same loop and the same tools. Agents on [ACP](./acp) providers bring their own loop and tools instead.
