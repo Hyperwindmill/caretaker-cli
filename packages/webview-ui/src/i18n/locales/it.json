@@ -720,7 +720,7 @@
     "enableHint": "Il menu vicino alla casella del messaggio lo accende o lo spegne per un agente, e la scelta resta.",
     "who": "Chi supervisiona",
     "sameModel": "Lo stesso modello dell'agente",
-    "whoHint": "Lo stesso modello dell'agente giudica a contesto vuoto, con istruzioni da supervisore. Un agente a parte giudica con il suo modello e le sue istruzioni, mai con i suoi strumenti. Gli agenti Claude Code e ACP non possono supervisionare; un agente ACP ha bisogno di un supervisore a parte.",
+    "whoHint": "Lo stesso modello dell'agente giudica a contesto vuoto, con istruzioni da supervisore. Un agente a parte giudica con il suo modello e le sue istruzioni, mai con i suoi strumenti. Anche un agente ACP (Claude, Codex…) può supervisionare, più lentamente perché riparte ogni volta: scrivi nel suo campo «modello» quello da usare, per esempio «haiku».",
     "rules": "Le tue regole",
     "rulesPlaceholder": "es. Il push sui branch di lavoro va sempre bene. Non toccare la cartella infra senza chiedermelo.",
     "rulesHint": "A parole tue. Valgono come permessi e limiti dati da te, per tutti gli agenti.",
@@ -733,6 +733,7 @@
     "doubt": "Il supervisore lascia decidere a te: {{reason}}",
     "noReason": "nessun motivo indicato",
     "failed": {
+      "tool": "Il supervisore ha provato a usare uno strumento invece di rispondere.",
       "timeout": "Il supervisore non ha risposto in tempo.",
       "unreadable": "La risposta del supervisore non era leggibile.",
       "too-long": "La richiesta è troppo lunga perché il supervisore la veda per intero.",
