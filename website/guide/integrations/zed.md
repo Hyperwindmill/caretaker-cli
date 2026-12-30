@@ -10,7 +10,7 @@ This is a first version. What it does not do yet is listed below.
 
 ## Set it up
 
-Install the [command line version](../introduction/getting-started) and create at least one agent. Then:
+Install the [command line version](../introduction/getting-started), then:
 
 ```bash
 caretaker config zed
@@ -27,6 +27,12 @@ It adds caretaker to Zed's `settings.json` and leaves your other settings and co
 ```
 
 Open the agent panel and start a new **caretaker** thread. If you wrote the entry by hand and Zed cannot find the command, write its full path (`which caretaker`). If your agents are not in `~/.caretaker`, add `"env": { "CARETAKER_HOME": "/path" }`.
+
+### The first time
+
+With no agent to talk to yet, Zed shows **Set up caretaker**. It runs `caretaker acp --setup` in a terminal, which opens caretaker's settings in your browser. Add a provider, create an agent and press **Done**: the thread in Zed is ready, with nothing to restart. If the browser does not open, the address is in the terminal.
+
+This works while the web or desktop app is running too. The setup page only changes settings: it starts no services and no tasks. To change your agents later, use the web or desktop app.
 
 ## How it works
 

@@ -1088,10 +1088,20 @@ export async function startServer(
   host: string,
   api: { port?: number; host?: string } = {},
   allowedHosts: string[] = [],
-): Promise<void> {
+  /** Only the GUI, to configure caretaker from an editor (cli/acp/setup.ts). Another
+   *  caretaker may be running on the same data, so nothing that works in the
+   *  background starts here. `onDone` is called by the page's Done button. */
+  setup?: { onDone: () => void },
+): Promise<{ connections: () => number; close: () => void }> {
   // Token-authenticated listener for clients outside the browser (api_access.ts).
   const apiListener = { webPort: port, host: api.host ?? host, portOverride: api.port };
   const app = createApp(apiListener);
+  if (setup) {
+    app.post('/api/setup/done', (c) => {
+      setup.onDone();
+      return c.json({ ok: true });
+    });
+  }
 
   // No authentication here: other web sites are kept out by origin (origin_guard.ts).
   const nodeServer = serve({
@@ -1100,11 +1110,13 @@ export async function startServer(
     hostname: host,
   });
 
-  // Fire-and-forget: a busy API port is reported in the settings, never fatal.
-  void applyApiListener(app, apiListener);
+  if (!setup) {
+    // Fire-and-forget: a busy API port is reported in the settings, never fatal.
+    void applyApiListener(app, apiListener);
 
-  const bridgeHost = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
-  setTaskBridgeUrl(`http://${bridgeHost}:${port}/api/mcp/task`);
+    const bridgeHost = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
+    setTaskBridgeUrl(`http://${bridgeHost}:${port}/api/mcp/task`);
+  }
 
   const wss = new WebSocketServer({ noServer: true });
 
@@ -1125,15 +1137,17 @@ export async function startServer(
     }
   });
 
-  console.log(`\n🚀 Caretaker Server running at http://${host}:${port}\n`);
+  if (!setup) {
+    console.log(`\n🚀 Caretaker Server running at http://${host}:${port}\n`);
 
-  // Start the background scheduler trigger daemon
-  startBackgroundScheduler();
-  startOrchestrator(app);
+    // Start the background scheduler trigger daemon
+    startBackgroundScheduler();
+    startOrchestrator(app);
 
-  // Opt-in: start the managed local speech backend if configured to. Never
-  // awaited — a first run pulls 2.08 GB and must not hang server boot.
-  maybeAutoStartBackend();
+    // Opt-in: start the managed local speech backend if configured to. Never
+    // awaited — a first run pulls 2.08 GB and must not hang server boot.
+    maybeAutoStartBackend();
+  }
 
   wss.on('connection', async (ws: WebSocket) => {
     let controller: WebSessionController | null = null;
@@ -1795,4 +1809,12 @@ export async function startServer(
       }
     });
   });
+
+  return {
+    connections: () => wss.clients.size,
+    close: () => {
+      for (const ws of wss.clients) ws.terminate();
+      nodeServer.close();
+    },
+  };
 }

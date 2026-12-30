@@ -39,6 +39,7 @@ import type { Session } from '../../session/types.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
 import { sessionRunScope } from '../web/session_scope.js';
+import { firstUsableAgent, runSetup } from './setup.js';
 import {
   promptToInput,
   replayUpdates,
@@ -48,6 +49,18 @@ import {
 } from './updates.js';
 
 const AGENT_OPTION = 'agent';
+
+/** The credentials are those of caretaker's providers, so what an editor calls
+ *  signing in is configuring caretaker. A client that can run this command in a
+ *  terminal gets that method, any other one calls `authenticate`. */
+const SETUP_METHOD = {
+  id: 'setup',
+  name: 'Set up caretaker',
+  description: 'Opens caretaker in the browser, to add a model provider and create an agent.',
+};
+/** Not RequestError.authRequired, which puts "Authentication required" before the text. */
+const needsSetup = () =>
+  new RequestError(-32000, 'caretaker needs a model provider and an agent before it can chat.');
 
 interface AcpSession {
   id: string;
@@ -92,9 +105,11 @@ async function findSession(id: string): Promise<Session | null> {
 }
 
 /** `defaultAgent` is the name of the agent new sessions start with; unset, the first one. */
-export function createAcpAgent(defaultAgent?: string): AgentApp {
+export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentApp {
   const sessions = new Map<string, AcpSession>();
   let drawsTerminals = false;
+  let runsTerminals = false;
+  let settingUp: AbortController | null = null;
   const cards = (cwd: string) => (drawsTerminals ? terminalCards(cwd) : (u: SessionUpdate) => u);
 
   const get = (id: string): AcpSession => {
@@ -267,6 +282,7 @@ export function createAcpAgent(defaultAgent?: string): AgentApp {
   return acpAgent({ name: 'caretaker' })
     .onRequest('initialize', ({ params }) => {
       drawsTerminals = params.clientCapabilities?._meta?.terminal_output === true;
+      runsTerminals = params.clientCapabilities?.auth?.terminal === true;
       return {
         protocolVersion: PROTOCOL_VERSION,
         agentInfo: { name: 'caretaker', title: 'Caretaker', version: cliVersion() },
@@ -275,22 +291,33 @@ export function createAcpAgent(defaultAgent?: string): AgentApp {
           promptCapabilities: { image: true, embeddedContext: true },
           sessionCapabilities: { list: {} },
         },
-        // The credentials are those of caretaker's providers, set in caretaker.
-        authMethods: [],
+        authMethods: [
+          runsTerminals ? { ...SETUP_METHOD, type: 'terminal', args: ['--setup'] } : SETUP_METHOD,
+        ],
       };
+    })
+    .onRequest('authenticate', async ({ params, signal }) => {
+      if (params.methodId !== SETUP_METHOD.id)
+        throw RequestError.invalidParams(undefined, `unknown method "${params.methodId}"`);
+      // Some clients call this at every start, so nothing opens unless it is needed.
+      if (await firstUsableAgent()) return {};
+      if (runsTerminals) throw needsSetup();
+      // Asked again, with the page closed or lost: start over.
+      settingUp?.abort();
+      const mine = (settingUp = new AbortController());
+      if (!(await setup({ signal: AbortSignal.any([signal, mine.signal]) })))
+        throw needsSetup();
+      return {};
     })
     .onRequest('session/new', async ({ params, client }) => {
       if (!path.isAbsolute(params.cwd))
         throw RequestError.invalidParams(undefined, 'cwd must be an absolute path');
-      const agents = await loadAgents();
-      const agent = defaultAgent ? agents.find((a) => a.name === defaultAgent) : agents[0];
-      if (!agent) {
-        refuse(
-          defaultAgent
-            ? `caretaker has no agent named "${defaultAgent}".`
-            : 'caretaker has no agents yet. Create one with `caretaker` in a terminal, or in the web or desktop app.',
-        );
-      }
+      const usable = await firstUsableAgent();
+      if (!usable) throw needsSetup();
+      const agent = defaultAgent
+        ? (await loadAgents()).find((a) => a.name === defaultAgent)
+        : usable;
+      if (!agent) refuse(`caretaker has no agent named "${defaultAgent}".`);
       const s: AcpSession = {
         id: randomUUID(),
         cwd: params.cwd,

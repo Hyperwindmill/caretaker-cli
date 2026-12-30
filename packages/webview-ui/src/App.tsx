@@ -59,6 +59,8 @@ export type {
   PendingConfirm,
 } from './chat_state.js';
 import { chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
+import { SetupBanner } from './SetupBanner.js';
+import { setupStep } from './setup_step.js';
 import { groupSessions } from './session_groups.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
@@ -79,6 +81,8 @@ const newQueueId = () => `q${Date.now()}-${++queueCount}`;
 export interface AppProps {
   postMessage: (msg: ViewToHost) => void;
   layout?: 'compact' | 'sidebar';
+  /** Opened by an editor to configure caretaker: only the settings (setup_step.ts). */
+  setup?: boolean;
 }
 
 /** Read and clear the activation the desktop main process may have left on
@@ -90,7 +94,7 @@ function takeInjectedActivation(): string | null {
   return id;
 }
 
-export function App({ postMessage, layout = 'compact' }: AppProps) {
+export function App({ postMessage, layout = 'compact', setup = false }: AppProps) {
   const { t } = useTranslation();
   const [chatState, dispatch] = useReducer(chatReducer, initialChatState);
 
@@ -159,6 +163,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
 
   useEffect(() => {
     postMessage({ type: 'webviewReady' });
+    if (setup) postMessage({ type: 'getSettingsData' });
   }, []);
 
   useEffect(() => {
@@ -660,14 +665,19 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
     );
   }
 
-  if (activeScreen === 'settings') {
+  if (setup || activeScreen === 'settings') {
+    const step = setupStep(settingsData?.config.providers ?? [], settingsData?.agents ?? []);
+    const setupTab = step.step === 'provider' ? 'providers' : 'agents';
     const panel = (
       <div className={`app ${layout === 'sidebar' ? 'app--settings-centered app__screen' : ''}`}>
         <SettingsPanel
+          // Moves on to the agents once there is a provider.
+          key={setup ? setupTab : 'settings'}
+          setup={setup}
           layout={layout}
           postMessage={postMessage}
           settingsData={settingsData}
-          initialTab={settingsTab}
+          initialTab={setup ? setupTab : settingsTab}
           modelsResult={modelsResult}
           acpRegistry={acpRegistry}
           acpInstall={acpInstall}
@@ -687,6 +697,14 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
         />
       </div>
     );
+    if (setup) {
+      return (
+        <div className="app-shell">
+          {settingsData && <SetupBanner step={step} />}
+          <div className="app app--with-sidebar">{panel}</div>
+        </div>
+      );
+    }
     return layout === 'sidebar' ? (
       withShell(
         <div className="app app--with-sidebar">

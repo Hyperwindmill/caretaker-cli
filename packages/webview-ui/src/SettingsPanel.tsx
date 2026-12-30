@@ -22,6 +22,8 @@ export type { TabId };
 
 interface SettingsPanelProps {
   layout?: 'compact' | 'sidebar';
+  /** Leaves out the tabs of what only a running web server does. */
+  setup?: boolean;
   postMessage: (msg: ViewToHost) => void;
   settingsData: {
     config: CaretakerConfig;
@@ -52,6 +54,7 @@ interface SettingsPanelProps {
 
 export function SettingsPanel({
   layout = 'compact',
+  setup = false,
   postMessage,
   settingsData,
   modelsResult,
@@ -214,7 +217,7 @@ export function SettingsPanel({
       </header>
 
       <nav className="settings-panel__tabs">
-        {settingsTabs(layout).map((tab) => (
+        {settingsTabs(setup ? 'compact' : layout).map((tab) => (
           <button
             key={tab.id}
             className={`settings-panel__tab-btn ${activeTab === tab.id ? 'settings-panel__tab-btn--active' : ''}`}

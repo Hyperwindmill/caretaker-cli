@@ -118,6 +118,15 @@
     "retry": "Riprova",
     "connecting": "Connessione al server di Caretaker..."
   },
+  "setup": {
+    "provider": "Il tuo editor aspetta caretaker. Per prima cosa, aggiungi il provider dei modelli che vuoi usare.",
+    "agent": "Ora crea un agente che usi il tuo provider, o cambia il provider di uno che hai già.",
+    "ready": "L'agente «{{agent}}» è pronto: puoi tornare al tuo editor.",
+    "done": "Fatto",
+    "closed": "Configurazione chiusa",
+    "closedText": "Puoi chiudere questa scheda e tornare al tuo editor.",
+    "later": "Per cambiare gli agenti più avanti, esegui <code>{{command}}</code> in un terminale, o apri l'app di caretaker."
+  },
   "settings": {
     "title": "Configurazione di Caretaker",
     "back": "Torna alla chat",

@@ -14,6 +14,7 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   type ClientContext,
+  type InitializeResponse,
   type RequestPermissionRequest,
   type SessionUpdate,
 } from '@agentclientprotocol/sdk/unstable';
@@ -218,8 +219,41 @@ test('--agent names the starting agent; a wrong name or none at all is explained
     (agent) => assert.rejects(open(agent), /no agent named "NOBODY"/),
     'NOBODY',
   );
-  await saveAgents([]);
-  await withAgent(editor(), (agent) => assert.rejects(open(agent), /no agents yet/));
+});
+
+test('without a usable agent the editor is asked to authenticate, which is caretaker\'s setup', async () => {
+  await saveAgents([agentConfig('one', { provider: 'gone' })]);
+  const AUTH_REQUIRED = { code: -32000 };
+  let setups = 0;
+  const setup = async () => {
+    setups++;
+    await saveAgents([agentConfig('one', { provider: 'gone' }), agentConfig('two')]);
+    return true;
+  };
+  const connect = (auth: { terminal?: boolean }, op: (agent: ClientContext, methods: any[]) => Promise<void>) =>
+    editor().app.connectWith(createAcpAgent(undefined, setup), async (agent) => {
+      const init: InitializeResponse = await agent.request('initialize', {
+        protocolVersion: PROTOCOL_VERSION,
+        clientCapabilities: { auth },
+      });
+      await op(agent, init.authMethods ?? []);
+    });
+
+  await connect({ terminal: true }, async (agent, [method]) => {
+    assert.equal(method.type, 'terminal');
+    assert.deepEqual(method.args, ['--setup']);
+    await assert.rejects(open(agent), AUTH_REQUIRED);
+    await assert.rejects(agent.request('authenticate', { methodId: 'setup' }), AUTH_REQUIRED);
+    assert.equal(setups, 0, 'the terminal does it');
+  });
+  await connect({}, async (agent, [method]) => {
+    assert.equal(method.type, undefined, 'the default type: the agent does it');
+    await assert.rejects(open(agent), AUTH_REQUIRED);
+    await agent.request('authenticate', { methodId: 'setup' });
+    assert.equal((await open(agent)).configOptions?.[0]?.currentValue, 'two', 'the usable one');
+    await agent.request('authenticate', { methodId: 'setup' });
+    assert.equal(setups, 1, 'nothing opens once there is an agent');
+  });
 });
 
 test('cancel stops the turn, and the session goes on', async () => {

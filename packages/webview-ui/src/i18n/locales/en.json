@@ -118,6 +118,15 @@
     "retry": "Retry Connect",
     "connecting": "Connecting to Caretaker server..."
   },
+  "setup": {
+    "provider": "Your editor is waiting for caretaker. First, add the provider of the models you want to use.",
+    "agent": "Now create an agent that uses your provider, or change the provider of one you have.",
+    "ready": "Agent “{{agent}}” is ready: you can go back to your editor.",
+    "done": "Done",
+    "closed": "Setup is closed",
+    "closedText": "You can close this tab and go back to your editor.",
+    "later": "To change your agents later, run <code>{{command}}</code> in a terminal, or open the caretaker app."
+  },
   "settings": {
     "title": "Caretaker Config",
     "back": "Back to Chat",
