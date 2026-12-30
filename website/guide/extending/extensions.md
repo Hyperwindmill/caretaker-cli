@@ -151,7 +151,13 @@ caretaker draws the menu; the page gives the options and hears what is chosen.
 ]
 ```
 
-`type` is always `select`, `label` has up to 60 characters and `page` is the `id` of a page of the plugin.
+| Field | Meaning |
+| --- | --- |
+| `id` | See above. |
+| `type` | Always `select`. |
+| `label` | The name next to the menu, up to 60 characters. |
+| `page` | The `id` of a page of the plugin. |
+| `remember` | What a new conversation starts with: `"agent"`, the last choice made with the same agent, or `"all"`, the last one made with any agent. Optional; `"agent"` if you leave it out. |
 
 ```js
 import { useEffect } from 'react';
@@ -167,7 +173,11 @@ useEffect(() => {
 }, []);
 ```
 
-The menu appears once it has options. The first one is chosen until the user picks another, so it is also where a choice goes when its option disappears. caretaker saves the choice with the conversation, and starts new conversations with the last one made. Give the menu to a backdrop: a view is loaded only while it is open.
+The menu appears once it has options. The first one is chosen until the user picks another, so it is also where a choice goes when its option disappears. caretaker saves the choice with the conversation, so reopening it brings the choice back.
+
+A new conversation starts with the last choice made with its agent; an agent never used with the menu starts with the first option. If the choice should follow the user from one agent to the next, add `"remember": "all"` to the menu.
+
+Give the menu to a backdrop: a view is loaded only while it is open.
 
 ## Instructions for the agent
 

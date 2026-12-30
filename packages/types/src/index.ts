@@ -351,6 +351,9 @@ export type PluginSelectSpec = {
   label: string;
   /** Id of the page it belongs to. */
   page: string;
+  /** Whose last choice a new session starts with: `agent` (unset) = the last
+   *  one made with the same agent, `all` = with any agent. */
+  remember?: 'agent' | 'all';
 };
 
 /** A tool the agent can call (`agent.tool`); the call goes to the page. */

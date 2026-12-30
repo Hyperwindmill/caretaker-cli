@@ -144,8 +144,10 @@ export interface UiState {
   pinnedSessions?: string[];
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
   dismissedUpdateVersion?: string;
-  /** Last choice in each plugin menu: what a new chat session starts with. */
+  /** Last choice in each plugin menu, with any agent and by agent id: what a
+   *  new chat session starts with (cli/web/plugin_choices.ts). */
   pluginChoices?: Record<string, string>;
+  agentPluginChoices?: Record<string, Record<string, string>>;
 }
 
 export async function loadUiState(): Promise<UiState> {
