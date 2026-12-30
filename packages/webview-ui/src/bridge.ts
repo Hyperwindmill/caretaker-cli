@@ -60,7 +60,8 @@ export type CycleEvent =
   | { type: 'tool_call'; id: string; name: string; args: unknown }
   | { type: 'tool_result'; id: string; content: string }
   | { type: 'done' }
-  | { type: 'error'; message: string };
+  /** `code` and `params`: what the view translates the message by. */
+  | { type: 'error'; message: string; code?: string; params?: Record<string, string | number> };
 
 export interface ContextUsage {
   lastTokens: number;
@@ -165,7 +166,8 @@ export type HostToView =
   | { type: 'tool_result'; id: string; content: string }
   | { type: 'permission_request'; id: string; toolName: string; args: unknown }
   | { type: 'done' }
-  | { type: 'error'; message: string }
+  /** `code` and `params`: what the view translates the message by. */
+  | { type: 'error'; message: string; code?: string; params?: Record<string, string | number> }
   /** Queued messages went to the model together, as one user turn. */
   | { type: 'queueSent'; ids: string[] }
   /** Queued messages that will not be sent (Stop, or the turn failed). */

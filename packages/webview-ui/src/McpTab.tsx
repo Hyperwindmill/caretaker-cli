@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { McpServersFile, McpServerConfig, McpTransport } from 'caretaker-types';
 import type { ViewToHost } from './bridge.js';
 import { WarningIcon, EditIcon, DeleteIcon, CloseIcon } from './icons.js';
+import { useTranslation } from 'react-i18next';
 
 interface McpTabProps {
   mcpServersFile: McpServersFile;
@@ -12,6 +13,7 @@ interface McpTabProps {
 
 
 export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, postMessage }: McpTabProps) {
+  const { t } = useTranslation();
   const [editingServer, setEditingServer] = useState<McpServerConfig | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -55,7 +57,7 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
 
   const startEdit = (server: McpServerConfig) => {
     if (server.pluginId) {
-      setErrorMsg('Managed servers cannot be fully edited. You can only toggle them on/off.');
+      setErrorMsg(t('mcp.managedLocked'));
       return;
     }
     setEditingServer(server);
@@ -106,7 +108,7 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
   const validateAndSave = () => {
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setErrorMsg('Name is required.');
+      setErrorMsg(t('mcp.nameRequired'));
       return;
     }
 
@@ -120,7 +122,7 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
     if (transport === 'stdio') {
       const trimmedCommand = command.trim();
       if (!trimmedCommand) {
-        setErrorMsg('Command path/executable is required.');
+        setErrorMsg(t('mcp.commandRequired'));
         return;
       }
       payload.command = trimmedCommand;
@@ -137,13 +139,13 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
         if (!trimmedLine) continue;
         const eqIdx = trimmedLine.indexOf('=');
         if (eqIdx === -1) {
-          setErrorMsg(`Invalid environment line: "${trimmedLine}". Must be KEY=VALUE.`);
+          setErrorMsg(t('mcp.envFormat', { line: trimmedLine }));
           return;
         }
         const key = trimmedLine.substring(0, eqIdx).trim();
         const value = trimmedLine.substring(eqIdx + 1).trim();
         if (!key) {
-          setErrorMsg(`Invalid environment line: "${trimmedLine}". Key cannot be empty.`);
+          setErrorMsg(t('mcp.envKey', { line: trimmedLine }));
           return;
         }
         parsedEnv[key] = value;
@@ -153,13 +155,13 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
       // HTTP transport
       const trimmedUrl = url.trim();
       if (!trimmedUrl) {
-        setErrorMsg('HTTP endpoint URL is required.');
+        setErrorMsg(t('mcp.urlRequired'));
         return;
       }
       try {
         new URL(trimmedUrl);
       } catch {
-        setErrorMsg('HTTP endpoint must be a valid URL.');
+        setErrorMsg(t('mcp.urlInvalid'));
         return;
       }
       payload.url = trimmedUrl;
@@ -172,13 +174,13 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
         if (!trimmedLine) continue;
         const eqIdx = trimmedLine.indexOf('=');
         if (eqIdx === -1) {
-          setErrorMsg(`Invalid header line: "${trimmedLine}". Must be KEY=VALUE.`);
+          setErrorMsg(t('mcp.headerFormat', { line: trimmedLine }));
           return;
         }
         const key = trimmedLine.substring(0, eqIdx).trim();
         const value = trimmedLine.substring(eqIdx + 1).trim();
         if (!key) {
-          setErrorMsg(`Invalid header line: "${trimmedLine}". Key cannot be empty.`);
+          setErrorMsg(t('mcp.headerKey', { line: trimmedLine }));
           return;
         }
         parsedHeaders[key] = value;
@@ -188,11 +190,11 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
 
     const duplicate = mcpServersFile.servers.find(s => s.name.toLowerCase() === trimmedName.toLowerCase());
     if (isCreating && duplicate) {
-      setErrorMsg(`An MCP server named "${trimmedName}" already exists.`);
+      setErrorMsg(t('mcp.nameTaken', { name: trimmedName }));
       return;
     }
     if (editingServer && editingServer.name !== trimmedName && duplicate) {
-      setErrorMsg(`An MCP server named "${trimmedName}" already exists.`);
+      setErrorMsg(t('mcp.nameTaken', { name: trimmedName }));
       return;
     }
 
@@ -218,10 +220,10 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
   return (
     <div className="tab-pane mcp-tab">
       <div className="tab-pane__header">
-        <h3>Model Context Protocol</h3>
+        <h3>{t('mcp.title')}</h3>
         {!showForm && (
           <button className="btn btn--primary btn--xs" onClick={startCreate}>
-            + Register Server
+            {t('mcp.add')}
           </button>
         )}
       </div>
@@ -231,14 +233,14 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
       {mcpAuthOutcome && (
         <div className={`sync-banner ${!mcpAuthOutcome.ok ? 'sync-banner--error' : 'sync-banner--success'}`}>
           <div className="sync-banner__title">
-            {!mcpAuthOutcome.ok ? 'Authentication Failed' : 'Authentication Succeeded'}
-            <button className="sync-banner__close" onClick={() => setMcpAuthOutcome(null)} aria-label="Dismiss"><CloseIcon size={13} /></button>
+            {!mcpAuthOutcome.ok ? t('mcp.authFailedTitle') : t('mcp.authOkTitle')}
+            <button className="sync-banner__close" onClick={() => setMcpAuthOutcome(null)} aria-label={t('common.dismiss')}><CloseIcon size={13} /></button>
           </div>
           <div className="sync-banner__body">
             {!mcpAuthOutcome.ok ? (
-              <span className="error-text">{mcpAuthOutcome.error || 'Authentication failed.'}</span>
+              <span className="error-text">{mcpAuthOutcome.error || t('mcp.authFailed')}</span>
             ) : (
-              <span>Successfully authenticated with server.</span>
+              <span>{t('mcp.authOk')}</span>
             )}
           </div>
         </div>
@@ -247,22 +249,22 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
 
       {showForm ? (
         <div className="glass-form">
-          <h4>{isCreating ? 'Register MCP Server' : `Edit MCP Server: ${editingServer?.name}`}</h4>
+          <h4>{isCreating ? t('mcp.addTitle') : t('mcp.editTitle', { name: editingServer?.name })}</h4>
 
           <div className="glass-form__body">
             <div className="form-group">
-            <label htmlFor="mcp-name">Server Name</label>
+            <label htmlFor="mcp-name">{t('mcp.name')}</label>
             <input
               id="mcp-name"
               type="text"
-              placeholder="e.g. filesystem-server"
+              placeholder={t('mcp.namePlaceholder')}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
 
           <div className="form-group">
-            <label>Connection Protocol</label>
+            <label>{t('mcp.protocol')}</label>
             <div className="radio-group">
               <label className="radio-label">
                 <input
@@ -271,7 +273,7 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
                   checked={transport === 'stdio'}
                   onChange={() => setTransport('stdio')}
                 />
-                <span>Stdio Command (Local)</span>
+                <span>{t('mcp.stdio')}</span>
               </label>
               <label className="radio-label">
                 <input
@@ -280,7 +282,7 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
                   checked={transport === 'http'}
                   onChange={() => setTransport('http')}
                 />
-                <span>HTTP Stream (Remote)</span>
+                <span>{t('mcp.http')}</span>
               </label>
             </div>
           </div>
@@ -292,40 +294,40 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
                 checked={enabled}
                 onChange={(e) => setEnabled(e.target.checked)}
               />
-              <span>Enabled</span>
+              <span>{t('mcp.enabled')}</span>
             </label>
           </div>
 
           {transport === 'stdio' ? (
             <>
               <div className="form-group">
-                <label htmlFor="mcp-command">Executable / Command</label>
+                <label htmlFor="mcp-command">{t('mcp.command')}</label>
                 <input
                   id="mcp-command"
                   type="text"
-                  placeholder="e.g. node or /usr/local/bin/mcp-server"
+                  placeholder={t('mcp.commandPlaceholder')}
                   value={command}
                   onChange={(e) => setCommand(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="mcp-args">Command Arguments (Space separated)</label>
+                <label htmlFor="mcp-args">{t('mcp.args')}</label>
                 <input
                   id="mcp-args"
                   type="text"
-                  placeholder="e.g. ./dist/index.js /home/workspace"
+                  placeholder={t('mcp.argsPlaceholder')}
                   value={argsStr}
                   onChange={(e) => setArgsStr(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="mcp-env">Environment Variables (KEY=VALUE, one per line)</label>
+                <label htmlFor="mcp-env">{t('mcp.env')}</label>
                 <textarea
                   id="mcp-env"
                   rows={3}
-                  placeholder="MY_VAR=hello&#10;OTHER_VAR=world"
+                  placeholder={t('mcp.envPlaceholder')}
                   value={envStr}
                   onChange={(e) => setEnvStr(e.target.value)}
                 />
@@ -334,22 +336,22 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
           ) : (
             <>
               <div className="form-group">
-                <label htmlFor="mcp-url">HTTP Endpoint URL</label>
+                <label htmlFor="mcp-url">{t('mcp.url')}</label>
                 <input
                   id="mcp-url"
                   type="text"
-                  placeholder="e.g. http://localhost:3000/sse"
+                  placeholder={t('mcp.urlPlaceholder')}
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="mcp-headers">HTTP Headers (KEY=VALUE, one per line)</label>
+                <label htmlFor="mcp-headers">{t('mcp.headers')}</label>
                 <textarea
                   id="mcp-headers"
                   rows={3}
-                  placeholder="Authorization=Bearer myToken"
+                  placeholder={t('mcp.headersPlaceholder')}
                   value={headersStr}
                   onChange={(e) => setHeadersStr(e.target.value)}
                 />
@@ -360,17 +362,17 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
 
           <div className="form-actions">
             <button className="btn btn--secondary" onClick={cancelForm}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="btn btn--primary" onClick={validateAndSave}>
-              Save
+              {t('common.save')}
             </button>
           </div>
         </div>
       ) : (
         <div className="settings-list">
           {mcpServersFile.servers.length === 0 ? (
-            <p className="empty-message">No MCP servers registered. Connect filesystem tools or semantic indexes.</p>
+            <p className="empty-message">{t('mcp.empty')}</p>
           ) : (
             mcpServersFile.servers.map((server) => (
               <div key={server.id} className="settings-card">
@@ -381,43 +383,43 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
                       <button
                         className={`toggle-pill ${server.enabled ? 'toggle-pill--active' : ''}`}
                         onClick={() => toggleServerEnabled(server)}
-                        title={server.enabled ? 'Disable server' : 'Enable server'}
+                        title={server.enabled ? t('mcp.disable') : t('mcp.enable')}
                       >
                         <span className="toggle-pill__handle"></span>
                       </button>
                     </div>
                   </div>
                   <div className="settings-card__subtitle">
-                    {server.transport === 'stdio' ? 'Stdio Stdio' : 'SSE Stream'}
+                    {server.transport === 'stdio' ? t('mcp.stdioShort') : t('mcp.httpShort')}
                     {server.pluginId && (
-                      <span className="settings-card__badge-managed" title="Managed by a plugin sync">
-                        Managed
+                      <span className="settings-card__badge-managed" title={t('settings.managedHint')}>
+                        {t('settings.managed')}
                       </span>
                     )}
                   </div>
                   {server.transport === 'stdio' ? (
                     <div className="settings-card__metadata text-ellipsis" title={`${server.command} ${server.args?.join(' ')}`}>
-                      Cmd: {server.command} {server.args?.join(' ')}
+                      {t('mcp.cmd')} {server.command} {server.args?.join(' ')}
                     </div>
                   ) : (
                     <div className="settings-card__metadata text-ellipsis" title={server.url}>
-                      URL: {server.url}
+                      {t('mcp.urlShort')} {server.url}
                     </div>
                   )}
                   {server.lastConnectError && (
                     <div className="settings-card__error-text text-ellipsis" title={server.lastConnectError}>
-                      <WarningIcon size={13} /> Connect Error: {server.lastConnectError}
+                      <WarningIcon size={13} /> {t('mcp.connectError', { error: server.lastConnectError })}
                     </div>
                   )}
                   {server.transport === 'http' && (
                     <div className="settings-card__metadata">
-                      Status:{' '}
+                      {t('mcp.status')}{' '}
                       {server.hasMcpTokens ? (
-                        <span className="success-text" style={{ fontWeight: '500' }}>authenticated</span>
+                        <span className="success-text" style={{ fontWeight: '500' }}>{t('mcp.authenticated')}</span>
                       ) : /(401|unauthorized)/i.test(server.lastConnectError ?? '') ? (
-                        <span className="error-text" style={{ fontWeight: '500' }}>needs authentication</span>
+                        <span className="error-text" style={{ fontWeight: '500' }}>{t('mcp.needsAuth')}</span>
                       ) : (
-                        <span className="muted-text">not authenticated</span>
+                        <span className="muted-text">{t('mcp.notAuthenticated')}</span>
                       )}
                     </div>
                   )}
@@ -430,7 +432,7 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
                         className="btn btn--secondary btn--xs"
                         onClick={() => postMessage({ type: 'authenticateMcpServer', serverId: server.id })}
                       >
-                        Authenticate
+                        {t('mcp.authenticate')}
                       </button>
                     )}
                     {server.transport === 'http' && server.hasMcpTokens && (
@@ -438,7 +440,7 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
                         className="btn btn--secondary btn--xs"
                         onClick={() => postMessage({ type: 'revokeMcpAuth', serverId: server.id })}
                       >
-                        Sign out
+                        {t('mcp.signOut')}
                       </button>
                     )}
                     {!server.pluginId && (
@@ -446,16 +448,16 @@ export function McpTab({ mcpServersFile, mcpAuthOutcome, setMcpAuthOutcome, post
                         <button
                           className="icon-btn"
                           onClick={() => startEdit(server)}
-                          title="Edit server"
-                          aria-label="Edit server"
+                          title={t('mcp.edit')}
+                          aria-label={t('mcp.edit')}
                         >
                           <EditIcon size={13} />
                         </button>
                         <button
                           className="icon-btn icon-btn--danger"
                           onClick={() => deleteServer(server.id)}
-                          title="Delete server"
-                          aria-label="Delete server"
+                          title={t('mcp.delete')}
+                          aria-label={t('mcp.delete')}
                         >
                           <DeleteIcon size={13} />
                         </button>

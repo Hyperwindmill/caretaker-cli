@@ -4,6 +4,7 @@ import type { ViewToHost, AcpRegistryResult } from './bridge.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { mergedSecret } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
+import { useTranslation } from 'react-i18next';
 
 interface ProvidersTabProps {
   config: CaretakerConfig;
@@ -26,6 +27,7 @@ export function ProvidersTab({
   acpInstall = null,
   resetAcpInstall = () => {},
 }: ProvidersTabProps) {
+  const { t } = useTranslation();
   const [editingProvider, setEditingProvider] = useState<ProviderConfig | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -59,7 +61,7 @@ export function ProvidersTab({
         if (acpInstall.result.env) setPresetEnv(acpInstall.result.env);
         setInstalling(false);
       } else {
-        setErrorMsg(acpInstall.result.error || 'Installation failed');
+        setErrorMsg(acpInstall.result.error || t('providers.installFailed'));
         setInstalling(false);
       }
     }
@@ -136,23 +138,23 @@ export function ProvidersTab({
     const isAcp = type === 'acp';
 
     if (!trimmedName) {
-      setErrorMsg('Name is required.');
+      setErrorMsg(t('providers.nameRequired'));
       return;
     }
     if (isAcp) {
       if (!trimmedCommand) {
-        setErrorMsg('Command is required for ACP agents (e.g. npx or binary path).');
+        setErrorMsg(t('providers.commandRequired'));
         return;
       }
     } else if (!isClaudeCode) {
       if (!trimmedEndpoint) {
-        setErrorMsg('Endpoint is required.');
+        setErrorMsg(t('providers.endpointRequired'));
         return;
       }
       try {
         new URL(trimmedEndpoint);
       } catch {
-        setErrorMsg('Endpoint must be a valid URL (e.g. http://localhost:11434/v1).');
+        setErrorMsg(t('providers.endpointInvalid'));
         return;
       }
     }
@@ -160,11 +162,11 @@ export function ProvidersTab({
     // Name uniqueness check for creation, or if renaming
     const existing = config.providers.find(p => p.name.toLowerCase() === trimmedName.toLowerCase());
     if (isCreating && existing) {
-      setErrorMsg(`A provider named "${trimmedName}" already exists.`);
+      setErrorMsg(t('providers.nameTaken', { name: trimmedName }));
       return;
     }
     if (editingProvider && editingProvider.name !== trimmedName && existing) {
-      setErrorMsg(`A provider named "${trimmedName}" already exists.`);
+      setErrorMsg(t('providers.nameTaken', { name: trimmedName }));
       return;
     }
 
@@ -227,7 +229,7 @@ export function ProvidersTab({
     const dependentAgents = agents.filter(a => a.provider === provName);
     if (dependentAgents.length > 0) {
       const agentNames = dependentAgents.map(a => `"${a.name}"`).join(', ');
-      setErrorMsg(`Cannot delete provider: used by agent(s) ${agentNames}.`);
+      setErrorMsg(t('providers.inUse', { agents: agentNames }));
       return;
     }
 
@@ -246,10 +248,10 @@ export function ProvidersTab({
   return (
     <div className="tab-pane providers-tab">
       <div className="tab-pane__header">
-        <h3>API Providers</h3>
+        <h3>{t('providers.title')}</h3>
         {!showForm && (
           <button className="btn btn--primary btn--xs" onClick={startCreate}>
-            + Add Provider
+            {t('providers.add')}
           </button>
         )}
       </div>
@@ -258,27 +260,27 @@ export function ProvidersTab({
 
       {showForm ? (
         <div className="glass-form">
-          <h4>{isCreating ? 'Add Provider' : `Edit Provider: ${editingProvider?.name}`}</h4>
+          <h4>{isCreating ? t('providers.addTitle') : t('providers.editTitle', { name: editingProvider?.name })}</h4>
           <div className="glass-form__body">
           <div className="form-group">
-            <label htmlFor="provider-type">Type</label>
+            <label htmlFor="provider-type">{t('providers.type')}</label>
             <select
               id="provider-type"
               value={type}
               onChange={(e) => setType(e.target.value as 'openai' | 'claude-code' | 'acp')}
               disabled={editingProvider !== null} // Changing an existing provider's type could break agents that reference it
             >
-              <option value="openai">OpenAI-compatible endpoint</option>
-              <option value="claude-code">Claude Code (local CLI)</option>
-              <option value="acp">External agent (ACP)</option>
+              <option value="openai">{t('providers.typeOpenai')}</option>
+              <option value="claude-code">{t('providers.typeClaude')}</option>
+              <option value="acp">{t('providers.typeAcp')}</option>
             </select>
           </div>
           <div className="form-group">
-            <label htmlFor="provider-name">Name</label>
+            <label htmlFor="provider-name">{t('providers.name')}</label>
             <input
               id="provider-name"
               type="text"
-              placeholder="e.g. Ollama, OpenRouter, ACP"
+              placeholder={t('providers.namePlaceholder')}
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={editingProvider !== null} // Don't allow changing name of existing to prevent cascading breakages
@@ -287,23 +289,23 @@ export function ProvidersTab({
           {type === 'acp' ? (
             <>
               <div className="form-group">
-                <label htmlFor="acp-preset">Agent</label>
+                <label htmlFor="acp-preset">{t('providers.agent')}</label>
                 <select
                   id="acp-preset"
                   value={presetId}
                   onChange={(e) => applyPreset(e.target.value)}
                 >
-                  <option value="custom">Custom (manual command)</option>
+                  <option value="custom">{t('providers.custom')}</option>
                   {acpRegistry?.ok &&
                     acpRegistry.agents.map((a) => (
                       <option key={a.id} value={a.id} disabled={a.dist === null}>
                         {a.name}
-                        {a.dist === null ? ' (not available on this platform)' : ''}
+                        {a.dist === null ? ` ${t('providers.unavailable')}` : ''}
                       </option>
                     ))}
                 </select>
                 {acpRegistry && !acpRegistry.ok && (
-                  <p className="form-error">Registry unavailable: {acpRegistry.error} — use Custom.</p>
+                  <p className="form-error">{t('providers.registryDown', { error: acpRegistry.error })}</p>
                 )}
               </div>
               {selectedPreset?.dist?.kind === 'binary' && (
@@ -318,7 +320,7 @@ export function ProvidersTab({
                       postMessage({ type: 'installAcpAgent', agentId: presetId });
                     }}
                   >
-                    {installing ? 'Installing…' : 'Install'}
+                    {installing ? t('providers.installing') : t('providers.install')}
                   </button>
                   {acpInstall?.agentId === presetId && (
                     <pre className="install-log">{acpInstall.lines.join('\n')}</pre>
@@ -326,17 +328,17 @@ export function ProvidersTab({
                 </div>
               )}
               <div className="form-group">
-                <label htmlFor="provider-command">Command</label>
+                <label htmlFor="provider-command">{t('providers.command')}</label>
                 <input
                   id="provider-command"
                   type="text"
-                  placeholder={selectedPreset?.dist?.kind === 'binary' ? 'filled by Install, or paste the binary path' : 'npx'}
+                  placeholder={selectedPreset?.dist?.kind === 'binary' ? t('providers.commandBinary') : 'npx'}
                   value={command}
                   onChange={(e) => setCommand(e.target.value)}
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="provider-args">Arguments</label>
+                <label htmlFor="provider-args">{t('providers.args')}</label>
                 <input
                   id="provider-args"
                   type="text"
@@ -345,13 +347,13 @@ export function ProvidersTab({
                   onChange={(e) => setArgs(e.target.value)}
                 />
                 <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                  Space-separated. Env vars can be added by editing caretaker.json.
+                  {t('providers.argsHint')}
                 </p>
               </div>
             </>
           ) : type === 'claude-code' ? (
             <div className="form-group">
-              <label htmlFor="provider-command">Command (Optional)</label>
+              <label htmlFor="provider-command">{t('providers.commandOptional')}</label>
               <input
                 id="provider-command"
                 type="text"
@@ -360,23 +362,23 @@ export function ProvidersTab({
                 onChange={(e) => setCommand(e.target.value)}
               />
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                Uses your local Claude Code session; Anthropic may bill programmatic use as extra usage.
+                {t('providers.claudeHint')}
               </p>
             </div>
           ) : (
             <>
               <div className="form-group">
-                <label htmlFor="provider-endpoint">Endpoint URL</label>
+                <label htmlFor="provider-endpoint">{t('providers.endpoint')}</label>
                 <input
                   id="provider-endpoint"
                   type="text"
-                  placeholder="e.g. http://localhost:11434/v1"
+                  placeholder={t('providers.endpointPlaceholder')}
                   value={endpoint}
                   onChange={(e) => setEndpoint(e.target.value)}
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="provider-key">API Key (Optional)</label>
+                <label htmlFor="provider-key">{t('providers.apiKey')}</label>
                 <SecretInput
                   id="provider-key"
                   value={apiKey}
@@ -384,7 +386,7 @@ export function ProvidersTab({
                   hasSaved={!!editingProvider?.apiKey}
                   remove={removeApiKey}
                   onRemoveChange={setRemoveApiKey}
-                  placeholder="Optional credentials"
+                  placeholder={t('providers.apiKeyPlaceholder')}
                 />
               </div>
             </>
@@ -392,17 +394,17 @@ export function ProvidersTab({
           </div>
           <div className="form-actions">
             <button className="btn btn--secondary" onClick={cancelForm}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="btn btn--primary" onClick={validateAndSave}>
-              Save
+              {t('common.save')}
             </button>
           </div>
         </div>
       ) : (
         <div className="settings-list">
           {config.providers.length === 0 ? (
-            <p className="empty-message">No providers registered. Add one to connect your agents.</p>
+            <p className="empty-message">{t('providers.empty')}</p>
           ) : (
             config.providers.map((prov) => (
               <div key={prov.name} className="settings-card">
@@ -410,27 +412,27 @@ export function ProvidersTab({
                   <div className="settings-card__title">{prov.name}</div>
                   <div className="settings-card__subtitle">
                     {prov.type === 'acp'
-                      ? `External agent (ACP) — ${prov.command ?? ''} ${(prov.args ?? []).join(' ')}`.trim()
+                      ? `${t('providers.typeAcp')} — ${prov.command ?? ''} ${(prov.args ?? []).join(' ')}`.trim()
                       : prov.type === 'claude-code'
-                        ? `Claude Code (local CLI)${prov.command ? ` — ${prov.command}` : ''}`
+                        ? `${t('providers.typeClaude')}${prov.command ? ` — ${prov.command}` : ''}`
                         : prov.endpoint}
                   </div>
-                  {prov.apiKey && <div className="settings-card__badge">Key Configured</div>}
+                  {prov.apiKey && <div className="settings-card__badge">{t('providers.keySet')}</div>}
                 </div>
                 <div className="settings-card__actions">
                   <button
                     className="icon-btn"
                     onClick={() => startEdit(prov)}
-                    title="Edit provider"
-                    aria-label="Edit provider"
+                    title={t('providers.edit')}
+                    aria-label={t('providers.edit')}
                   >
                     <EditIcon size={13} />
                   </button>
                   <button
                     className="icon-btn icon-btn--danger"
                     onClick={() => deleteProvider(prov.name)}
-                    title="Delete provider"
-                    aria-label="Delete provider"
+                    title={t('providers.delete')}
+                    aria-label={t('providers.delete')}
                   >
                     <DeleteIcon size={13} />
                   </button>

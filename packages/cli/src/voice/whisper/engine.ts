@@ -2,6 +2,7 @@
 // serialized, audio over 30 s split into windows and joined. Shares the ONNX runtime
 // the built-in voice downloads (and loads) — see voice/pocket/engine.ts.
 
+import { coded, textRefusal } from '../../lib/coded.js';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import type { VoiceConfig } from 'caretaker-types';
@@ -58,9 +59,9 @@ export const transcribeBuiltin: BuiltinTranscriber = async (voice, audio, signal
   const size = voice.sttBuiltinModel ?? DEFAULT_WHISPER_SIZE;
   if (!Object.hasOwn(WHISPER_MODELS, size)) return text(400, `Unknown built-in transcription model: ${size}.`);
   if (!existsSync(runtimeEntry()))
-    return text(409, 'The built-in voice runtime is not installed. Install a transcription model in Settings → Voice.');
+    return textRefusal(coded('error.voiceNoRuntime', undefined, ' Install a transcription model in Settings → Voice.'), 409);
   if (!existsSync(whisperDir(size)))
-    return text(409, `The ${size} transcription model is not installed. Install it in Settings → Voice.`);
+    return textRefusal(coded('error.sttNotInstalled', { name: size }), 409);
 
   // Take a turn on the model: one transcription at a time, in arrival order.
   const s = slotFor(size);

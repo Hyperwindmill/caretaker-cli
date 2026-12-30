@@ -1,3 +1,4 @@
+import { refusalOf } from './server_text.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CaretakerConfig, PronunciationEntry, VoiceConfig } from 'caretaker-types';
 import type { BuiltinVoiceStatus, ViewToHost, VoiceCatalog, VoiceCatalogResult } from './bridge.js';
@@ -19,6 +20,8 @@ function parsedBufferMs(v: string): number | undefined {
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_PLAYBACK_BUFFER_MS) : undefined;
 }
 import { builtinPreset, edgePreset, localDefaultsPreset } from './voice_tab_presets.js';
+import { Trans, useTranslation } from 'react-i18next';
+import { TAGS } from './i18n/tags.js';
 
 const BACKEND_POLL_MS = 10_000;
 
@@ -53,6 +56,7 @@ function voiceLabel(v: { id: string; language?: string; gender?: string }): stri
 }
 
 export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCatalogResult }: VoiceTabProps) {
+  const { t } = useTranslation();
   const current = config.voice ?? EMPTY;
   const [enabled, setEnabled] = useState(current.enabled);
   const [endpoint, setEndpoint] = useState(current.endpoint);
@@ -270,7 +274,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
         }),
       });
       if (!res.ok) {
-        setListenError((await res.text().catch(() => '')) || `HTTP ${res.status}`);
+        setListenError((await refusalOf(res)) || `HTTP ${res.status}`);
         return;
       }
       await playSpeech(res, ac.signal, { bufferMs: parsedBufferMs(bufferMs) });
@@ -334,46 +338,42 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
 
   return (
     <div className="glass-form">
-      <h4>Voice</h4>
+      <h4>{t('voice.title')}</h4>
       <div className="glass-form__body">
         <div className="form-group">
           {builtinStatus && !builtinStatus.runtime.loadError && (
             <button type="button" onClick={() => applyPreset(builtinPreset(lang, builtinStatus))}>
-              Use built-in voice (recommended)
+              {t('voice.presetBuiltin')}
             </button>
           )}{' '}
           <button type="button" onClick={() => applyPreset(localDefaultsPreset(lang, builtinStatus))}>
-            Use local defaults
+            {t('voice.presetLocal')}
           </button>{' '}
           <button type="button" onClick={() => applyPreset(edgePreset())}>
-            Use Microsoft Edge voices
+            {t('voice.presetEdge')}
           </button>
           <small>
-            Presets only fill the form. The built-in voice runs inside caretaker; local
-            defaults add a Speaches container on port 8969 for transcription (caretaker
-            can run it for you if Docker is installed); Edge voices use an
-            openai-edge-tts container on port 5050. Nothing is saved yet — adjust
-            anything, then press Save.
+            {t('voice.presetHint')}
           </small>
         </div>
 
         {showSttBackend && backendStatuses && (
           <VoiceBackendBlock
             target="stt"
-            label="Speech backend (Speaches)"
+            label={t('voice.sttBackend')}
             status={backendStatuses.stt}
             onStatusChange={adoptStatus('stt')}
-            hint="The first start downloads about 2 GB. The container publishes on the port in your endpoint — if that port is taken, change it there and save; caretaker never picks a port for you. Delete removes the container but keeps the downloaded models — try it when the backend misbehaves after switching networks."
+            hint={t('voice.sttBackendHint')}
           />
         )}
 
         {showTtsBackend && backendStatuses?.tts && (
           <VoiceBackendBlock
             target="tts"
-            label="Synthesis backend (edge-tts)"
+            label={t('voice.ttsBackend')}
             status={backendStatuses.tts}
             onStatusChange={adoptStatus('tts')}
-            hint="A small image. The container publishes on the port in your synthesis endpoint. Delete removes the container; the image stays cached."
+            hint={t('voice.ttsBackendHint')}
           />
         )}
 
@@ -386,11 +386,10 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
                 checked={autoStartBackend}
                 onChange={(e) => setAutoStartBackend(e.target.checked)}
               />
-              Start automatically with caretaker
+              {t('voice.autoStart')}
             </label>
             <small>
-              Applies to both containers: a Speaches pull does not block the edge-tts
-              start — they are independent.
+              {t('voice.autoStartHint')}
             </small>
           </div>
         )}
@@ -403,20 +402,20 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
             />
-            Enable voice mode
+            {t('voice.enable')}
           </label>
         </div>
 
         {builtinStatus && (
           <div className="form-group">
-            <label htmlFor="voice-stt-engine">Transcription engine</label>
+            <label htmlFor="voice-stt-engine">{t('voice.sttEngine')}</label>
             <select
               id="voice-stt-engine"
               value={sttEngine}
               onChange={(e) => setSttEngine(e.target.value as 'endpoint' | 'builtin')}
             >
-              <option value="endpoint">Speech endpoint (Speaches, OpenAI…)</option>
-              <option value="builtin">Built-in transcription (Whisper)</option>
+              <option value="endpoint">{t('voice.sttEngineEndpoint')}</option>
+              <option value="builtin">{t('voice.sttEngineBuiltin')}</option>
             </select>
           </div>
         )}
@@ -433,7 +432,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
         {showEndpoint && (
           <>
         <div className="form-group">
-          <label htmlFor="voice-endpoint">Speech Endpoint</label>
+          <label htmlFor="voice-endpoint">{t('voice.endpoint')}</label>
           <input
             id="voice-endpoint"
             type="text"
@@ -442,23 +441,20 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
             onChange={(e) => setEndpoint(e.target.value)}
           />
           <small>
-            OpenAI-compatible speech endpoint — e.g. a local Speaches container.
-            Transcription posts to <code>/audio/transcriptions</code>. When no
-            separate synthesis endpoint is set below, synthesis also posts to{' '}
-            <code>/audio/speech</code> here. Voice is unavailable in the VSCode sidebar.
+            <Trans t={t} i18nKey="voice.endpointHint" components={TAGS} />
           </small>
         </div>
 
         <div className="form-group">
-          <label htmlFor="voice-key">API Key (optional)</label>
+          <label htmlFor="voice-key">{t('voice.apiKey')}</label>
           <input
             id="voice-key"
             type="password"
-            placeholder="Leave empty for a local server with no auth"
+            placeholder={t('voice.noAuth')}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
           />
-          <small>Stored encrypted. Never sent to the browser — requests are proxied.</small>
+          <small>{t('voice.apiKeyHint')}</small>
         </div>
 
           </>
@@ -468,25 +464,23 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
           <>
         <div className="form-group">
           <button type="button" onClick={fetchSttCatalog} disabled={fetching || !endpoint.trim()}>
-            {fetching ? 'Fetching…' : 'Fetch models'}
+            {fetching ? t('voice.fetching') : t('voice.fetchStt')}
           </button>
           <small>
-            Reads the endpoint's installed models so the transcription field below
-            becomes a list. Endpoints that do not report a task per model still work —
-            the field stays free text.
+            {t('voice.fetchSttHint')}
           </small>
-          {sttFetchError && <small className="form-error">Fetch failed: {sttFetchError}</small>}
+          {sttFetchError && <small className="form-error">{t('voice.fetchFailed', { error: sttFetchError })}</small>}
         </div>
 
         <div className="form-group">
-          <label htmlFor="voice-stt">Transcription Model</label>
+          <label htmlFor="voice-stt">{t('voice.sttModel')}</label>
           {sttCatalog && sttCatalog.stt.length > 0 ? (
             <select
               id="voice-stt"
               value={sttModel}
               onChange={(e) => setSttModel(e.target.value)}
             >
-              <option value="">-- Select a model --</option>
+              <option value="">{t('voice.selectModel')}</option>
               {withCurrent(sttCatalog.stt, sttModel).map((id) => (
                 <option key={id} value={id}>
                   {id}
@@ -497,7 +491,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
             <input
               id="voice-stt"
               type="text"
-              placeholder="e.g. Systran/faster-whisper-small"
+              placeholder={t('voice.sttModelPlaceholder')}
               value={sttModel}
               onChange={(e) => setSttModel(e.target.value)}
             />
@@ -508,14 +502,14 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
         )}
 
         <div className="form-group">
-          <label htmlFor="voice-engine">Synthesis engine</label>
+          <label htmlFor="voice-engine">{t('voice.ttsEngine')}</label>
           <select
             id="voice-engine"
             value={ttsEngine}
             onChange={(e) => setTtsEngine(e.target.value as 'endpoint' | 'builtin')}
           >
-            <option value="endpoint">Speech endpoint (Speaches, edge-tts, OpenAI…)</option>
-            {builtinStatus && <option value="builtin">Built-in voice</option>}
+            <option value="endpoint">{t('voice.ttsEngineEndpoint')}</option>
+            {builtinStatus && <option value="builtin">{t('voice.builtinVoice')}</option>}
           </select>
         </div>
 
@@ -535,35 +529,30 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
         {/* --- Separate synthesis endpoint (optional) --- */}
 
         <div className="form-group">
-          <label htmlFor="voice-tts-endpoint">Synthesis Endpoint (optional)</label>
+          <label htmlFor="voice-tts-endpoint">{t('voice.ttsEndpoint')}</label>
           <input
             id="voice-tts-endpoint"
             type="text"
-            placeholder="Leave empty when one server does both"
+            placeholder={t('voice.ttsEndpointPlaceholder')}
             value={ttsEndpoint}
             onChange={(e) => setTtsEndpoint(e.target.value)}
           />
           <small>
-            Leave empty when one server does both. A local openai-edge-tts container
-            gives you Microsoft Neural voices such as{' '}
-            <code>it-IT-ElsaNeural</code> or <code>it-IT-DiegoNeural</code>, but cannot
-            transcribe — transcription always uses the endpoint above. Nothing is saved
-            yet — press Save after adjusting.
+            <Trans t={t} i18nKey="voice.ttsEndpointHint" components={TAGS} />
           </small>
         </div>
 
         <div className="form-group">
-          <label htmlFor="voice-tts-key">Synthesis API Key (optional)</label>
+          <label htmlFor="voice-tts-key">{t('voice.ttsKey')}</label>
           <input
             id="voice-tts-key"
             type="password"
-            placeholder="Leave empty for a local server with no auth"
+            placeholder={t('voice.noAuth')}
             value={ttsApiKey}
             onChange={(e) => setTtsApiKey(e.target.value)}
           />
           <small>
-            Stored encrypted. Only sent to the synthesis endpoint — the transcription
-            key is never sent there, and vice versa.
+            {t('voice.ttsKeyHint')}
           </small>
         </div>
 
@@ -574,20 +563,19 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
               onClick={fetchTtsCatalog}
               disabled={fetchingTts}
             >
-              {fetchingTts ? 'Fetching…' : 'Fetch synthesis models'}
+              {fetchingTts ? t('voice.fetching') : t('voice.fetchTts')}
             </button>
             <small>
-              Reads the synthesis endpoint's models and voices. For edge-tts, the
-              voice list comes from <code>/voices/all</code>.
+              <Trans t={t} i18nKey="voice.fetchTtsHint" components={TAGS} />
             </small>
             {ttsFetchError && (
-              <small className="form-error">Fetch failed: {ttsFetchError}</small>
+              <small className="form-error">{t('voice.fetchFailed', { error: ttsFetchError })}</small>
             )}
           </div>
         )}
 
         <div className="form-group">
-          <label htmlFor="voice-tts">Synthesis Model (optional)</label>
+          <label htmlFor="voice-tts">{t('voice.ttsModel')}</label>
           {ttsCatalog && ttsCatalog.tts.length > 0 ? (
             <select
               id="voice-tts"
@@ -601,7 +589,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
                 }
               }}
             >
-              <option value="">-- None (dictation only) --</option>
+              <option value="">{t('voice.noTts')}</option>
               {withCurrent(
                 ttsCatalog.tts.map((m) => m.id),
                 ttsModel,
@@ -615,23 +603,23 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
             <input
               id="voice-tts"
               type="text"
-              placeholder="e.g. speaches-ai/Kokoro-82M-v1.0-ONNX or tts-1"
+              placeholder={t('voice.ttsModelPlaceholder')}
               value={ttsModel}
               onChange={(e) => setTtsModel(e.target.value)}
             />
           )}
-          <small>Required for conversation mode. Without it, only dictation is offered.</small>
+          <small>{t('voice.ttsModelHint')}</small>
         </div>
 
         <div className="form-group">
-          <label htmlFor="voice-voice">Voice (optional)</label>
+          <label htmlFor="voice-voice">{t('voice.voice')}</label>
           {voicesForModel.length > 0 ? (
             <select
               id="voice-voice"
               value={ttsVoice}
               onChange={(e) => setTtsVoice(e.target.value)}
             >
-              <option value="">-- Select a voice --</option>
+              <option value="">{t('voice.selectVoice')}</option>
               {voicesForModel.map((v) => (
                 <option key={v.id} value={v.id}>
                   {voiceLabel(v)}
@@ -642,33 +630,30 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
             <input
               id="voice-voice"
               type="text"
-              placeholder="e.g. af_heart or it-IT-ElsaNeural"
+              placeholder={t('voice.voicePlaceholder')}
               value={ttsVoice}
               onChange={(e) => setTtsVoice(e.target.value)}
             />
           )}
           <small>
-            Pick one whose language matches yours. A model trained mostly on English
-            keeps an English inflection even on its other-language voices.
+            {t('voice.voiceHint')}
           </small>
         </div>
 
         <div className="form-group">
-          <label htmlFor="voice-speed">Speaking Rate (optional)</label>
+          <label htmlFor="voice-speed">{t('voice.speed')}</label>
           <input
             id="voice-speed"
             type="number"
             min="0.5"
             max="2"
             step="0.05"
-            placeholder="1 — the model's natural pace"
+            placeholder={t('voice.speedPlaceholder')}
             value={ttsSpeed}
             onChange={(e) => setTtsSpeed(e.target.value)}
           />
           <small>
-            Multiplier, clamped to 0.5–2. Useful because some voices are just slow:
-            raise it if the reply drags. Piper responds less to this than Kokoro,
-            since for Piper it stretches phoneme durations.
+            {t('voice.speedHint')}
           </small>
         </div>
 
@@ -676,30 +661,28 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
         )}
 
         <div className="form-group">
-          <label htmlFor="voice-buffer">Playback buffer, ms (optional)</label>
+          <label htmlFor="voice-buffer">{t('voice.buffer')}</label>
           <input
             id="voice-buffer"
             type="number"
             min="0"
             max={MAX_PLAYBACK_BUFFER_MS}
             step="100"
-            placeholder={`${DEFAULT_PLAYBACK_BUFFER_MS} — default`}
+            placeholder={t('voice.bufferPlaceholder', { ms: DEFAULT_PLAYBACK_BUFFER_MS })}
             value={bufferMs}
             onChange={(e) => setBufferMs(e.target.value)}
           />
           <small>
-            Audio collected before speech starts, and again if it runs dry. Raise it if
-            speech stutters (a slower machine or endpoint); lower it for a quicker start.
-            Listen uses the value in the form, so you can try it before saving.
+            {t('voice.bufferHint')}
           </small>
         </div>
 
         <div className="form-group">
-          <label htmlFor="voice-lang">Language (optional)</label>
+          <label htmlFor="voice-lang">{t('voice.lang')}</label>
           <input
             id="voice-lang"
             type="text"
-            placeholder="e.g. it-IT — defaults to the browser language"
+            placeholder={t('voice.langPlaceholder')}
             value={lang}
             onChange={(e) => setLang(e.target.value)}
           />
@@ -718,25 +701,25 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
               return rest;
             })
           }
-          onListen={(t) => void listen(t)}
+          onListen={(text) => void listen(text)}
           listening={listening}
           listenError={listenError}
         />
 
         <div className="form-group">
           <button type="button" onClick={listening ? stopListening : () => void listen()}>
-            {listening ? 'Stop' : 'Listen'}
+            {listening ? t('voice.stop') : t('voice.listen')}
           </button>
-          <small>Speaks a sample sentence with the form as it is now, without saving.</small>
+          <small>{t('voice.listenHint')}</small>
         </div>
       </div>
 
       <div className="form-actions">
         <button type="button" onClick={save}>
-          Save
+          {t('common.save')}
         </button>
         <span role="status" aria-live="polite" className="form-save-state">
-          {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved ✓' : ''}
+          {saveState === 'saving' ? t('common.saving') : saveState === 'saved' ? t('common.saved') : ''}
         </span>
       </div>
     </div>

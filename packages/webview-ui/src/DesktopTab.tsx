@@ -5,6 +5,8 @@ import {
   desktopAssistantSignature,
   DEFAULT_ASSISTANT_SHORTCUT,
 } from './desktop_tab_utils.js';
+import { Trans, useTranslation } from 'react-i18next';
+import { TAGS } from './i18n/tags.js';
 
 export interface DesktopTabProps {
   config: CaretakerConfig;
@@ -16,6 +18,7 @@ export interface DesktopTabProps {
  *  conversation with this agent). Only the Electron desktop app acts on it;
  *  the tab is gated like Voice/Memory in SettingsPanel. */
 export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
+  const { t } = useTranslation();
   const current = config.desktopAssistant;
   const [enabled, setEnabled] = useState(!!current);
   const [agentId, setAgentId] = useState(current?.agentId ?? '');
@@ -55,7 +58,7 @@ export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
 
   return (
     <div className="glass-form">
-      <h4>Desktop assistant</h4>
+      <h4>{t('desktop.title')}</h4>
       <div className="glass-form__body">
         <div className="form-group form-group--checkbox">
           <label htmlFor="desktop-assistant-enabled">
@@ -65,24 +68,23 @@ export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
             />
-            Enable desktop assistant
+            {t('desktop.enable')}
           </label>
           <small>
-            Desktop app only. Press the shortcut from any app to open caretaker on a new
-            conversation with this agent — in voice conversation mode when voice is configured.
+            {t('desktop.enableHint')}
           </small>
         </div>
 
         {enabled && (
           <>
             <div className="form-group">
-              <label htmlFor="desktop-assistant-agent">Assistant agent</label>
+              <label htmlFor="desktop-assistant-agent">{t('desktop.agent')}</label>
               <select
                 id="desktop-assistant-agent"
                 value={agentId}
                 onChange={(e) => setAgentId(e.target.value)}
               >
-                <option value="">— select an agent —</option>
+                <option value="">{t('settings.selectAgent')}</option>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} · {a.model}
@@ -90,17 +92,15 @@ export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
                 ))}
               </select>
               <small>
-                To let it move the conversation into one of your projects, enable the
-                set_workspace tool on the agent. That needs a native agent: Claude Code and ACP
-                agents have no caretaker tools.
+                {t('desktop.agentHint')}
               </small>
               {missingAgent && (
-                <small className="form-error">This agent no longer exists — pick another.</small>
+                <small className="form-error">{t('settings.agentGone')}</small>
               )}
             </div>
 
             <div className="form-group">
-              <label htmlFor="desktop-assistant-shortcut">Global shortcut</label>
+              <label htmlFor="desktop-assistant-shortcut">{t('desktop.shortcut')}</label>
               <input
                 id="desktop-assistant-shortcut"
                 type="text"
@@ -109,10 +109,7 @@ export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
                 onChange={(e) => setShortcut(e.target.value)}
               />
               <small>
-                An Electron accelerator. On Linux under Wayland your desktop asks you to confirm
-                the key the first time; if it does not, bind this command to a key in your desktop
-                environment instead —{' '}
-                <code>caretaker-desktop --assistant</code>
+                <Trans t={t} i18nKey="desktop.shortcutHint" components={TAGS} />
               </small>
             </div>
           </>
@@ -121,10 +118,10 @@ export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
 
       <div className="form-actions">
         <button type="button" onClick={save} disabled={enabled && !agentId}>
-          Save
+          {t('common.save')}
         </button>
         <span role="status" aria-live="polite" className="form-save-state">
-          {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved ✓' : ''}
+          {saveState === 'saving' ? t('common.saving') : saveState === 'saved' ? t('common.saved') : ''}
         </span>
       </div>
     </div>

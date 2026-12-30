@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n/index.js';
 import { useState, useMemo, useEffect } from 'react';
 import type { CaretakerConfig, AgentConfig, ServiceConfig } from 'caretaker-types';
 import type { ViewToHost, HostToView, ChatMessage } from './bridge.js';
@@ -8,6 +9,8 @@ import { useCycleStream } from './use_cycle_stream.js';
 import { mergedSecret } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
 import { WarningIcon, TipIcon, LogsIcon, EditIcon, DeleteIcon, CloseIcon, StatusIcon, ActivateIcon } from './icons.js';
+import { Trans, useTranslation } from 'react-i18next';
+import { TAGS } from './i18n/tags.js';
 
 interface ServicesTabProps {
   config: CaretakerConfig;
@@ -97,6 +100,7 @@ function LiveServiceRun({
   postMessage: (msg: ViewToHost) => void;
   onFinished: () => void;
 }) {
+  const { t } = useTranslation();
   const chat = useCycleStream(runId, {
     watch: () => postMessage({ type: 'watchServiceRun', runId }),
     unwatch: () => postMessage({ type: 'unwatchCycle', sessionId: runId }),
@@ -107,13 +111,13 @@ function LiveServiceRun({
     <>
       <div className="execution-console__run-header">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{ fontSize: 'var(--text-md)', fontWeight: 700 }}>Run: {runId}</span>
+          <span style={{ fontSize: 'var(--text-md)', fontWeight: 700 }}>{t('services.runLabel', { id: runId })}</span>
           <span style={{ fontSize: 'var(--text-xs)', color: 'var(--vscode-descriptionForeground)' }}>
-            {running ? 'Running…' : 'Finished without writing a log'}
+            {running ? t('services.liveRunning') : t('services.liveEnded')}
           </span>
         </div>
         <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
-          Agent: <strong>{agentName}</strong>
+          {t('services.agentLabel')} <strong>{agentName}</strong>
         </span>
       </div>
       <div className="messages" style={{ padding: '20px 24px', flex: 1, overflowY: 'auto' }}>
@@ -125,6 +129,7 @@ function LiveServiceRun({
 }
 
 export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: ServicesTabProps) {
+  const { t } = useTranslation();
   // Ensure tasks array is initialized
   const tasks = config.scheduler?.tasks || [];
 
@@ -261,12 +266,12 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
     const trimmedCron = cron.trim();
 
     if (!trimmedName) {
-      setErrorMsg('Service Name is required.');
+      setErrorMsg(t('services.nameRequired'));
       return;
     }
     // An email service holds credentials only — there is nothing to run, so no agent.
     if (!agentId && type !== 'email') {
-      setErrorMsg('Please select an agent for this service.');
+      setErrorMsg(t('services.agentRequired'));
       return;
     }
 
@@ -275,17 +280,17 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
 
     if (type === 'heartbeat') {
       if (!trimmedPrompt) {
-        setErrorMsg('Periodic Prompt is required.');
+        setErrorMsg(t('services.promptRequired'));
         return;
       }
       if (!trimmedCron) {
-        setErrorMsg('Cron timing is required.');
+        setErrorMsg(t('services.cronRequired'));
         return;
       }
 
       const cronParts = trimmedCron.split(/\s+/);
       if (cronParts.length !== 5) {
-        setErrorMsg('Invalid cron expression. It must contain exactly 5 space-separated fields (e.g. "*/15 * * * *").');
+        setErrorMsg(t('services.cronInvalid'));
         return;
       }
     } else if (type === 'email_triage') {
@@ -299,7 +304,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
       }
     } else if (type === 'telegram') {
       if (!mergedSecret(editingTask?.telegramBotToken, telegramBotToken)) {
-        setErrorMsg('Telegram Bot Token is required.');
+        setErrorMsg(t('services.tokenRequired'));
         return;
       }
       // Populate defaults for cron and prompt
@@ -307,12 +312,12 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
       finalCron = '* * * * *';
     } else if (type === 'email') {
       if (!imapHost.trim() || !imapUser.trim() || !mergedSecret(editingTask?.imapPassword, imapPassword)) {
-        setErrorMsg('IMAP host, user and password are required.');
+        setErrorMsg(t('services.imapRequired'));
         return;
       }
       const port = Number(imapPort);
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        setErrorMsg('IMAP port must be a whole number between 1 and 65535.');
+        setErrorMsg(t('services.imapPort'));
         return;
       }
       // SMTP is optional: without a host the account simply cannot send, and
@@ -320,7 +325,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
       if (smtpHost.trim()) {
         const outPort = Number(smtpPort);
         if (!Number.isInteger(outPort) || outPort < 1 || outPort > 65535) {
-          setErrorMsg('SMTP port must be a whole number between 1 and 65535.');
+          setErrorMsg(t('services.smtpPortInvalid'));
           return;
         }
       }
@@ -332,11 +337,11 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
 
     const existing = tasks.find(t => t.name.toLowerCase() === trimmedName.toLowerCase());
     if (isCreating && existing) {
-      setErrorMsg(`A service named "${trimmedName}" already exists.`);
+      setErrorMsg(t('services.nameTaken', { name: trimmedName }));
       return;
     }
     if (editingTask && editingTask.name.toLowerCase() !== trimmedName.toLowerCase() && existing) {
-      setErrorMsg(`A service named "${trimmedName}" already exists.`);
+      setErrorMsg(t('services.nameTaken', { name: trimmedName }));
       return;
     }
 
@@ -479,10 +484,10 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
   return (
     <div className="tab-pane services-tab">
       <div className="tab-pane__header">
-        <h3>Services</h3>
+        <h3>{t('services.title')}</h3>
         {!showForm && (
           <button className="btn btn--primary btn--xs" onClick={startCreate}>
-            + Add Service
+            {t('services.add')}
           </button>
         )}
       </div>
@@ -491,22 +496,22 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
 
       {showForm ? (
         <div className="glass-form">
-          <h4>{isCreating ? 'Add Service' : `Edit Service: ${editingTask?.name}`}</h4>
+          <h4>{isCreating ? t('services.addTitle') : t('services.editTitle', { name: editingTask?.name })}</h4>
 
           <div className="glass-form__body">
           <div className="form-group">
-            <label htmlFor="task-name">Service Name</label>
+            <label htmlFor="task-name">{t('services.name')}</label>
             <input
               id="task-name"
               type="text"
-              placeholder="e.g. Daily Workspace Clean, Morning Report"
+              placeholder={t('services.namePlaceholder')}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="task-type">Service Type</label>
+            <label htmlFor="task-type">{t('services.type')}</label>
             <select
               id="task-type"
               value={type}
@@ -522,10 +527,10 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                 cursor: 'pointer'
               }}
             >
-              <option value="heartbeat">Heartbeat (Scheduled Agent Run)</option>
-              <option value="telegram">Telegram Bot (Poller)</option>
-              <option value="email">Email (IMAP credentials)</option>
-              <option value="email_triage">Email triage (Scheduled Report)</option>
+              <option value="heartbeat">{t('services.typeHeartbeat')}</option>
+              <option value="telegram">{t('services.typeTelegram')}</option>
+              <option value="email">{t('services.typeEmail')}</option>
+              <option value="email_triage">{t('services.typeTriage')}</option>
             </select>
           </div>
 
@@ -538,13 +543,13 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               style={{ width: 'auto', cursor: 'pointer' }}
             />
             <label htmlFor="task-enabled" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-md)' }}>
-              Active
+              {t('services.active')}
             </label>
           </div>
 
           {type !== 'email' && (
             <div className="form-group">
-              <label htmlFor="task-agent">Agent to Execute</label>
+              <label htmlFor="task-agent">{t('services.agent')}</label>
               <select
                 id="task-agent"
                 value={agentId}
@@ -560,7 +565,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   cursor: 'pointer'
                 }}
               >
-                <option value="" disabled>-- Select Agent --</option>
+                <option value="" disabled>{t('chat.selectAgentOption')}</option>
                 {agents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
                     {agent.name}
@@ -573,32 +578,32 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
           {type === 'heartbeat' ? (
             <>
               <div className="form-group">
-                <label htmlFor="task-cron">Cron Timing</label>
+                <label htmlFor="task-cron">{t('services.cron')}</label>
                 <input
                   id="task-cron"
                   type="text"
-                  placeholder="e.g. */15 * * * * (every 15m), 0 9 * * * (every morning at 9)"
+                  placeholder={t('services.cronPlaceholder')}
                   value={cron}
                   onChange={(e) => setCron(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="task-dir">Working Directory (Absolute path, optional)</label>
+                <label htmlFor="task-dir">{t('services.workingDir')}</label>
                 <input
                   id="task-dir"
                   type="text"
-                  placeholder="e.g. /home/user/project (default: process.cwd())"
+                  placeholder={t('services.workingDirPlaceholder')}
                   value={workingDir}
                   onChange={(e) => setWorkingDir(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="task-prompt">Periodic Prompt</label>
+                <label htmlFor="task-prompt">{t('services.prompt')}</label>
                 <textarea
                   id="task-prompt"
-                  placeholder="What instructions should the agent execute on each run?"
+                  placeholder={t('services.promptPlaceholder')}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   rows={4}
@@ -619,18 +624,18 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
           ) : type === 'email_triage' ? (
             <>
               <div className="form-group">
-                <label htmlFor="task-cron">Cron Timing</label>
+                <label htmlFor="task-cron">{t('services.cron')}</label>
                 <input
                   id="task-cron"
                   type="text"
-                  placeholder="e.g. 0 8 * * * (every morning at 8)"
+                  placeholder={t('services.triageCronPlaceholder')}
                   value={cron}
                   onChange={(e) => setCron(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="triage-account">Email account</label>
+                <label htmlFor="triage-account">{t('services.account')}</label>
                 <select
                   id="triage-account"
                   value={triageAccountId}
@@ -646,7 +651,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     cursor: 'pointer'
                   }}
                 >
-                  <option value="" disabled>-- Select account --</option>
+                  <option value="" disabled>{t('services.selectAccount')}</option>
                   {triageAccountOptions(tasks, agentId).map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
@@ -654,15 +659,15 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   ))}
                 </select>
                 <div className="field-hint" style={{ fontSize: 'var(--text-sm)', opacity: 0.8, marginTop: '4px' }}>
-                  Only enabled email services with both IMAP and SMTP configured are listed.
+                  {t('services.accountHint')}
                 </div>
               </div>
 
               <div className="form-group">
-                <label htmlFor="triage-recipients">Report recipients (one per line)</label>
+                <label htmlFor="triage-recipients">{t('services.recipients')}</label>
                 <textarea
                   id="triage-recipients"
-                  placeholder="you@example.com"
+                  placeholder={t('services.recipientsPlaceholder')}
                   value={triageRecipients}
                   onChange={(e) => setTriageRecipients(e.target.value)}
                   rows={3}
@@ -681,7 +686,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               </div>
 
               <div className="form-group">
-                <label htmlFor="triage-max">Max emails per run (1-200)</label>
+                <label htmlFor="triage-max">{t('services.maxEmails')}</label>
                 <input
                   id="triage-max"
                   type="number"
@@ -693,7 +698,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               </div>
 
               <div className="form-group">
-                <label htmlFor="triage-prefix">Subject prefix (optional)</label>
+                <label htmlFor="triage-prefix">{t('services.subjectPrefix')}</label>
                 <input
                   id="triage-prefix"
                   type="text"
@@ -704,21 +709,21 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               </div>
 
               <div className="form-group">
-                <label htmlFor="task-dir">Working Directory (Absolute path, optional)</label>
+                <label htmlFor="task-dir">{t('services.workingDir')}</label>
                 <input
                   id="task-dir"
                   type="text"
-                  placeholder="e.g. /home/user/project (default: process.cwd())"
+                  placeholder={t('services.workingDirPlaceholder')}
                   value={workingDir}
                   onChange={(e) => setWorkingDir(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="task-prompt">Extra triage instructions (optional)</label>
+                <label htmlFor="task-prompt">{t('services.extra')}</label>
                 <textarea
                   id="task-prompt"
-                  placeholder="e.g. Treat anything from our main client as urgent."
+                  placeholder={t('services.extraPlaceholder')}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   rows={4}
@@ -739,22 +744,22 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
           ) : type === 'telegram' ? (
             <>
               <div className="form-group">
-                <label htmlFor="tg-token">Telegram Bot Token</label>
+                <label htmlFor="tg-token">{t('services.tgToken')}</label>
                 <SecretInput
                   id="tg-token"
                   value={telegramBotToken}
                   onChange={setTelegramBotToken}
                   hasSaved={!!editingTask?.telegramBotToken}
-                  placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
+                  placeholder={t('services.tgTokenPlaceholder')}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="tg-chats">Allowed Chat IDs (Comma-separated, optional)</label>
+                <label htmlFor="tg-chats">{t('services.tgChats')}</label>
                 <input
                   id="tg-chats"
                   type="text"
-                  placeholder="e.g. 987654321, 555666777 (Leave empty to ignore whitelist security)"
+                  placeholder={t('services.tgChatsPlaceholder')}
                   value={telegramAllowedChats}
                   onChange={(e) => setTelegramAllowedChats(e.target.value)}
                 />
@@ -769,10 +774,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     lineHeight: '1.4',
                     color: 'var(--vscode-notificationsWarningIcon-foreground, #d49a32)',
                   }}>
-                    <WarningIcon size={13} /> <strong>Security:</strong> with no whitelist, anyone who sends a message
-                    to this bot can execute every tool this agent has enabled — including shell
-                    commands and filesystem writes. Tool calls run with auto-approval; the
-                    chat ID whitelist is the only access boundary.
+                    <WarningIcon size={13} /> <Trans t={t} i18nKey="services.telegramWarning" components={TAGS} />
                   </div>
                 )}
               </div>
@@ -787,29 +789,29 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                 lineHeight: '1.4',
                 color: 'var(--vscode-descriptionForeground)'
               }}>
-                <strong><TipIcon size={14} /> Quick Setup Guide:</strong>
+                <strong><TipIcon size={14} /> {t('services.setupTitle')}</strong>
                 <ol style={{ margin: '6px 0 0 16px', padding: 0 }}>
-                  <li>Create a new bot via Telegram's <strong>@BotFather</strong> to obtain your HTTP API token.</li>
-                  <li>Obtain your chat ID by messaging <strong>@userinfobot</strong> on Telegram.</li>
-                  <li>Whitelist your chat ID above to prevent unauthorized users from using your local shell/tools!</li>
+                  <li><Trans t={t} i18nKey="services.setup1" components={TAGS} /></li>
+                  <li><Trans t={t} i18nKey="services.setup2" components={TAGS} /></li>
+                  <li>{t('services.setup3')}</li>
                 </ol>
               </div>
             </>
           ) : (
             <>
               <div className="form-group">
-                <label htmlFor="imap-host">IMAP Host</label>
+                <label htmlFor="imap-host">{t('services.imapHost')}</label>
                 <input
                   id="imap-host"
                   type="text"
-                  placeholder="e.g. imap.gmail.com"
+                  placeholder={t('services.imapHostPlaceholder')}
                   value={imapHost}
                   onChange={(e) => setImapHost(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="imap-port">Port</label>
+                <label htmlFor="imap-port">{t('services.port')}</label>
                 <input
                   id="imap-port"
                   type="number"
@@ -827,23 +829,23 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   style={{ width: 'auto', cursor: 'pointer' }}
                 />
                 <label htmlFor="imap-secure" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-md)' }}>
-                  Use TLS (implicit, port 993)
+                  {t('services.imapTls')}
                 </label>
               </div>
 
               <div className="form-group">
-                <label htmlFor="imap-user">Username</label>
+                <label htmlFor="imap-user">{t('services.username')}</label>
                 <input
                   id="imap-user"
                   type="text"
-                  placeholder="e.g. you@example.com"
+                  placeholder={t('services.usernamePlaceholder')}
                   value={imapUser}
                   onChange={(e) => setImapUser(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="imap-password">Password / App Password</label>
+                <label htmlFor="imap-password">{t('services.password')}</label>
                 <SecretInput
                   id="imap-password"
                   value={imapPassword}
@@ -853,18 +855,18 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               </div>
 
               <div className="form-group">
-                <label htmlFor="smtp-host">SMTP Host <span style={{ opacity: 0.6, fontWeight: 400 }}>— sending</span></label>
+                <label htmlFor="smtp-host">{t('services.smtpHost')} <span style={{ opacity: 0.6, fontWeight: 400 }}>{t('services.smtpHostNote')}</span></label>
                 <input
                   id="smtp-host"
                   type="text"
-                  placeholder="e.g. smtp.gmail.com — leave empty to disable sending"
+                  placeholder={t('services.smtpHostPlaceholder')}
                   value={smtpHost}
                   onChange={(e) => setSmtpHost(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="smtp-port">SMTP Port</label>
+                <label htmlFor="smtp-port">{t('services.smtpPort')}</label>
                 <input
                   id="smtp-port"
                   type="number"
@@ -882,34 +884,34 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   style={{ width: 'auto', cursor: 'pointer' }}
                 />
                 <label htmlFor="smtp-secure" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-md)' }}>
-                  Use TLS (implicit, port 465) — leave off for 587/STARTTLS
+                  {t('services.smtpTls')}
                 </label>
               </div>
 
               <div className="form-group">
-                <label htmlFor="smtp-from">From Address</label>
+                <label htmlFor="smtp-from">{t('services.from')}</label>
                 <input
                   id="smtp-from"
                   type="text"
-                  placeholder="defaults to the IMAP username"
+                  placeholder={t('services.defaultUsername')}
                   value={smtpFrom}
                   onChange={(e) => setSmtpFrom(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="smtp-user">SMTP Username</label>
+                <label htmlFor="smtp-user">{t('services.smtpUser')}</label>
                 <input
                   id="smtp-user"
                   type="text"
-                  placeholder="defaults to the IMAP username"
+                  placeholder={t('services.defaultUsername')}
                   value={smtpUser}
                   onChange={(e) => setSmtpUser(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="smtp-password">SMTP Password</label>
+                <label htmlFor="smtp-password">{t('services.smtpPassword')}</label>
                 <SecretInput
                   id="smtp-password"
                   value={smtpPassword}
@@ -917,38 +919,38 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   hasSaved={!!editingTask?.smtpPassword}
                   remove={removeSmtpPassword}
                   onRemoveChange={setRemoveSmtpPassword}
-                  placeholder="defaults to the IMAP password"
+                  placeholder={t('services.defaultPassword')}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="allowed-recipients">Allowed Recipients</label>
+                <label htmlFor="allowed-recipients">{t('services.allowedRecipients')}</label>
                 <input
                   id="allowed-recipients"
                   type="text"
-                  placeholder="e.g. *@example.com, boss@corp.com — empty = anyone"
+                  placeholder={t('services.allowedRecipientsPlaceholder')}
                   value={allowedRecipients}
                   onChange={(e) => setAllowedRecipients(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="allowed-senders">Allowed Senders</label>
+                <label htmlFor="allowed-senders">{t('services.allowedSenders')}</label>
                 <input
                   id="allowed-senders"
                   type="text"
-                  placeholder="e.g. *@example.com — inbound, not enforced yet"
+                  placeholder={t('services.allowedSendersPlaceholder')}
                   value={allowedSenders}
                   onChange={(e) => setAllowedSenders(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label>Agents allowed to use this account</label>
+                <label>{t('services.allowedAgents')}</label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
                   {agents.length === 0 ? (
                     <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
-                      No agents configured yet.
+                      {t('services.noAgents')}
                     </span>
                   ) : (
                     agents.map((a) => (
@@ -971,7 +973,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   )}
                 </div>
                 <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
-                  None selected = every agent may use it.
+                  {t('services.allAgents')}
                 </span>
               </div>
 
@@ -985,14 +987,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                 lineHeight: '1.4',
                 color: 'var(--vscode-descriptionForeground)'
               }}>
-                <strong><TipIcon size={14} /> Note:</strong> credentials are AES-256-GCM
-                encrypted at rest. Gmail/Outlook accounts need an <strong>app password</strong>,
-                not the account password. With an SMTP host set, agents can send through this
-                account (<code>mcp__email__*</code> tools), and with an IMAP host they can read it.
-                <strong> Allowed Recipients</strong> is the limit on where mail may go, an empty list
-                means anyone; <strong>Allowed Senders</strong> is
-                what limits who <code>email_fetch</code> may read for the agent. Selecting no
-                agent above leaves the account open to every one of them.
+                <TipIcon size={14} /> <Trans t={t} i18nKey="services.emailNote" components={TAGS} />
               </div>
             </>
           )}
@@ -1000,10 +995,10 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
 
           <div className="form-actions">
             <button className="btn btn--secondary" onClick={cancelForm}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="btn btn--primary" onClick={validateAndSave}>
-              Save Service
+              {t('services.save')}
             </button>
           </div>
         </div>
@@ -1011,7 +1006,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
         <div className="settings-list">
           {tasks.length === 0 ? (
             <p className="empty-message">
-              No services configured. Add a heartbeat to run an agent periodically, a Telegram bot, or email credentials.
+              {t('services.empty')}
             </p>
           ) : (
             tasks.map((task) => {
@@ -1037,41 +1032,41 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                           alignItems: 'center',
                           gap: '4px'
                         }}
-                        title="Toggle service active state"
+                        title={t('services.toggle')}
                       >
                         {task.enabled ? (
                           <>
-                            <StatusIcon size={9} fill="currentColor" /> Active
+                            <StatusIcon size={9} fill="currentColor" /> {t('services.active')}
                           </>
                         ) : (
                           <>
-                            <StatusIcon size={9} /> Off
+                            <StatusIcon size={9} /> {t('services.off')}
                           </>
                         )}
                       </span>
                     </div>
                     {task.type === 'telegram' ? (
                       <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-                        <strong>Agent:</strong> {agentName} · <strong>Type:</strong> <code>Telegram Poller</code>
+                        <strong>{t('services.agentLabel')}</strong> {agentName} · <strong>{t('services.typeLabel')}</strong> <code>{t('services.telegramKind')}</code>
                       </div>
                     ) : task.type === 'email' ? (
                       <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-                        <strong>Type:</strong> <code>Email</code> · {task.imapUser} · IMAP {task.imapHost}:{task.imapPort}
-                        {task.smtpHost ? ` · SMTP ${task.smtpHost}:${task.smtpPort}` : ' · sending off'}
+                        <strong>{t('services.typeLabel')}</strong> <code>{t('services.emailKind')}</code> · {task.imapUser} · IMAP {task.imapHost}:{task.imapPort}
+                        {task.smtpHost ? ` · SMTP ${task.smtpHost}:${task.smtpPort}` : ` · ${t('services.sendingOff')}`}
                         {task.allowedAgents?.length
-                          ? ` · agents: ${task.allowedAgents.map(id => agents.find(a => a.id === id)?.name || id).join(', ')}`
-                          : ' · any agent'}
+                          ? ` · ${t('services.agentList', { agents: task.allowedAgents.map(id => agents.find(a => a.id === id)?.name || id).join(', ') })}`
+                          : ` · ${t('services.anyAgent')}`}
                       </div>
                     ) : task.type === 'email_triage' ? (
                       <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-                        <strong>Agent:</strong> {agentName} · <strong>Schedule:</strong> <code>{task.cron}</code> · <strong>Account:</strong>{' '}
-                        {tasks.find(t => t.id === task.triageAccountId)?.name || 'missing'} ·{' '}
-                        {splitRecipients(task.triageRecipients).length} recipient(s)
+                        <strong>{t('services.agentLabel')}</strong> {agentName} · <strong>{t('services.scheduleLabel')}</strong> <code>{task.cron}</code> · <strong>{t('services.accountLabel')}</strong>{' '}
+                        {tasks.find(t => t.id === task.triageAccountId)?.name || t('services.accountMissing')} ·{' '}
+                        {t('services.recipientCount', { count: splitRecipients(task.triageRecipients).length })}
                       </div>
                     ) : (
                       <>
                         <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-                          <strong>Agent:</strong> {agentName} · <strong>Schedule:</strong> <code>{task.cron}</code>
+                          <strong>{t('services.agentLabel')}</strong> {agentName} · <strong>{t('services.scheduleLabel')}</strong> <code>{task.cron}</code>
                         </div>
                         <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', fontStyle: 'italic', opacity: 0.85, marginTop: '2px' }}>
                           "{task.prompt.length > 60 ? task.prompt.substring(0, 57) + '...' : task.prompt}"
@@ -1084,8 +1079,8 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                       <button
                         className="icon-btn"
                         onClick={() => runNow(task)}
-                        title="Run now (ignores schedule and Off state)"
-                        aria-label="Run now"
+                        title={t('services.runNowTitle')}
+                        aria-label={t('services.runNow')}
                         style={{ fontSize: 'var(--text-md)', marginRight: '4px' }}
                       >
                         <ActivateIcon size={13} />
@@ -1095,8 +1090,8 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                       <button
                         className="icon-btn"
                         onClick={() => openLogViewer(task)}
-                        title="View execution logs"
-                        aria-label="View execution logs"
+                        title={t('services.viewLogs')}
+                        aria-label={t('services.viewLogs')}
                         style={{ fontSize: 'var(--text-md)', marginRight: '4px' }}
                       >
                         <LogsIcon size={13} />
@@ -1105,16 +1100,16 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     <button
                       className="icon-btn"
                       onClick={() => startEdit(task)}
-                      title="Edit service"
-                      aria-label="Edit service"
+                      title={t('services.edit')}
+                      aria-label={t('services.edit')}
                     >
                       <EditIcon size={14} />
                     </button>
                     <button
                       className="icon-btn icon-btn--danger"
                       onClick={() => deleteTask(task.id)}
-                      title="Delete service"
-                      aria-label="Delete service"
+                      title={t('services.delete')}
+                      aria-label={t('services.delete')}
                     >
                       <DeleteIcon size={14} />
                     </button>
@@ -1132,13 +1127,13 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
           <div className="execution-console__panel">
             <header className="execution-console__header">
               <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <LogsIcon size={14} /> Execution Logs: {viewingTaskLogs.name}
+                <LogsIcon size={14} /> {t('services.logsTitle', { name: viewingTaskLogs.name })}
               </h3>
               <button 
                 className="execution-console__close-btn"
                 onClick={() => setViewingTaskLogs(null)}
-                title="Close console"
-                aria-label="Close console"
+                title={t('services.closeConsole')}
+                aria-label={t('services.closeConsole')}
               >
                 <CloseIcon size={16} />
               </button>
@@ -1148,7 +1143,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               {/* Left runs sidebar list */}
               <div className="execution-console__runs-list">
                 <span className="app__sidebar-section-title" style={{ paddingLeft: '4px', marginBottom: '8px' }}>
-                  Execution History
+                  {t('services.history')}
                 </span>
                 {liveUnsaved && (
                   <button
@@ -1168,21 +1163,21 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                         color: 'oklch(0.72 0.14 230)',
                         border: '1px solid oklch(0.72 0.14 230 / 0.3)'
                       }}>
-                        {liveUnsaved.finished ? 'ENDED' : 'RUNNING'}
+                        {liveUnsaved.finished ? t('services.ended') : t('services.running')}
                       </span>
                     </div>
                     <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: '2px' }}>
-                      {liveUnsaved.finished ? 'No log written' : 'In progress'}
+                      {liveUnsaved.finished ? t('services.noLog') : t('services.inProgress')}
                     </span>
                   </button>
                 )}
                 {runs.length === 0 ? (
-                  !liveUnsaved && <div className="app__sidebar-empty-text">No execution runs recorded yet.</div>
+                  !liveUnsaved && <div className="app__sidebar-empty-text">{t('services.noRuns')}</div>
                 ) : (
                   runs.map((run) => {
                     const isSelected = run.runId === activeRunId;
                     const date = new Date(run.timestamp);
-                    const formattedDate = date.toLocaleString();
+                    const formattedDate = date.toLocaleString(dateLocale());
                     const isSuccess = run.status === 'success';
 
                     return (
@@ -1204,7 +1199,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                             color: isSuccess ? 'oklch(0.72 0.18 140)' : 'oklch(0.6 0.18 20)',
                             border: `1px solid ${isSuccess ? 'oklch(0.72 0.18 140 / 0.3)' : 'oklch(0.6 0.18 20 / 0.3)'}`
                           }}>
-                            {run.status.toUpperCase()}
+                            {isSuccess ? t('services.success') : t('services.failure')}
                           </span>
                         </div>
                         <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: '2px' }}>
@@ -1231,15 +1226,15 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     <div className="execution-console__run-header">
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <span style={{ fontSize: 'var(--text-md)', fontWeight: 700 }}>
-                          Run: {activeRun.runId}
+                          {t('services.run', { id: activeRun.runId })}
                         </span>
                         <span style={{ fontSize: 'var(--text-xs)', color: 'var(--vscode-descriptionForeground)' }}>
-                          Executed on: {new Date(activeRun.timestamp).toLocaleString()}
+                          {t('services.executedOn', { date: new Date(activeRun.timestamp).toLocaleString(dateLocale()) })}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
-                          Agent: <strong>{selectedAgentName}</strong>
+                          {t('services.agentLabel')} <strong>{selectedAgentName}</strong>
                         </span>
                       </div>
                     </div>
@@ -1254,7 +1249,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   </>
                 ) : (
                   <div className="app__empty-state" style={{ height: '100%', justifyContent: 'center' }}>
-                    <p>Select an execution run from the left sidebar to view details</p>
+                    <p>{t('services.selectRun')}</p>
                   </div>
                 )}
               </div>

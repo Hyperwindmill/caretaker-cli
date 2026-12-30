@@ -29,7 +29,7 @@ test('the session state a page sees, and only with the permission', () => {
   assert.equal(chat('streaming'), 'working');
   assert.equal(chat('streaming', [{}]), 'waiting');
   assert.equal(chat('error'), 'error');
-  const now = { state: 'working' as const, options: {}, choices: {}, files: 0 };
+  const now = { state: 'working' as const, options: {}, choices: {}, files: 0, language: 'it' };
   assert.deepEqual(pageContext({ permissions: ['session:state'], selects: [] }, now).session, { state: 'working' });
   assert.equal(pageContext({ permissions: [], selects: [] }, now).session, undefined);
 });
@@ -38,7 +38,7 @@ test('a page hears the choices of its own menus; one that is gone falls back to 
   const page = { permissions: [], selects: [{ id: 'who', label: 'Who', key: 'p/who' }] };
   const options = { 'p/who': [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] };
   const choices = (chosen: Record<string, string>, given: typeof options | {} = options) =>
-    pageContext(page, { state: 'idle', options: given, choices: chosen, files: 0 }).choices;
+    pageContext(page, { state: 'idle', options: given, choices: chosen, files: 0, language: 'en' }).choices;
   assert.deepEqual(choices({ 'p/who': 'b', 'q/who': 'x' }), { who: 'b' });
   assert.deepEqual(choices({ 'p/who': 'gone' }), { who: 'a' });
   assert.deepEqual(choices({ 'p/who': 'b' }, {}), {});

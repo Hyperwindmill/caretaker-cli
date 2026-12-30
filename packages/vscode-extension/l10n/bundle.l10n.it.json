@@ -1,0 +1,11 @@
+{
+  "Failed to delete conversation: {0}": "Eliminazione della conversazione non riuscita: {0}",
+  "Failed to save config: {0}": "Salvataggio della configurazione non riuscito: {0}",
+  "Failed to save agent: {0}": "Salvataggio dell'agente non riuscito: {0}",
+  "Failed to delete agent: {0}": "Eliminazione dell'agente non riuscita: {0}",
+  "Failed to save plugin source: {0}": "Salvataggio della sorgente non riuscito: {0}",
+  "Failed to delete plugin source: {0}": "Eliminazione della sorgente non riuscita: {0}",
+  "Failed to refresh plugin source: {0}": "Aggiornamento della sorgente non riuscito: {0}",
+  "Failed to save MCP server: {0}": "Salvataggio del server MCP non riuscito: {0}",
+  "Failed to delete MCP server: {0}": "Eliminazione del server MCP non riuscita: {0}"
+}

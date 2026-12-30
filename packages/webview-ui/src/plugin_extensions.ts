@@ -1,6 +1,7 @@
 // What Settings → Plugins says of a plugin's extensions. Pure TypeScript.
 
 import type { PluginExtensions, PluginRecord } from 'caretaker-types';
+import i18n from './i18n/index.js';
 
 export interface ExtensionsView {
   canToggle: boolean;
@@ -15,9 +16,9 @@ export interface ExtensionsView {
 function pointText(page: PluginExtensions['pages'][number]): string {
   switch (page.point) {
     case 'ui.backdrop':
-      return 'a scene behind the chat';
+      return i18n.t('plugins.ext.backdrop');
     case 'ui.view':
-      return `the page "${page.label}" in the menu`;
+      return i18n.t('plugins.ext.view', { label: page.label });
     default:
       return page.point;
   }
@@ -25,15 +26,15 @@ function pointText(page: PluginExtensions['pages'][number]): string {
 
 function permissionText(permission: string, tools: PluginExtensions['tools']): string {
   const [, access, path] = /^(read|write):(.+)$/.exec(permission) ?? [];
-  if (access === 'read') return `Read ${path} and what is in it`;
-  if (access === 'write') return `Read, change and delete ${path} and what is in it`;
+  if (access === 'read') return i18n.t('plugins.ext.read', { path });
+  if (access === 'write') return i18n.t('plugins.ext.write', { path });
   switch (permission) {
     case 'session:state':
-      return 'See whether the session is idle, working, waiting for you or in error';
+      return i18n.t('plugins.ext.state');
     case 'session:instructions':
-      return 'Add instructions for the agent to each of your messages';
+      return i18n.t('plugins.ext.instructions');
     case 'agent:tool':
-      return `Give agents these tools: ${tools.map((t) => t.id).join(', ')}`;
+      return i18n.t('plugins.ext.tools', { tools: tools.map((tool) => tool.id).join(', ') });
     default:
       return permission;
   }
@@ -49,15 +50,15 @@ export function extensionsView(plugin: PluginRecord): ExtensionsView | null {
   return {
     canToggle,
     isOn: canToggle && isApproved,
-    adds: [...new Set([...pages.map(pointText), ...selects.map((s) => `the menu "${s.label}" above the message box`)])],
+    adds: [...new Set([...pages.map(pointText), ...selects.map((s) => i18n.t('plugins.ext.composer', { label: s.label }))])],
     can: permissions
       .filter((p) => !(p.startsWith('read:') && permissions.includes(p.replace('read:', 'write:'))))
       .map((p) => permissionText(p, tools)),
     permissions,
     notes: [
-      ...(blocked ? [`Its extensions cannot load. ${blocked}`] : []),
+      ...(blocked ? [i18n.t('plugins.ext.blocked', { reason: blocked })] : []),
       ...(canToggle && approvedPermissions && !isApproved
-        ? ['An update asks for more than you approved. Turn it on again to allow it.']
+        ? [i18n.t('plugins.ext.askAgain')]
         : []),
       ...warnings,
     ],

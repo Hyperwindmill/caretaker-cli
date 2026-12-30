@@ -1,11 +1,14 @@
+import { errorOf } from './server_text.js';
 import React, { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import type { AgentSummary, ViewToHost } from './bridge.js';
 import { DeleteIcon, WarningIcon, ToolIcon, PauseIcon, ActivateIcon, GitIcon, ArchiveIcon, EditIcon, BackIcon } from './icons.js';
 import { MessageList } from './MessageList.js';
 import { Composer } from './Composer.js';
 import { TaskCycleView } from './TaskCycleView.js';
-import { taskMessagesToChatItems, type TaskMessage } from './task_timeline.js';
+import { blockedReasonText, taskMessagesToChatItems, type TaskMessage } from './task_timeline.js';
 import type { CycleItem } from './chat_state.js';
+import { Trans, useTranslation } from 'react-i18next';
+import { dateLocale } from './i18n/index.js';
 
 interface Project {
   id: string;
@@ -89,11 +92,12 @@ function saveShowArchived(v: boolean): void {
 
 const PAGE_SIZE = 20;
 
-/** Filter value of the "All" entry. Not a valid project slug, so it can never
+/** Filter value of the t('tasks.list.all') entry. Not a valid project slug, so it can never
  *  clash with a project; persisted as lastProjectId like any other pick. */
 const ALL_PROJECTS = '*';
 
 export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTabProps) {
+  const { t } = useTranslation();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -116,7 +120,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
     plannerAgentId: '',
     reviewerAgentId: '',
   });
-  // Project of the new task, asked only while the filter is on "All".
+  // Project of the new task, asked only while the filter is on t('tasks.list.all').
   const [newTaskProjectId, setNewTaskProjectId] = useState('');
 
   const [isSending, setIsSending] = useState(false);
@@ -316,10 +320,10 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
       const res = await fetch(`/api/tasks/${task.id}/${action}`, { method: 'POST' });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        setTaskError(body.error || `Failed to ${action} task`);
+        setTaskError(errorOf(body) || t(`tasks.errors.${action}`));
       } else {
         // Navigate back to the list after a successful toggle, mirroring delete.
-        // Without this, archiving with "Show archived" off removes the task from
+        // Without this, archiving with t('tasks.list.showArchived') off removes the task from
         // `tasks`, leaving the edit/log view pointing at an undefined selectedTask
         // and rendering the alarming "Task not found" fallback.
         if (selectedTaskId === task.id) {
@@ -331,7 +335,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       }
     } catch (err) {
-      setTaskError(`Failed to ${action} task: ${String(err)}`);
+      setTaskError(`${t(`tasks.errors.${action}`)}: ${String(err)}`);
     }
   };
 
@@ -355,7 +359,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         const res = await fetch(`/api/tasks/${task.id}`, { method: 'DELETE' });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          setTaskError(body.error || 'Failed to delete task');
+          setTaskError(errorOf(body) || t('tasks.errors.deleteTask'));
         } else {
           if (selectedTaskId === task.id) {
             setSelectedTaskId(null);
@@ -366,14 +370,14 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
           if (selectedProjectId !== null) fetchTasks(selectedProjectId);
         }
       } catch (err) {
-        setTaskError(`Failed to delete task: ${String(err)}`);
+        setTaskError(`${t('tasks.errors.deleteTask')}: ${String(err)}`);
       }
     } else if (type === 'discard') {
       try {
         const res = await fetch(`/api/tasks/${task.id}/discard-worktree`, { method: 'POST' });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          setTaskError(body.error || 'Failed to discard worktree');
+          setTaskError(errorOf(body) || t('tasks.errors.discardWorktree'));
         } else {
           if (selectedProjectId !== null) fetchTasks(selectedProjectId);
           if (selectedTaskId === task.id) {
@@ -381,7 +385,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
           }
         }
       } catch (err) {
-        setTaskError(`Failed to discard worktree: ${String(err)}`);
+        setTaskError(`${t('tasks.errors.discardWorktree')}: ${String(err)}`);
       }
     } else if (type === 'archive') {
       await handleArchiveToggle(task);
@@ -473,11 +477,11 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       } else {
         const data = await res.json().catch(() => ({}));
-        setTaskError(data.error || 'Failed to reassign agent');
+        setTaskError(errorOf(data) || t('tasks.errors.reassignAgent'));
       }
     } catch (err) {
       console.error('Failed to set task agent:', err);
-      setTaskError('Failed to reassign agent');
+      setTaskError(t('tasks.errors.reassignAgent'));
     }
   };
 
@@ -492,11 +496,11 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       } else {
         const data = await res.json().catch(() => ({}));
-        setTaskError(data.error || 'Failed to update task setting');
+        setTaskError(errorOf(data) || t('tasks.errors.updateTaskSetting'));
       }
     } catch (err) {
       console.error('Failed to set task flag:', err);
-      setTaskError('Failed to update task setting');
+      setTaskError(t('tasks.errors.updateTaskSetting'));
     }
   };
 
@@ -511,11 +515,11 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       } else {
         const data = await res.json().catch(() => ({}));
-        setTaskError(data.error || 'Failed to update task setting');
+        setTaskError(errorOf(data) || t('tasks.errors.updateTaskSetting'));
       }
     } catch (err) {
       console.error('Failed to set task max run seconds:', err);
-      setTaskError('Failed to update task setting');
+      setTaskError(t('tasks.errors.updateTaskSetting'));
     }
   };
 
@@ -532,11 +536,11 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         if (selectedProjectId !== null) fetchTasks(selectedProjectId);
       } else {
         const data = await res.json().catch(() => ({}));
-        setTaskError(data.error || 'Failed to save task details');
+        setTaskError(errorOf(data) || t('tasks.errors.saveTaskDetails'));
       }
     } catch (err) {
       console.error('Failed to save task details:', err);
-      setTaskError('Failed to save task details');
+      setTaskError(t('tasks.errors.saveTaskDetails'));
     }
   };
 
@@ -549,10 +553,10 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
   };
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId);
-  // Under "All" the project is the open task's own (none in the list view).
+  // Under t('tasks.list.all') the project is the open task's own (none in the list view).
   const showsAll = selectedProjectId === ALL_PROJECTS;
   const selectedProject = projects.find((p) => p.id === (showsAll ? selectedTask?.projectId : selectedProjectId));
-  const selectedProjectAgentName = agents.find((a) => a.id === selectedProject?.agentId)?.name || 'Default Agent';
+  const selectedProjectAgentName = agents.find((a) => a.id === selectedProject?.agentId)?.name || t('tasks.defaultAgent');
 
   // Resolve the agent identity (name · model) behind each assistant bubble in the
   // task thread, so it's not just "assistant". Same fallback chain as the runtime:
@@ -622,11 +626,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
         {projects.length === 0 ? (
           <div className="app__empty-state">
             <p>
-              No projects registered.{' '}
-              <button className="app__link-btn" onClick={onOpenSettings}>
-                Create one in Settings
-              </button>{' '}
-              to get started.
+              <Trans t={t} i18nKey="tasks.noProjects" components={{ settings: <button className="app__link-btn" onClick={onOpenSettings} /> }} />
             </p>
           </div>
         ) : selectedProject || showsAll ? (
@@ -692,9 +692,9 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
             />
           ) : (
             <div className="app__empty-state">
-              <p>Task not found. Go back to the list.</p>
+              <p>{t('tasks.notFound')}</p>
               <button className="settings-panel__back-btn" onClick={backToList} style={{ marginTop: '12px' }}>
-                ← Back to list
+                ← {t('tasks.backToList')}
               </button>
             </div>
           )
@@ -728,13 +728,13 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
           >
             <div className="confirm__header">
               <span style={{ fontSize: '18px', display: 'inline-flex' }}><ToolIcon size={18} /></span>
-              <span className="confirm__prompt" style={{ fontSize: 'var(--text-lg)' }}>Create New Task</span>
+              <span className="confirm__prompt" style={{ fontSize: 'var(--text-lg)' }}>{t('tasks.create.title')}</span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {showsAll && (
                 <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  Project
+                  {t('tasks.create.project')}
                   <select
                     required
                     value={newTaskProjectId}
@@ -750,7 +750,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     }}
                   >
                     <option value="" disabled>
-                      Choose a project
+                      {t('tasks.chooseProject')}
                     </option>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -762,11 +762,11 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               )}
 
               <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                Task Title
+                {t('tasks.create.taskTitle')}
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Implement OIDC Login flow"
+                  placeholder={t('tasks.create.titlePlaceholder')}
                   value={newTask.title}
                   onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
                   style={{
@@ -782,10 +782,10 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               </label>
 
               <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                Objective (Extended markdown goal description)
+                {t('tasks.create.objective')}
                 <textarea
                   required
-                  placeholder="Describe in detail what needs to be done. The agent will read this."
+                  placeholder={t('tasks.create.objectivePlaceholder')}
                   value={newTask.objective}
                   onChange={(e) => setNewTask({ ...newTask, objective: e.target.value })}
                   style={{
@@ -803,9 +803,9 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               </label>
 
               <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                Checklist Items (One item per line)
+                {t('tasks.create.checklist')}
                 <textarea
-                  placeholder="Create route handler&#10;Write unit tests&#10;Update documentation"
+                  placeholder={t('tasks.create.checklistPlaceholder')}
                   value={newTask.checklistText}
                   onChange={(e) => setNewTask({ ...newTask, checklistText: e.target.value })}
                   style={{
@@ -823,7 +823,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               </label>
 
               <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                Assigned Agent (optional — overrides project default)
+                {t('tasks.create.agent')}
                 <select
                   value={newTask.agentId}
                   onChange={(e) => setNewTask({ ...newTask, agentId: e.target.value })}
@@ -837,7 +837,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     outline: 'none',
                   }}
                 >
-                  <option value="">Project default</option>
+                  <option value="">{t('tasks.projectDefault')}</option>
                   {agents.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name} ({a.provider})
@@ -847,7 +847,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               </label>
 
               <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                Planner Agent Override (optional)
+                {t('tasks.create.planner')}
                 <select
                   value={newTask.plannerAgentId}
                   onChange={(e) => setNewTask({ ...newTask, plannerAgentId: e.target.value })}
@@ -861,7 +861,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     outline: 'none',
                   }}
                 >
-                  <option value="">Project default</option>
+                  <option value="">{t('tasks.projectDefault')}</option>
                   {agents.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name} ({a.provider})
@@ -871,7 +871,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               </label>
 
               <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                Reviewer Agent Override (optional)
+                {t('tasks.create.reviewer')}
                 <select
                   value={newTask.reviewerAgentId}
                   onChange={(e) => setNewTask({ ...newTask, reviewerAgentId: e.target.value })}
@@ -885,7 +885,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     outline: 'none',
                   }}
                 >
-                  <option value="">Project default</option>
+                  <option value="">{t('tasks.projectDefault')}</option>
                   {agents.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name} ({a.provider})
@@ -901,16 +901,16 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                   onChange={(e) => setNewTask({ ...newTask, startActive: e.target.checked })}
                   style={{ cursor: 'pointer' }}
                 />
-                <span>Start active immediately (Heartbeat loop claims it)</span>
+                <span>{t('tasks.create.startActive')}</span>
               </label>
             </div>
 
             <div className="confirm__buttons" style={{ justifyContent: 'flex-end', marginTop: '10px' }}>
               <button type="button" className="confirm__btn" onClick={() => setIsNewTaskOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="submit" className="confirm__btn confirm__btn--primary">
-                Create Task
+                {t('tasks.create.submit')}
               </button>
             </div>
           </form>
@@ -922,29 +922,29 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
           <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="app__confirm-title">
               {pendingConfirm.type === 'delete'
-                ? 'Delete task'
+                ? t('tasks.confirm.deleteTitle')
                 : pendingConfirm.type === 'archive'
-                ? 'Archive task'
-                : 'Discard worktree'}
+                ? t('tasks.confirm.archiveTitle')
+                : t('tasks.confirm.discardTitle')}
             </div>
             <p className="app__confirm-message">
               {pendingConfirm.type === 'delete'
-                ? `Permanently delete task #${pendingConfirm.task.id} "${pendingConfirm.task.title}"? This removes the task and all its messages from the store. This action cannot be undone.`
+                ? t('tasks.confirm.delete', { id: pendingConfirm.task.id, title: pendingConfirm.task.title })
                 : pendingConfirm.type === 'archive'
-                ? `Archive task #${pendingConfirm.task.id} "${pendingConfirm.task.title}"? It will be hidden from the list and excluded from the scheduler. You can unarchive it later by enabling "Show archived".`
-                : `Discard the worktree for task #${pendingConfirm.task.id}? Pending changes are committed to branch ${pendingConfirm.task.branch}; the branch is kept.`}
+                ? t('tasks.confirm.archive', { id: pendingConfirm.task.id, title: pendingConfirm.task.title })
+                : t('tasks.confirm.discardText', { id: pendingConfirm.task.id, branch: pendingConfirm.task.branch })}
             </p>
             <div className="app__confirm-buttons">
-              <button className="app__confirm-btn" onClick={cancelPendingAction}>Cancel</button>
+              <button className="app__confirm-btn" onClick={cancelPendingAction}>{t('common.cancel')}</button>
               <button
                 className={`app__confirm-btn ${pendingConfirm.type === 'delete' ? 'app__confirm-btn--danger' : ''}`}
                 onClick={confirmPendingAction}
               >
                 {pendingConfirm.type === 'delete'
-                  ? 'Delete'
+                  ? t('common.delete')
                   : pendingConfirm.type === 'archive'
-                  ? 'Archive'
-                  : 'Discard'}
+                  ? t('tasks.archive')
+                  : t('tasks.confirm.discard')}
               </button>
             </div>
           </div>
@@ -952,7 +952,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
       )}
       {/* Error banner for failed task actions (auto-dismisses after 5s) */}
       {taskError && (
-        <div className="app__error-banner" onClick={() => setTaskError(null)} title="Click to dismiss">
+        <div className="app__error-banner" onClick={() => setTaskError(null)} title={t('tasks.dismissError')}>
           {taskError}
         </div>
       )}
@@ -968,7 +968,7 @@ interface TaskListViewProps {
   projects: Project[];
   selectedProjectId: string | null;
   onProjectChange: (id: string) => void;
-  /** Unset while the filter is on "All". */
+  /** Unset while the filter is on t('tasks.list.all'). */
   project?: Project;
   agentName: string;
   agents: AgentSummary[];
@@ -1006,6 +1006,7 @@ function TaskListView({
   onArchive,
   statusColor,
 }: TaskListViewProps) {
+  const { t } = useTranslation();
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Header: project filter dropdown, agent, + New Task, Show archived */}
@@ -1027,14 +1028,14 @@ function TaskListView({
               cursor: 'pointer',
             }}
           >
-            <option value={ALL_PROJECTS}>All</option>
+            <option value={ALL_PROJECTS}>{t('tasks.list.all')}</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
-          {project && <span style={{ fontSize: 'var(--text-xs)', opacity: 0.6 }}>Agent: {agentName}</span>}
+          {project && <span style={{ fontSize: 'var(--text-xs)', opacity: 0.6 }}>{t('tasks.list.agent', { agent: agentName })}</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <label className="task-view__archived-toggle">
@@ -1044,10 +1045,10 @@ function TaskListView({
               onChange={onToggleArchived}
               style={{ cursor: 'pointer' }}
             />
-            Show archived
+            {t('tasks.list.showArchived')}
           </label>
           <button className="app__new-chat-btn" onClick={onNewTask} style={{ padding: '4px 10px', fontSize: 'var(--text-sm)' }}>
-            + New Task
+            {t('tasks.list.newTask')}
           </button>
         </div>
       </div>
@@ -1056,20 +1057,20 @@ function TaskListView({
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 16px 16px' }}>
         {allTasksCount === 0 ? (
           <div className="app__empty-state">
-            <p>No tasks created{project ? ` for ${project.name}` : ''}. Click "+ New Task" to start.</p>
+            <p>{project ? t('tasks.list.emptyProject', { project: project.name }) : t('tasks.list.empty')}</p>
           </div>
         ) : (
           <table className="task-table">
             <thead>
               <tr>
                 <th className="task-table__th" style={{ width: '60px' }}>#</th>
-                <th className="task-table__th" style={{ width: '130px' }}>Project</th>
-                <th className="task-table__th">Title</th>
-                <th className="task-table__th" style={{ width: '90px' }}>Status</th>
-                <th className="task-table__th" style={{ width: '100px' }}>Agent</th>
-                <th className="task-table__th" style={{ width: '120px' }}>Checklist</th>
-                <th className="task-table__th" style={{ width: '180px' }}>Branch</th>
-                <th className="task-table__th" style={{ width: '150px' }}>Updated</th>
+                <th className="task-table__th" style={{ width: '130px' }}>{t('tasks.create.project')}</th>
+                <th className="task-table__th">{t('tasks.list.colTitle')}</th>
+                <th className="task-table__th" style={{ width: '90px' }}>{t('tasks.list.colStatus')}</th>
+                <th className="task-table__th" style={{ width: '100px' }}>{t('tasks.list.colAgent')}</th>
+                <th className="task-table__th" style={{ width: '120px' }}>{t('tasks.checklist')}</th>
+                <th className="task-table__th" style={{ width: '180px' }}>{t('tasks.list.colBranch')}</th>
+                <th className="task-table__th" style={{ width: '150px' }}>{t('tasks.list.colUpdated')}</th>
                 <th className="task-table__th" style={{ width: '70px' }}></th>
               </tr>
             </thead>
@@ -1081,7 +1082,7 @@ function TaskListView({
                 const updated = new Date(task.updatedAt);
                 const updatedStr = isNaN(updated.getTime())
                   ? task.updatedAt
-                  : updated.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                  : updated.toLocaleString(dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
                 return (
                   <tr
                     key={task.id}
@@ -1103,13 +1104,13 @@ function TaskListView({
                         className="task-table__badge"
                         style={{ background: statusColor(task.status) }}
                       >
-                        {task.status}
+                        {t(`tasks.status.${task.status}`)}
                       </span>
                     </td>
                     <td className="task-table__td" style={{ fontSize: 'var(--text-sm)' }}>
                       {task.agentId
                         ? (agents.find((a) => a.id === task.agentId)?.name || task.agentId)
-                        : <span style={{ opacity: 0.4 }}>default</span>}
+                        : <span style={{ opacity: 0.4 }}>{t('tasks.list.defaultAgent')}</span>}
                     </td>
                     <td className="task-table__td">
                       {totalCount > 0 ? (
@@ -1145,8 +1146,8 @@ function TaskListView({
                             e.stopPropagation();
                             onArchive(task);
                           }}
-                          title={task.archived ? 'Unarchive task' : 'Archive task'}
-                          aria-label={task.archived ? 'Unarchive task' : 'Archive task'}
+                          title={task.archived ? t('tasks.list.unarchiveTask') : t('tasks.confirm.archiveTitle')}
+                          aria-label={task.archived ? t('tasks.list.unarchiveTask') : t('tasks.confirm.archiveTitle')}
                         >
                           <ArchiveIcon size={13} />
                         </button>
@@ -1156,8 +1157,8 @@ function TaskListView({
                             e.stopPropagation();
                             onOpenEdit(task);
                           }}
-                          title="Edit task"
-                          aria-label="Edit task"
+                          title={t('tasks.list.editTask')}
+                          aria-label={t('tasks.list.editTask')}
                         >
                           <EditIcon size={13} />
                         </button>
@@ -1179,17 +1180,17 @@ function TaskListView({
             disabled={page === 0}
             onClick={() => onPageChange(page - 1)}
           >
-            ‹ Prev
+            {t('tasks.list.prev')}
           </button>
           <span className="task-table__page-info">
-            Page {page + 1} of {totalPages}
+            {t('tasks.list.page', { page: page + 1, pages: totalPages })}
           </span>
           <button
             className="task-table__page-btn"
             disabled={page >= totalPages - 1}
             onClick={() => onPageChange(page + 1)}
           >
-            Next ›
+            {t('tasks.list.next')}
           </button>
         </div>
       )}
@@ -1230,6 +1231,7 @@ function TaskLogView({
   onToggleStatus,
   statusColor,
 }: TaskLogViewProps) {
+  const { t } = useTranslation();
   const completedCount = task.checklist.filter((c) => c.status === 'done').length;
   const totalCount = task.checklist.length;
   const chatItems = useMemo(() => taskMessagesToChatItems(taskMessages, agentLabels), [taskMessages, agentLabels]);
@@ -1256,12 +1258,12 @@ function TaskLogView({
       {/* Header with back button + task title + status */}
       <header className="app__chat-header task-view__sub-header" style={{ padding: '12px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button className="settings-panel__back-btn" onClick={onBack} title="Back to task list">
+          <button className="settings-panel__back-btn" onClick={onBack} title={t('tasks.log.back')}>
             <BackIcon size={13} />
           </button>
           <div className="app__chat-header-info">
             <h3 className="app__chat-header-title" style={{ fontSize: 'var(--text-base)', margin: 0 }}>
-              Task #{task.id}: {task.title}
+              {t('tasks.log.title', { id: task.id, title: task.title })}
             </h3>
             <span className="app__chat-header-status" style={{ fontSize: 'var(--text-xs)' }}>
               <span
@@ -1269,12 +1271,12 @@ function TaskLogView({
                 style={task.status === 'reviewing' ? { background: '#a855f7' } : task.status === 'planning' ? { background: '#06b6d4' } : undefined}
               />
               {task.status === 'active'
-                ? 'Heartbeat loop active'
+                ? t('tasks.log.heartbeatActive')
                 : task.status === 'planning'
-                ? 'Planning phase — read-only'
+                ? t('tasks.log.planning')
                 : task.status === 'reviewing'
-                ? `In review (round ${reviewRound}/3)`
-                : `Task status: ${task.status}`}
+                ? t('tasks.log.reviewing', { round: reviewRound })
+                : t('tasks.log.status', { status: t(`tasks.status.${task.status}`) })}
             </span>
           </div>
         </div>
@@ -1283,16 +1285,16 @@ function TaskLogView({
             <button
               className="confirm__btn confirm__btn--primary"
               onClick={() => onToggleStatus(task)}
-              title={isActiveLike ? 'Pause this task (aborts the running agent)' : 'Activate this task'}
+              title={isActiveLike ? t('tasks.log.pauseTitle') : t('tasks.log.activateTitle')}
               style={{ padding: '3px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >
               {isActiveLike ? (
                 <>
-                  <PauseIcon size={12} /> Pause
+                  <PauseIcon size={12} /> {t('tasks.pause')}
                 </>
               ) : (
                 <>
-                  <ActivateIcon size={12} /> Activate
+                  <ActivateIcon size={12} /> {t('tasks.activate')}
                 </>
               )}
             </button>
@@ -1301,7 +1303,7 @@ function TaskLogView({
             className="task-table__badge"
             style={{ background: statusColor(task.status) }}
           >
-            {task.status}
+            {t(`tasks.status.${task.status}`)}
           </span>
         </div>
       </header>
@@ -1322,17 +1324,17 @@ function TaskLogView({
         >
           <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--vscode-panel-border, rgba(255,255,255,0.05))' }}>
             <h4 style={{ margin: 0, fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
-              Checklist
+              {t('tasks.checklist')}
             </h4>
             {totalCount > 0 && (
               <div style={{ fontSize: 'var(--text-xs)', opacity: 0.5, marginTop: '2px' }}>
-                {completedCount}/{totalCount} done
+                {t('tasks.log.progress', { done: completedCount, total: totalCount })}
               </div>
             )}
           </div>
           <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
             {totalCount === 0 ? (
-              <span style={{ fontSize: 'var(--text-sm)', opacity: 0.4, padding: '8px 4px' }}>No checklist items.</span>
+              <span style={{ fontSize: 'var(--text-sm)', opacity: 0.4, padding: '8px 4px' }}>{t('tasks.log.noChecklist')}</span>
             ) : (
               (task.checklist || []).map((item) => {
                 const isDone = item.status === 'done';
@@ -1352,7 +1354,7 @@ function TaskLogView({
                       opacity: isDone ? 0.5 : 1,
                       background: isInProgress ? 'rgba(168,85,247,0.08)' : 'transparent',
                     }}
-                    title={isInProgress ? 'In progress' : isDone ? 'Done' : 'Pending'}
+                    title={isInProgress ? t('tasks.checklistStatus.in_progress') : isDone ? t('tasks.checklistStatus.done') : t('tasks.checklistStatus.pending')}
                   >
                     <input
                       type="checkbox"
@@ -1378,7 +1380,7 @@ function TaskLogView({
               onBack={() => setOpenCycle(null)}
             />
           ) : taskMessages.length === 0 ? (
-            <div className="messages messages--empty">No messages in this execution yet. Agent will start on next tick.</div>
+            <div className="messages messages--empty">{t('tasks.log.noMessages')}</div>
           ) : (
             <MessageList items={chatItems} sessionId={null} compact onOpenCycle={openCycleItem} />
           )}
@@ -1441,6 +1443,7 @@ function TaskEditView({
   onOpenLog,
   statusColor,
 }: TaskEditViewProps) {
+  const { t } = useTranslation();
   const isRunning = task.status === 'active' || task.status === 'reviewing' || task.status === 'planning';
   // Local draft, not save-on-blur: this view re-renders from a 3 s task poll,
   // so an uncontrolled input keyed on remote state would eat in-flight typing.
@@ -1478,16 +1481,16 @@ function TaskEditView({
       {/* Header with back button + title + status actions */}
       <div className="task-view__sub-header" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button className="settings-panel__back-btn" onClick={onBack} title="Back to task list">
+          <button className="settings-panel__back-btn" onClick={onBack} title={t('tasks.log.back')}>
             <BackIcon size={13} />
           </button>
           <h3 style={{ margin: 0, fontSize: 'var(--text-xl)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ opacity: 0.6 }}>Task #{task.id}</span>
+            <span style={{ opacity: 0.6 }}>{t('tasks.edit.taskId', { id: task.id })}</span>
             <input
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
-              aria-label="Task title"
-              title="Task title"
+              aria-label={t('tasks.edit.taskTitle')}
+              title={t('tasks.edit.taskTitle')}
               style={{
                 background: 'var(--vscode-input-background, #252526)',
                 color: 'var(--vscode-input-foreground)',
@@ -1505,35 +1508,35 @@ function TaskEditView({
             className="task-table__badge"
             style={{ background: statusColor(task.status) }}
           >
-            {task.status}
+            {t(`tasks.status.${task.status}`)}
           </span>
         </div>
         <div style={{ display: 'inline-flex', gap: '6px' }}>
           <button
             className="confirm__btn"
             onClick={onOpenLog}
-            title="View execution log"
+            title={t('tasks.edit.viewLogTitle')}
             style={{ padding: '3px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
           >
-            View Log
+            {t('tasks.edit.viewLog')}
           </button>
           {task.worktreePath && (
             <button
               className="confirm__btn"
               onClick={() => onDiscardWorktree(task)}
-              title={`Commit pending changes to ${task.branch} and remove the worktree`}
+              title={t('tasks.edit.discardTitle', { branch: task.branch })}
               style={{ padding: '3px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >
-              <GitIcon size={12} /> Discard worktree
+              <GitIcon size={12} /> {t('tasks.confirm.discardTitle')}
             </button>
           )}
           <button
             className="confirm__btn"
             onClick={() => onArchiveToggle(task)}
-            title={task.archived ? 'Unarchive this task' : 'Archive this task (hides it from the list, excludes from scheduler)'}
+            title={task.archived ? t('tasks.edit.unarchiveTitle') : t('tasks.edit.archiveTitle')}
             style={{ padding: '3px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
           >
-            <ArchiveIcon size={12} /> {task.archived ? 'Unarchive' : 'Archive'}
+            <ArchiveIcon size={12} /> {task.archived ? t('tasks.unarchive') : t('tasks.archive')}
           </button>
           <button
             className="confirm__btn confirm__btn--primary"
@@ -1542,21 +1545,21 @@ function TaskEditView({
           >
             {task.status === 'active' || task.status === 'reviewing' || task.status === 'planning' ? (
               <>
-                <PauseIcon size={12} /> Pause
+                <PauseIcon size={12} /> {t('tasks.pause')}
               </>
             ) : (
               <>
-                <ActivateIcon size={12} /> Activate
+                <ActivateIcon size={12} /> {t('tasks.activate')}
               </>
             )}
           </button>
           <button
             className="confirm__btn"
             onClick={() => onDelete(task)}
-            title="Permanently delete this task and all its messages"
+            title={t('tasks.edit.deleteTitle')}
             style={{ padding: '3px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#ef4444' }}
           >
-            <DeleteIcon size={12} /> Delete
+            <DeleteIcon size={12} /> {t('common.delete')}
           </button>
         </div>
       </div>
@@ -1566,20 +1569,20 @@ function TaskEditView({
           <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-sm)', opacity: 0.75 }}>
             <GitIcon size={12} />
             <code style={{ fontFamily: 'monospace' }}>{task.branch}</code>
-            {!task.worktreePath && <span style={{ opacity: 0.6 }}>(worktree removed)</span>}
+            {!task.worktreePath && <span style={{ opacity: 0.6 }}>{t('tasks.edit.worktreeRemoved')}</span>}
           </div>
         )}
 
         <div style={{ marginBottom: '16px' }}>
           <h4 style={{ margin: '0 0 6px 0', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
-            Objective
+            {t('tasks.edit.objective')}
           </h4>
           <textarea
             value={draftObjective}
             onChange={(e) => setDraftObjective(e.target.value)}
             rows={6}
-            aria-label="Task objective"
-            title="What the agent should achieve. Read at the start of every cycle, so an edit applies from the next one."
+            aria-label={t('tasks.edit.objectiveLabel')}
+            title={t('tasks.edit.objectiveTitle')}
             style={{
               width: '100%',
               boxSizing: 'border-box',
@@ -1601,16 +1604,16 @@ function TaskEditView({
                 className="confirm__btn confirm__btn--primary"
                 onClick={() => { void onSaveDetails(task, trimmedTitle, draftObjective.trim()); }}
                 disabled={!canSave}
-                title={canSave ? 'Save title and objective' : 'The title cannot be empty'}
+                title={canSave ? t('tasks.edit.saveTitle') : t('tasks.edit.titleEmpty')}
                 style={{ padding: '3px 10px', fontSize: 'var(--text-xs)' }}
               >
-                Save
+                {t('common.save')}
               </button>
               <button className="confirm__btn" onClick={resetDraft} style={{ padding: '3px 10px', fontSize: 'var(--text-xs)' }}>
-                Cancel
+                {t('common.cancel')}
               </button>
               {isRunning && (
-                <span style={{ fontSize: 'var(--text-xs)', opacity: 0.6 }}>Applies from the next cycle.</span>
+                <span style={{ fontSize: 'var(--text-xs)', opacity: 0.6 }}>{t('tasks.edit.nextCycle')}</span>
               )}
             </div>
           )}
@@ -1618,7 +1621,7 @@ function TaskEditView({
 
         <div style={{ marginBottom: '16px' }}>
           <h4 style={{ margin: '0 0 6px 0', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
-            Assigned Agent
+            {t('tasks.edit.agent')}
           </h4>
           <select
             value={task.agentId || ''}
@@ -1638,11 +1641,11 @@ function TaskEditView({
             }}
             title={
               isRunning
-                ? 'Pause the task before changing its agent'
-                : 'Choose which agent runs this task'
+                ? t('tasks.edit.agentPaused')
+                : t('tasks.edit.agentTitle')
             }
           >
-            <option value="">Project default</option>
+            <option value="">{t('tasks.projectDefault')}</option>
             {agents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} ({a.provider})
@@ -1653,16 +1656,16 @@ function TaskEditView({
 
         <div style={{ marginBottom: '16px' }}>
           <h4 style={{ margin: '0 0 6px 0', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
-            Planner Agent
+            {t('tasks.edit.planner')}
           </h4>
           <select
             value={task.plannerAgentId || ''}
             onChange={(e) => onSetAgent(task, 'planner', e.target.value)}
             disabled={isRunning}
             style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: 'var(--text-md)', outline: 'none', width: '100%', cursor: isRunning ? 'not-allowed' : 'pointer', opacity: isRunning ? 0.6 : 1 }}
-            title={isRunning ? 'Pause the task before changing its planner' : 'Agent that runs the planning phase (read-only). Unset: falls back to the project planner, then the developer.'}
+            title={isRunning ? t('tasks.edit.plannerPaused') : t('tasks.edit.plannerTitle')}
           >
-            <option value="">Project default</option>
+            <option value="">{t('tasks.projectDefault')}</option>
             {agents.map((a) => (
               <option key={a.id} value={a.id}>{a.name} ({a.provider})</option>
             ))}
@@ -1671,16 +1674,16 @@ function TaskEditView({
 
         <div style={{ marginBottom: '16px' }}>
           <h4 style={{ margin: '0 0 6px 0', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
-            Reviewer Agent
+            {t('tasks.edit.reviewer')}
           </h4>
           <select
             value={task.reviewerAgentId || ''}
             onChange={(e) => onSetAgent(task, 'reviewer', e.target.value)}
             disabled={isRunning}
             style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: 'var(--text-md)', outline: 'none', width: '100%', cursor: isRunning ? 'not-allowed' : 'pointer', opacity: isRunning ? 0.6 : 1 }}
-            title={isRunning ? 'Pause the task before changing its reviewer' : 'Agent that reviews the branch at DONE. Unset: falls back to the project reviewer, then the developer.'}
+            title={isRunning ? t('tasks.edit.reviewerPaused') : t('tasks.edit.reviewerTitle')}
           >
-            <option value="">Project default</option>
+            <option value="">{t('tasks.projectDefault')}</option>
             {agents.map((a) => (
               <option key={a.id} value={a.id}>{a.name} ({a.provider})</option>
             ))}
@@ -1689,14 +1692,14 @@ function TaskEditView({
 
         <div style={{ marginBottom: '16px' }}>
           <h4 style={{ margin: '0 0 6px 0', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
-            Phases
+            {t('tasks.edit.phases')}
           </h4>
           <div style={{ display: 'flex', gap: '12px' }}>
             {(
               [
-                { flag: 'planningEnabled' as const, label: 'Planning phase', value: task.planningEnabled },
-                { flag: 'reviewEnabled' as const, label: 'Review at DONE', value: task.reviewEnabled },
-                { flag: 'sddEnabled' as const, label: 'SDD mode (.md specs)', value: task.sddEnabled },
+                { flag: 'planningEnabled' as const, label: t('tasks.edit.planningPhase'), value: task.planningEnabled },
+                { flag: 'reviewEnabled' as const, label: t('tasks.edit.reviewPhase'), value: task.reviewEnabled },
+                { flag: 'sddEnabled' as const, label: t('tasks.edit.sddPhase'), value: task.sddEnabled },
               ]
             ).map(({ flag, label, value }) => (
               <label key={flag} style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
@@ -1706,22 +1709,22 @@ function TaskEditView({
                   onChange={(e) => onSetFlag(task, flag, e.target.value === 'inherit' ? null : e.target.value === 'on')}
                   style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: 'var(--text-md)', outline: 'none' }}
                 >
-                  <option value="inherit">Project default</option>
-                  <option value="on">On</option>
-                  <option value="off">Off</option>
+                  <option value="inherit">{t('tasks.projectDefault')}</option>
+                  <option value="on">{t('common.on')}</option>
+                  <option value="off">{t('common.off')}</option>
                 </select>
               </label>
             ))}
           </div>
           <label style={{ fontSize: 'var(--text-sm)', display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '12px', maxWidth: '260px' }}>
-            Max run seconds per cycle
+            {t('tasks.edit.maxRun')}
             <input
               type="number"
               min={1}
               defaultValue={task.maxRunSeconds ?? ''}
               key={task.maxRunSeconds ?? 'default'}
-              placeholder="Project default"
-              title="Wall-clock budget for one cycle, enforced as an abort. Empty = inherit the project (or the 120s native / 900s claude-code default)."
+              placeholder={t('tasks.projectDefault')}
+              title={t('tasks.edit.maxRunTitle')}
               onBlur={(e) => {
                 const raw = e.target.value.trim();
                 const n = raw === '' ? null : parseInt(raw, 10);
@@ -1746,14 +1749,14 @@ function TaskEditView({
               fontSize: 'var(--text-md)',
             }}
           >
-            <strong><WarningIcon size={13} /> Blocked Reason:</strong>
-            <p style={{ margin: '4px 0 0 0' }}>{task.blockedReason}</p>
+            <strong><WarningIcon size={13} /> {t('tasks.edit.blockedReason')}</strong>
+            <p style={{ margin: '4px 0 0 0' }}>{blockedReasonText(task.blockedReason)}</p>
           </div>
         )}
 
         <div>
           <h4 style={{ margin: '0 0 8px 0', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
-            Checklist
+            {t('tasks.checklist')}
           </h4>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {(task.checklist || []).map((item) => {

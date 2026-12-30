@@ -1,4 +1,5 @@
 import type { ServiceConfig } from 'caretaker-types';
+import i18n from './i18n/index.js';
 
 /** Enabled `email` records that can both read (IMAP) and send (SMTP) — what a triage run needs. */
 export function triageAccountOptions(services: ServiceConfig[], agentId: string): ServiceConfig[] {
@@ -22,16 +23,16 @@ export function triageFormError(
   f: { agentId: string; cron: string; accountId: string; recipients: string; maxEmails: string },
   accounts: ServiceConfig[],
 ): string | null {
-  if (!f.agentId) return 'Please select an agent for this service.';
+  if (!f.agentId) return i18n.t('services.agentRequired');
   if (f.cron.trim().split(/\s+/).filter(Boolean).length !== 5) {
-    return 'Invalid cron expression. It must contain exactly 5 space-separated fields (e.g. "*/15 * * * *").';
+    return i18n.t('services.cronInvalid');
   }
-  if (!f.accountId) return 'Select the email account to triage.';
+  if (!f.accountId) return i18n.t('services.accountRequired');
   if (!accounts.some(a => a.id === f.accountId)) {
-    return 'The selected email account is not available (it must be enabled, have IMAP and SMTP, and be open to the selected agent).';
+    return i18n.t('services.accountUnavailable');
   }
-  if (splitRecipients(f.recipients).length === 0) return 'Add at least one recipient for the triage report.';
+  if (splitRecipients(f.recipients).length === 0) return i18n.t('services.recipientsRequired');
   const n = Number(f.maxEmails);
-  if (!/^\d+$/.test(f.maxEmails.trim()) || n < 1 || n > 200) return 'Max emails must be a whole number between 1 and 200.';
+  if (!/^\d+$/.test(f.maxEmails.trim()) || n < 1 || n > 200) return i18n.t('services.maxEmailsInvalid');
   return null;
 }

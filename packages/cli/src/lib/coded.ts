@@ -1,0 +1,135 @@
+// The texts of the server that a person reads in the GUI: errors and the notes
+// a task's thread keeps. They are written and saved in English, with a code the
+// GUI translates by (webview-ui `server_text.ts`, keys `server.<code>`; a test
+// there keeps the two in step). A text without a code is shown as it is.
+
+export const TEXTS = {
+  'task.completed': 'Task completed.',
+  'task.yield': 'Yield:',
+  'task.created': 'Task created and activated.',
+  'task.createdPlanning': 'Task created and activated (planning phase).',
+  'task.activated': 'Task activated.',
+  'task.activatedPlanning': 'Task activated (planning phase).',
+  'task.unblocked': 'Task unblocked',
+  'task.unpaused': 'Task unpaused',
+  'task.archived': 'Task archived.',
+  'task.unarchived': 'Task unarchived.',
+  'task.edited': 'Task details updated.',
+  'task.autoPaused': 'Auto-paused: no checklist progress after {{count}} iterations.',
+  'task.runError': 'Heartbeat error:',
+  'task.interrupted':
+    'Caretaker stopped while a cycle was running: the cycle is marked aborted and the task was released on restart.',
+  'task.syncFailed': 'Repository sync failed — task blocked.',
+  'task.branchDiverged': 'Task branch diverged from the remote — task blocked.',
+  'task.dockerFailed': 'Docker container setup failed — task blocked.',
+  'task.bootstrapFailed': 'Bootstrap failed — task blocked.',
+  'task.pushFailed':
+    'Push to remote failed — task blocked. The worktree is kept; fix the remote or token and unblock to retry.',
+  'task.reviewFailed': 'The review could not run, so the task was not finalized:',
+  'task.reviewExhausted': 'Review rounds exhausted ({{rounds}}) with findings still outstanding.',
+  'task.teardownFailed': 'Teardown: {{failed}} of {{total}} command(s) failed — the worktree is removed anyway.',
+  'task.teardownSkipped': 'Teardown skipped:',
+  'error.taskRunning': 'Task is currently running. Wait for it to finish or pause it first.',
+  'error.agentNotFound': 'Agent "{{id}}" not found.',
+  'error.emptyTitle': 'Title cannot be empty.',
+  'error.discardAborted': 'Discard aborted — worktree kept.',
+  'error.dirNotAbsolute': 'dir must be an absolute path',
+  'error.dirMissing': 'dir is not an existing directory',
+  'error.dirNotRepo': 'dir is not a git repository: the project file is meant to be committed',
+  'error.apiPortInvalid': 'port must be an integer between 1 and 65535, or null to turn the API off.',
+  'error.apiPortSame': 'The API port must differ from the web port.',
+  'error.endpointMissing': 'Endpoint is required.',
+  'error.endpointInvalid': 'The endpoint must be a valid URL.',
+  'error.endpointCredentials': 'The endpoint must not contain credentials.',
+  'error.endpointNotHttps':
+    'Only https:// endpoints are allowed (http:// only for localhost, 127.0.0.1 or [::1]).',
+  'error.tokenMissing': 'Token is required.',
+  'error.protocolMismatch': 'Protocol mismatch: orchestrator reported {{got}}, expected {{expected}}.',
+  'error.messageNotFound': 'Message not found.',
+  'error.messageNotPending': 'Message is not pending.',
+  'error.voiceDisabled': 'Voice mode is disabled. Enable it in Settings → Voice.',
+  'error.voiceNoEndpoint': 'No voice endpoint configured. Set one in Settings → Voice.',
+  'error.voiceNoModel': 'No transcription model configured.',
+  'error.voiceUnreachable': 'Could not reach the voice endpoint:',
+  'error.voiceNoRuntime': 'The built-in voice runtime is not installed.',
+  'error.voiceNotInstalled': 'The {{name}} built-in voice is not installed. Install it in Settings → Voice.',
+  'error.sttNotInstalled': 'The {{name}} transcription model is not installed. Install it in Settings → Voice.',
+  'error.voiceBusy': 'An install of {{name}} is already in progress.',
+  'error.voiceBusyDelete': 'An install is in progress; wait for it to finish.',
+  'error.voiceStarting': 'A start is in progress; wait for it to finish before deleting.',
+  'error.voiceNoTtsEndpoint': 'No separate TTS endpoint configured. Set one in Settings → Voice.',
+  'error.voiceNotLocal': 'Cannot manage a local backend for a non-loopback endpoint ({{endpoint}}).',
+  'error.loadConfig': 'Failed to load Caretaker config:',
+  'error.saveConfig': 'Failed to save config:',
+  'error.providerMissing': 'Provider "{{provider}}" for agent "{{agent}}" is missing from caretaker.json.',
+  'error.noAgent': 'Agent not selected. Please select an agent from the dropdown.',
+  'error.noFolder': 'Open a folder to use Caretaker — the agent runs against the workspace root.',
+  'error.loadHistory': 'Failed to load conversation history',
+  'error.deleteConversation': 'Failed to delete conversation:',
+  'error.saveAgent': 'Failed to save agent:',
+  'error.deleteAgent': 'Failed to delete agent:',
+  'error.savePluginSource': 'Failed to save plugin source:',
+  'error.deletePluginSource': 'Failed to delete plugin source:',
+  'error.pluginExtensions': "Failed to change the plugin's extensions:",
+  'error.saveMcpServer': 'Failed to save MCP server:',
+  'error.deleteMcpServer': 'Failed to delete MCP server:',
+  'error.serviceNotRunnable': 'Service "{{id}}" cannot be run manually',
+  'error.loadTaskRuns': 'Failed to load task runs:',
+} as const;
+
+export type TextCode = keyof typeof TEXTS;
+export type TextParams = Record<string, string | number>;
+
+/** What travels beside an English text. */
+export interface Coded {
+  code: TextCode;
+  params?: TextParams;
+}
+
+/** `rest` follows the text as it is, whatever the language: details, the output
+ *  of a command. */
+export function coded(code: TextCode, params?: TextParams, rest = ''): Coded & { text: string } {
+  const text = TEXTS[code].replace(/\{\{(\w+)\}\}/g, (slot, name) => String(params?.[name] ?? slot));
+  return { text: text + rest, code, ...(params ? { params } : {}) };
+}
+
+/** The body of a refused request. */
+export function codedError(code: TextCode, params?: TextParams, rest = ''): Coded & { error: string } {
+  const { text, ...by } = coded(code, params, rest);
+  return { error: text, ...by };
+}
+
+/** The text of an `error` message to the view. */
+export function codedMessage(code: TextCode, params?: TextParams, rest = ''): Coded & { message: string } {
+  const { text, ...by } = coded(code, params, rest);
+  return { message: text, ...by };
+}
+
+/** The content of a task message. */
+export function codedNote(code: TextCode, params?: TextParams, rest = ''): Coded & { content: string } {
+  const { text, ...by } = coded(code, params, rest);
+  return { content: text, ...by };
+}
+
+/** The body for a text that comes from elsewhere, with its code when it has one. */
+export function errorFrom(error: string): { error: string; code?: TextCode } {
+  const code = codeOf(error);
+  return code ? { error, code } : { error };
+}
+
+function codeOf(text: string): TextCode | undefined {
+  return (Object.keys(TEXTS) as TextCode[]).find((code) => TEXTS[code] === text);
+}
+
+/** For the routes that refuse in plain text: the code goes in a header. */
+export function textRefusal(text: string | (Coded & { text: string }), status: number): Response {
+  const by = typeof text === 'string' ? { text, code: codeOf(text) } : text;
+  const { text: body, ...message } = by;
+  return new Response(body, {
+    status,
+    headers: {
+      'content-type': 'text/plain; charset=UTF-8',
+      ...(message.code ? { 'x-caretaker-message': encodeURIComponent(JSON.stringify(message)) } : {}),
+    },
+  });
+}

@@ -1,3 +1,4 @@
+import { codedNote } from '../../../lib/coded.js';
 import { randomUUID } from 'node:crypto';
 import * as harness from '../../../harness/index.js';
 import { loadAgents, loadConfig } from '../../../store/json.js';
@@ -204,7 +205,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
           taskId: task.id,
           role: 'assistant',
           messageType: 'block',
-          content: `Repository sync failed — task blocked.\n\n${reason}`,
+          ...codedNote('task.syncFailed', undefined, `\n\n${reason}`),
         });
         console.error(`[task_heartbeat] Task #${task.id} repo sync failed, blocked:`, reason);
         return;
@@ -234,7 +235,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
           taskId: task.id,
           role: 'assistant',
           messageType: 'block',
-          content: `Task branch diverged from the remote — task blocked.\n\n${wtErr.message}`,
+          ...codedNote('task.branchDiverged', undefined, `\n\n${wtErr.message}`),
         });
         console.error(`[task_heartbeat] Task #${task.id} branch diverged, blocked:`, wtErr.message);
         return;
@@ -299,7 +300,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
           taskId: task.id,
           role: 'assistant',
           messageType: 'block',
-          content: `Docker container setup failed — task blocked.\n\n${reason}`,
+          ...codedNote('task.dockerFailed', undefined, `\n\n${reason}`),
         });
         console.error(`[task_heartbeat] Task #${task.id} docker setup failed, blocked:`, reason);
         return;
@@ -324,7 +325,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
             taskId: task.id,
             role: 'assistant',
             messageType: 'block',
-            content: `Bootstrap failed — task blocked.\n\n${reason}`,
+            ...codedNote('task.bootstrapFailed', undefined, `\n\n${reason}`),
           });
           console.error(`[task_heartbeat] Task #${task.id} bootstrap failed, blocked:`, reason);
           return;
@@ -542,7 +543,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
           taskId: task.id,
           role: 'assistant',
           messageType: 'system',
-          content: `Auto-paused: no checklist progress after ${noProgressCount} iterations.`,
+          ...codedNote('task.autoPaused', { count: noProgressCount }),
         });
         console.log(`[task_heartbeat] Task #${task.id} auto-paused due to no progress.`);
       }
@@ -590,7 +591,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
       taskId: task.id,
       role: 'assistant',
       messageType: 'system',
-      content: `Heartbeat error: ${errorMsg}`,
+      ...codedNote('task.runError', undefined, ` ${errorMsg}`),
     });
   } finally {
     // 7. Ensure task is unlocked
@@ -628,7 +629,7 @@ async function pushOrBlock(task: Task, project?: ProjectConfig | null): Promise<
       taskId: task.id,
       role: 'assistant',
       messageType: 'block',
-      content: `Push to remote failed — task blocked. The worktree is kept; fix the remote or token and unblock to retry.\n\n${reason}`,
+      ...codedNote('task.pushFailed', undefined, `\n\n${reason}`),
     });
     console.error(`[task_heartbeat] Task #${task.id} push failed, blocked:`, reason);
     return false;
@@ -722,7 +723,7 @@ async function runReviewCycle(opts: {
 
   if (reviewError !== null) {
     // No review message is written, so the failed attempt uses up no round.
-    const reason = `The review could not run, so the task was not finalized: ${reviewError}`;
+    const { content: reason, ...by } = codedNote('task.reviewFailed', undefined, ` ${reviewError}`);
     current.status = 'blocked';
     current.blockedReason = reason;
     current.updatedAt = new Date().toISOString();
@@ -731,6 +732,7 @@ async function runReviewCycle(opts: {
       taskId: task.id,
       role: 'assistant',
       messageType: 'block',
+      ...by,
       content: `${reason}\n\nThe worktree and branch are kept. Fix the reviewer agent or its provider and unblock the task; the review runs again at the next completion.`,
     });
     return;
@@ -762,7 +764,7 @@ async function runReviewCycle(opts: {
     // Rounds exhausted with findings outstanding: a task marked done reads as
     // ready to whoever verifies it, so hand it to a person instead. Worktree and
     // branch are kept; unblocking resumes the developer and grants one more round.
-    const reason = `Review rounds exhausted (${MAX_REVIEW_ROUNDS}) with findings still outstanding.`;
+    const { content: reason, ...by } = codedNote('task.reviewExhausted', { rounds: MAX_REVIEW_ROUNDS });
     current.status = 'blocked';
     current.blockedReason = reason;
     current.updatedAt = new Date().toISOString();
@@ -771,6 +773,7 @@ async function runReviewCycle(opts: {
       taskId: task.id,
       role: 'assistant',
       messageType: 'block',
+      ...by,
       content: `${reason} The worktree and branch are kept; unblock the task to let the developer address the last review, which grants one more review round.`,
     });
     console.log(`[task_heartbeat] Task #${task.id} blocked: review rounds exhausted (round ${round}).`);

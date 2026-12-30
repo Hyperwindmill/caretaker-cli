@@ -8,6 +8,8 @@ import { daySeparators, fullDateTime, shortTime } from './message_time.js';
 import { prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
 import { DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, WarningIcon, SettingsIcon } from './icons.js';
 import logo from './caretaker_cli.png';
+import { dateLocale } from './i18n/index.js';
+import { useTranslation } from 'react-i18next';
 
 export interface MessageListProps {
   items: ChatItem[];
@@ -41,6 +43,7 @@ export const MessageList = memo(function MessageList({
   compact = false,
   onOpenCycle,
 }: MessageListProps) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const prevItemsLengthRef = useRef(items.length);
   // Whether the view is pinned to the bottom. Starts true so opening a
@@ -88,7 +91,7 @@ export const MessageList = memo(function MessageList({
   if (items.length === 0 && !trailing && !isStreaming) {
     return (
       <div className="messages messages--empty">
-        <p>Send a message to start.</p>
+        <p>{t('chat.empty')}</p>
       </div>
     );
   }
@@ -116,8 +119,8 @@ export const MessageList = memo(function MessageList({
       {trailing}
       {isStreaming && (
         <div className="messages__loading-indicator">
-          <img src={logo} alt="Loading" className="messages__loading-logo" />
-          <span className="messages__loading-text">{agentName || 'Caretaker'} is thinking</span>
+          <img src={logo} alt={t('common.loading')} className="messages__loading-logo" />
+          <span className="messages__loading-text">{t('chat.thinking', { agent: agentName || 'Caretaker' })}</span>
         </div>
       )}
     </div>
@@ -283,7 +286,7 @@ const ToolBubble = memo(function ToolBubble({ item }: { item: Extract<ChatItem, 
 const CycleCard = memo(function CycleCard({ item, onOpen }: { item: CycleItem; onOpen?: (item: CycleItem) => void }) {
   const running = item.outcome === 'running';
   const created = new Date(item.createdAt);
-  const time = Number.isNaN(created.getTime()) ? '' : created.toLocaleTimeString();
+  const time = Number.isNaN(created.getTime()) ? '' : created.toLocaleTimeString(dateLocale());
   const open = onOpen ? () => onOpen(item) : undefined;
   return (
     <div
@@ -337,11 +340,12 @@ const Item = memo(function Item({
   compact: boolean;
   onOpenCycle?: (item: CycleItem) => void;
 }) {
+  const { t } = useTranslation();
   switch (item.kind) {
     case 'user':
       return (
         <div className="bubble bubble--user">
-          <BubbleHead role="user" createdAt={item.createdAt} />
+          <BubbleHead role={t('chat.roleUser')} createdAt={item.createdAt} />
           <div className="bubble__text">
             <MarkdownText content={item.text} />
             {item.attachments && item.attachments.length > 0 && (
@@ -360,7 +364,7 @@ const Item = memo(function Item({
                         key={idx}
                         className="bubble__attachment-img"
                         src={imgSrc}
-                        alt={att.name || 'image'}
+                        alt={att.name || t('chat.image')}
                       />
                     );
                   }
@@ -391,7 +395,7 @@ const Item = memo(function Item({
     case 'assistant':
       return (
         <div className="bubble bubble--assistant">
-          <BubbleHead role={item.label || 'assistant'} createdAt={item.createdAt} />
+          <BubbleHead role={item.label || t('chat.roleAssistant')} createdAt={item.createdAt} />
           <div className="bubble__text">
             <MarkdownText content={item.text} cache={!item.streaming} />
             {item.streaming && <span className="bubble__caret">▌</span>}
@@ -403,7 +407,7 @@ const Item = memo(function Item({
         <details className="thinking" open>
           <summary className="thinking__header">
             <span className="thinking__icon"><ThinkingIcon size={14} /></span>
-            <span className="thinking__title">Thinking Process</span>
+            <span className="thinking__title">{t('chat.thinkingTitle')}</span>
             <span className="thinking__chevron"></span>
           </summary>
           <div className="thinking__content">

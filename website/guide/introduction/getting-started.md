@@ -32,6 +32,12 @@ The **desktop app** (Linux `.deb`, Windows installer) and the **VSCode extension
 
 A new agent has no tools at all until you turn them on. That is on purpose: see [Core concepts](./core-concepts).
 
+## Language
+
+The web app, the desktop app and the VSCode sidebar are in English and Italian. **Settings → General** picks the language, and the change is immediate. **Automatic** follows your browser, or VSCode's display language in its sidebar. The desktop app's tray menu and the messages of the Telegram bot itself use the language you pick there, and English while it is on Automatic.
+
+The setting does not change what agents write: they answer in the language you write to them. The terminal interface, the logs and the API stay in English.
+
 ## Staying up to date
 
 When a newer release is out, the web and desktop apps show a banner with **Download** and **Dismiss**. If the `caretaker` on your `PATH` is older, the banner also offers **Update CLI**, which runs the npm (or pnpm) global install for you, and **Copy command**. The TUI prints one line under its logo instead. The check asks GitHub at most every 6 hours; set `"updateCheck": false` in `~/.caretaker/caretaker.json` to turn it off.

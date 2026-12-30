@@ -100,6 +100,7 @@ Commit the compiled file: caretaker does not build plugins.
 | `useChoice(menu)` | The value chosen in one of the page's menus. |
 | `useToolCall(tool, handler)` | Calls `handler(args)` when the agent uses one of the plugin's tools. |
 | `useFilesVersion()` | A number that changes when the files may have changed. |
+| `useLanguage()` | The language of the interface, such as `en` or `it`. |
 | `caretaker` | The object below, for everything that is not a hook. |
 
 ### A page without React
@@ -118,7 +119,7 @@ export function mount(element, caretaker) {
 
 | `caretaker` | What it does |
 | --- | --- |
-| `getContext()` | What the page knows now: `session` (`{ state }`), `choices` (by menu id), `files` (the number of `useFilesVersion`). |
+| `getContext()` | What the page knows now: `session` (`{ state }`), `choices` (by menu id), `files` (the number of `useFilesVersion`), `language` (such as `en` or `it`). |
 | `subscribe(listener)` | Calls back when any of that changes. Returns the way to stop. |
 | `setOptions(menu, options)` | The options of a menu: a list of `{ value, label }`. |
 | `setInstructions(text)` | [Instructions for the agent](#instructions-for-the-agent). |

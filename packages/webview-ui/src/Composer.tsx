@@ -5,6 +5,8 @@ import type { QueuedMessage } from './chat_state.js';
 import { DocIcon, CloseIcon, AttachIcon, MicIcon } from './icons.js';
 import { shouldFocusComposer } from './composer_utils.js';
 import { filterSlashEntries, slashQuery } from './slash_menu.js';
+import { dateLocale } from './i18n/index.js';
+import { useTranslation } from 'react-i18next';
 
 export type ComposerAttachment = { name: string; mime: string; base64: string };
 
@@ -57,6 +59,8 @@ export function Composer({
   queued = [],
   onUnqueue,
 }: ComposerProps) {
+  const { t } = useTranslation();
+  const num = (n: number) => n.toLocaleString(dateLocale());
   const [internalValue, setInternalValue] = useState('');
   const value = propValue !== undefined ? propValue : internalValue;
   const setValue = (val: string | ((prev: string) => string)) => {
@@ -224,13 +228,13 @@ export function Composer({
       onDrop={onDrop}
     >
       <div className="composer__dropzone-overlay">
-        Drop files or images here...
+        {t('composer.drop')}
       </div>
       {queued.length > 0 && (
-        <ul className="composer__queue" aria-label="Queued messages">
+        <ul className="composer__queue" aria-label={t('composer.queuedMessages')}>
           {queued.map((m) => (
             <li key={m.id} className="composer__queued">
-              <span className="composer__queued-tag">Queued</span>
+              <span className="composer__queued-tag">{t('composer.queued')}</span>
               <span className="composer__queued-text" title={m.text}>
                 {m.text || m.attachments?.map((a) => a.name).join(', ')}
               </span>
@@ -242,8 +246,8 @@ export function Composer({
               <button
                 type="button"
                 className="composer__attachment-remove"
-                title="Remove from the queue"
-                aria-label="Remove from the queue"
+                title={t('composer.unqueue')}
+                aria-label={t('composer.unqueue')}
                 onClick={() => onUnqueue?.(m.id)}
               >
                 <CloseIcon size={13} />
@@ -271,7 +275,7 @@ export function Composer({
               <button
                 type="button"
                 className="composer__attachment-remove"
-                aria-label="Remove attachment"
+                aria-label={t('composer.removeAttachment')}
                 onClick={() => removeAttachment(i)}
               >
                 <CloseIcon size={13} />
@@ -281,7 +285,7 @@ export function Composer({
         </div>
       )}
       {slashOpen && (
-        <div className="composer__slash" id="composer-slash" role="listbox" aria-label="Commands and skills" ref={slashListRef}>
+        <div className="composer__slash" id="composer-slash" role="listbox" aria-label={t('composer.slash')} ref={slashListRef}>
           {slashMatches.map((entry, i) => (
             <div
               key={entry.name}
@@ -298,7 +302,7 @@ export function Composer({
               {entry.argumentHint && <span className="composer__slash-hint">{entry.argumentHint}</span>}
               <span className="composer__slash-desc">{entry.description}</span>
               <span className="composer__slash-kind">
-                {entry.kind} · {entry.source}
+                {t(`composer.slashKind.${entry.kind}`)} · {entry.source}
               </span>
             </div>
           ))}
@@ -308,7 +312,7 @@ export function Composer({
         ref={inputRef}
         className="composer__input"
         value={value}
-        placeholder={allowAttachments ? 'Message Caretaker (Drop/paste files/images)...' : 'Message Caretaker...'}
+        placeholder={allowAttachments ? t('composer.placeholderFiles') : t('composer.placeholder')}
         rows={2}
         disabled={disabled}
         aria-controls={slashOpen ? 'composer-slash' : undefined}
@@ -323,8 +327,8 @@ export function Composer({
             <button 
               type="button" 
               className="composer__action-btn"
-              title="Attach file or image"
-              aria-label="Attach file or image"
+              title={t('composer.attach')}
+              aria-label={t('composer.attach')}
               onClick={() => fileInputRef.current?.click()}
               disabled={disabled}
             >
@@ -350,8 +354,8 @@ export function Composer({
                     ? ' composer__action-btn--speaking'
                     : ''
               }`}
-              title={voice.phase === 'idle' ? 'Start voice' : 'Stop voice'}
-              aria-label={voice.phase === 'idle' ? 'Start voice' : 'Stop voice'}
+              title={voice.phase === 'idle' ? t('composer.startVoice') : t('composer.stopVoice')}
+              aria-label={voice.phase === 'idle' ? t('composer.startVoice') : t('composer.stopVoice')}
               aria-pressed={voice.phase !== 'idle'}
               onClick={voice.toggle}
               disabled={voice.phase === 'transcribing'}
@@ -364,19 +368,19 @@ export function Composer({
                 value={voice.mode}
                 onChange={(e) => voice.setMode(e.target.value as 'dictate' | 'conversation')}
                 disabled={voice.phase !== 'idle'}
-                aria-label="Voice mode"
+                aria-label={t('composer.voiceMode')}
               >
-                <option value="dictate">Dictate</option>
-                <option value="conversation">Conversation</option>
+                <option value="dictate">{t('composer.dictate')}</option>
+                <option value="conversation">{t('composer.conversation')}</option>
               </select>
             )}
             <span role="status" aria-live="polite" className="composer__voice-status">
               {voice.phase === 'recording'
-                ? 'Listening…'
+                ? t('composer.listening')
                 : voice.phase === 'transcribing'
-                  ? 'Transcribing…'
+                  ? t('composer.transcribing')
                   : voice.phase === 'speaking'
-                    ? 'Speaking…'
+                    ? t('composer.speaking')
                     : ''}
             </span>
           </div>
@@ -387,10 +391,14 @@ export function Composer({
               {contextUsage.contextWindow !== null && contextUsage.percent !== null ? (
                 <div 
                   className="composer__usage-bar-container" 
-                  title={`${contextUsage.lastTokens.toLocaleString()} / ${contextUsage.contextWindow.toLocaleString()} tokens (${contextUsage.percent}%)`}
+                  title={t('composer.usageTitle', {
+                    used: num(contextUsage.lastTokens),
+                    window: num(contextUsage.contextWindow),
+                    percent: contextUsage.percent,
+                  })}
                 >
                   <div className="composer__usage-bar-label">
-                    <span>Context: {contextUsage.lastTokens.toLocaleString()} / {contextUsage.contextWindow.toLocaleString()}</span>
+                    <span>{t('composer.usage', { used: num(contextUsage.lastTokens), window: num(contextUsage.contextWindow) })}</span>
                     <span>{contextUsage.percent}%</span>
                   </div>
                   <div className="composer__usage-bar">
@@ -401,8 +409,8 @@ export function Composer({
                   </div>
                 </div>
               ) : (
-                <div className="composer__usage-simple" title="Tokens used in last turn">
-                  <span>Context: {contextUsage.lastTokens.toLocaleString()} tokens</span>
+                <div className="composer__usage-simple" title={t('composer.usageTokensTitle')}>
+                  <span>{t('composer.usageTokens', { used: num(contextUsage.lastTokens) })}</span>
                 </div>
               )}
             </>
@@ -410,17 +418,17 @@ export function Composer({
         </div>
         {canAbort && (
           <button className="composer__send composer__send--danger" onClick={onAbort}>
-            Stop
+            {t('composer.stop')}
           </button>
         )}
         {(!canAbort || hasContent) && (
           <button
             className="composer__send"
             disabled={disabled || !hasContent}
-            title={canAbort ? 'Sent at the next step of the agent' : undefined}
+            title={canAbort ? t('composer.queueTitle') : undefined}
             onClick={send}
           >
-            {canAbort ? 'Queue' : 'Send'}
+            {canAbort ? t('composer.queue') : t('composer.send')}
           </button>
         )}
       </div>

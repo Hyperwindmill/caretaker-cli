@@ -2,7 +2,9 @@
 // tool_call) keep their compact rendering; `cycle` messages become cards that
 // open the cycle's session. Pure TypeScript, shared by the task log and tests.
 
+import { serverText } from './server_text.js';
 import type { ChatItem, CycleItem } from './chat_state.js';
+import i18n from './i18n/index.js';
 
 export interface TaskMessage {
   id: number;
@@ -17,34 +19,28 @@ export interface TaskMessage {
   sessionAgentId?: string | null;
   cycleRole?: 'developer' | 'planner' | 'reviewer' | null;
   cycleOutcome?: string | null;
+  /** What `content` is translated by. */
+  code?: string | null;
+  params?: Record<string, string | number> | null;
   createdAt: string;
 }
 
 // Adapt stored TaskMessages to the shared ChatItem shape so the task thread
 // reuses the normal chat renderer (MessageList) instead of bespoke inline JSX.
-const CYCLE_ROLE_LABELS: Record<CycleItem['role'], string> = {
-  developer: 'Developer',
-  planner: 'Planner',
-  reviewer: 'Reviewer',
-};
-const CYCLE_OUTCOME_LABELS: Record<string, string> = {
-  running: 'running',
-  handoff: 'handed off',
-  completed: 'completed',
-  blocked: 'blocked',
-  plan: 'plan submitted',
-  'review-pass': 'review passed',
-  'review-changes': 'changes requested',
-  aborted: 'aborted',
-  failed: 'failed',
-};
-
 export function cycleRoleLabel(role: CycleItem['role']): string {
-  return CYCLE_ROLE_LABELS[role];
+  return i18n.t(`cycle.role.${role}`);
 }
 
 export function cycleOutcomeLabel(outcome: string): string {
-  return CYCLE_OUTCOME_LABELS[outcome] ?? outcome;
+  // An outcome this version does not know is shown as it is.
+  return i18n.t(`cycle.outcome.${outcome}` as 'cycle.outcome.failed', { defaultValue: outcome });
+}
+
+/** A task keeps why it is blocked as text alone. Most reasons are the output of
+ *  a program; two are caretaker's own. */
+export function blockedReasonText(reason: string): string {
+  const rounds = /\((\d+)\)/.exec(reason)?.[1] ?? '';
+  return serverText(serverText(reason, { code: 'task.reviewFailed' }), { code: 'task.reviewExhausted', params: { rounds } });
 }
 
 export function taskMessagesToChatItems(
@@ -69,7 +65,7 @@ export function taskMessagesToChatItems(
       continue;
     }
     if (msg.messageType === 'system' || msg.messageType === 'block') {
-      items.push({ kind: 'notice', text: msg.content, variant: msg.messageType, createdAt: msg.createdAt });
+      items.push({ kind: 'notice', text: serverText(msg.content, msg), variant: msg.messageType, createdAt: msg.createdAt });
       continue;
     }
     if (msg.messageType === 'tool_call') {
@@ -89,13 +85,13 @@ export function taskMessagesToChatItems(
     }
     if (msg.messageType === 'plan') {
       // Stored per-message identity wins; plan is structurally always the planner.
-      items.push({ kind: 'assistant', text: `**📋 Plan submitted**\n\n${msg.content}`, streaming: false, label: msg.agentLabel || labels?.planner, createdAt: msg.createdAt });
+      items.push({ kind: 'assistant', text: `**📋 ${i18n.t('cycle.planSubmitted')}**\n\n${msg.content}`, streaming: false, label: msg.agentLabel || labels?.planner, createdAt: msg.createdAt });
       continue;
     }
     if (msg.messageType === 'review') {
       // Stored role is 'user' (replayed as agent feedback), but the reviewer agent
       // produced it — render as a labeled bubble so it's clear who reviewed.
-      items.push({ kind: 'assistant', text: `**🔎 Code review**\n\n${msg.content}`, streaming: false, label: msg.agentLabel || labels?.reviewer, createdAt: msg.createdAt });
+      items.push({ kind: 'assistant', text: `**🔎 ${i18n.t('cycle.codeReview')}**\n\n${msg.content}`, streaming: false, label: msg.agentLabel || labels?.reviewer, createdAt: msg.createdAt });
       continue;
     }
     if (msg.role === 'user') {

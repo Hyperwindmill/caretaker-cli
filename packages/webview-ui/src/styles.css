@@ -3278,8 +3278,8 @@ button.tool-policy__group--server:hover {
 }
 
 .app__nav {
-  width: 68px;
-  min-width: 68px;
+  width: 84px;
+  min-width: 84px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3297,7 +3297,7 @@ button.tool-policy__group--server:hover {
 }
 
 .app__nav-btn {
-  width: 56px;
+  width: 76px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3315,7 +3315,7 @@ button.tool-policy__group--server:hover {
 }
 
 .app__nav-btn > span:not(.app__nav-badge) {
-  max-width: 64px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

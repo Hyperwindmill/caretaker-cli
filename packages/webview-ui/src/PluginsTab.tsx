@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n/index.js';
 import { useState, useEffect } from 'react';
 import type { PluginsFile, PluginSource, PluginRecord } from 'caretaker-types';
 import type { ViewToHost, RefreshOutcome } from './bridge.js';
@@ -6,6 +7,7 @@ import { WarningIcon, CloseIcon, GitIcon, FolderIcon, EditIcon, DeleteIcon } fro
 import { extensionsView } from './plugin_extensions.js';
 import { secretForSave } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
+import { useTranslation } from 'react-i18next';
 
 interface PluginsTabProps {
   /** Extensions show up only where the web server serves the UI. */
@@ -25,6 +27,7 @@ export function PluginsTab({
   setRefreshOutcome,
   postMessage,
 }: PluginsTabProps) {
+  const { t } = useTranslation();
   const [editingSource, setEditingSource] = useState<PluginSource | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -82,31 +85,31 @@ export function PluginsTab({
     const trimmedAuth = authToken.trim();
 
     if (!trimmedUrl) {
-      setErrorMsg('Repository URL or Local Path is required.');
+      setErrorMsg(t('plugins.urlRequired'));
       return;
     }
 
     if (kind === 'git') {
       // Basic git URL check
       if (!trimmedUrl.startsWith('http://') && !trimmedUrl.startsWith('https://') && !trimmedUrl.startsWith('git@')) {
-        setErrorMsg('URL must be a valid Git remote endpoint (HTTPS/SSH).');
+        setErrorMsg(t('plugins.urlInvalid'));
         return;
       }
     } else {
       // Local path check
       if (!trimmedUrl.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(trimmedUrl)) {
-        setErrorMsg('Filesystem path must be an absolute path.');
+        setErrorMsg(t('plugins.pathAbsolute'));
         return;
       }
     }
 
     const duplicate = pluginsFile.sources.find(s => s.url.toLowerCase() === trimmedUrl.toLowerCase());
     if (isCreating && duplicate) {
-      setErrorMsg('This plugin source is already registered.');
+      setErrorMsg(t('plugins.duplicate'));
       return;
     }
     if (editingSource && editingSource.url !== trimmedUrl && duplicate) {
-      setErrorMsg('This plugin source is already registered.');
+      setErrorMsg(t('plugins.duplicate'));
       return;
     }
 
@@ -149,10 +152,10 @@ export function PluginsTab({
   return (
     <div className="tab-pane plugins-tab">
       <div className="tab-pane__header">
-        <h3>Plugins</h3>
+        <h3>{t('plugins.title')}</h3>
         {!showForm && (
           <button className="btn btn--primary btn--xs" onClick={startCreate}>
-            + Register Source
+            {t('plugins.add')}
           </button>
         )}
       </div>
@@ -162,16 +165,16 @@ export function PluginsTab({
       {refreshOutcome && (
         <div className={`sync-banner ${refreshOutcome.error ? 'sync-banner--error' : 'sync-banner--success'}`}>
           <div className="sync-banner__title">
-            {refreshOutcome.error ? 'Sync Failed' : 'Sync Succeeded'}
-            <button className="sync-banner__close" onClick={() => setRefreshOutcome(null)} aria-label="Dismiss"><CloseIcon size={13} /></button>
+            {refreshOutcome.error ? t('plugins.syncFailed') : t('plugins.syncOk')}
+            <button className="sync-banner__close" onClick={() => setRefreshOutcome(null)} aria-label={t('common.dismiss')}><CloseIcon size={13} /></button>
           </div>
           <div className="sync-banner__body">
             {refreshOutcome.error ? (
               <span className="error-text">{refreshOutcome.error}</span>
             ) : (
               <span>
-                Found {refreshOutcome.pluginsFound} plugins.{' '}
-                {refreshOutcome.sha && <span className="sha-text">SHA: {refreshOutcome.sha.substring(0, 8)}</span>}
+                {t('plugins.found', { count: refreshOutcome.pluginsFound })}{' '}
+                {refreshOutcome.sha && <span className="sha-text">{'SHA: '}{refreshOutcome.sha.substring(0, 8)}</span>}
               </span>
             )}
           </div>
@@ -180,11 +183,11 @@ export function PluginsTab({
 
       {showForm ? (
         <div className="glass-form">
-          <h4>{isCreating ? 'Register Plugin Source' : 'Edit Plugin Source'}</h4>
+          <h4>{isCreating ? t('plugins.addTitle') : t('plugins.editTitle')}</h4>
           
           <div className="glass-form__body">
           <div className="form-group">
-            <label>Source Type</label>
+            <label>{t('plugins.kind')}</label>
             <div className="radio-group">
               <label className="radio-label">
                 <input
@@ -193,7 +196,7 @@ export function PluginsTab({
                   checked={kind === 'git'}
                   onChange={() => setKind('git')}
                 />
-                <span>Git Remote</span>
+                <span>{t('plugins.kindGit')}</span>
               </label>
               <label className="radio-label">
                 <input
@@ -202,14 +205,14 @@ export function PluginsTab({
                   checked={kind === 'path'}
                   onChange={() => setKind('path')}
                 />
-                <span>Local Path</span>
+                <span>{t('plugins.kindPath')}</span>
               </label>
             </div>
           </div>
 
           <div className="form-group">
             <label htmlFor="source-url">
-              {kind === 'git' ? 'Git Repository URL' : 'Absolute Filesystem Path'}
+              {kind === 'git' ? t('plugins.gitUrl') : t('plugins.path')}
             </label>
             {kind === 'git' ? (
               <input
@@ -222,7 +225,7 @@ export function PluginsTab({
             ) : (
               <FolderPicker
                 id="source-url"
-                placeholder="/absolute/path/to/plugins"
+                placeholder={t('plugins.pathPlaceholder')}
                 value={url}
                 onChange={setUrl}
               />
@@ -232,18 +235,18 @@ export function PluginsTab({
           {kind === 'git' && (
             <>
               <div className="form-group">
-                <label htmlFor="source-ref">Branch / Ref (Optional)</label>
+                <label htmlFor="source-ref">{t('plugins.ref')}</label>
                 <input
                   id="source-ref"
                   type="text"
-                  placeholder="e.g. main, v1.0.0"
+                  placeholder={t('plugins.refPlaceholder')}
                   value={ref}
                   onChange={(e) => setRef(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="source-token">Auth Token (Optional - encrypted)</label>
+                <label htmlFor="source-token">{t('plugins.token')}</label>
                 <SecretInput
                   id="source-token"
                   value={authToken}
@@ -251,7 +254,7 @@ export function PluginsTab({
                   hasSaved={!!editingSource?.authToken}
                   remove={removeToken}
                   onRemoveChange={setRemoveToken}
-                  placeholder="Credentials for private repositories"
+                  placeholder={t('plugins.tokenPlaceholder')}
                 />
               </div>
             </>
@@ -264,24 +267,24 @@ export function PluginsTab({
                 checked={refreshOnStart}
                 onChange={(e) => setRefreshOnStart(e.target.checked)}
               />
-              <span>Automatically refresh on startup</span>
+              <span>{t('plugins.refreshOnStart')}</span>
             </label>
           </div>
           </div>
 
           <div className="form-actions">
             <button className="btn btn--secondary" onClick={cancelForm}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="btn btn--primary" onClick={validateAndSave}>
-              Save
+              {t('common.save')}
             </button>
           </div>
         </div>
       ) : (
         <div className="settings-list">
           {pluginsFile.sources.length === 0 ? (
-            <p className="empty-message">No plugin sources configured. Register a Git repository or local folder.</p>
+            <p className="empty-message">{t('plugins.empty')}</p>
           ) : (
             pluginsFile.sources.map((source) => {
               const discovered = pluginsFile.plugins.filter(p => p.sourceId === source.id);
@@ -292,19 +295,19 @@ export function PluginsTab({
                   <div className="settings-card__body">
                     <div className="settings-card__title">
                       {source.kind === 'git' ? <GitIcon size={13} /> : <FolderIcon size={13} />}
-                      {source.kind === 'git' ? ' Git Source' : ' Local Source'}
-                      {isRefreshing && <span className="settings-card__badge-managed">Syncing...</span>}
+                      {source.kind === 'git' ? ` ${t('plugins.gitSource')}` : ` ${t('plugins.localSource')}`}
+                      {isRefreshing && <span className="settings-card__badge-managed">{t('plugins.syncing')}</span>}
                     </div>
                     <div className="settings-card__subtitle text-ellipsis" title={source.url}>
                       {source.url}
                     </div>
                     {source.kind === 'git' && source.ref && (
-                      <div className="settings-card__metadata">Ref: {source.ref}</div>
+                      <div className="settings-card__metadata">{'Ref: '}{source.ref}</div>
                     )}
 
                     {discovered.length > 0 ? (
                       <div className="discovered-plugins">
-                        <div className="discovered-plugins__title">Discovered Plugins:</div>
+                        <div className="discovered-plugins__title">{t('plugins.discovered')}</div>
                         <ul className="discovered-plugins__list">
                           {discovered.map(p => (
                             <li key={p.id}>
@@ -326,13 +329,13 @@ export function PluginsTab({
                       </div>
                     ) : (
                       <div className="discovered-plugins discovered-plugins--empty">
-                        No plugins synced. Click Sync below.
+                        {t('plugins.noneSynced')}
                       </div>
                     )}
 
                     {source.lastFetchedAt && (
                       <div className="settings-card__footer">
-                        Last Synced: {new Date(source.lastFetchedAt).toLocaleTimeString()}
+                        {t('plugins.lastSynced', { time: new Date(source.lastFetchedAt).toLocaleTimeString(dateLocale()) })}
                       </div>
                     )}
                   </div>
@@ -343,15 +346,15 @@ export function PluginsTab({
                       disabled={isRefreshing}
                       onClick={() => refreshSource(source.id)}
                     >
-                      {isRefreshing ? 'Syncing...' : 'Sync Now'}
+                      {isRefreshing ? t('plugins.syncing') : t('plugins.syncNow')}
                     </button>
                     <div className="actions-right">
                       <button
                         className="icon-btn"
                         disabled={isRefreshing}
                         onClick={() => startEdit(source)}
-                        title="Edit source"
-                        aria-label="Edit source"
+                        title={t('plugins.edit')}
+                        aria-label={t('plugins.edit')}
                       >
                         <EditIcon size={13} />
                       </button>
@@ -359,8 +362,8 @@ export function PluginsTab({
                         className="icon-btn icon-btn--danger"
                         disabled={isRefreshing}
                         onClick={() => deleteSource(source.id)}
-                        title="Delete source"
-                        aria-label="Delete source"
+                        title={t('plugins.delete')}
+                        aria-label={t('plugins.delete')}
                       >
                         <DeleteIcon size={13} />
                       </button>
@@ -383,6 +386,7 @@ function PluginExtensionsRow({
   plugin: PluginRecord;
   onChange: (approved: string[] | null) => void;
 }) {
+  const { t } = useTranslation();
   const [isAsking, setIsAsking] = useState(false);
   const view = extensionsView(plugin);
   if (!view) return null;
@@ -403,26 +407,26 @@ function PluginExtensionsRow({
               else setIsAsking(true);
             }}
           />
-          <span>Show in the caretaker UI: {view.adds.join(', ')}</span>
+          <span>{t('plugins.ext.show', { what: view.adds.join(', ') })}</span>
         </label>
       )}
       {isAsking && !view.isOn ? (
-        <div className="plugin-extensions__confirm" role="group" aria-label={`Turn on ${plugin.name}`}>
-          Turn it on? It will be able to:
+        <div className="plugin-extensions__confirm" role="group" aria-label={t('plugins.ext.turnOnName', { name: plugin.name })}>
+          {t('plugins.ext.ask')}
           <ul>
             {view.can.map((text) => (
               <li key={text}>{text}</li>
             ))}
           </ul>
           <button type="button" className="btn btn--primary btn--xs" onClick={approve}>
-            Turn on
+            {t('plugins.ext.turnOn')}
           </button>
           <button type="button" className="btn btn--secondary btn--xs" onClick={() => setIsAsking(false)}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       ) : (
-        view.canToggle && <div>It can: {view.can.join('. ') || 'see nothing of your work'}</div>
+        view.canToggle && <div>{t('plugins.ext.can', { what: view.can.join('. ') || t('plugins.ext.nothing') })}</div>
       )}
       {view.notes.map((note) => (
         <div key={note} className="plugin-extensions__warning">{note}</div>

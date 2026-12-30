@@ -1,9 +1,13 @@
+import { errorOf, serverText, type Coded } from './server_text.js';
+import { dateLocale } from './i18n/index.js';
 import { useCallback, useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { TAGS } from './i18n/tags.js';
 
 interface ApiAccessStatus {
   port: number | null;
   portOverride: number | null;
-  listener: { port: number; host: string; error?: string } | null;
+  listener: ({ port: number; host: string; error?: string } & Coded) | null;
   tokens: { id: string; name: string; createdAt: string }[];
 }
 
@@ -12,6 +16,7 @@ interface ApiAccessStatus {
  *  over plain HTTP: those routes exist only on the web server, which is why
  *  the tab is gated like Services/Voice in SettingsPanel. */
 export function ApiAccessTab() {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<ApiAccessStatus | null>(null);
   const [port, setPort] = useState('');
   const [name, setName] = useState('');
@@ -29,16 +34,16 @@ export function ApiAccessTab() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data?.error ?? `Request failed (${res.status})`);
+        setError(errorOf(data) ?? t('common.requestFailed', { status: res.status }));
         return null;
       }
       setStatus(data);
       return data as ApiAccessStatus & { token?: string };
     } catch {
-      setError('The server did not answer.');
+      setError(t('common.noAnswer'));
       return null;
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void call('/api/access').then((s) => {
@@ -75,9 +80,9 @@ export function ApiAccessTab() {
   if (!status) {
     return (
       <div className="glass-form">
-        <h4>API access</h4>
+        <h4>{t('apiAccess.title')}</h4>
         <div className="glass-form__body">
-          <small className={error ? 'form-error' : undefined}>{error ?? 'Loading…'}</small>
+          <small className={error ? 'form-error' : undefined}>{error ?? t('common.loadingDots')}</small>
         </div>
       </div>
     );
@@ -87,79 +92,71 @@ export function ApiAccessTab() {
 
   return (
     <div className="glass-form">
-      <h4>API access</h4>
+      <h4>{t('apiAccess.title')}</h4>
       <div className="glass-form__body">
         <div className="form-group">
-          <label htmlFor="api-access-port">API port</label>
+          <label htmlFor="api-access-port">{t('apiAccess.port')}</label>
           <input
             id="api-access-port"
             type="number"
             min={1}
             max={65535}
-            placeholder="off"
+            placeholder={t('apiAccess.portOff')}
             value={port}
             onChange={(e) => setPort(e.target.value)}
           />
           <small>
-            A second port that serves the REST API to scripts and other programs. Every request to
-            it must carry <code>Authorization: Bearer &lt;token&gt;</code>. Leave empty to keep it
-            off. The address you are using now is not affected: it stays without authentication, so
-            keep it on this machine or behind an authenticating proxy.
+            <Trans t={t} i18nKey="apiAccess.portHint" shouldUnescape components={TAGS} />
           </small>
           <small>
-            The project and task routes are described at{' '}
-            <a href="/api/docs" target="_blank" rel="noreferrer">
-              /api/docs
-            </a>{' '}
-            (OpenAPI document: <code>/api/openapi.json</code>).
+            <Trans t={t} i18nKey="apiAccess.docsHint" components={{ ...TAGS, docs: <a href="/api/docs" target="_blank" rel="noreferrer" /> }} />
           </small>
           {portOverride !== null && (
             <small>
-              This server was started with <code>--api-port {portOverride}</code>, which takes
-              precedence over the saved port until it restarts without it.
+              <Trans t={t} i18nKey="apiAccess.portOverride" values={{ port: portOverride }} components={TAGS} />
             </small>
           )}
           <small role="status" aria-live="polite" className={listener?.error ? 'form-error' : undefined}>
             {!listener
-              ? 'The API is off.'
+              ? t('apiAccess.listenerOff')
               : listener.error
-                ? `The API could not start on port ${listener.port}: ${listener.error}`
-                : `The API is listening on ${listener.host}:${listener.port}.`}
+                ? t('apiAccess.listenerError', { port: listener.port, error: serverText(listener.error, listener) })
+                : t('apiAccess.listenerOn', { host: listener.host, port: listener.port })}
           </small>
         </div>
         <div className="form-actions">
           <button type="button" onClick={savePort}>
-            Save port
+            {t('apiAccess.savePort')}
           </button>
         </div>
 
         <div className="form-group">
-          <label htmlFor="api-access-token-name">Tokens</label>
+          <label htmlFor="api-access-token-name">{t('apiAccess.tokens')}</label>
           {status.tokens.length === 0 ? (
-            <small>No tokens yet. Without one, every request to the API port is refused.</small>
+            <small>{t('apiAccess.noTokens')}</small>
           ) : (
             <div className="settings-list">
-              {status.tokens.map((t) => (
-                <div className="settings-card" key={t.id}>
+              {status.tokens.map((token) => (
+                <div className="settings-card" key={token.id}>
                   <div className="settings-card__body">
-                    <div className="settings-card__title">{t.name}</div>
+                    <div className="settings-card__title">{token.name}</div>
                     <div className="settings-card__metadata">
-                      Created {new Date(t.createdAt).toLocaleString()}
+                      {t('apiAccess.created', { when: new Date(token.createdAt).toLocaleString(dateLocale()) })}
                     </div>
                   </div>
                   <div className="settings-card__actions">
-                    {confirmId === t.id ? (
+                    {confirmId === token.id ? (
                       <>
-                        <button type="button" className="btn btn--secondary btn--xs" onClick={() => revoke(t.id)}>
-                          Confirm revoke
+                        <button type="button" className="btn btn--secondary btn--xs" onClick={() => revoke(token.id)}>
+                          {t('apiAccess.confirmRevoke')}
                         </button>
                         <button type="button" className="btn btn--secondary btn--xs" onClick={() => setConfirmId(null)}>
-                          Cancel
+                          {t('common.cancel')}
                         </button>
                       </>
                     ) : (
-                      <button type="button" className="btn btn--secondary btn--xs" onClick={() => setConfirmId(t.id)}>
-                        Revoke
+                      <button type="button" className="btn btn--secondary btn--xs" onClick={() => setConfirmId(token.id)}>
+                        {t('apiAccess.revoke')}
                       </button>
                     )}
                   </div>
@@ -173,29 +170,29 @@ export function ApiAccessTab() {
           <input
             id="api-access-token-name"
             type="text"
-            placeholder="Name, e.g. the program that will use it"
+            placeholder={t('apiAccess.namePlaceholder')}
             maxLength={80}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <div className="form-actions">
             <button type="button" onClick={createToken} disabled={!name.trim()}>
-              Create token
+              {t('apiAccess.createToken')}
             </button>
           </div>
           {created && (
             <>
-              <small>Copy this token now. It is not stored and cannot be shown again.</small>
-              <input type="text" readOnly value={created} aria-label="New token" onFocus={(e) => e.target.select()} />
+              <small>{t('apiAccess.copyNow')}</small>
+              <input type="text" readOnly value={created} aria-label={t('apiAccess.newToken')} onFocus={(e) => e.target.select()} />
               <div className="form-actions">
                 <button type="button" onClick={copy}>
-                  Copy
+                  {t('apiAccess.copy')}
                 </button>
                 <button type="button" onClick={() => setCreated(null)}>
-                  Done
+                  {t('apiAccess.done')}
                 </button>
                 <span role="status" aria-live="polite" className="form-save-state">
-                  {copied ? 'Copied ✓' : ''}
+                  {copied ? t('apiAccess.copied') : ''}
                 </span>
               </div>
             </>

@@ -11,6 +11,7 @@
 // (Speaches needs a published port + a named cache volume, not a worktree
 // bind-mount + a `sleep infinity` keep-alive; edge-tts needs neither a volume
 // nor a model-install step).
+import { coded, textRefusal } from '../../lib/coded.js';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Hono } from 'hono';
@@ -559,7 +560,7 @@ export function registerVoiceBackend(app: Hono): void {
 
   app.post('/api/voice/backend/start', async (c) => {
     const resolved = await resolveVoice();
-    if ('error' in resolved) return c.text(resolved.error, 400);
+    if ('error' in resolved) return textRefusal(resolved.error, 400);
     const { voice } = resolved;
     const target = reqTarget(c);
 
@@ -569,13 +570,10 @@ export function registerVoiceBackend(app: Hono): void {
     if (target === 'tts') {
       const ttsEndpoint = voice.ttsEndpoint?.trim();
       if (!ttsEndpoint) {
-        return c.text('No separate TTS endpoint configured. Set one in Settings → Voice.', 400);
+        return textRefusal('No separate TTS endpoint configured. Set one in Settings → Voice.', 400);
       }
       if (loopbackPort(ttsEndpoint) == null) {
-        return c.text(
-          `Cannot manage a local backend for a non-loopback endpoint (${ttsEndpoint}).`,
-          400,
-        );
+        return textRefusal(coded('error.voiceNotLocal', { endpoint: ttsEndpoint }), 400);
       }
     }
 
@@ -606,7 +604,7 @@ export function registerVoiceBackend(app: Hono): void {
     // Never tear the container down mid-pull/mid-install: the start flow
     // assumes the container it just created is still there.
     if (starting.has(target)) {
-      return c.text('A start is in progress; wait for it to finish before deleting.', 409);
+      return textRefusal('A start is in progress; wait for it to finish before deleting.', 409);
     }
     const config = await loadConfig();
     try {
