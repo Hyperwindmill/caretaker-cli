@@ -282,6 +282,7 @@ export function ProvidersTab({
               <option value="openai">{t('providers.typeOpenai')}</option>
               <option value="openai-responses">{t('providers.typeOpenaiApi')}</option>
               <option value="grok">{t('providers.typeGrok')}</option>
+              <option value="gemini">{t('providers.typeGemini')}</option>
               <option value="anthropic">{t('providers.typeAnthropic')}</option>
               <option value="claude-code">{t('providers.typeClaude')}</option>
               <option value="acp">{t('providers.typeAcp')}</option>
@@ -388,9 +389,9 @@ export function ProvidersTab({
                   value={endpoint}
                   onChange={(e) => setEndpoint(e.target.value)}
                 />
-                {kind === 'grok' && (
+                {(kind === 'grok' || kind === 'gemini') && (
                   <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                    {t('providers.grokHint')}
+                    {t(kind === 'grok' ? 'providers.grokHint' : 'providers.geminiHint')}
                   </p>
                 )}
               </div>
@@ -436,7 +437,9 @@ export function ProvidersTab({
                           ? `${t('providers.typeAnthropic')} — ${prov.endpoint}`
                           : prov.type === 'openai-responses'
                             ? `${t(kindOf(prov) === 'grok' ? 'providers.typeGrok' : 'providers.typeOpenaiApi')} — ${prov.endpoint}`
-                            : prov.endpoint}
+                            : kindOf(prov) === 'gemini'
+                              ? `${t('providers.typeGemini')} — ${prov.endpoint}`
+                              : prov.endpoint}
                   </div>
                   {prov.apiKey && <div className="settings-card__badge">{t('providers.keySet')}</div>}
                 </div>

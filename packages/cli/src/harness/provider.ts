@@ -35,6 +35,9 @@ export type ChatMessage =
         id: string;
         type: 'function';
         function: { name: string; arguments: string };
+        /** What the provider attached to the call and wants back while the run
+         *  goes on (Gemini's thought signature). Never saved, like `replay`. */
+        extra_content?: unknown;
       }>;
       /** The turn as the provider sent it, for the wires that must give it back
        *  unchanged (Anthropic's signed thinking). Set only by the run that
@@ -69,7 +72,14 @@ export function buildRequestBody(params: {
 export type SseEvent =
   | { kind: 'content'; text: string }
   | { kind: 'thinking'; text: string }
-  | { kind: 'tool_call_delta'; index: number; id?: string; name?: string; argumentsDelta?: string }
+  | {
+      kind: 'tool_call_delta';
+      index: number;
+      id?: string;
+      name?: string;
+      argumentsDelta?: string;
+      extra?: unknown;
+    }
   | { kind: 'finish'; reason: string }
   | { kind: 'usage'; usage: AssistantUsage }
   | { kind: 'replay'; content: unknown[] }
@@ -153,6 +163,7 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
         name: typeof tc?.function?.name === 'string' ? tc.function.name : undefined,
         argumentsDelta:
           typeof tc?.function?.arguments === 'string' ? tc.function.arguments : undefined,
+        ...(tc.extra_content ? { extra: tc.extra_content } : {}),
       });
     }
   }
@@ -160,6 +171,37 @@ export function parseSseChunk(rawLine: string): SseEvent[] {
     events.push({ kind: 'finish', reason: choice.finish_reason });
   }
   return events;
+}
+
+const isWholeJson = (text: string): boolean => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** `parseSseChunk` for one whole response. Gemini gives parallel calls the same
+ *  index, or none: a named call that is not the one at its index is another. */
+export function chatCompletionsParser(): (line: string) => SseEvent[] {
+  type Call = { slot: number; id?: string; args: string };
+  const current = new Map<number, Call>();
+  let slots = 0;
+  return (line) =>
+    parseSseChunk(line).map((evt) => {
+      if (evt.kind !== 'tool_call_delta') return evt;
+      let call = current.get(evt.index);
+      const another =
+        call && evt.name && (evt.id && call.id ? evt.id !== call.id : !evt.id && !call.id && isWholeJson(call.args));
+      if (!call || another) {
+        call = { slot: slots++, args: '' };
+        current.set(evt.index, call);
+      }
+      call.id ??= evt.id || undefined;
+      call.args += evt.argumentsDelta ?? '';
+      return { ...evt, index: call.slot };
+    });
 }
 
 export async function readStream(

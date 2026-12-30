@@ -362,7 +362,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     let replay: unknown[] | undefined;
     let ended = false;
     let finishReason = '';
-    const pending = new Map<number, { id: string; name: string; args: string }>();
+    const pending = new Map<number, { id: string; name: string; args: string; extra?: unknown }>();
 
     // Merge consecutive same-kind streamed deltas into a single part. This
     // keeps the persisted shape compact and round-trips cleanly through
@@ -400,6 +400,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
             rec.name = evt.name;
           }
           if (evt.argumentsDelta) rec.args += evt.argumentsDelta;
+          if (evt.extra) rec.extra = evt.extra;
           pending.set(evt.index, rec);
           break;
         }
@@ -458,6 +459,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
               id: rec.id,
               type: 'function' as const,
               function: { name: rec.name, arguments: rec.args },
+              ...(rec.extra ? { extra_content: rec.extra } : {}),
             }))
         : [];
 

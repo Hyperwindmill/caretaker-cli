@@ -116,6 +116,28 @@ test('images of parallel calls follow every result, and ids are made unique', as
   assert.equal(messages[5].tool_call_id, messages[4].tool_calls[0].id);
 });
 
+test('Gemini: parallel calls sharing an index are told apart, and signatures go back within the run only', async () => {
+  const extra_content = { google: { thought_signature: 'SIG' } };
+  const part = (id: string | undefined, args: string, more = {}) =>
+    delta({ tool_calls: [{ index: 0, id, function: { name: 'look', arguments: args }, ...more }] });
+  for (const ids of [['a', 'b'], [undefined, undefined], ['', '']]) {
+    const { ran, bodies, saved } = await runWith([
+      () => sse(part(ids[0], '{"n":1}', { extra_content }), part(ids[1], '{"n":2}'), finish('stop')),
+      answer,
+    ]);
+    assert.deepEqual(ran, [{ n: 1 }, { n: 2 }]);
+    const calls = bodies[1].messages.find((m: any) => m.tool_calls).tool_calls;
+    assert.deepEqual(calls[0].extra_content, extra_content);
+    assert.equal('extra_content' in calls[1], false);
+    assert.ok(!JSON.stringify(saved).includes('SIG'));
+  }
+});
+
+test('a server that repeats id and name in every piece of a call still makes one call', async () => {
+  const { ran } = await runWith([() => sse(call('{"n"'), call(':1}'), finish('tool_calls')), answer]);
+  assert.deepEqual(ran, [{ n: 1 }]);
+});
+
 test('a temporary refusal is asked again, a final one is not', async () => {
   const busy = () => new Response('busy', { status: 529, headers: { 'retry-after': '0' } });
   assert.equal((await runWith([busy, busy, answer])).bodies.length, 3);

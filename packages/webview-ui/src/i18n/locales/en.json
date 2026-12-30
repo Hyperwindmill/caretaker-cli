@@ -845,6 +845,8 @@
     "typeOpenai": "OpenAI-compatible endpoint",
     "typeOpenaiApi": "OpenAI",
     "typeGrok": "Grok (xAI)",
+    "typeGemini": "Gemini (Google)",
+    "geminiHint": "Gemini support has not been tried with a real key yet.",
     "grokHint": "Grok support has not been tried with a real key yet.",
     "typeAnthropic": "Anthropic API (Claude)",
     "typeClaude": "Claude Code (local CLI)",

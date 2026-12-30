@@ -845,6 +845,8 @@
     "typeOpenai": "Endpoint compatibile con OpenAI",
     "typeOpenaiApi": "OpenAI",
     "typeGrok": "Grok (xAI)",
+    "typeGemini": "Gemini (Google)",
+    "geminiHint": "Il supporto a Gemini non è ancora stato provato con una chiave vera.",
     "grokHint": "Il supporto a Grok non è ancora stato provato con una chiave vera.",
     "typeAnthropic": "API Anthropic (Claude)",
     "typeClaude": "Claude Code (CLI locale)",

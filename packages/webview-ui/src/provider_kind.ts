@@ -2,21 +2,33 @@ import type { ProviderConfig } from 'caretaker-types';
 
 type ProviderType = NonNullable<ProviderConfig['type']>;
 
-/** What the user picks in the form. Grok is OpenAI's API at another address, so
- *  it is saved as `openai-responses` and told apart by its endpoint. */
-export type ProviderKind = ProviderType | 'grok';
+/** What the user picks in the form. Grok and Gemini are OpenAI's APIs at another
+ *  address, so they are saved with those types and told apart by the endpoint. */
+export type ProviderKind = ProviderType | 'grok' | 'gemini';
 
 /** The address that comes with the kinds that are one company's API. */
 export const DEFAULT_URLS: Partial<Record<ProviderKind, string>> = {
   'openai-responses': 'https://api.openai.com',
   grok: 'https://api.grok.com',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
   anthropic: 'https://api.anthropic.com',
 };
 
-export const typeOf = (kind: ProviderKind): ProviderType => (kind === 'grok' ? 'openai-responses' : kind);
+export function typeOf(kind: ProviderKind): ProviderType {
+  if (kind === 'grok') return 'openai-responses';
+  return kind === 'gemini' ? 'openai' : kind;
+}
+
+const isHost = (endpoint: string, host: RegExp): boolean => {
+  try {
+    return host.test(new URL(endpoint.trim()).hostname);
+  } catch {
+    return false;
+  }
+};
 
 export function kindOf({ type = 'openai', endpoint }: Pick<ProviderConfig, 'type' | 'endpoint'>): ProviderKind {
-  return type === 'openai-responses' && /^https?:\/\/([^/]+\.)?(grok\.com|x\.ai)(:\d+)?(\/|$)/i.test(endpoint.trim())
-    ? 'grok'
-    : type;
+  if (type === 'openai-responses' && isHost(endpoint, /(^|\.)(grok\.com|x\.ai)$/)) return 'grok';
+  if (type === 'openai' && isHost(endpoint, /^generativelanguage\.googleapis\.com$/)) return 'gemini';
+  return type;
 }
