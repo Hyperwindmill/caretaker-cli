@@ -45,6 +45,8 @@
     "openSettings": "Caretaker Settings",
     "empty": "Send a message to start.",
     "thinking": "{{agent}} is thinking",
+    "writingCall": "{{agent}} is writing a call",
+    "callSize": "{{size}} characters",
     "thinkingTitle": "Thinking Process",
     "roleUser": "user",
     "roleAssistant": "assistant",
@@ -754,7 +756,7 @@
       "tool": "The supervisor tried to use a tool instead of answering.",
       "timeout": "The supervisor did not answer in time.",
       "unreadable": "The supervisor's answer could not be read.",
-      "too-long": "The request is too long for the supervisor to see it whole.",
+      "too-long": "The request is too long for the supervisor to see it whole ({{size}} characters). Read it to the end before you decide: a call this long can be the model going astray.",
       "error": "The supervisor could not be reached.",
       "unavailable": "The supervisor has no model to use: choose an agent that supervises in Settings → Supervisor.",
       "no-args": "The agent did not say exactly what it wants to do, so the supervisor cannot judge."

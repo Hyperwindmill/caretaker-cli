@@ -45,6 +45,8 @@
     "openSettings": "Impostazioni di Caretaker",
     "empty": "Scrivi un messaggio per iniziare.",
     "thinking": "{{agent}} sta pensando",
+    "writingCall": "{{agent}} sta scrivendo una chiamata",
+    "callSize": "{{size}} caratteri",
     "thinkingTitle": "Ragionamento",
     "roleUser": "tu",
     "roleAssistant": "assistente",
@@ -754,7 +756,7 @@
       "tool": "Il supervisore ha provato a usare uno strumento invece di rispondere.",
       "timeout": "Il supervisore non ha risposto in tempo.",
       "unreadable": "La risposta del supervisore non era leggibile.",
-      "too-long": "La richiesta è troppo lunga perché il supervisore la veda per intero.",
+      "too-long": "La richiesta è troppo lunga perché il supervisore la veda per intero ({{size}} caratteri). Scorrila fino in fondo prima di decidere: un comando così lungo può essere un errore del modello.",
       "error": "Il supervisore non è raggiungibile.",
       "unavailable": "Il supervisore non ha un modello da usare: scegli un agente che supervisioni in Impostazioni → Supervisore.",
       "no-args": "L'agente non ha detto di preciso che cosa vuole fare, quindi il supervisore non può giudicare."

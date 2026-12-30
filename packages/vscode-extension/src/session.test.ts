@@ -538,6 +538,25 @@ test('abort triggers AbortController.abort on the in-flight run', async () => {
   assert.equal(signal?.aborted, true);
 });
 
+test('a stream cut by Stop is the end of the turn, not an error', async () => {
+  const { deps } = makeDeps({
+    run: (opts) =>
+      new Promise((_, reject) => {
+        opts.signal?.addEventListener('abort', () => reject(new DOMException('This operation was aborted', 'AbortError')));
+      }),
+  });
+  const ctl = new ChatSessionController({ agent: fakeAgent, provider: fakeProvider, tools: [], workingDir: '/tmp', deps });
+  const ends: string[] = [];
+  const { cb } = makeCallbacks({ onDone: () => ends.push('done'), onError: (m) => ends.push(m) });
+
+  const turn = ctl.start('hi', cb);
+  await tick();
+  ctl.abort();
+  await turn;
+
+  assert.deepEqual(ends, ['done']);
+});
+
 /** A run that lasts until `finish` is called, and never asks for the queue. */
 function heldRun() {
   const prompts: string[] = [];

@@ -21,6 +21,10 @@ To keep a conversation at hand, point at it and click the pin: it moves to a **P
 
 Some models show long reasoning. Click a thinking block's title to close or open it: the blocks that appear from then on start the way you left that one, in every conversation and after a restart. The blocks already on screen do not move.
 
+## While the agent writes a tool call
+
+A model can take a long time to write a tool call: a command that contains a whole file, for example. In the web app, the desktop app and VSCode the call shows up as soon as the model starts it, with its size and its last lines while they arrive. If it goes on for too long, or the lines repeat, press **Stop**: a call that is not finished never runs. ACP and Claude Code agents show the call only when they announce it.
+
 ## Writing while the agent works
 
 In every chat you can send more messages without waiting for the agent to finish. They wait in a queue above the message box, and each one can be removed with its × until it is sent (in the TUI, ↑ on an empty line takes the last one back into the box).

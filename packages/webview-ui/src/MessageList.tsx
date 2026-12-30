@@ -2,12 +2,12 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } 
 
 import type { ChatItem, CycleItem } from './chat_state.js';
 import { cycleOutcomeLabel, cycleRoleLabel } from './task_timeline.js';
-import type { CanvasSummary } from './bridge.js';
-import { canvasCall, type CanvasCall } from './canvas_state.js';
+import type { CanvasSummary, ToolDraft } from './bridge.js';
+import { canvasCall, writesCanvas, type CanvasCall } from './canvas_state.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
 import { daySeparators, fullDateTime, shortTime } from './message_time.js';
-import { prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
+import { draftText, prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
 import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, SupervisorIcon, WarningIcon, SettingsIcon } from './icons.js';
 import { rememberThinking, thinkingOpenByDefault } from './thinking_default.js';
 import logo from './caretaker_cli.png';
@@ -30,9 +30,10 @@ export interface MessageListProps {
    *  cards that open them. Reference-stable, both. */
   canvases?: CanvasSummary[];
   onOpenCanvas?: (id: string) => void;
-  /** What keeps the chat still: a canvas being written, which shows nothing
-   *  until it is done, or the supervisor judging a call. */
-  activity?: 'canvas' | 'supervisor';
+  /** What keeps the chat still: a call being written, or the supervisor judging one. */
+  activity?: 'canvas' | 'tool' | 'supervisor';
+  /** Tool calls that have not begun. Reference-stable, like `items`. */
+  drafts?: ToolDraft[];
 }
 
 const STICK_THRESHOLD = 100;
@@ -55,6 +56,7 @@ export const MessageList = memo(function MessageList({
   canvases,
   onOpenCanvas,
   activity,
+  drafts,
 }: MessageListProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -88,7 +90,7 @@ export const MessageList = memo(function MessageList({
     if (stickRef.current) {
       container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
     }
-  }, [items, trailing, isStreaming]);
+  }, [items, trailing, isStreaming, drafts]);
 
   // One render-group per row; a day separator goes before the row that starts a
   // new calendar day. Compact rows are dated by their first item.
@@ -138,15 +140,39 @@ export const MessageList = memo(function MessageList({
         </Fragment>
       ))}
       {trailing}
+      {drafts?.map((d) => !writesCanvas(d.name) && <DraftBlock key={d.index} draft={d} />)}
       {isStreaming && (
         <div className="messages__loading-indicator">
           <img src={logo} alt={t('common.loading')} className="messages__loading-logo" />
-          <span className="messages__loading-text">{t(activity === 'canvas' ? 'canvas.writing' : activity === 'supervisor' ? 'supervisor.judging' : 'chat.thinking', { agent: agentName || 'Caretaker' })}</span>
+          <span className="messages__loading-text">{t(activity ? ACTIVITY[activity] : 'chat.thinking', { agent: agentName || 'Caretaker' })}</span>
         </div>
       )}
     </div>
   );
 });
+
+const ACTIVITY = { canvas: 'canvas.writing', tool: 'chat.writingCall', supervisor: 'supervisor.judging' } as const;
+
+/** A call the model is still writing: how it starts, its size, and its last
+ *  lines, so that one gone astray can be seen and stopped. */
+function DraftBlock({ draft }: { draft: ToolDraft }) {
+  const { t } = useTranslation();
+  const end = draftText(draft.end).split('\n').slice(-6).join('\n');
+  return (
+    <div className="tool">
+      <div className="tool__header tool__header--draft">
+        <span className="tool__icon"><ToolIcon size={14} /></span>
+        <span className="tool__name">{draft.name}</span>
+        <span className="tool__args">{draftText(draft.start).slice(0, 80)}</span>
+        <span className="tool__status">
+          {t('chat.callSize', { size: draft.chars.toLocaleString(dateLocale()) })}
+          <SpinnerIcon className="tool__spinner" size={14} />
+        </span>
+      </div>
+      {end && <pre className="tool__draft">{end}</pre>}
+    </div>
+  );
+}
 
 /** A call that made or touched a canvas: the way back to it. */
 function CanvasCard({ call, canvases, onOpen }: { call: CanvasCall; canvases: CanvasSummary[]; onOpen: (id: string) => void }) {

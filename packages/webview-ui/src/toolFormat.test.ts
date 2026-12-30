@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
+import { draftText, prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
 
 test('toolSummary: path-like args → basename', () => {
   assert.equal(toolSummary({ path: 'src/App.tsx' }), 'App.tsx');
@@ -66,4 +66,11 @@ test('popoverPosition shrinks maxWidth on a narrow viewport', () => {
   assert.equal(p.maxWidth, 300 - 16); // min(480, vw-16) = 284
   // vw=300, maxWidth=284 → upper clamp = 300 - 8 - 284 = 8; left = max(8, min(10, 8)) = 8
   assert.equal(p.left, 8);
+});
+
+test('draftText: reads arguments cut anywhere', () => {
+  assert.equal(draftText('{"command":"echo \\"hi\\"\\nls'), 'echo "hi"\nls');
+  assert.equal(draftText('caff\\u00e8 a\\\\b \\u00'), 'caffè a\\b ');
+  assert.equal(draftText('end\\'), 'end');
+  assert.equal(draftText('{"comm'), '{"comm');
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatReducer, initialChatState } from './chat_state.js';
+import { activityOf, chatReducer, initialChatState } from './chat_state.js';
 
 test('tool call closes the streaming assistant span', () => {
   let s = chatReducer(initialChatState, { kind: 'append-chunk', text: 'a' });
@@ -103,4 +103,18 @@ test('an approval of the supervisor goes on the last call with its id, live and 
     ],
   });
   assert.deepEqual(loaded.items.map((it) => it.kind === 'tool' && it.supervised), [[approval]]);
+});
+
+test('calls being written are shown until each begins', () => {
+  const draft = (index: number, chars: number) => ({ index, name: 'bash', chars, start: '{', end: '' });
+  let s = chatReducer(initialChatState, { kind: 'tool-draft', draft: draft(0, 1) });
+  s = chatReducer(s, { kind: 'tool-draft', draft: draft(0, 9) });
+  s = chatReducer(s, { kind: 'tool-draft', draft: draft(1, 5) });
+  assert.deepEqual(s.drafts.map((d) => d.chars), [9, 5]);
+  assert.equal(activityOf(s), 'tool');
+  s = chatReducer(s, { kind: 'tool-call', id: 'a', name: 'bash', args: {} });
+  assert.deepEqual(s.drafts.map((d) => d.index), [1], 'the second waits for the first');
+  assert.equal(activityOf(s), undefined);
+  assert.deepEqual(chatReducer(s, { kind: 'done' }).drafts, []);
+  assert.equal(activityOf(chatReducer(s, { kind: 'tool-draft', draft: { ...draft(0, 1), name: 'mcp__canvas__canvas_create' } })), 'canvas');
 });

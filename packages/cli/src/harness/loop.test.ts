@@ -409,3 +409,45 @@ test('loop: at the turn cap the queue is left alone', async () => {
     __resetFetch();
   }
 });
+
+test('loop: a call is told while it is written, and a run stopped then does not make it', async () => {
+  const stop = new AbortController();
+  const piece = (fn: object) => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: fn }] } }] })}\n\n`;
+  const text = new TextEncoder();
+  __setFetch(async (_url, init) =>
+    new Response(
+      new ReadableStream({
+        async start(c) {
+          c.enqueue(text.encode(piece({ name: 'do_thing', arguments: '{"command":"' })));
+          init?.signal?.addEventListener('abort', () => c.error(init.signal!.reason));
+          while (!init?.signal?.aborted) {
+            c.enqueue(text.encode(piece({ arguments: 'junk'.repeat(100) })));
+            await new Promise((r) => setTimeout(r, 20));
+          }
+        },
+      }),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    ),
+  );
+  const drafts: import('./loop.js').ToolDraft[] = [];
+  let calls = 0;
+  try {
+    // As with a real fetch, the abort comes out of the stream.
+    const run1 = run(
+      { agent, provider, tools: [makeFakeTool({ onExec: () => void calls++ })], prompt: 'go', signal: stop.signal },
+      {
+        onToolCall: () => void calls++,
+        onToolDraft: (d) => {
+          drafts.push(d);
+          if (drafts.length === 3) stop.abort();
+        },
+      },
+    );
+    await assert.rejects(run1, { name: 'AbortError' });
+    assert.equal(calls, 0);
+    assert.equal(drafts[0].start, '{"command":"');
+    assert.ok(drafts[2].chars > drafts[1].chars && drafts[2].end.length === 400);
+  } finally {
+    __resetFetch();
+  }
+});

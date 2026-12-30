@@ -10,7 +10,7 @@ export function guardTurnCallbacks(cb: ChatCallbacks, isCurrent: () => boolean):
   return {
     onChunk: (t) => isCurrent() && cb.onChunk(t),
     onThinking: (t) => isCurrent() && cb.onThinking(t),
-    onToolDraft: (name) => isCurrent() && cb.onToolDraft?.(name),
+    onToolDraft: (draft) => isCurrent() && cb.onToolDraft?.(draft),
     onToolCall: (id, name, args) => isCurrent() && cb.onToolCall(id, name, args),
     onToolResult: (id, content) => isCurrent() && cb.onToolResult(id, content),
     askConfirm: (id, toolName, args, supervisor) =>

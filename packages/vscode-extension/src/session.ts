@@ -23,6 +23,7 @@ export type AskConfirm = (id: string, toolName: string, args: unknown) => Promis
 export interface ChatCallbacks {
   onChunk: (text: string) => void;
   onThinking: (text: string) => void;
+  onToolDraft?: harness.RunCallbacks['onToolDraft'];
   onToolCall: (id: string, name: string, args: unknown) => void;
   onToolResult: (id: string, content: string) => void;
   askConfirm: AskConfirm;
@@ -109,9 +110,10 @@ export class ChatSessionController {
     }
 
     let batch = [input];
+    let ac = new AbortController();
     try {
       while (batch.length > 0) {
-        const ac = new AbortController();
+        ac = new AbortController();
         this.inflight = ac;
         try {
           await this.runTurn(batch, ac.signal, cb);
@@ -123,7 +125,9 @@ export class ChatSessionController {
       }
       cb.onDone();
     } catch (err) {
-      cb.onError(err instanceof Error ? err.message : String(err));
+      // A provider's stream cut by Stop ends in an error: it is what the user asked for.
+      if (ac.signal.aborted) cb.onDone();
+      else cb.onError(err instanceof Error ? err.message : String(err));
       // A batch that did reach the model is no longer in the view's queue.
       const returned = idsOf([...batch, ...this.queue.drain()]);
       if (returned.length > 0) cb.onQueueReturned?.(returned);
@@ -185,6 +189,7 @@ export class ChatSessionController {
       {
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
+        onToolDraft: cb.onToolDraft,
         onToolCall: cb.onToolCall,
         onToolResult: cb.onToolResult,
         confirmTool: async (id, name, args, subAgents) => {
