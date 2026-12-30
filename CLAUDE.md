@@ -111,6 +111,8 @@ Caps: 100 KB per file, 250 KB total. Order is stable across turns by design — 
 
 MCP servers are pooled by `mcp/client.ts` (both stdio and HTTP/SSE); their tools/prompts/resources flow into the same registry as native builtins via `mcp/adapter.ts`. Managed agents and managed MCP servers follow a cascading-delete model tied to their source plugin. Sub-agent dispatch (`invoke_agent`, in `packages/cli/src/agents/dispatch.ts`) inherits empty runtime fields from the caller (provider/model/tools/plugins/mcpServers/workingDir — MCP server tool entries travel with `mcpServers`, see layer 2) but **never** `systemPrompt` or `maxTurns`. Recursion is capped at depth 5; self-invocation is rejected.
 
+**Message queue** (`harness/message_queue.ts`, one `MessageQueue` per chat controller: web, VSCode, TUI). A message sent while a turn runs waits in it and can be removed until taken. `RunOptions.takeQueued` (built by `queuedTaker`, never throws) hands a runner everything waiting merged into **one** user record (`chatInputRecord`: live turn and replay stay identical, and no provider sees consecutive user turns); the runner emits that record through `onMessage`, so persistence order is the runner's. The native loop asks before each request after the first, and once more when the model answers without tool calls (never at the turn cap). The ACP runner asks at tool boundaries and only from agents advertising `_meta.steering.supported` (claude-agent-acp, codex-acp), through their `_session/steering` extension with `idleBehavior: 'promptRequired'`: any outcome but `injected` makes the message the next `session/prompt` of the same run, and a steered record is held until no tool is open, so it never lands between a call and its result. claude-code never asks. Whatever is still queued when a run ends is the prompt of another run, inside the same controller `start()` (one `done` for the whole chain). For external agents a `/command` goes alone and never midway (`take`). Stop and errors return the queue unsent (`queueReturned`; the view puts it back in the message box); what is queued after a Stop is sent. Bridge: `start.queueId` queues (or starts, when the turn ended meanwhile), `unqueue`; `queueSent`/`queueRemoved`/`queueReturned` back — the host is authoritative, the view only drops an entry when told. In memory only; a superseded web turn still sends its queue to its own session.
+
 ### 5. Scheduler (web-server-only: `caretaker web` or the desktop app)
 
 `packages/cli/src/cli/web/scheduler.ts` exposes `startBackgroundScheduler()` / `stopBackgroundScheduler()`. The only caller today is `cli/web/server.ts` — neither the TUI nor the VSCode extension boots it (the desktop app does, transitively, by forking the web server). Scheduled work therefore only fires while a web-server process is up; document this clearly when wiring new surfaces. The daemon ticks every 15 s and runs **five** loops:
@@ -280,14 +282,14 @@ purpose. What keeps that affordable on a 200k-token session:
   press while waiting does not re-post; a manual agent pick cancels the activation. When the server is already on the agent but the view shows none (at boot the server auto-selects `agents[0]` and acks it, the client never auto-selects), `localSelectionFor` adopts it **locally** — re-posting `selectAgent` would re-run the server switch and drop the session being opened. Then it creates a session and either sets voice
   `conversation` mode and toggles the mic once the mode has landed and capture is idle, or
   bumps the `Composer` `focusToken`. An unknown agent id is ignored.
-- **The composer autofocuses when it re-enables.** The composer `<textarea>` is
-  `disabled` during streaming / pending confirms / no-agent (`composerDisabled`), and
-  on a disabled -> enabled transition (turn finished, confirmation resolved, agent
-  selected) `Composer` re-focuses it — but only when `document.hasFocus()` is true.
+- **The composer autofocuses when it re-enables.** The chat composer `<textarea>` is
+  `disabled` only with no agent selected (`composerDisabled`; during a turn it queues), and
+  on a disabled -> enabled transition `Composer` re-focuses it — but only when `document.hasFocus()` is true.
   Inside the webview iframe that is true only when focus is already in the webview, so
   the pure `shouldFocusComposer` predicate (`composer_utils.ts`) RESTORES focus
-  without STEALING it: a turn finishing while the user is in the VSCode editor does
-  not yank the caret out. A `prevDisabled` ref seeded `true` makes an
+  without STEALING it: an agent loading while the user is in the VSCode editor does
+  not yank the caret out. Sending, Stop and a confirm decision focus it explicitly, since the
+  clicked button goes away. A `prevDisabled` ref seeded `true` makes an
   already-enabled mount autofocus on load too. No `layout` gate — the focus guard is
   surface-agnostic.
 

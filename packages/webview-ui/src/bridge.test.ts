@@ -35,3 +35,10 @@ test('parseViewToHost: fetchMcpServerTools needs a serverId', () => {
   });
   assert.equal(parseViewToHost({ type: 'fetchMcpServerTools' }), null);
 });
+
+test('parseViewToHost: a start may carry a queue id; unqueue needs one', () => {
+  assert.deepEqual(parseViewToHost({ type: 'start', prompt: 'hi', queueId: 'q1' }), { type: 'start', prompt: 'hi', queueId: 'q1' });
+  assert.deepEqual(parseViewToHost({ type: 'start', prompt: 'hi', queueId: 1 }), { type: 'start', prompt: 'hi' });
+  assert.deepEqual(parseViewToHost({ type: 'unqueue', id: 'q1' }), { type: 'unqueue', id: 'q1' });
+  assert.equal(parseViewToHost({ type: 'unqueue' }), null);
+});

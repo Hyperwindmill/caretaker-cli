@@ -112,6 +112,11 @@ export interface RunOptions {
   /** The turn came from voice conversation mode; append the spoken-reply
    *  block to the system prompt so the agent writes speakable prose. */
   voiceConversation?: boolean;
+  /** The messages the user queued while the run was going, merged into one user
+   *  record, or null. Called at each step where the model can still be told
+   *  something; the runner emits the record through `onMessage` at its place in
+   *  the conversation. The claude-code runner does not call it. */
+  takeQueued?: () => Promise<MessageRecord | null>;
   /** Skip the per-turn <memories> recall block. Set by the memory sweep's
    *  own summarize runs: injecting recalled memories into the call that
    *  extracts memories would pollute its carefully-shaped prompt. */
@@ -295,7 +300,18 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     }
   };
 
+  const deliverQueued = async (): Promise<boolean> => {
+    if (opts.signal?.aborted) return false;
+    const queued = await opts.takeQueued?.();
+    if (!queued) return false;
+    await safeEmit(queued);
+    chat.push(...mapMessagesToChat([queued], opts.sessionId));
+    return true;
+  };
+
   for (let turn = 0; turn < maxTurns; turn++) {
+    // With the results of the tools the previous turn called.
+    if (turn > 0) await deliverQueued();
     if (opts.signal?.aborted)
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
 
@@ -416,6 +432,8 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     });
 
     if (toolCalls.length === 0) {
+      // A message queued during the last answer keeps the run going.
+      if (turn + 1 < maxTurns && (await deliverQueued())) continue;
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'done' };
     }
 

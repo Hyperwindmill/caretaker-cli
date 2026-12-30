@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { useEffect, useRef, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import { run, type ConfirmDecision } from '../harness/loop.js';
 import { ConfirmGateState } from '../harness/confirm_gate.js';
+import { MessageQueue, chatInputRecord, queuedTaker, type ChatInput } from '../harness/message_queue.js';
 import { onAcpCommands } from '../harness/acp_commands.js';
 import { tools as toolRegistry } from '../harness/tools/instance.js';
 import { resolveAgentTools } from '../harness/tools/index.js';
@@ -13,8 +15,8 @@ import {
   appendMessage,
   createSession,
   readSession,
+  saveAttachment,
   updateTitle,
-  userMessage,
 } from '../session/store.js';
 import { generateTitle } from '../harness/title.js';
 import { computeContextUsage } from '../session/context_usage.js';
@@ -45,6 +47,7 @@ export default function ChatScreen({
   const [liveText, setLiveText] = useState('');
   const [liveThinking, setLiveThinking] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const runningRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const titleAbortRef = useRef<AbortController | null>(null);
   const titlePendingRef = useRef(false);
@@ -52,6 +55,9 @@ export default function ChatScreen({
   // agent.confirmTools names; ACP agents prompt on every permission request
   // the agent raises. "always" is remembered in-memory only.
   const confirmGateRef = useRef(new ConfirmGateState(provider.type, agent.confirmTools));
+  // Messages typed while the agent works; `queued` is what the screen shows of it.
+  const queueRef = useRef(new MessageQueue(provider));
+  const [queued, setQueued] = useState<ChatInput[]>([]);
   const [pendingConfirm, setPendingConfirm] = useState<{
     id: string;
     name: string;
@@ -69,6 +75,16 @@ export default function ChatScreen({
   const slashMatches = query === undefined ? [] : filterSlashEntries(slashEntries, query);
   const slashOpen = slashMatches.length > 0 && slashClosed !== prompt;
   const slashIndex = slashRow.prompt === prompt ? slashRow.index : 0;
+
+  const dropQueued = (batch: ChatInput[]) => setQueued((prev) => prev.filter((m) => !batch.includes(m)));
+  /** Queued messages that will not be sent go back in front of what is being typed. */
+  const returnQueued = () => {
+    const back = queueRef.current.drain();
+    if (back.length === 0) return;
+    dropQueued(back);
+    setPrompt((p) => [...back.map((m) => m.text), p].filter(Boolean).join(' '));
+    setInputKey((k) => k + 1);
+  };
 
   const pickSlash = () => {
     setPrompt(`/${slashMatches[slashIndex].name} `);
@@ -115,6 +131,15 @@ export default function ChatScreen({
       if (key.tab) return pickSlash();
       if (key.escape) return setSlashClosed(prompt);
     }
+    // ↑ on an empty line takes back the last queued message, to edit or drop it.
+    const last = queued[queued.length - 1];
+    if (key.upArrow && mode === 'running' && !pendingConfirm && !prompt && last) {
+      if (!queueRef.current.remove(last.id!)) return;
+      dropQueued([last]);
+      setPrompt(last.text);
+      setInputKey((k) => k + 1);
+      return;
+    }
     if (!key.escape) return;
     if (pendingConfirm) {
       // Esc during a confirm prompt → reject this call without aborting
@@ -124,6 +149,7 @@ export default function ChatScreen({
       return;
     }
     if (mode === 'running') {
+      returnQueued();
       abortRef.current?.abort();
     } else {
       // input / loading / error → leave the chat
@@ -131,139 +157,159 @@ export default function ChatScreen({
     }
   });
 
-  const persist = async (target: SessionMetaRecord, msg: MessageRecord) => {
-    await appendMessage(target, msg);
-    setMessages((prev) => [...prev, msg]);
-  };
-
-  const startTurn = async (input: string) => {
-    // Slash-command resolution runs before any persistence so a typo
-    // doesn't spawn an empty session or pollute history. `/foo args` is a
-    // command or a skill of the agent's active plugins; the transcript keeps
-    // what was typed, the model gets the expansion. An unknown name is an
-    // inline error, unless it is a path or belongs to an external agent
-    // (claude-code, ACP), which has slash commands of its own.
-    let expanded: string | null;
-    try {
-      expanded = await expandSlashInput(input, agent, provider);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      return;
-    }
+  /** False, with an inline error, for `/name` that nothing answers to. Checked
+   *  before any persistence, so a typo doesn't spawn an empty session or pollute
+   *  history. A path, or a command meant for an external agent (claude-code,
+   *  ACP), is sent as typed. */
+  const accepts = async (input: string): Promise<boolean> => {
     const slash = parseSlashInvocation(input);
     const external = provider.type === 'claude-code' || provider.type === 'acp';
-    if (expanded === null && slash && !external && !slash.name.includes('/')) {
+    try {
+      const expanded = await expandSlashInput(input, agent, provider);
+      if (expanded !== null || !slash || external || slash.name.includes('/')) return true;
       const active = (agent.plugins ?? []).join(', ') || '(none)';
       setError(`Unknown command: /${slash.name}  ·  active plugins: ${active}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    return false;
+  };
+
+  const submit = async (text: string) => {
+    if (!(await accepts(text))) return;
+    const input: ChatInput = { id: randomUUID(), text };
+    if (runningRef.current) {
+      setError(null);
+      queueRef.current.add(input);
+      setQueued((prev) => [...prev, input]);
       return;
     }
-
+    runningRef.current = true;
     setMode('running');
     setError(null);
+    let target = session;
+    // Kept here as well: the state of this closure is the one before the first turn.
+    let history = messages;
+    try {
+      let batch = [input];
+      while (batch.length > 0) {
+        const ac = new AbortController();
+        abortRef.current = ac;
+        dropQueued(batch);
+        try {
+          [target, history] = await runTurn(batch, target, history, ac);
+        } catch (err) {
+          // What was queued after esc is still to be sent.
+          if (!ac.signal.aborted || queueRef.current.size === 0) throw err;
+          if (target) history = (await readSession(target.agentId, target.id)).messages;
+        }
+        batch = queueRef.current.take(false);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err)); // keep transcript visible
+      returnQueued();
+    } finally {
+      runningRef.current = false;
+      abortRef.current = null;
+      setMode('input');
+    }
+  };
+
+  /** One run of the harness. Returns the session it ran in and its history. */
+  const runTurn = async (
+    batch: ChatInput[],
+    session: SessionMetaRecord | null,
+    priorMessages: MessageRecord[],
+    ac: AbortController,
+  ): Promise<[SessionMetaRecord, MessageRecord[]]> => {
     setLiveText('');
     setLiveThinking('');
 
-    // Resolve target session: create on first prompt of a new chat.
+    // Create the session on the first prompt of a new chat.
     let target = session;
-    let priorMessages = messages;
     if (!target) {
-      try {
-        const fallbackTitle = input.length > 50 ? `${input.slice(0, 50)}…` : input;
-        target = await createSession({ agentId: agent.id, title: fallbackTitle });
-        setSession(target);
-        titlePendingRef.current = true;
-      } catch (err) {
-        setError(`Failed to create session: ${err instanceof Error ? err.message : String(err)}`);
-        setMode('error');
-        return;
-      }
-      priorMessages = [];
+      const input = batch[0].text;
+      target = await createSession({ agentId: agent.id, title: input.length > 50 ? `${input.slice(0, 50)}…` : input });
+      setSession(target);
+      titlePendingRef.current = true;
     }
+    const sessionId = target.id;
+    const history = [...priorMessages];
+    const persist = async (msg: MessageRecord) => {
+      await appendMessage(target!, msg);
+      history.push(msg);
+      setMessages((prev) => [...prev, msg]);
+    };
+    const prepare = (inputs: ChatInput[]) =>
+      chatInputRecord(inputs, agent, provider, (data, ext) => saveAttachment(sessionId, data, ext));
 
     // Persist the user message immediately, before running the loop.
-    const userMsg = userMessage(input, { expanded: expanded ?? undefined });
-    try {
-      await persist(target, userMsg);
-    } catch (err) {
-      setError(
-        `Failed to persist user message: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      setMode('error');
-      return;
-    }
+    const userMsg = await prepare(batch);
+    await persist(userMsg);
 
-    const ac = new AbortController();
-    abortRef.current = ac;
+    const result = await run(
+      {
+        agent,
+        provider,
+        tools: await resolveAgentTools(agent, toolRegistry),
+        prompt: userMsg.expanded ?? userMsg.content,
+        typedPrompt: userMsg.content,
+        history: priorMessages,
+        signal: ac.signal,
+        workingDir: agent.workingDir,
+        sessionId,
+        takeQueued: queuedTaker(queueRef.current, prepare, dropQueued),
+      },
+      {
+        onChunk: (s) => setLiveText((prev) => prev + s),
+        onThinking: (s) => setLiveThinking((prev) => prev + s),
+        confirmTool: (id, name, args) =>
+          new Promise<ConfirmDecision>((resolve) => {
+            if (!confirmGateRef.current.needsAsk(name)) {
+              resolve('once');
+              return;
+            }
+            setPendingConfirm({ id, name, args, resolve });
+          }),
+        onMessage: async (msg) => {
+          if (msg.role === 'assistant') {
+            setLiveText('');
+            setLiveThinking('');
+          }
+          await persist(msg);
+        },
+      },
+    );
 
-    try {
-      const result = await run(
-        {
+    // Title generation: best-effort, after the first successful turn of a
+    // freshly-created session. Fire-and-forget — failure leaves the
+    // truncation-fallback title in place.
+    if (titlePendingRef.current && result.stop !== 'aborted' && target) {
+      titlePendingRef.current = false;
+      const sessionForTitle = target;
+      const titleAc = new AbortController();
+      titleAbortRef.current = titleAc;
+      void (async () => {
+        const title = await generateTitle({
           agent,
           provider,
-          tools: await resolveAgentTools(agent, toolRegistry),
-          prompt: expanded ?? input,
-          typedPrompt: input,
-          history: priorMessages,
-          signal: ac.signal,
-          workingDir: agent.workingDir,
-          sessionId: target.id,
-        },
-        {
-          onChunk: (s) => setLiveText((prev) => prev + s),
-          onThinking: (s) => setLiveThinking((prev) => prev + s),
-          confirmTool: (id, name, args) =>
-            new Promise<ConfirmDecision>((resolve) => {
-              if (!confirmGateRef.current.needsAsk(name)) {
-                resolve('once');
-                return;
-              }
-              setPendingConfirm({ id, name, args, resolve });
-            }),
-          onMessage: async (msg) => {
-            if (msg.role === 'assistant') {
-              setLiveText('');
-              setLiveThinking('');
-            }
-            await persist(target!, msg);
-          },
-        },
-      );
-      setMode('input');
-
-      // Title generation: best-effort, after the first successful turn of a
-      // freshly-created session. Fire-and-forget — failure leaves the
-      // truncation-fallback title in place.
-      if (titlePendingRef.current && result.stop !== 'aborted' && target) {
-        titlePendingRef.current = false;
-        const sessionForTitle = target;
-        const titleAc = new AbortController();
-        titleAbortRef.current = titleAc;
-        void (async () => {
-          const title = await generateTitle({
-            agent,
-            provider,
-            firstUserPrompt: input,
-            firstAssistantText: result.text,
-            signal: titleAc.signal,
-          });
-          if (titleAc.signal.aborted) return;
-          if (!title) return;
-          try {
-            const updated = await updateTitle(sessionForTitle, title);
-            setSession(updated);
-          } catch {
-            /* keep fallback title silently */
-          } finally {
-            if (titleAbortRef.current === titleAc) titleAbortRef.current = null;
-          }
-        })();
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setMode('input'); // keep transcript visible; surface error banner
-    } finally {
-      abortRef.current = null;
+          firstUserPrompt: userMsg.content,
+          firstAssistantText: result.text,
+          signal: titleAc.signal,
+        });
+        if (titleAc.signal.aborted) return;
+        if (!title) return;
+        try {
+          const updated = await updateTitle(sessionForTitle, title);
+          setSession(updated);
+        } catch {
+          /* keep fallback title silently */
+        } finally {
+          if (titleAbortRef.current === titleAc) titleAbortRef.current = null;
+        }
+      })();
     }
+    return [target, history];
   };
 
   if (mode === 'loading') {
@@ -308,7 +354,19 @@ export default function ChatScreen({
         </Box>
       )}
 
-      {mode === 'input' && (
+      {mode === 'running' && !pendingConfirm && (
+        <Box marginTop={1}>
+          <Text dimColor>(running… esc to abort)</Text>
+        </Box>
+      )}
+
+      {queued.map((m) => (
+        <Text key={m.id} dimColor wrap="truncate-end">
+          {`  queued › ${m.text}`}
+        </Text>
+      ))}
+
+      {(mode === 'input' || (mode === 'running' && !pendingConfirm)) && (
         <Box flexDirection="column" marginTop={1}>
           <Box>
             <Text color="cyan">› </Text>
@@ -322,9 +380,13 @@ export default function ChatScreen({
                 const p = prompt.trim();
                 if (!p) return;
                 setPrompt('');
-                void startTurn(p);
+                void submit(p);
               }}
-              placeholder="(message — enter to send, / for commands and skills, esc to leave)"
+              placeholder={
+                mode === 'running'
+                  ? `(enter to queue a message${queued.length > 0 ? ', ↑ to take the last one back' : ''})`
+                  : '(message — enter to send, / for commands and skills, esc to leave)'
+              }
             />
           </Box>
           {slashOpen && <SlashMenu entries={slashMatches} index={slashIndex} />}
@@ -361,12 +423,6 @@ export default function ChatScreen({
               }}
             />
           </Box>
-        </Box>
-      )}
-
-      {mode === 'running' && !pendingConfirm && (
-        <Box marginTop={1}>
-          <Text dimColor>(running… esc to abort)</Text>
         </Box>
       )}
 

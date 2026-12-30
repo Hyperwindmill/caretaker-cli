@@ -26,7 +26,6 @@ import type {
   AgentConfig, 
   PluginsFile, 
   McpServerConfig,
-  ToolAttachmentRecord,
   VoiceClientConfig,
   VoiceCatalogResult,
   AcpRegistryResult,
@@ -38,7 +37,7 @@ import { MessageList } from './MessageList.js';
 import { PluginFrame } from './PluginFrame.js';
 import { PluginMenus } from './PluginMenus.js';
 import { deliverToolCall, sessionStateOf, type SelectOption } from './plugin_frames.js';
-import { Composer } from './Composer.js';
+import { Composer, type ComposerAttachment } from './Composer.js';
 import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
@@ -58,7 +57,7 @@ export type {
   ChatItem,
   PendingConfirm,
 } from './chat_state.js';
-import { chatReducer, initialChatState, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
+import { chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
 
 interface AppState {
   agents: AgentSummary[];
@@ -67,6 +66,10 @@ interface AppState {
   selectedSessionId: string | null;
   chatState: State;
 }
+
+let queueCount = 0;
+/** Not crypto.randomUUID, which plain http on a private network does not have. */
+const newQueueId = () => `q${Date.now()}-${++queueCount}`;
 
 export interface AppProps {
   postMessage: (msg: ViewToHost) => void;
@@ -129,6 +132,7 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   // What the `/` menu offers, with the agent it belongs to.
   const [slash, setSlash] = useState<{ agentId: string; entries: SlashEntry[] } | null>(null);
   const [composerDraft, setComposerDraft] = useState('');
+  const [composerFiles, setComposerFiles] = useState<ComposerAttachment[]>([]);
   // Desktop assistant activation in flight (see assistant_activation.ts).
   const [activation, setActivation] = useState<Activation>(null);
   // Agent the server last confirmed via `agentSelected` — the activation gate.
@@ -190,6 +194,15 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
           // A refused agent switch (e.g. missing provider) never gets its
           // `agentSelected`; drop a waiting assistant activation.
           setActivation(onSelectFailed);
+          return;
+        case 'queueSent':
+          dispatch({ kind: 'queue-sent', ids: msg.ids });
+          return;
+        case 'queueReturned':
+          dispatch({ kind: 'queue-returned', ids: msg.ids });
+          return;
+        case 'queueRemoved':
+          dispatch({ kind: 'queue-removed', id: msg.id });
           return;
         case 'contextUsage':
           dispatch({ kind: 'context-usage', usage: msg.usage });
@@ -290,17 +303,15 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   ): void => {
     const trimmed = text.trim();
     if (!trimmed && (!attachments || attachments.length === 0)) return;
-    if (chatState.status === 'streaming') return;
 
-    const localAttachments: ToolAttachmentRecord[] = (attachments || []).map((att) => ({
-      mime: att.mime,
-      id: att.name,
-      name: att.name,
-      base64: att.base64,
-    }));
 
-    dispatch({ kind: 'send-user', text: trimmed, attachments: localAttachments });
     const msg: Extract<ViewToHost, { type: 'start' }> = { type: 'start', prompt: trimmed, attachments };
+    if (chatState.status === 'streaming') {
+      msg.queueId = newQueueId();
+      dispatch({ kind: 'queue-add', message: { id: msg.queueId, text: trimmed, attachments } });
+    } else {
+      dispatch({ kind: 'send-user', text: trimmed, attachments: localAttachments(attachments) });
+    }
     if (voice) msg.voice = true;
     const instructions = pluginPages
       .filter((page) => pluginInstructions[page.key]?.trim())
@@ -312,11 +323,25 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   const onConfirm = useCallback((id: string, decision: ConfirmDecision): void => {
     dispatch({ kind: 'permission-resolved', id });
     postMessage({ type: 'permission_response', id, decision });
+    // The button that had the focus is gone.
+    setComposerFocusToken((t) => t + 1);
   }, [postMessage]);
 
   const onAbort = (): void => {
     postMessage({ type: 'abort' });
+    setComposerFocusToken((t) => t + 1);
   };
+
+  const onUnqueue = (id: string): void => postMessage({ type: 'unqueue', id });
+
+  // Messages that were not sent go back in front of what is being written.
+  const returned: QueuedMessage[] = chatState.returned;
+  useEffect(() => {
+    if (returned.length === 0) return;
+    setComposerDraft((draft) => [...returned.map((m) => m.text), draft].filter(Boolean).join('\n\n'));
+    setComposerFiles((files) => [...returned.flatMap((m) => m.attachments ?? []), ...files]);
+    dispatch({ kind: 'returned-taken' });
+  }, [returned]);
 
   // Stable identity so MessageList's memo actually bails out while typing.
   const confirmCards = useMemo(
@@ -476,8 +501,8 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
   );
   const pluginViews = pluginPages.filter((page) => page.point === 'ui.view');
 
-  const composerDisabled =
-    chatState.status === 'streaming' || chatState.pendingConfirms.length > 0 || !selectedAgentId;
+  // While the agent works, messages are queued (see onSend).
+  const composerDisabled = !selectedAgentId;
 
   const slashEntries = slash && slash.agentId === selectedAgentId ? slash.entries : undefined;
   const selectedAgentName = agents.find((a) => a.id === selectedAgentId)?.name;
@@ -792,6 +817,10 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
                 slashEntries={slashEntries}
                 value={composerDraft}
                 onValueChange={setComposerDraft}
+                attachments={composerFiles}
+                onAttachmentsChange={setComposerFiles}
+                queued={chatState.queue}
+                onUnqueue={onUnqueue}
               />
             </>
           ) : (
@@ -935,6 +964,10 @@ export function App({ postMessage, layout = 'compact' }: AppProps) {
         slashEntries={slashEntries}
         value={composerDraft}
         onValueChange={setComposerDraft}
+        attachments={composerFiles}
+        onAttachmentsChange={setComposerFiles}
+        queued={chatState.queue}
+        onUnqueue={onUnqueue}
       />
 
       {deleteOverlay}

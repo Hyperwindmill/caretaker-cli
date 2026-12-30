@@ -10,6 +10,20 @@ Every surface drives the same harness against the same `~/.caretaker/` folder: t
 | **VSCode sidebar** | the `.vsix` from a GitHub Release | Chat and full configuration inside the editor, with the same state. No scheduler, no voice. |
 | **Headless** | `caretaker run "…" --agent <name>` | One-shot runs for scripts and CI; `--output json` gives a structured result. `--dir <path>` runs in that directory instead of the agent's own, and `-` as the prompt reads it from standard input. With nobody at the keyboard: `--read-only` lets the agent read and search but not write or run commands (this holds for the sub-agents it dispatches too; add `--sdd` and it may still write Markdown files, nothing else), `--unattended` lets agents on an external runner (Claude Code, ACP) approve their own tool calls. `--docker-container <name>` runs the agent's shell commands inside a container you keep running, which must mount the working directory at the same path (see [Docker isolation](../autonomous/docker#outside-a-task)); not available for ACP agents. |
 
+## Writing while the agent works
+
+In every chat you can send more messages without waiting for the agent to finish. They wait in a queue above the message box, and each one can be removed with its × until it is sent (in the TUI, ↑ on an empty line takes the last one back into the box).
+
+All the queued messages go out together, as one message, at the agent's next step: after the tool calls it is making, or right after its answer if there are none. This depends on the provider:
+
+| Provider | When the queue is sent |
+|---|---|
+| OpenAI-compatible | At the next step of the run. |
+| ACP | At the next step, with agents that accept messages mid-turn (Claude Agent and Codex do). With the others, as soon as the turn ends. |
+| Claude Code (deprecated) | As soon as the turn ends. |
+
+A message that is a `/command` of an ACP or Claude Code agent always waits for the end of the turn and goes alone. If you press **Stop**, or the turn fails, the queued messages go back into the message box, unsent. The queue belongs to the open window: reloading the page loses it, and if you move to another conversation its messages are still sent to the one you left.
+
 ::: tip Scheduled work needs a web server
 The scheduler, autonomous tasks, email triage and Telegram only run while a web server process is up: `caretaker web` or the desktop app. The TUI and the VSCode sidebar never start it.
 :::

@@ -23,7 +23,7 @@ import type {
 } from '@agentclientprotocol/sdk/unstable';
 import type { RunOptions, RunCallbacks, RunResult } from './loop.js';
 import type { AssistantUsage } from './provider.js';
-import type { AssistantPart } from '../session/types.js';
+import type { AssistantPart, MessageRecord } from '../session/types.js';
 import { loadContextFiles, formatContextBlock, resolveFileReferences } from './context_files.js';
 import { buildMemoriesBlock } from './memory_recall.js';
 import { VOICE_CONVERSATION_PRELUDE } from './prelude.js';
@@ -40,6 +40,10 @@ import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_poo
 import { readSession, updateAcpSessionId, assistantMessage, toolMessage } from '../session/store.js';
 import { loadMcpServers } from '../store/json.js';
 import { resolvedServerRuntime } from '../mcp/client.js';
+
+/** Extension by which an agent takes a message into the turn it is running
+ *  (claude-agent-acp, codex-acp), advertised in `_meta.steering.supported`. */
+const STEER_METHOD = '_session/steering';
 
 const CANCEL_GRACE_MS = 5_000;
 
@@ -232,10 +236,59 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   }
 
   // 4. Turn accumulation state.
-  const parts: AssistantPart[] = [];
-  // Tool results are persisted after the turn's single assistant record, so a
-  // reader always meets the tool_use part before its result.
-  const toolMessages: ReturnType<typeof toolMessage>[] = [];
+  let parts: AssistantPart[] = [];
+  // Tool results are persisted after the assistant record, so a reader always
+  // meets the tool_use part before its result. There is one assistant record per
+  // turn, unless a queued message lands in the middle of it.
+  let toolMessages: ReturnType<typeof toolMessage>[] = [];
+  const openTools = new Set<string>();
+  const persistSoFar = async (usage?: AssistantUsage) => {
+    const [p, t] = [parts, toolMessages];
+    parts = [];
+    toolMessages = [];
+    if (p.length > 0) await safeEmit(() => cb.onMessage?.(assistantMessage(p, usage)));
+    for (const m of t) await safeEmit(() => cb.onMessage?.(m));
+  };
+
+  // Queued messages. `steered` waits to be persisted, `unsent` to be the next
+  // prompt, because the agent had already finished when it was offered.
+  let steered: MessageRecord[] = [];
+  const unsent: MessageRecord[] = [];
+  let steering: Promise<void> | null = null;
+  const canSteer =
+    !!opts.takeQueued &&
+    (handle.init._meta as { steering?: { supported?: unknown } } | null | undefined)?.steering?.supported === true;
+  const persistSteered = async () => {
+    if (steered.length === 0 || openTools.size > 0) return;
+    const records = steered;
+    steered = [];
+    await persistSoFar();
+    for (const r of records) await safeEmit(() => cb.onMessage?.(r));
+  };
+  /** Offer the queue at a tool boundary: the agent reads it with the results. */
+  const steer = () => {
+    if (!canSteer || steering || unsent.length > 0 || aborted) return;
+    steering = (async () => {
+      const queued = await opts.takeQueued!();
+      if (!queued) return;
+      try {
+        const res = (await (handle.conn.agent.request as (m: string, p: unknown) => Promise<unknown>)(STEER_METHOD, {
+          sessionId: handle.acpSessionId,
+          prompt: [{ type: 'text', text: queued.expanded ?? queued.content }],
+          _meta: { steering: { idleBehavior: 'promptRequired' } },
+        })) as { outcome?: string };
+        if (res?.outcome !== 'injected') unsent.push(queued);
+      } catch (err) {
+        console.warn('[acp] steering failed; the message goes as the next prompt:', err);
+        unsent.push(queued);
+      }
+      if (unsent.length > 0) return;
+      steered.push(queued);
+      await persistSteered();
+    })().finally(() => {
+      steering = null;
+    });
+  };
   let text = '';
   let toolCalls = 0;
   const pushText = (t: string) => {
@@ -265,9 +318,11 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         break;
       case 'tool_call': {
         toolCalls += 1;
+        openTools.add(u.toolCallId);
         const name = u.name ?? u.title;
         parts.push({ type: 'tool_use', id: u.toolCallId, name, args: u.rawInput ?? {} });
         await safeEmit(() => cb.onToolCall?.(u.toolCallId, name, u.rawInput ?? {}));
+        steer();
         break;
       }
       case 'tool_call_update': {
@@ -287,6 +342,9 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
           const resultText = extractToolResultText(u.content);
           await safeEmit(() => cb.onToolResult?.(u.toolCallId, resultText));
           toolMessages.push(toolMessage(u.toolCallId, resultText));
+          openTools.delete(u.toolCallId);
+          await persistSteered();
+          steer();
         }
         break;
       }
@@ -436,15 +494,25 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         aborted = true;
         return { text, toolCalls, usage, stop: 'aborted' };
       }
-      const res = await handle.conn.agent.request('session/prompt', {
-        sessionId: acpSessionId,
-        prompt: blocks,
-      });
-      stopReason = res.stopReason;
-      if (res.usage) {
-        usage = diffUsage(handle.lastUsage, res.usage);
-        handle.lastUsage = res.usage;
-        await safeEmit(() => cb.onUsage?.(usage));
+      let prompt = blocks;
+      for (;;) {
+        const res = await handle.conn.agent.request('session/prompt', {
+          sessionId: acpSessionId,
+          prompt,
+        });
+        stopReason = res.stopReason;
+        if (res.usage) {
+          usage = diffUsage(handle.lastUsage, res.usage);
+          handle.lastUsage = res.usage;
+          await safeEmit(() => cb.onUsage?.(usage));
+        }
+        if (steering) await steering;
+        const next = unsent.shift();
+        if (!next) break;
+        await persistSoFar(usage);
+        await safeEmit(() => cb.onMessage?.(next));
+        if (aborted || stopReason === 'cancelled') break;
+        prompt = [{ type: 'text', text: next.expanded ?? next.content }];
       }
     } finally {
       opts.signal?.removeEventListener('abort', onAbort);
@@ -452,13 +520,18 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       handle.binding.current = null;
     }
 
-    if (parts.length > 0) await safeEmit(() => cb.onMessage?.(assistantMessage(parts, usage)));
-    for (const m of toolMessages) await safeEmit(() => cb.onMessage?.(m));
+    openTools.clear();
+    await persistSteered();
+    await persistSoFar(usage);
 
     if (aborted || stopReason === 'cancelled') return { text, toolCalls, usage, stop: 'aborted' };
     if (stopReason === 'max_turn_requests') return { text, toolCalls, usage, stop: 'max_turns' };
     return { text, toolCalls, usage, stop: 'done' };
   } catch (err: any) {
+    // The view already shows them as sent.
+    openTools.clear();
+    await persistSteered();
+    for (const r of unsent) await safeEmit(() => cb.onMessage?.(r));
     if (aborted) return { text, toolCalls, usage, stop: 'aborted' };
     throw new Error(`acp runner: ${err?.message ?? String(err)}`);
   } finally {
