@@ -53,12 +53,19 @@ export function supervisorJudge(
 export type SupervisorStatus = Readiness | { state: 'failed'; failed: 'unavailable' };
 
 /** How ready the agent's supervisor is, as the settings on disk have it; null
- *  when it is off. `wake` also has it start what it needs to answer at once. */
-export async function supervisorStatus(agentId: string, wake = false, where: Where = 'chat'): Promise<SupervisorStatus | null> {
+ *  when it is off. `wake` also has it start what it needs to answer at once;
+ *  `on` is the conversation's own choice, as in `review`. */
+export async function supervisorStatus(
+  agentId: string,
+  wake = false,
+  where: Where = 'chat',
+  on?: boolean,
+): Promise<SupervisorStatus | null> {
   const [config, agents] = await Promise.all([loadConfig(), loadAgents()]);
   const agent = agents.find((a) => a.id === agentId);
   const provider = config.providers.find((p) => p.name === agent?.provider);
-  if (!agent || !provider || !supervisorOn(config, agent, provider, where)) return null;
+  if (!agent || !provider || !canBeSupervised(provider)) return null;
+  if (!(on ?? supervisorOn(config, agent, provider, where))) return null;
   const judge = supervisorJudge(config, agents, agent, provider);
   if (!judge) return { state: 'failed', failed: 'unavailable' };
   const who = asJudge(judge.agent, judge.provider);
@@ -148,6 +155,8 @@ export class CallLog {
  *  every call, so a change made while the agent works counts at once. */
 export async function review(p: {
   where?: Where;
+  /** The choice made for this conversation alone; unset, the settings decide. */
+  on?: boolean;
   agent: AgentConfig;
   provider: ProviderConfig;
   log: CallLog;
@@ -160,7 +169,7 @@ export async function review(p: {
   try {
     const [config, agents] = await Promise.all([loadConfig(), loadAgents()]);
     const agent = agents.find((a) => a.id === p.agent.id) ?? p.agent;
-    if (!supervisorOn(config, agent, p.provider, p.where)) return null;
+    if (!canBeSupervised(p.provider) || !(p.on ?? supervisorOn(config, agent, p.provider, p.where))) return null;
     const judge = supervisorJudge(config, agents, agent, p.provider);
     if (!judge) ruling = { decision: 'ask', reason: '', failed: 'unavailable' };
     else if (isExternal(p.provider) && isEmpty(p.call.args)) ruling = { decision: 'ask', reason: '', failed: 'no-args' };
@@ -200,11 +209,15 @@ export class Approvals {
     this.byCall.set(id, [...(this.byCall.get(id) ?? []), approval]);
   }
 
+  take(id: string): SupervisedCall[] | undefined {
+    const approvals = this.byCall.get(id);
+    this.byCall.delete(id);
+    return approvals;
+  }
+
   /** The record as it is saved: a call's result carries its approvals. */
   mark(msg: MessageRecord): MessageRecord {
-    const supervised = msg.role === 'tool' && msg.toolCallId ? this.byCall.get(msg.toolCallId) : undefined;
-    if (!supervised) return msg;
-    this.byCall.delete(msg.toolCallId!);
-    return { ...msg, supervised };
+    const supervised = msg.role === 'tool' && msg.toolCallId ? this.take(msg.toolCallId) : undefined;
+    return supervised ? { ...msg, supervised } : msg;
   }
 }

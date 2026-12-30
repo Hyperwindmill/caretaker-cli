@@ -11,7 +11,9 @@ import type {
   ToolKind,
 } from '@agentclientprotocol/sdk/unstable';
 import type { ChatInput } from '../../harness/message_queue.js';
+import type { SupervisorFailure } from '../../harness/supervisor/chat.js';
 import type { MessageRecord } from '../../session/types.js';
+import type { SupervisedCall } from '../../types.js';
 
 /** Builtin names, and those of Claude Code's own tools (claude-code agents). */
 const KINDS: Record<string, ToolKind> = {
@@ -116,25 +118,67 @@ function verbatim(value: string): string {
   return `${fence}\n${value}\n${fence}`;
 }
 
+const textContent = (value: string): ToolCallContent => ({
+  type: 'content',
+  content: { type: 'text', text: value },
+});
+
+/** A supervisor's words on one line: they may quote what the agent wrote. */
+const oneLine = (value: string): string => value.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+const plain = (value: string): string => value.replace(/[\\`*_[\]<>#|~]/g, '\\$&');
+const approvalText = (a: SupervisedCall): string =>
+  `The supervisor approved ${oneLine(a.tool)}: ${oneLine(a.reason) || 'no reason given'}`;
+
+/** Where an update carries its approvals, for `terminalCards`. */
+const SUPERVISED = 'caretaker_supervised';
+
+const NO_VERDICT: Record<SupervisorFailure, string> = {
+  tool: 'The supervisor tried to use a tool instead of answering.',
+  timeout: 'The supervisor did not answer in time.',
+  unreadable: "The supervisor's answer could not be read.",
+  'too-long': 'The request is too long for the supervisor to see it whole. Read it to the end.',
+  error: 'The supervisor could not be reached.',
+  unavailable:
+    "The supervisor has no model to use: choose an agent that supervises in caretaker's settings.",
+  'no-args': 'The agent did not say exactly what it wants to do, so the supervisor cannot judge.',
+};
+
+/** Why a call the supervisor saw is asked to the user all the same. */
+export const doubtContent = (r: { reason: string; failed?: SupervisorFailure }): ToolCallContent =>
+  textContent(
+    r.failed
+      ? NO_VERDICT[r.failed]
+      : `The supervisor leaves it to you: ${plain(oneLine(r.reason)) || 'no reason given'}`,
+  );
+
 /** The end of a call. Tools report a failure as text that starts with `Error`.
  *  `content` replaces what the card showed, so a finished edit keeps its diff
- *  and leaves the result out of it. */
-export function toolResultUpdate(id: string, result: string, keepContent: boolean): SessionUpdate {
+ *  (`shown`) and leaves the result out of it. */
+export function toolResultUpdate(
+  id: string,
+  result: string,
+  shown: ToolCallContent[] | undefined,
+  supervised: SupervisedCall[] = [],
+): SessionUpdate {
   const failed = /^Error\b/.test(result);
+  const approvals = supervised.map((a) => textContent(plain(approvalText(a))));
+  const kept = shown && !failed;
   return {
     sessionUpdate: 'tool_call_update',
     toolCallId: id,
     status: failed ? 'failed' : 'completed',
     rawOutput: result,
-    ...(keepContent && !failed
+    ...(kept && approvals.length === 0
       ? {}
-      : { content: [{ type: 'content', content: { type: 'text', text: verbatim(result) } }] }),
+      : { content: [...(kept ? shown : [textContent(verbatim(result))]), ...approvals] }),
+    ...(supervised.length > 0 ? { _meta: { [SUPERVISED]: supervised } } : {}),
   };
 }
 
 /** Commands as terminals, for a client that says it draws them
  *  (`_meta.terminal_output`, an extension of Zed's that Claude's and Codex's
- *  ACP servers use too). Zed's card for a command shows no other content. */
+ *  ACP servers use too). Zed's card for a command shows no other content, so
+ *  the supervisor's approval is a dim last line of the terminal. */
 export function terminalCards(cwd: string): (u: SessionUpdate) => SessionUpdate {
   const commands = new Set<string>();
   return (u) => {
@@ -146,22 +190,22 @@ export function terminalCards(cwd: string): (u: SessionUpdate) => SessionUpdate 
         _meta: { terminal_info: { terminal_id: u.toolCallId, cwd } },
       };
     }
-    if (
-      u.sessionUpdate !== 'tool_call_update' ||
-      !commands.has(u.toolCallId) ||
-      typeof u.rawOutput !== 'string'
-    )
-      return u;
+    if (u.sessionUpdate !== 'tool_call_update' || !commands.has(u.toolCallId)) return u;
+    if (typeof u.rawOutput !== 'string')
+      return u.content ? { ...u, content: [{ type: 'terminal', terminalId: u.toolCallId }] } : u;
     const { content: _content, ...rest } = u;
     // Our `bash` puts the exit code on a first line of its own.
     const exit = /^\[exit (\d+)\]\n/.exec(u.rawOutput);
     const failed = u.status === 'failed' ? 1 : 0;
+    const output = exit ? u.rawOutput.slice(exit[0].length) : u.rawOutput;
+    const approvals = (u._meta?.[SUPERVISED] ?? []) as SupervisedCall[];
+    const notes = approvals.map((a) => `\x1b[2m${approvalText(a)}\x1b[0m\n`).join('');
     return {
       ...rest,
       _meta: {
         terminal_output: {
           terminal_id: u.toolCallId,
-          data: exit ? u.rawOutput.slice(exit[0].length) : u.rawOutput,
+          data: notes && output && !output.endsWith('\n') ? `${output}\n${notes}` : output + notes,
         },
         terminal_exit: { terminal_id: u.toolCallId, exit_code: exit ? Number(exit[1]) : failed },
       },
@@ -207,7 +251,7 @@ export function promptToInput(blocks: ContentBlock[]): ChatInput {
 /** A stored conversation, as the updates that draw it again. */
 export function replayUpdates(messages: MessageRecord[], cwd: string): SessionUpdate[] {
   const out: SessionUpdate[] = [];
-  const diffs = new Set<string>();
+  const diffs = new Map<string, ToolCallContent[]>();
   const say = (
     sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk',
     value: string,
@@ -218,7 +262,7 @@ export function replayUpdates(messages: MessageRecord[], cwd: string): SessionUp
     if (m.role === 'user') say('user_message_chunk', m.content);
     else if (m.role === 'tool') {
       if (m.toolCallId)
-        out.push(toolResultUpdate(m.toolCallId, m.content, diffs.has(m.toolCallId)));
+        out.push(toolResultUpdate(m.toolCallId, m.content, diffs.get(m.toolCallId), m.supervised));
     } else if (!m.parts) say('agent_message_chunk', m.content);
     else {
       for (const p of m.parts) {
@@ -226,7 +270,7 @@ export function replayUpdates(messages: MessageRecord[], cwd: string): SessionUp
         else if (p.type === 'thinking') say('agent_thought_chunk', p.text);
         else {
           const fields = toolCallFields(p.id, p.name, p.args, cwd, false);
-          if (fields.content) diffs.add(p.id);
+          if (fields.content) diffs.set(p.id, fields.content);
           out.push({ sessionUpdate: 'tool_call', status: 'pending', ...fields });
         }
       }

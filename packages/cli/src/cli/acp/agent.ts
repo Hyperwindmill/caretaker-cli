@@ -19,11 +19,20 @@ import {
   type SessionConfigOption,
   type SessionInfo,
   type SessionUpdate,
+  type ToolCallContent,
 } from '@agentclientprotocol/sdk/unstable';
 import { listSlashEntries } from '../../commands/slash.js';
 import { ConfirmGateState } from '../../harness/confirm_gate.js';
 import { run, type ConfirmDecision } from '../../harness/loop.js';
 import { chatInputRecord } from '../../harness/message_queue.js';
+import {
+  Approvals,
+  CallLog,
+  canBeSupervised,
+  review,
+  supervisorOn,
+  supervisorStatus,
+} from '../../harness/supervisor/chat.js';
 import { resolveAgentTools } from '../../harness/tools/index.js';
 import { tools as toolRegistry } from '../../harness/tools/instance.js';
 import { cliVersion } from '../../lib/version.js';
@@ -41,6 +50,7 @@ import type { AgentConfig, ProviderConfig } from '../../types.js';
 import { sessionRunScope } from '../web/session_scope.js';
 import { firstUsableAgent, runSetup } from './setup.js';
 import {
+  doubtContent,
   promptToInput,
   replayUpdates,
   terminalCards,
@@ -49,6 +59,7 @@ import {
 } from './updates.js';
 
 const AGENT_OPTION = 'agent';
+const ANSWERS_OPTION = 'confirmations';
 
 /** The credentials are those of caretaker's providers, so what an editor calls
  *  signing in is configuring caretaker. A client that can run this command in a
@@ -72,6 +83,12 @@ interface AcpSession {
   running: AbortController | null;
   /** What was allowed "always", for as long as the agent's rules stay the same. */
   gate: { rules: string; state: ConfirmGateState } | null;
+  /** Whether the supervisor answers here; unset, as the agent's settings say.
+   *  Not saved on the agent: Zed sets the last choice again on every new
+   *  thread, which would undo the one made in caretaker. */
+  supervised?: boolean;
+  /** The options as the client last had them. */
+  options?: string;
 }
 
 /** Fails with a text the editor shows as it is. */
@@ -118,27 +135,54 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
     return s;
   };
 
-  /** The agent picker. A conversation belongs to one agent, as in caretaker's
-   *  other chats, so once it has started that agent is the only choice left. */
+  /** Who answers the confirmations, and the agent. A conversation belongs to one
+   *  agent, as in caretaker's other chats, so once it has started that agent is
+   *  the only choice left. The categories only place them: Zed shows one option
+   *  of each and hides the others in a menu, and Shift+Tab switches `mode`. */
   const configOptions = async (s: AcpSession): Promise<SessionConfigOption[]> => {
-    const agents = (await loadAgents()).filter((a) => !s.saved || a.id === s.agentId);
-    return [
-      {
+    const [all, config] = await Promise.all([loadAgents(), loadConfig()]);
+    const agent = all.find((a) => a.id === s.agentId);
+    const provider = config.providers.find((p) => p.name === agent?.provider);
+    const options: SessionConfigOption[] = [];
+    if (agent && canBeSupervised(provider)) {
+      options.push({
         type: 'select',
-        id: AGENT_OPTION,
-        name: 'Agent',
-        description:
-          'The caretaker agent of this conversation. It cannot be changed after the first message.',
+        id: ANSWERS_OPTION,
+        name: 'Confirmations',
+        description: 'Who answers when the agent wants to use a tool set to "Ask".',
         category: 'mode',
-        currentValue: s.agentId,
-        options: agents.map((a) => ({
-          value: a.id,
-          name: a.name,
-          description: a.model || undefined,
-        })),
-      },
-    ];
+        currentValue:
+          (s.supervised ?? supervisorOn(config, agent, provider)) ? 'supervisor' : 'ask',
+        options: [
+          { value: 'ask', name: 'Ask me', description: 'You answer every confirmation.' },
+          {
+            value: 'supervisor',
+            name: 'Supervisor',
+            description:
+              'A second model lets run what is clearly part of your request. You are asked for the rest.',
+          },
+        ],
+      });
+    }
+    options.push({
+      type: 'select',
+      id: AGENT_OPTION,
+      name: 'Agent',
+      description:
+        'The caretaker agent of this conversation. It cannot be changed after the first message.',
+      category: 'model',
+      currentValue: s.agentId,
+      options: all
+        .filter((a) => !s.saved || a.id === s.agentId)
+        .map((a) => ({ value: a.id, name: a.name, description: a.model || undefined })),
+    });
+    s.options = JSON.stringify(options);
+    return options;
   };
+
+  /** Whether the supervisor is on. A slow one starts now, to be ready when asked. */
+  const wakeSupervisor = async (s: AcpSession): Promise<boolean> =>
+    (await supervisorStatus(s.agentId, true, 'chat', s.supervised)) !== null;
 
   const sendCommands = async (client: AgentContext, s: AcpSession): Promise<void> => {
     const { agent, provider } = await loadRuntime(s.agentId);
@@ -183,8 +227,13 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
       await createSession({ id: s.id, agentId: agent.id, title, workingDir: s.cwd });
       s.saved = true;
       send({ sessionUpdate: 'session_info_update', title });
-      send({ sessionUpdate: 'config_option_update', configOptions: await configOptions(s) });
     }
+    // Also what was changed in caretaker since the last message.
+    const known = s.options;
+    const options = await configOptions(s);
+    if (s.options !== known)
+      send({ sessionUpdate: 'config_option_update', configOptions: options });
+    const supervised = await wakeSupervisor(s);
     const { meta, messages: history } = await readSession(agent.id, s.id);
     const scope = sessionRunScope(meta, s.cwd);
 
@@ -200,8 +249,12 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
     );
     await appendMessage(meta, userMsg);
 
-    /** Calls already shown; true when the card holds a diff. */
-    const shown = new Map<string, boolean>();
+    const log = new CallLog([...history, userMsg], provider.type === 'acp');
+    const approvals = new Approvals();
+    /** The same, until the result is shown, which can be after it is saved. */
+    const approved = new Approvals();
+    /** Calls already shown, with the diff on the card. */
+    const shown = new Map<string, ToolCallContent[] | undefined>();
     const result = await run(
       {
         agent: liveAgent,
@@ -215,6 +268,7 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
         memoryProjectId: scope.memoryProjectId,
         sessionId: s.id,
         promptAttachments: userMsg.attachments,
+        acp: { supervised },
       },
       {
         onChunk: (text) =>
@@ -222,21 +276,46 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
         onThinking: (text) =>
           send({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } }),
         onToolCall: (id, name, args) => {
+          log.call(id, name, args);
           const fields = toolCallFields(id, name, args, scope.workingDir, true);
           // An external agent may announce a call again once it knows its input.
           const sessionUpdate = shown.has(id) ? 'tool_call_update' : 'tool_call';
-          shown.set(id, fields.content !== undefined);
+          shown.set(id, fields.content);
           send({ sessionUpdate, status: 'in_progress', ...fields });
         },
-        onToolResult: (id, content) => send(toolResultUpdate(id, content, shown.get(id) === true)),
+        onToolResult: (id, content) =>
+          send(toolResultUpdate(id, content, shown.get(id), approved.take(id))),
         confirmTool: async (id, name, args, subAgents): Promise<ConfirmDecision> => {
           if (signal.aborted) return 'reject';
+          // Every call of a sub-agent passes here, and only here.
+          const call = subAgents?.length
+            ? log.subAgentCall(name, args)
+            : log.pending(id, name, args);
           if (!gate.needsAsk(name, subAgents)) return 'once';
+          // Its yes counts for this call only; anything else is asked as ever.
+          const ruling = await review({
+            on: s.supervised,
+            agent,
+            provider,
+            log,
+            call,
+            workingDir: scope.workingDir,
+            signal,
+          });
+          if (signal.aborted) return 'reject';
+          if (ruling?.decision === 'allow') {
+            const on = log.shownAs(id, call);
+            for (const a of [approvals, approved]) a.add(on, { tool: name, reason: ruling.reason });
+            return 'once';
+          }
+          const fields = toolCallFields(id, name, args, scope.workingDir, true);
+          const content = fields.content ?? [];
           const request: RequestPermissionRequest = {
             sessionId: s.id,
             toolCall: {
               status: 'pending',
-              ...toolCallFields(id, name, args, scope.workingDir, true),
+              ...fields,
+              ...(ruling ? { content: [doubtContent(ruling), ...content] } : {}),
             },
             options: [
               { optionId: 'once', name: 'Allow', kind: 'allow_once' },
@@ -252,13 +331,20 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
           const chosen = outcome.outcome === 'selected' ? outcome.optionId : 'reject';
           const decision: ConfirmDecision =
             chosen === 'once' || chosen === 'always' ? chosen : 'reject';
+          if (decision === 'reject') call.refused = true;
           gate.remember(name, decision);
-          if (decision !== 'reject')
-            send({ sessionUpdate: 'tool_call_update', toolCallId: id, status: 'in_progress' });
+          // The doubt has been read: the card goes back to what it showed.
+          if (decision !== 'reject' || ruling)
+            send({
+              sessionUpdate: 'tool_call_update',
+              toolCallId: id,
+              status: 'in_progress',
+              ...(ruling ? { content } : {}),
+            });
           return decision;
         },
         onMessage: async (msg) => {
-          await appendMessage(meta, msg);
+          await appendMessage(meta, approvals.mark(msg));
           const usage = msg.usage && computeContextUsage([msg], agent.model);
           if (usage?.contextWindow) {
             send({
@@ -305,8 +391,7 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
       // Asked again, with the page closed or lost: start over.
       settingUp?.abort();
       const mine = (settingUp = new AbortController());
-      if (!(await setup({ signal: AbortSignal.any([signal, mine.signal]) })))
-        throw needsSetup();
+      if (!(await setup({ signal: AbortSignal.any([signal, mine.signal]) }))) throw needsSetup();
       return {};
     })
     .onRequest('session/new', async ({ params, client }) => {
@@ -373,6 +458,13 @@ export function createAcpAgent(defaultAgent?: string, setup = runSetup): AgentAp
     })
     .onRequest('session/set_config_option', async ({ params, client }) => {
       const s = get(params.sessionId);
+      if (params.configId === ANSWERS_OPTION) {
+        if (params.value !== 'ask' && params.value !== 'supervisor')
+          throw RequestError.invalidParams(undefined, `unknown value "${params.value}"`);
+        s.supervised = params.value === 'supervisor';
+        await wakeSupervisor(s);
+        return { configOptions: await configOptions(s) };
+      }
       if (params.configId !== AGENT_OPTION)
         throw RequestError.invalidParams(undefined, `unknown option "${params.configId}"`);
       if (params.value !== s.agentId) {

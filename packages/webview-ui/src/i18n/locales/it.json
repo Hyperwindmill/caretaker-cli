@@ -716,7 +716,7 @@
     "askMe": "Chiedi a me",
     "selector": "Chi risponde alle conferme",
     "selectorHint": "Chi risponde quando l'agente vuole usare uno strumento impostato su «Chiedi»",
-    "intro": "Un secondo modello risponde al posto tuo alle conferme «Chiedi». Ciò che fa chiaramente parte di quello che hai chiesto parte da solo; per il resto compare la solita conferma, con il motivo del dubbio. Gli strumenti su «Consenti» partono come prima, senza passare da lui. Funziona nella chat web e desktop, nei task autonomi e nei servizi programmati.",
+    "intro": "Un secondo modello risponde al posto tuo alle conferme «Chiedi». Ciò che fa chiaramente parte di quello che hai chiesto parte da solo; per il resto compare la solita conferma, con il motivo del dubbio. Gli strumenti su «Consenti» partono come prima, senza passare da lui. Funziona nella chat web e desktop, in Zed e JetBrains, nei task autonomi e nei servizi programmati.",
     "warning": "Non è una garanzia: può sbagliare, di più con un modello piccolo. Lascia su «Chiedi a me» un agente che può fare danni che non sapresti riparare.",
     "enable": "Nelle chat, per gli agenti che non hanno scelto",
     "enableHint": "Il menu vicino alla casella del messaggio lo accende o lo spegne per un agente, e la scelta resta.",
