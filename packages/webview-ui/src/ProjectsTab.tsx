@@ -728,12 +728,12 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
           >
             <div className="confirm__header">
               <span style={{ fontSize: '18px', display: 'inline-flex' }}><ToolIcon size={18} /></span>
-              <span className="confirm__prompt" style={{ fontSize: '14px' }}>Create New Task</span>
+              <span className="confirm__prompt" style={{ fontSize: '15px' }}>Create New Task</span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {showsAll && (
-                <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   Project
                   <select
                     required
@@ -745,7 +745,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                       border: '1px solid var(--vscode-input-border, #3c3c3c)',
                       borderRadius: '4px',
                       padding: '6px 8px',
-                      fontSize: '12px',
+                      fontSize: '14px',
                       outline: 'none',
                     }}
                   >
@@ -761,7 +761,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                 </label>
               )}
 
-              <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 Task Title
                 <input
                   type="text"
@@ -775,13 +775,13 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     borderRadius: '4px',
                     padding: '6px 8px',
-                    fontSize: '12px',
+                    fontSize: '14px',
                     outline: 'none',
                   }}
                 />
               </label>
 
-              <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 Objective (Extended markdown goal description)
                 <textarea
                   required
@@ -794,7 +794,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     borderRadius: '4px',
                     padding: '6px 8px',
-                    fontSize: '12px',
+                    fontSize: '14px',
                     height: '80px',
                     outline: 'none',
                     resize: 'none',
@@ -802,7 +802,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                 />
               </label>
 
-              <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 Checklist Items (One item per line)
                 <textarea
                   placeholder="Create route handler&#10;Write unit tests&#10;Update documentation"
@@ -814,7 +814,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     borderRadius: '4px',
                     padding: '6px 8px',
-                    fontSize: '12px',
+                    fontSize: '14px',
                     height: '80px',
                     outline: 'none',
                     resize: 'none',
@@ -822,7 +822,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                 />
               </label>
 
-              <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 Assigned Agent (optional — overrides project default)
                 <select
                   value={newTask.agentId}
@@ -833,7 +833,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     borderRadius: '4px',
                     padding: '6px 8px',
-                    fontSize: '12px',
+                    fontSize: '14px',
                     outline: 'none',
                   }}
                 >
@@ -846,7 +846,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                 </select>
               </label>
 
-              <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 Planner Agent Override (optional)
                 <select
                   value={newTask.plannerAgentId}
@@ -857,7 +857,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     borderRadius: '4px',
                     padding: '6px 8px',
-                    fontSize: '12px',
+                    fontSize: '14px',
                     outline: 'none',
                   }}
                 >
@@ -870,7 +870,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                 </select>
               </label>
 
-              <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 Reviewer Agent Override (optional)
                 <select
                   value={newTask.reviewerAgentId}
@@ -881,7 +881,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     borderRadius: '4px',
                     padding: '6px 8px',
-                    fontSize: '12px',
+                    fontSize: '14px',
                     outline: 'none',
                   }}
                 >
@@ -894,7 +894,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
                 </select>
               </label>
 
-              <label style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', marginTop: '4px' }}>
+              <label style={{ fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', marginTop: '4px' }}>
                 <input
                   type="checkbox"
                   checked={newTask.startActive}
@@ -1021,7 +1021,7 @@ function TaskListView({
               border: '1px solid var(--vscode-input-border, #3c3c3c)',
               borderRadius: '4px',
               padding: '4px 8px',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 600,
               outline: 'none',
               cursor: 'pointer',
@@ -1034,7 +1034,7 @@ function TaskListView({
               </option>
             ))}
           </select>
-          {project && <span style={{ fontSize: '10px', opacity: 0.6 }}>Agent: {agentName}</span>}
+          {project && <span style={{ fontSize: '12px', opacity: 0.6 }}>Agent: {agentName}</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <label className="task-view__archived-toggle">
@@ -1046,7 +1046,7 @@ function TaskListView({
             />
             Show archived
           </label>
-          <button className="app__new-chat-btn" onClick={onNewTask} style={{ padding: '4px 10px', fontSize: '11px' }}>
+          <button className="app__new-chat-btn" onClick={onNewTask} style={{ padding: '4px 10px', fontSize: '13px' }}>
             + New Task
           </button>
         </div>
@@ -1102,7 +1102,7 @@ function TaskListView({
                         {task.status}
                       </span>
                     </td>
-                    <td className="task-table__td" style={{ fontSize: '11px' }}>
+                    <td className="task-table__td" style={{ fontSize: '13px' }}>
                       {task.agentId
                         ? (agents.find((a) => a.id === task.agentId)?.name || task.agentId)
                         : <span style={{ opacity: 0.4 }}>default</span>}
@@ -1119,7 +1119,7 @@ function TaskListView({
                           <span className="task-table__progress-text">{completedCount}/{totalCount}</span>
                         </div>
                       ) : (
-                        <span style={{ opacity: 0.4, fontSize: '11px' }}>—</span>
+                        <span style={{ opacity: 0.4, fontSize: '13px' }}>—</span>
                       )}
                     </td>
                     <td className="task-table__td">
@@ -1129,7 +1129,7 @@ function TaskListView({
                           <code>{task.branch}</code>
                         </span>
                       ) : (
-                        <span style={{ opacity: 0.4, fontSize: '11px' }}>—</span>
+                        <span style={{ opacity: 0.4, fontSize: '13px' }}>—</span>
                       )}
                     </td>
                     <td className="task-table__td task-table__td--muted">{updatedStr}</td>
@@ -1256,10 +1256,10 @@ function TaskLogView({
             <BackIcon size={13} />
           </button>
           <div className="app__chat-header-info">
-            <h3 className="app__chat-header-title" style={{ fontSize: '13px', margin: 0 }}>
+            <h3 className="app__chat-header-title" style={{ fontSize: '14px', margin: 0 }}>
               Task #{task.id}: {task.title}
             </h3>
-            <span className="app__chat-header-status" style={{ fontSize: '10px' }}>
+            <span className="app__chat-header-status" style={{ fontSize: '12px' }}>
               <span
                 className={`agent-status-dot agent-status-dot--active ${isActiveLike ? 'agent-status-dot--pulsing' : ''}`}
                 style={task.status === 'reviewing' ? { background: '#a855f7' } : task.status === 'planning' ? { background: '#06b6d4' } : undefined}
@@ -1280,7 +1280,7 @@ function TaskLogView({
               className="confirm__btn confirm__btn--primary"
               onClick={() => onToggleStatus(task)}
               title={isActiveLike ? 'Pause this task (aborts the running agent)' : 'Activate this task'}
-              style={{ padding: '3px 10px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              style={{ padding: '3px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >
               {isActiveLike ? (
                 <>
@@ -1317,18 +1317,18 @@ function TaskLogView({
           }}
         >
           <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--vscode-panel-border, rgba(255,255,255,0.05))' }}>
-            <h4 style={{ margin: 0, fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
+            <h4 style={{ margin: 0, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
               Checklist
             </h4>
             {totalCount > 0 && (
-              <div style={{ fontSize: '10px', opacity: 0.5, marginTop: '2px' }}>
+              <div style={{ fontSize: '12px', opacity: 0.5, marginTop: '2px' }}>
                 {completedCount}/{totalCount} done
               </div>
             )}
           </div>
           <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
             {totalCount === 0 ? (
-              <span style={{ fontSize: '11px', opacity: 0.4, padding: '8px 4px' }}>No checklist items.</span>
+              <span style={{ fontSize: '13px', opacity: 0.4, padding: '8px 4px' }}>No checklist items.</span>
             ) : (
               (task.checklist || []).map((item) => {
                 const isDone = item.status === 'done';
@@ -1340,7 +1340,7 @@ function TaskLogView({
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: '6px',
-                      fontSize: '11px',
+                      fontSize: '13px',
                       padding: '4px 6px',
                       borderRadius: '4px',
                       cursor: 'pointer',
@@ -1477,7 +1477,7 @@ function TaskEditView({
           <button className="settings-panel__back-btn" onClick={onBack} title="Back to task list">
             <BackIcon size={13} />
           </button>
-          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ opacity: 0.6 }}>Task #{task.id}</span>
             <input
               value={draftTitle}
@@ -1490,7 +1490,7 @@ function TaskEditView({
                 border: '1px solid var(--vscode-input-border, #3c3c3c)',
                 borderRadius: '4px',
                 padding: '3px 6px',
-                fontSize: '14px',
+                fontSize: '15px',
                 fontWeight: 700,
                 outline: 'none',
                 minWidth: '240px',
@@ -1509,7 +1509,7 @@ function TaskEditView({
             className="confirm__btn"
             onClick={onOpenLog}
             title="View execution log"
-            style={{ padding: '3px 10px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            style={{ padding: '3px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
           >
             View Log
           </button>
@@ -1518,7 +1518,7 @@ function TaskEditView({
               className="confirm__btn"
               onClick={() => onDiscardWorktree(task)}
               title={`Commit pending changes to ${task.branch} and remove the worktree`}
-              style={{ padding: '3px 10px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              style={{ padding: '3px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >
               <GitIcon size={12} /> Discard worktree
             </button>
@@ -1527,14 +1527,14 @@ function TaskEditView({
             className="confirm__btn"
             onClick={() => onArchiveToggle(task)}
             title={task.archived ? 'Unarchive this task' : 'Archive this task (hides it from the list, excludes from scheduler)'}
-            style={{ padding: '3px 10px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            style={{ padding: '3px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
           >
             <ArchiveIcon size={12} /> {task.archived ? 'Unarchive' : 'Archive'}
           </button>
           <button
             className="confirm__btn confirm__btn--primary"
             onClick={() => onToggleStatus(task)}
-            style={{ padding: '3px 10px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            style={{ padding: '3px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
           >
             {task.status === 'active' || task.status === 'reviewing' || task.status === 'planning' ? (
               <>
@@ -1550,7 +1550,7 @@ function TaskEditView({
             className="confirm__btn"
             onClick={() => onDelete(task)}
             title="Permanently delete this task and all its messages"
-            style={{ padding: '3px 10px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#ef4444' }}
+            style={{ padding: '3px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#ef4444' }}
           >
             <DeleteIcon size={12} /> Delete
           </button>
@@ -1559,7 +1559,7 @@ function TaskEditView({
 
       <div style={{ padding: '16px', maxWidth: '720px' }}>
         {task.branch && (
-          <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', opacity: 0.75 }}>
+          <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', opacity: 0.75 }}>
             <GitIcon size={12} />
             <code style={{ fontFamily: 'monospace' }}>{task.branch}</code>
             {!task.worktreePath && <span style={{ opacity: 0.6 }}>(worktree removed)</span>}
@@ -1567,7 +1567,7 @@ function TaskEditView({
         )}
 
         <div style={{ marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 6px 0', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
+          <h4 style={{ margin: '0 0 6px 0', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
             Objective
           </h4>
           <textarea
@@ -1579,7 +1579,7 @@ function TaskEditView({
             style={{
               width: '100%',
               boxSizing: 'border-box',
-              fontSize: '12px',
+              fontSize: '14px',
               fontFamily: 'inherit',
               lineHeight: 1.5,
               background: 'var(--vscode-input-background, #252526)',
@@ -1598,22 +1598,22 @@ function TaskEditView({
                 onClick={() => { void onSaveDetails(task, trimmedTitle, draftObjective.trim()); }}
                 disabled={!canSave}
                 title={canSave ? 'Save title and objective' : 'The title cannot be empty'}
-                style={{ padding: '3px 10px', fontSize: '10px' }}
+                style={{ padding: '3px 10px', fontSize: '12px' }}
               >
                 Save
               </button>
-              <button className="confirm__btn" onClick={resetDraft} style={{ padding: '3px 10px', fontSize: '10px' }}>
+              <button className="confirm__btn" onClick={resetDraft} style={{ padding: '3px 10px', fontSize: '12px' }}>
                 Cancel
               </button>
               {isRunning && (
-                <span style={{ fontSize: '10px', opacity: 0.6 }}>Applies from the next cycle.</span>
+                <span style={{ fontSize: '12px', opacity: 0.6 }}>Applies from the next cycle.</span>
               )}
             </div>
           )}
         </div>
 
         <div style={{ marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 6px 0', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
+          <h4 style={{ margin: '0 0 6px 0', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
             Assigned Agent
           </h4>
           <select
@@ -1626,7 +1626,7 @@ function TaskEditView({
               border: '1px solid var(--vscode-input-border, #3c3c3c)',
               borderRadius: '4px',
               padding: '6px 8px',
-              fontSize: '12px',
+              fontSize: '14px',
               outline: 'none',
               width: '100%',
               cursor: isRunning ? 'not-allowed' : 'pointer',
@@ -1648,14 +1648,14 @@ function TaskEditView({
         </div>
 
         <div style={{ marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 6px 0', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
+          <h4 style={{ margin: '0 0 6px 0', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
             Planner Agent
           </h4>
           <select
             value={task.plannerAgentId || ''}
             onChange={(e) => onSetAgent(task, 'planner', e.target.value)}
             disabled={isRunning}
-            style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '12px', outline: 'none', width: '100%', cursor: isRunning ? 'not-allowed' : 'pointer', opacity: isRunning ? 0.6 : 1 }}
+            style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '14px', outline: 'none', width: '100%', cursor: isRunning ? 'not-allowed' : 'pointer', opacity: isRunning ? 0.6 : 1 }}
             title={isRunning ? 'Pause the task before changing its planner' : 'Agent that runs the planning phase (read-only). Unset: falls back to the project planner, then the developer.'}
           >
             <option value="">Project default</option>
@@ -1666,14 +1666,14 @@ function TaskEditView({
         </div>
 
         <div style={{ marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 6px 0', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
+          <h4 style={{ margin: '0 0 6px 0', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
             Reviewer Agent
           </h4>
           <select
             value={task.reviewerAgentId || ''}
             onChange={(e) => onSetAgent(task, 'reviewer', e.target.value)}
             disabled={isRunning}
-            style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '12px', outline: 'none', width: '100%', cursor: isRunning ? 'not-allowed' : 'pointer', opacity: isRunning ? 0.6 : 1 }}
+            style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '14px', outline: 'none', width: '100%', cursor: isRunning ? 'not-allowed' : 'pointer', opacity: isRunning ? 0.6 : 1 }}
             title={isRunning ? 'Pause the task before changing its reviewer' : 'Agent that reviews the branch at DONE. Unset: falls back to the project reviewer, then the developer.'}
           >
             <option value="">Project default</option>
@@ -1684,7 +1684,7 @@ function TaskEditView({
         </div>
 
         <div style={{ marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 6px 0', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
+          <h4 style={{ margin: '0 0 6px 0', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
             Phases
           </h4>
           <div style={{ display: 'flex', gap: '12px' }}>
@@ -1695,12 +1695,12 @@ function TaskEditView({
                 { flag: 'sddEnabled' as const, label: 'SDD mode (.md specs)', value: task.sddEnabled },
               ]
             ).map(({ flag, label, value }) => (
-              <label key={flag} style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
+              <label key={flag} style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
                 {label}
                 <select
                   value={value === true ? 'on' : value === false ? 'off' : 'inherit'}
                   onChange={(e) => onSetFlag(task, flag, e.target.value === 'inherit' ? null : e.target.value === 'on')}
-                  style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '12px', outline: 'none' }}
+                  style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '14px', outline: 'none' }}
                 >
                   <option value="inherit">Project default</option>
                   <option value="on">On</option>
@@ -1709,7 +1709,7 @@ function TaskEditView({
               </label>
             ))}
           </div>
-          <label style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '12px', maxWidth: '260px' }}>
+          <label style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '12px', maxWidth: '260px' }}>
             Max run seconds per cycle
             <input
               type="number"
@@ -1725,7 +1725,7 @@ function TaskEditView({
                 if (next !== (task.maxRunSeconds ?? null)) onSetMaxRun(task, next);
               }}
               onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '12px', outline: 'none' }}
+              style={{ background: 'var(--vscode-input-background, #252526)', color: 'var(--vscode-input-foreground)', border: '1px solid var(--vscode-input-border, #3c3c3c)', borderRadius: '4px', padding: '6px 8px', fontSize: '14px', outline: 'none' }}
             />
           </label>
         </div>
@@ -1739,7 +1739,7 @@ function TaskEditView({
               border: '1px solid rgba(239, 68, 68, 0.3)',
               borderRadius: '6px',
               color: '#ef4444',
-              fontSize: '12px',
+              fontSize: '14px',
             }}
           >
             <strong><WarningIcon size={13} /> Blocked Reason:</strong>
@@ -1748,7 +1748,7 @@ function TaskEditView({
         )}
 
         <div>
-          <h4 style={{ margin: '0 0 8px 0', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
             Checklist
           </h4>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -1761,7 +1761,7 @@ function TaskEditView({
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: '8px',
-                    fontSize: '12px',
+                    fontSize: '14px',
                     padding: '6px 8px',
                     background: 'rgba(255,255,255,0.01)',
                     border: '1px solid rgba(255,255,255,0.03)',

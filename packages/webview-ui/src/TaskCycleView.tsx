@@ -31,10 +31,10 @@ export function TaskCycleView({ item, postMessage, onBack }: TaskCycleViewProps)
             <BackIcon size={13} />
           </button>
           <div className="app__chat-header-info">
-            <h3 className="app__chat-header-title" style={{ fontSize: '13px', margin: 0 }}>
+            <h3 className="app__chat-header-title" style={{ fontSize: '14px', margin: 0 }}>
               {cycleRoleLabel(item.role)} cycle{item.label ? ` · ${item.label}` : ''}
             </h3>
-            <span className="app__chat-header-status" style={{ fontSize: '10px' }}>
+            <span className="app__chat-header-status" style={{ fontSize: '12px' }}>
               {running ? 'running' : cycleOutcomeLabel(item.outcome)}
             </span>
           </div>

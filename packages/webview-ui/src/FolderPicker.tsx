@@ -123,7 +123,7 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
         type="button"
         className="btn btn--secondary btn--xs"
         onClick={handleOpen}
-        style={{ flexShrink: 0, padding: '6px 12px', fontSize: '11px', height: '100%' }}
+        style={{ flexShrink: 0, padding: '6px 12px', fontSize: '13px', height: '100%' }}
       >
         Browse...
       </button>
@@ -133,11 +133,11 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
           <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div style={{ padding: '16px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 600, fontSize: '14px', letterSpacing: '0.02em' }}>Select Folder</span>
+              <span style={{ fontWeight: 600, fontSize: '15px', letterSpacing: '0.02em' }}>Select Folder</span>
               <button
                 onClick={handleClose}
                 aria-label="Close"
-                style={{ background: 'transparent', border: 'none', color: '#a1a1aa', cursor: 'pointer', fontSize: '16px', display: 'flex', alignItems: 'center' }}
+                style={{ background: 'transparent', border: 'none', color: '#a1a1aa', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center' }}
               >
                 <CloseIcon size={16} />
               </button>
@@ -149,14 +149,14 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
                 type="button"
                 onClick={traverseUp}
                 className="btn btn--secondary btn--xs"
-                style={{ padding: '4px 10px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                style={{ padding: '4px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
                 <UpIcon size={12} /> Up
               </button>
               <div 
                 style={{ 
                   flex: 1, 
-                  fontSize: '11px', 
+                  fontSize: '13px', 
                   fontFamily: 'monospace', 
                   whiteSpace: 'nowrap', 
                   overflow: 'hidden', 
@@ -175,15 +175,15 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
             {/* List Body */}
             <div style={{ flex: 1, overflowY: 'auto', padding: '12px', minHeight: 0 }}>
               {loading ? (
-                <div style={{ padding: '24px', textAlign: 'center', fontSize: '12px', color: '#a1a1aa' }}>
+                <div style={{ padding: '24px', textAlign: 'center', fontSize: '14px', color: '#a1a1aa' }}>
                   Loading directories...
                 </div>
               ) : error ? (
-                <div style={{ padding: '24px', textAlign: 'center', fontSize: '12px', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                <div style={{ padding: '24px', textAlign: 'center', fontSize: '14px', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                   <WarningIcon size={14} /> {error}
                 </div>
               ) : directories.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', fontSize: '12px', color: '#71717a', fontStyle: 'italic' }}>
+                <div style={{ padding: '24px', textAlign: 'center', fontSize: '14px', color: '#71717a', fontStyle: 'italic' }}>
                   No subfolders found
                 </div>
               ) : (
@@ -197,7 +197,7 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
                         width: '100%',
                         textAlign: 'left',
                         padding: '8px 12px',
-                        fontSize: '12px',
+                        fontSize: '14px',
                         background: 'transparent',
                         border: 'none',
                         borderRadius: '6px',
@@ -211,7 +211,7 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
                       onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(56, 189, 248, 0.08)'}
                       onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                     >
-                      <span style={{ fontSize: '14px', display: 'inline-flex' }}><FolderIcon size={14} /></span>
+                      <span style={{ fontSize: '15px', display: 'inline-flex' }}><FolderIcon size={14} /></span>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {dir.name}
                       </span>
@@ -227,7 +227,7 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
                 type="button"
                 className="btn btn--secondary"
                 onClick={handleClose}
-                style={{ padding: '6px 14px', fontSize: '12px' }}
+                style={{ padding: '6px 14px', fontSize: '14px' }}
               >
                 Cancel
               </button>
@@ -236,7 +236,7 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
                 className="btn btn--primary"
                 onClick={selectCurrent}
                 disabled={!currentPath}
-                style={{ padding: '6px 14px', fontSize: '12px' }}
+                style={{ padding: '6px 14px', fontSize: '14px' }}
               >
                 Select Current Folder
               </button>
