@@ -67,7 +67,7 @@ test('menus, tools and views, each tied to a page of the plugin', () => {
     extensions: {
       'ui.backdrop': [avatar],
       'ui.view': [view, { ...view, id: 'avatar' }, { ...view, id: 'b', label: 'A label that is too long' }],
-      'ui.composer': [select, { ...select, id: 'x', type: 'button' }, { ...select, id: 'y', page: 'nope' }],
+      'ui.composer': [select, { ...select, id: 'x', type: 'button' }, { ...select, id: 'y', page: 'nope' }, { ...select, id: 'v', remember: 'never' }, { ...select, id: 'theme', remember: 'all' }],
       'agent.tool': [tool, { ...tool, id: 'z', parameters: { type: 'string' } }, { ...tool, id: 'w', description: '' }],
     },
   });
@@ -75,10 +75,13 @@ test('menus, tools and views, each tied to a page of the plugin', () => {
     ['ui.backdrop', 'avatar', undefined],
     ['ui.view', 'edit', 'Companions'],
   ]);
-  assert.deepEqual(found.selects, [{ id: 'who', label: 'Companion', page: 'avatar' }]);
+  assert.deepEqual(found.selects, [
+    { id: 'who', label: 'Companion', page: 'avatar' },
+    { id: 'theme', label: 'Companion', page: 'avatar', remember: 'all' },
+  ]);
   assert.deepEqual(found.tools, [tool]);
   assert.deepEqual(found.permissions, ['session:state', 'write:~/.claude/companions', 'agent:tool']);
-  assert.equal(found.warnings.length, 6);
+  assert.equal(found.warnings.length, 7);
 });
 
 test('file permissions name a plain path of the home', () => {

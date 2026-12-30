@@ -87,6 +87,7 @@ import { onPluginToolCall, pluginTools } from '../../plugins/extension_tools.js'
 import { pluginInstructionsBlock } from '../../plugins/extension_instructions.js';
 import { pluginTurnExtras } from './plugin_turn.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
+import { rememberPluginChoice, startingPluginChoices } from './plugin_choices.js';
 import { registerUpdate } from './update_routes.js';
 import { fetchAcpRegistry, installAcpAgent } from '../../acp/index.js';
 
@@ -1143,7 +1144,7 @@ export async function startServer(
       pluginChoices = choices;
       post({ type: 'pluginChoices', choices });
     };
-    const resetPluginChoices = async () => setPluginChoices((await loadUiState()).pluginChoices ?? {});
+    const resetPluginChoices = async () => setPluginChoices(await startingPluginChoices(currentAgent?.id));
     const stopPluginToolCalls = onPluginToolCall((call) => {
       if (call.sessionId === currentSessionId) post({ type: 'pluginToolCall', page: call.page, tool: call.tool, args: call.args });
     });
@@ -1580,8 +1581,7 @@ export async function startServer(
             if (currentAgent && currentSessionId) {
               await updateSessionPluginChoices({ agentId: currentAgent.id, id: currentSessionId }, pluginChoices);
             }
-            const state = await loadUiState();
-            await saveUiState({ ...state, pluginChoices: { ...state.pluginChoices, [msg.key]: msg.value } });
+            await rememberPluginChoice(currentAgent?.id, msg.key, msg.value);
             return;
           }
           case 'setPluginExtensions':

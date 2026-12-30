@@ -78,10 +78,11 @@ function readPage(point: PluginPagePoint, entry: Entry): PluginPageSpec | string
   return { ...page, label: label.trim() };
 }
 
-function readSelect({ id, type, label, page }: Entry): PluginSelectSpec | string {
+function readSelect({ id, type, label, page, remember }: Entry): PluginSelectSpec | string {
   if (type !== 'select') return 'needs the "type" "select", the only one there is.';
   if (!isLabel(label, MAX_LABEL)) return `needs a "label" of up to ${MAX_LABEL} characters.`;
-  return { id, label: label.trim(), page: String(page) };
+  if (remember !== undefined && remember !== 'agent' && remember !== 'all') return 'has a "remember" that is not "agent" or "all".';
+  return { id, label: label.trim(), page: String(page), ...(remember ? { remember } : {}) };
 }
 
 function readTool({ id, description, parameters, page }: Entry): PluginToolSpec | string {
