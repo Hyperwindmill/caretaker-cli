@@ -1,6 +1,6 @@
 ---
-"webview-ui": minor
 "@hyperwindmill/caretaker-cli": minor
+"caretaker-desktop": minor
 ---
 
-Larger text across the interface: chat messages and the message box are now 16px, the rest about 2px larger, and the conversation column is 864px wide.
+Larger text in the web GUI and the desktop app: the chat and its message box go from 13px to 16px, everything else is one or two pixels larger, and the conversation column is 20% wider (864px). The VSCode sidebar keeps its compact sizes.

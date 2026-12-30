@@ -107,12 +107,12 @@ function LiveServiceRun({
     <>
       <div className="execution-console__run-header">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{ fontSize: '14px', fontWeight: 700 }}>Run: {runId}</span>
-          <span style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+          <span style={{ fontSize: 'var(--text-md)', fontWeight: 700 }}>Run: {runId}</span>
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--vscode-descriptionForeground)' }}>
             {running ? 'Running…' : 'Finished without writing a log'}
           </span>
         </div>
-        <span style={{ fontSize: '13px', color: 'var(--vscode-descriptionForeground)' }}>
+        <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
           Agent: <strong>{agentName}</strong>
         </span>
       </div>
@@ -518,7 +518,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                 background: 'var(--vscode-dropdown-background, #252526)',
                 color: 'var(--vscode-dropdown-foreground, #cccccc)',
                 border: '1px solid var(--vscode-dropdown-border, #3c3c3c)',
-                fontSize: '14px',
+                fontSize: 'var(--text-md)',
                 cursor: 'pointer'
               }}
             >
@@ -537,7 +537,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               onChange={(e) => setEnabled(e.target.checked)}
               style={{ width: 'auto', cursor: 'pointer' }}
             />
-            <label htmlFor="task-enabled" style={{ cursor: 'pointer', fontWeight: 600, fontSize: '14px' }}>
+            <label htmlFor="task-enabled" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-md)' }}>
               Active
             </label>
           </div>
@@ -556,7 +556,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   background: 'var(--vscode-dropdown-background, #252526)',
                   color: 'var(--vscode-dropdown-foreground, #cccccc)',
                   border: '1px solid var(--vscode-dropdown-border, #3c3c3c)',
-                  fontSize: '14px',
+                  fontSize: 'var(--text-md)',
                   cursor: 'pointer'
                 }}
               >
@@ -610,7 +610,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     color: 'var(--vscode-input-foreground, #cccccc)',
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     fontFamily: 'inherit',
-                    fontSize: '14px',
+                    fontSize: 'var(--text-md)',
                     resize: 'vertical'
                   }}
                 />
@@ -642,7 +642,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     background: 'var(--vscode-dropdown-background, #252526)',
                     color: 'var(--vscode-dropdown-foreground, #cccccc)',
                     border: '1px solid var(--vscode-dropdown-border, #3c3c3c)',
-                    fontSize: '14px',
+                    fontSize: 'var(--text-md)',
                     cursor: 'pointer'
                   }}
                 >
@@ -653,7 +653,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     </option>
                   ))}
                 </select>
-                <div className="field-hint" style={{ fontSize: '13px', opacity: 0.8, marginTop: '4px' }}>
+                <div className="field-hint" style={{ fontSize: 'var(--text-sm)', opacity: 0.8, marginTop: '4px' }}>
                   Only enabled email services with both IMAP and SMTP configured are listed.
                 </div>
               </div>
@@ -674,7 +674,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     color: 'var(--vscode-input-foreground, #cccccc)',
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     fontFamily: 'inherit',
-                    fontSize: '14px',
+                    fontSize: 'var(--text-md)',
                     resize: 'vertical'
                   }}
                 />
@@ -730,7 +730,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     color: 'var(--vscode-input-foreground, #cccccc)',
                     border: '1px solid var(--vscode-input-border, #3c3c3c)',
                     fontFamily: 'inherit',
-                    fontSize: '14px',
+                    fontSize: 'var(--text-md)',
                     resize: 'vertical'
                   }}
                 />
@@ -764,7 +764,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     border: '1px solid rgba(220, 150, 50, 0.35)',
                     borderRadius: 'var(--radius-md)',
                     padding: '8px 10px',
-                    fontSize: '13px',
+                    fontSize: 'var(--text-sm)',
                     marginTop: '6px',
                     lineHeight: '1.4',
                     color: 'var(--vscode-notificationsWarningIcon-foreground, #d49a32)',
@@ -782,7 +782,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                 border: '1px solid rgba(255, 255, 255, 0.05)',
                 borderRadius: 'var(--radius-md)',
                 padding: '10px 12px',
-                fontSize: '13px',
+                fontSize: 'var(--text-sm)',
                 marginTop: '12px',
                 lineHeight: '1.4',
                 color: 'var(--vscode-descriptionForeground)'
@@ -826,7 +826,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   onChange={(e) => setImapSecure(e.target.checked)}
                   style={{ width: 'auto', cursor: 'pointer' }}
                 />
-                <label htmlFor="imap-secure" style={{ cursor: 'pointer', fontWeight: 600, fontSize: '14px' }}>
+                <label htmlFor="imap-secure" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-md)' }}>
                   Use TLS (implicit, port 993)
                 </label>
               </div>
@@ -881,7 +881,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   onChange={(e) => setSmtpSecure(e.target.checked)}
                   style={{ width: 'auto', cursor: 'pointer' }}
                 />
-                <label htmlFor="smtp-secure" style={{ cursor: 'pointer', fontWeight: 600, fontSize: '14px' }}>
+                <label htmlFor="smtp-secure" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-md)' }}>
                   Use TLS (implicit, port 465) — leave off for 587/STARTTLS
                 </label>
               </div>
@@ -947,12 +947,12 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                 <label>Agents allowed to use this account</label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
                   {agents.length === 0 ? (
-                    <span style={{ fontSize: '13px', color: 'var(--vscode-descriptionForeground)' }}>
+                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
                       No agents configured yet.
                     </span>
                   ) : (
                     agents.map((a) => (
-                      <label key={a.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 400, fontSize: '14px' }}>
+                      <label key={a.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 400, fontSize: 'var(--text-md)' }}>
                         <input
                           type="checkbox"
                           checked={allowedAgents.includes(a.id)}
@@ -970,7 +970,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     ))
                   )}
                 </div>
-                <span style={{ fontSize: '13px', color: 'var(--vscode-descriptionForeground)' }}>
+                <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
                   None selected = every agent may use it.
                 </span>
               </div>
@@ -980,7 +980,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                 border: '1px solid rgba(255, 255, 255, 0.05)',
                 borderRadius: 'var(--radius-md)',
                 padding: '10px 12px',
-                fontSize: '13px',
+                fontSize: 'var(--text-sm)',
                 marginTop: '12px',
                 lineHeight: '1.4',
                 color: 'var(--vscode-descriptionForeground)'
@@ -1024,7 +1024,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                       <span 
                         onClick={() => toggleTaskEnabled(task)}
                         style={{
-                          fontSize: '12px',
+                          fontSize: 'var(--text-xs)',
                           fontWeight: 700,
                           padding: '1px 6px',
                           borderRadius: '10px',
@@ -1051,11 +1051,11 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                       </span>
                     </div>
                     {task.type === 'telegram' ? (
-                      <div className="settings-card__subtitle" style={{ fontSize: '13px', marginTop: '4px' }}>
+                      <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
                         <strong>Agent:</strong> {agentName} · <strong>Type:</strong> <code>Telegram Poller</code>
                       </div>
                     ) : task.type === 'email' ? (
-                      <div className="settings-card__subtitle" style={{ fontSize: '13px', marginTop: '4px' }}>
+                      <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
                         <strong>Type:</strong> <code>Email</code> · {task.imapUser} · IMAP {task.imapHost}:{task.imapPort}
                         {task.smtpHost ? ` · SMTP ${task.smtpHost}:${task.smtpPort}` : ' · sending off'}
                         {task.allowedAgents?.length
@@ -1063,17 +1063,17 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                           : ' · any agent'}
                       </div>
                     ) : task.type === 'email_triage' ? (
-                      <div className="settings-card__subtitle" style={{ fontSize: '13px', marginTop: '4px' }}>
+                      <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
                         <strong>Agent:</strong> {agentName} · <strong>Schedule:</strong> <code>{task.cron}</code> · <strong>Account:</strong>{' '}
                         {tasks.find(t => t.id === task.triageAccountId)?.name || 'missing'} ·{' '}
                         {splitRecipients(task.triageRecipients).length} recipient(s)
                       </div>
                     ) : (
                       <>
-                        <div className="settings-card__subtitle" style={{ fontSize: '13px', marginTop: '4px' }}>
+                        <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', marginTop: '4px' }}>
                           <strong>Agent:</strong> {agentName} · <strong>Schedule:</strong> <code>{task.cron}</code>
                         </div>
-                        <div className="settings-card__subtitle" style={{ fontSize: '13px', fontStyle: 'italic', opacity: 0.85, marginTop: '2px' }}>
+                        <div className="settings-card__subtitle" style={{ fontSize: 'var(--text-sm)', fontStyle: 'italic', opacity: 0.85, marginTop: '2px' }}>
                           "{task.prompt.length > 60 ? task.prompt.substring(0, 57) + '...' : task.prompt}"
                         </div>
                       </>
@@ -1086,7 +1086,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                         onClick={() => runNow(task)}
                         title="Run now (ignores schedule and Off state)"
                         aria-label="Run now"
-                        style={{ fontSize: '14px', marginRight: '4px' }}
+                        style={{ fontSize: 'var(--text-md)', marginRight: '4px' }}
                       >
                         <ActivateIcon size={13} />
                       </button>
@@ -1097,7 +1097,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                         onClick={() => openLogViewer(task)}
                         title="View execution logs"
                         aria-label="View execution logs"
-                        style={{ fontSize: '14px', marginRight: '4px' }}
+                        style={{ fontSize: 'var(--text-md)', marginRight: '4px' }}
                       >
                         <LogsIcon size={13} />
                       </button>
@@ -1131,7 +1131,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
         <div className="execution-console">
           <div className="execution-console__panel">
             <header className="execution-console__header">
-              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <LogsIcon size={14} /> Execution Logs: {viewingTaskLogs.name}
               </h3>
               <button 
@@ -1156,11 +1156,11 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                     onClick={() => setSelectedRunId(liveUnsaved.runId)}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                      <span style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+                      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--vscode-descriptionForeground)' }}>
                         {liveUnsaved.runId}
                       </span>
                       <span style={{
-                        fontSize: '11px',
+                        fontSize: 'var(--text-2xs)',
                         fontWeight: 700,
                         padding: '1px 5px',
                         borderRadius: '10px',
@@ -1171,7 +1171,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                         {liveUnsaved.finished ? 'ENDED' : 'RUNNING'}
                       </span>
                     </div>
-                    <span style={{ fontSize: '13px', fontWeight: 600, marginTop: '2px' }}>
+                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: '2px' }}>
                       {liveUnsaved.finished ? 'No log written' : 'In progress'}
                     </span>
                   </button>
@@ -1192,11 +1192,11 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                         onClick={() => setSelectedRunId(run.runId)}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                          <span style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+                          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--vscode-descriptionForeground)' }}>
                             {run.runId}
                           </span>
                           <span style={{
-                            fontSize: '11px',
+                            fontSize: 'var(--text-2xs)',
                             fontWeight: 700,
                             padding: '1px 5px',
                             borderRadius: '10px',
@@ -1207,7 +1207,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                             {run.status.toUpperCase()}
                           </span>
                         </div>
-                        <span style={{ fontSize: '13px', fontWeight: 600, marginTop: '2px' }}>
+                        <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, marginTop: '2px' }}>
                           {formattedDate}
                         </span>
                       </button>
@@ -1230,15 +1230,15 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                   <>
                     <div className="execution-console__run-header">
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <span style={{ fontSize: '14px', fontWeight: 700 }}>
+                        <span style={{ fontSize: 'var(--text-md)', fontWeight: 700 }}>
                           Run: {activeRun.runId}
                         </span>
-                        <span style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+                        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--vscode-descriptionForeground)' }}>
                           Executed on: {new Date(activeRun.timestamp).toLocaleString()}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '13px', color: 'var(--vscode-descriptionForeground)' }}>
+                        <span style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)' }}>
                           Agent: <strong>{selectedAgentName}</strong>
                         </span>
                       </div>
