@@ -1,13 +1,13 @@
 // The supervisor at work: who judges, what they are shown, and what happens
 // with the answer. A chat keeps its confirm gate and its cards; it asks here
-// first, and shows the card when the answer is not "allow". A task's cycle
-// (`task_supervisor.ts`) refuses instead.
+// first, and shows the card when the answer is not "allow". A run nobody attends
+// (`unattended_supervisor.ts`) refuses instead.
 
 import type { AgentConfig, CaretakerConfig, ProviderConfig, SupervisedCall } from '../../types.js';
 import type { MessageRecord } from '../../session/index.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
 import { noteVerdict, readiness, warmUp, type Readiness } from './standby.js';
-import { asJudge, supervise, type Entry, type NoVerdict, type PastCall, type Verdict } from './supervisor.js';
+import { asJudge, supervise, TASK_RULES, type Entry, type NoVerdict, type PastCall, type Verdict } from './supervisor.js';
 
 /** `unavailable`: no model can judge. `no-args`: an external agent did not say what it wants to do. */
 export type SupervisorFailure = NoVerdict | 'unavailable' | 'no-args';
@@ -21,8 +21,8 @@ const isExternal = (p: ProviderConfig | undefined): boolean => p?.type === 'clau
 export const canBeSupervised = (provider: ProviderConfig | undefined): boolean =>
   !!provider && provider.type !== 'claude-code';
 
-/** Chats and autonomous tasks are turned on apart. */
-export type Where = 'chat' | 'tasks';
+/** Chats, autonomous tasks and scheduled services are turned on apart. */
+export type Where = 'chat' | 'tasks' | 'services';
 
 /** The agent's own choice, else the general one, else off. */
 export const supervisorOn = (
@@ -31,7 +31,7 @@ export const supervisorOn = (
   provider: ProviderConfig | undefined,
   where: Where = 'chat',
 ): boolean => {
-  const key = where === 'tasks' ? 'tasks' : 'enabled';
+  const key = where === 'chat' ? 'enabled' : where;
   return canBeSupervised(provider) && (agent.supervisor?.[key] ?? config.supervisor?.[key] ?? false);
 };
 
@@ -68,6 +68,8 @@ export async function supervisorStatus(agentId: string, wake = false, where: Whe
 
 /** What the loop writes as the result of a call the user refused. */
 const REFUSED = 'Error: rejected by user';
+/** How the answer to a call begins that the supervisor refused with nobody there. */
+export const NOT_RUN = 'Not run: refused by the supervisor';
 
 /** The conversation as the supervisor sees it: a turn's calls are added as they
  *  are made, because the session gets them later (ACP) or not at all (sub-agents). */
@@ -82,13 +84,25 @@ export class CallLog {
     /** An external agent tells the same call again as its arguments arrive. */
     private readonly refines: boolean,
   ) {
-    const refused = new Set(history.flatMap((m) => (m.role === 'tool' && m.content === REFUSED ? [m.toolCallId] : [])));
+    const answered = (is: (content: string) => boolean) =>
+      new Set(history.flatMap((m) => (m.role === 'tool' && is(m.content) ? [m.toolCallId] : [])));
+    const refused = answered((c) => c === REFUSED);
+    const notRun = answered((c) => c.startsWith(`Error: ${NOT_RUN}`));
     this.entries = history.flatMap((m): Entry[] =>
       m.role === 'user'
-        ? [{ user: m.content }]
+        ? m.ownText === ''
+          ? []
+          : [{ user: m.ownText ?? m.content }]
         : (m.parts ?? []).flatMap((p) =>
             p.type === 'tool_use'
-              ? [{ name: p.name, args: p.args, ...(refused.has(p.id) ? { refused: true as const } : {}) }]
+              ? [
+                  {
+                    name: p.name,
+                    args: p.args,
+                    ...(refused.has(p.id) ? { refused: true as const } : {}),
+                    ...(notRun.has(p.id) ? { notRun: true as const } : {}),
+                  },
+                ]
               : [],
           ),
     );
@@ -160,7 +174,7 @@ export async function review(p: {
         call: p.call,
         workingDir: p.workingDir,
         agentInstructions: agent.systemPrompt,
-        userRules: config.supervisor?.rules,
+        userRules: [p.where === 'tasks' && TASK_RULES, config.supervisor?.rules].filter(Boolean).join('\n\n'),
         signal: p.signal,
       });
       const { failed, detail } = ruling;

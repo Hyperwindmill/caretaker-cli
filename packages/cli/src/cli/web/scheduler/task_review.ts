@@ -5,7 +5,8 @@ import type { Tool } from '../../../harness/tools/types.js';
 import { CLAUDE_CODE_DEFAULT_RUN_SECONDS } from './task_roles.js';
 import { dockerDevAllowlist } from '../../../lib/docker.js';
 import { getTaskBridgeUrl, issueBridgeToken, revokeBridgeToken } from '../mcp_bridge.js';
-import { runBudget, type TaskSupervisor } from './task_supervisor.js';
+import { runBudget } from './run_budget.js';
+import type { TaskSupervisor } from './task_supervisor.js';
 import { resolveCycleOutcome, type CycleRecorder } from './task_cycle.js';
 
 // The round rules and the verdict line are the task phase rules of

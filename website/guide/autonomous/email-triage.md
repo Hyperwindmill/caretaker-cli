@@ -23,5 +23,5 @@ If anything fails before delivery (the agent errors, runs out of turns or exceed
 Only the oldest 200 unread messages are scanned. If all of them come from senders outside the account's allowed list, the run fails and the log says so: read, move or delete those messages, or widen the allowlist.
 
 ::: warning Mail is untrusted input
-A message can try to give the agent instructions. caretaker does not remove any of the agent's tools for this run, so use a **dedicated triage agent with read-only tools**: no shell, no file writes, no sending.
+A message can try to give the agent instructions. caretaker does not remove any of the agent's tools for this run, so use a **dedicated triage agent with read-only tools**: no shell, no file writes, no sending. For the tools you leave on **Ask**, a [supervisor](../introduction/supervisor#in-scheduled-services) can refuse what your instructions did not request.
 :::

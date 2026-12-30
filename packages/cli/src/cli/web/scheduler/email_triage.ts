@@ -21,6 +21,7 @@ import {
 import type { MessageRecord } from '../../../session/types.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, ServiceConfig } from '../../../types.js';
 import { runningTasks } from './locks.js';
+import { runBudget, type RunBudget } from './run_budget.js';
 import {
   beginServiceRun,
   emitServiceRunEvent,
@@ -147,6 +148,9 @@ export type TriageAgentInput = {
   provider: ProviderConfig;
   prompt: string;
   account: EmailAccount;
+  /** The owner's own instructions: the prompt also has senders and subjects. */
+  instructions: string;
+  budget: RunBudget;
   workingDir: string;
   signal: AbortSignal;
   /** Live-stream hooks for the log viewer; spread into the run's callbacks. */
@@ -160,7 +164,8 @@ export type TriageDeps = {
     max: number,
     signal: AbortSignal,
   ): ReturnType<typeof listUnseenEnvelopes>;
-  runAgent(i: TriageAgentInput): Promise<{ messages: MessageRecord[]; stop: TriageStop }>;
+  /** `note`: for the log, what the supervisor refused. */
+  runAgent(i: TriageAgentInput): Promise<{ messages: MessageRecord[]; stop: TriageStop; note?: string }>;
   /** No budget signal: a delivery in flight must finish on its own timeout. */
   send(account: EmailAccount, mail: OutgoingMail, signal?: AbortSignal): Promise<string>;
   markSeen(
@@ -186,6 +191,7 @@ const toChat = (m: MessageRecord) => ({
   content: m.content,
   parts: m.parts,
   toolCallId: m.toolCallId,
+  supervised: m.supervised,
   createdAt: m.createdAt,
 });
 
@@ -210,7 +216,7 @@ export async function executeTriageRun(
   beginServiceRun(service.id, runId, null);
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), CLAUDE_CODE_DEFAULT_RUN_SECONDS * 1000);
+  const budget = runBudget(CLAUDE_CODE_DEFAULT_RUN_SECONDS * 1000, () => ctrl.abort());
   const messages: Partial<ReturnType<typeof toChat>>[] = [];
 
   const fail = async (error: string): Promise<TriageOutcome> => {
@@ -279,6 +285,8 @@ export async function executeTriageRun(
         provider,
         prompt,
         account,
+        instructions: service.prompt ?? '',
+        budget,
         workingDir: service.workingDir || agent.workingDir || process.cwd(),
         signal: ctrl.signal,
         stream: serviceRunCallbacks(runId),
@@ -287,6 +295,7 @@ export async function executeTriageRun(
       return await fail(`Agent run failed: ${errText(e)}`);
     }
     messages.push(...result.messages.map(toChat));
+    if (result.note) messages.push(assistantNote(result.note));
 
     const report = extractReport(result.messages, result.stop);
     if (report === null) {
@@ -344,7 +353,7 @@ export async function executeTriageRun(
   } catch (e) {
     return await fail(errText(e));
   } finally {
-    clearTimeout(timer);
+    budget.clear();
     runningTasks.delete(service.id);
     endServiceRun(service.id, runId);
   }

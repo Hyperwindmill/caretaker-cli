@@ -327,7 +327,7 @@ export async function deleteSession(agentId: string, sessionId: string): Promise
 
 export function userMessage(
   content: string,
-  opts?: { id?: string; createdAt?: string; attachments?: ToolAttachmentRecord[]; expanded?: string },
+  opts?: { id?: string; createdAt?: string; attachments?: ToolAttachmentRecord[]; expanded?: string; ownText?: string },
 ): MessageRecord {
   return {
     v: 1,
@@ -336,6 +336,7 @@ export function userMessage(
     role: 'user',
     content,
     ...(opts?.expanded != null ? { expanded: opts.expanded } : {}),
+    ...(opts?.ownText != null ? { ownText: opts.ownText } : {}),
     ...(opts?.attachments ? { attachments: opts.attachments } : {}),
     createdAt: opts?.createdAt ?? nowIso(),
   };

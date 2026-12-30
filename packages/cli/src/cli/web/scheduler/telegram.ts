@@ -29,6 +29,7 @@ import {
   type PendingChat,
 } from './telegram_window.js';
 import {
+  authorId,
   classifyMessage,
   downloadImage,
   messageText,
@@ -37,6 +38,8 @@ import {
   FileTooLargeError,
   type TgUpdate,
 } from './telegram_media.js';
+import { ownTelegramText, supervisedOptions, telegramSupervisor } from './service_supervisor.js';
+import type { UnattendedSupervisor } from './unattended_supervisor.js';
 import type { SchedulerStrategy } from './strategy.js';
 
 export async function saveTelegramOffset(taskId: string, updateId: number): Promise<void> {
@@ -209,6 +212,21 @@ export async function executeTelegramTaskRun(
     });
   };
 
+  const ownText = ownTelegramText(chat.entries, task.telegramAllowedChats);
+  let supervisor: UnattendedSupervisor | null = null;
+  const stop = new AbortController();
+  /** The person is told by caretaker too: an agent may not say what did not run. */
+  const tellRefused = async () => {
+    if (!supervisor?.refusals.length) return;
+    const texts = telegramTexts((await loadConfig()).language);
+    const text = [texts.refused, supervisor.refusals.join('\n'), ...(ownText ? [texts.allowHere] : [])].join('\n\n');
+    for (const chunk of splitMessage(text)) {
+      await tgApi(token, 'sendMessage', { chat_id: chatId, text: chunk }).catch((err) => {
+        console.warn(`[scheduler/telegram] Failed to deliver the refused calls to chat ${chatId}:`, err);
+      });
+    }
+  };
+
   const announcedCalls = new Set<string>();
   const queueToolCall = (toolName: string, summary: string) => {
     const emoji = TOOL_EMOJI[toolName] || '🔧';
@@ -261,83 +279,90 @@ export async function executeTelegramTaskRun(
     // ride the record too, so later turns replay the images.
     const startMsg = userMessage(effectivePrompt, {
       attachments: promptAttachments.length > 0 ? promptAttachments : undefined,
+      ownText,
     });
     await appendMessage(sessionMeta, startMsg);
     runMessages.push(startMsg);
 
+    const callbacks: harness.RunCallbacks = {
+      onMessage: async (msg) => {
+        // Persist all generated loop turns directly inside standard stable Session store!
+        await appendMessage(sessionMeta, msg);
+        runMessages.push(msg);
+
+        if (msg.role === 'assistant') {
+          if (typingInterval) {
+            clearInterval(typingInterval);
+            typingInterval = null;
+          }
+          await flushToolCalls();
+
+          let responseText = msg.content;
+          if (msg.parts && msg.parts.length > 0) {
+            const textParts = msg.parts.filter((p) => p.type === 'text').map((p) => p.text);
+            if (textParts.length > 0) {
+              responseText = textParts.join('\n');
+            }
+          }
+
+          if (responseText) {
+            const chunks = splitMessage(responseText);
+            for (const chunk of chunks) {
+              await tgApi(token, 'sendMessage', {
+                chat_id: chatId,
+                text: chunk,
+                parse_mode: 'Markdown',
+              }).catch(async () => {
+                // Markdown rejected by Telegram (unbalanced backticks, etc.) — retry as plain text.
+                await tgApi(token, 'sendMessage', {
+                  chat_id: chatId,
+                  text: chunk,
+                }).catch((err) => {
+                  console.warn(
+                    `[scheduler/telegram] Failed to deliver assistant chunk to chat ${chatId}:`,
+                    err,
+                  );
+                });
+              });
+            }
+          }
+        }
+      },
+      onToolCall: async (id, name, args) => {
+        if (announcedCalls.has(id)) return; // an ACP args refinement, same call
+        announcedCalls.add(id);
+        let summary = '';
+        if (args && typeof args === 'object') {
+          if ('path' in args) summary = String(args.path);
+          else if ('TargetFile' in args) summary = String(args.TargetFile);
+          else if ('AbsolutePath' in args) summary = String(args.AbsolutePath);
+          else if ('CommandLine' in args) summary = String(args.CommandLine);
+        }
+        queueToolCall(name, summary);
+      },
+      confirmTool: async () => 'once',
+    };
+    supervisor = await telegramSupervisor({ agent, provider, workingDir }, historyMessages, ownText);
     await (deps.run ?? harness.run)(
       {
         agent: { ...agent, permissionMode: 'bypassPermissions' }, // unattended: mirror the auto-approve confirm gate
         provider,
         tools,
-        prompt: effectivePrompt,
+        prompt: effectivePrompt + (supervisor?.promptNote ?? ''),
         promptAttachments: promptAttachments.length > 0 ? promptAttachments : undefined,
         history: historyMessages,
         workingDir,
         // Without this the harness resolves attachments under
         // attachments/default/ and silently drops every image.
         sessionId,
+        ...supervisedOptions(supervisor, provider),
+        signal: stop.signal,
       },
-      {
-        onMessage: async (msg) => {
-          // Persist all generated loop turns directly inside standard stable Session store!
-          await appendMessage(sessionMeta, msg);
-          runMessages.push(msg);
-
-          if (msg.role === 'assistant') {
-            if (typingInterval) {
-              clearInterval(typingInterval);
-              typingInterval = null;
-            }
-            await flushToolCalls();
-
-            let responseText = msg.content;
-            if (msg.parts && msg.parts.length > 0) {
-              const textParts = msg.parts.filter((p) => p.type === 'text').map((p) => p.text);
-              if (textParts.length > 0) {
-                responseText = textParts.join('\n');
-              }
-            }
-
-            if (responseText) {
-              const chunks = splitMessage(responseText);
-              for (const chunk of chunks) {
-                await tgApi(token, 'sendMessage', {
-                  chat_id: chatId,
-                  text: chunk,
-                  parse_mode: 'Markdown',
-                }).catch(async () => {
-                  // Markdown rejected by Telegram (unbalanced backticks, etc.) — retry as plain text.
-                  await tgApi(token, 'sendMessage', {
-                    chat_id: chatId,
-                    text: chunk,
-                  }).catch((err) => {
-                    console.warn(
-                      `[scheduler/telegram] Failed to deliver assistant chunk to chat ${chatId}:`,
-                      err,
-                    );
-                  });
-                });
-              }
-            }
-          }
-        },
-        onToolCall: async (id, name, args) => {
-          if (announcedCalls.has(id)) return; // an ACP args refinement, same call
-          announcedCalls.add(id);
-          let summary = '';
-          if (args && typeof args === 'object') {
-            if ('path' in args) summary = String(args.path);
-            else if ('TargetFile' in args) summary = String(args.TargetFile);
-            else if ('AbsolutePath' in args) summary = String(args.AbsolutePath);
-            else if ('CommandLine' in args) summary = String(args.CommandLine);
-          }
-          queueToolCall(name, summary);
-        },
-        confirmTool: async () => 'once',
-      },
+      supervisor?.watch(callbacks, { signal: stop.signal, stop: () => stop.abort() }) ?? callbacks,
     );
 
+    await flushToolCalls();
+    await tellRefused();
     console.log(`[scheduler/telegram] Run ${runId} finished successfully.`);
   } catch (err: any) {
     const errorMsg = err instanceof Error ? err.message : String(err);
@@ -348,6 +373,8 @@ export async function executeTelegramTaskRun(
       typingInterval = null;
     }
     await flushToolCalls();
+    await tellRefused();
+    if (stop.signal.aborted) return; // ended by the refusals, just listed
 
     await tgApi(token, 'sendMessage', {
       chat_id: chatId,
@@ -452,6 +479,7 @@ export async function accumulateAndFlush(
       updateId: update.update_id,
       fromLabel: senderLabel(msg),
       text: messageText(msg),
+      authorId: authorId(msg),
       attachments,
     });
   }

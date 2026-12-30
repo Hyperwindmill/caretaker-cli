@@ -6,7 +6,8 @@ import { getDb, Task, Project, TaskMessage, getTaskById, saveTask, addTaskMessag
 import { runningTasks, runningTaskControllers, syncingProjects } from './locks.js';
 import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
 import { runDoneReview, ownerNotes, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
-import { runBudget, taskSupervisor } from './task_supervisor.js';
+import { runBudget } from './run_budget.js';
+import { taskSupervisor } from './task_supervisor.js';
 import { finalizeTaskWorktree } from './task_teardown.js';
 import { openCycle, filterHandoffMessages, resolveCycleOutcome, type CycleRecorder, type CycleRole } from './task_cycle.js';
 import type { AgentConfig, ProviderConfig, ProjectConfig } from '../../../types.js';

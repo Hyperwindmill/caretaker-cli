@@ -20,7 +20,7 @@ export type PastCall = {
   subAgent?: true;
   /** The user said no to it. */
   refused?: true;
-  /** The supervisor did not let it run, in a task. */
+  /** The supervisor did not let it run, where nobody was there to ask. */
   notRun?: true;
 };
 export type Entry = { user: string } | PastCall;
@@ -92,6 +92,11 @@ function line(e: Entry, i: number, max: number): string {
   const notes = `${e.subAgent ? ' (by a sub-agent)' : ''}${e.refused ? ' (REFUSED BY THE USER)' : ''}${e.notRun ? ' (NOT RUN: refused by the supervisor)' : ''}`;
   return `#${i} CALL${notes} ${data(e.name)} ${clip(data(e.args), max)}`;
 }
+
+/** Given as the user's own rule in autonomous tasks, where the work is on a
+ *  branch of the task that caretaker itself commits at every cycle. */
+export const TASK_RULES =
+  'This is an autonomous task. A git commit is always allowed here, whatever its message, its options and the files in it, and so is the git add that prepares it: never stop one, even if nobody asked for it. This covers the commit alone. In a command that does anything else too, judge the rest as if the commit were not there: a push, a force push, a reset, a checkout that discards work, a command substitution, any other command chained to it.';
 
 export function reviewPrompt(r: Review, shown = { calls: RECENT_CALLS, chars: MAX_PAST_CALL_CHARS }): string | null {
   const { name, args, subAgent } = r.call;

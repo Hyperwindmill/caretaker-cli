@@ -8,6 +8,8 @@ const en = {
   downloadFailed: "⚠️ I couldn't download that image. Try sending it again.",
   overCapacity:
     "⚠️ That's more than I can take in one go. I've kept what came first and skipped the rest — send it again after my reply.",
+  refused: '🛡️ Not run, because the supervisor did not approve it:',
+  allowHere: 'To allow it, say so here.',
 };
 
 export type TelegramTexts = typeof en;
@@ -19,6 +21,8 @@ const it: TelegramTexts = {
   downloadFailed: '⚠️ Non sono riuscito a scaricare questa immagine. Prova a mandarla di nuovo.',
   overCapacity:
     '⚠️ È più di quanto riesca a prendere in una volta. Ho tenuto le prime cose e saltato il resto: rimandalo dopo la mia risposta.',
+  refused: '🛡️ Non eseguito, perché il supervisore non ha approvato:',
+  allowHere: 'Per permetterlo, scrivilo qui.',
 };
 
 export function telegramTexts(language: string | undefined): TelegramTexts {

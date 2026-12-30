@@ -545,6 +545,20 @@ export function AgentsTab({
                 </select>
               </div>
               <div className="form-group">
+                <label htmlFor="agent-supervisor-services">{t('supervisor.agentServices')}</label>
+                <select
+                  id="agent-supervisor-services"
+                  value={supervisor.services}
+                  onChange={(e) => setSupervisor({ ...supervisor, services: e.target.value as OwnChoice['services'] })}
+                >
+                  <option value="general">
+                    {t('supervisor.general', { value: t(config.supervisor?.services ? 'supervisor.name' : 'supervisor.allRun') })}
+                  </option>
+                  <option value="off">{t('supervisor.allRun')}</option>
+                  <option value="on">{t('supervisor.name')}</option>
+                </select>
+              </div>
+              <div className="form-group">
                 <label htmlFor="agent-supervisor-who">{t('supervisor.who')}</label>
                 <select
                   id="agent-supervisor-who"

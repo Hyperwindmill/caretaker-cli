@@ -6,6 +6,8 @@ A **Telegram** service connects an agent to a Telegram bot, so you can talk to i
 Without them, anyone who finds your bot can use every tool the agent has. Always set them.
 :::
 
+Tools set to **Ask** run on their own here, unless you turn on the [supervisor](../introduction/supervisor#in-scheduled-services): then what it does not approve is listed in the chat, and you can allow it by answering.
+
 ## How a conversation works
 
 - Each Telegram chat is one ongoing conversation with the agent, kept in its history like any other chat.

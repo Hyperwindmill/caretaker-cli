@@ -72,6 +72,10 @@ export interface MessageRecord {
   /** User only: what the model received in place of `content`, when the user
    *  typed `/name args` and it expanded to a command or a skill. */
   expanded?: string;
+  /** User only: the part of `content` the user wrote, when not all of it is
+   *  theirs (Telegram: other people, forwarded messages). The supervisor takes
+   *  permission from nothing else. */
+  ownText?: string;
   /** Structured assistant blocks (text / thinking / tool_use). Assistant only. */
   parts?: AssistantPart[];
   /** Tool only — links the result back to its assistant tool_use id. */

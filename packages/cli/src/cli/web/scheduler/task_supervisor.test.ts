@@ -15,7 +15,8 @@ import { saveAgents, saveConfig } from '../../../store/json.js';
 import { addTaskMessage, createTask, getTaskById, runQuery, type TaskMessage } from '../../../store/db.js';
 import { runDoneReview } from './task_review.js';
 import { runTaskHeartbeatTick } from './task_strategy.js';
-import { runBudget, taskSupervisor } from './task_supervisor.js';
+import { runBudget } from './run_budget.js';
+import { taskSupervisor } from './task_supervisor.js';
 
 const home = process.env.CARETAKER_HOME!;
 const native: ProviderConfig = { name: 'p', endpoint: 'http://localhost:1', apiKey: '' };
@@ -97,6 +98,7 @@ test('a call the supervisor approves runs, judged on the objective and the owner
   assert.equal(seen.judge.length, 1);
   assert.match(seen.judge[0], /OBJECTIVE/);
   assert.match(seen.judge[0], /OWNER NOTE/);
+  assert.match(seen.judge[0], /A git commit is always allowed here/);
   assert.doesNotMatch(seen.judge[0], /AGENT NOTE/);
   assert.equal(task.status, 'active');
   assert.ok(!messages.some((m) => m.code === 'task.supervisorRefused'));
