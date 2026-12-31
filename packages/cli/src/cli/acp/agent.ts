@@ -25,6 +25,7 @@ import { listSlashEntries } from '../../commands/slash.js';
 import { ConfirmGateState } from '../../harness/confirm_gate.js';
 import { run, type ConfirmDecision } from '../../harness/loop.js';
 import { chatInputRecord } from '../../harness/message_queue.js';
+import { onReasoningChange, reasoningMenu } from '../../harness/reasoning.js';
 import {
   Approvals,
   CallLog,
@@ -43,6 +44,7 @@ import {
   listForAgent,
   readSession,
   saveAttachment,
+  updateSessionReasoning,
 } from '../../session/index.js';
 import type { Session } from '../../session/types.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
@@ -61,6 +63,11 @@ import {
 
 const AGENT_OPTION = 'agent';
 const ANSWERS_OPTION = 'confirmations';
+const REASONING_OPTION = 'reasoning';
+/** Stands for '' (nothing sent), which is no name for a choice. */
+const AUTOMATIC = 'automatic';
+/** How long the options wait for a provider to say its levels. */
+const LEVELS_WAIT_MS = 1_000;
 
 /** The credentials are those of caretaker's providers, so what an editor calls
  *  signing in is configuring caretaker, which `authenticate` does from this
@@ -91,6 +98,9 @@ interface AcpSession {
    *  Not saved on the agent: Zed sets the last choice again on every new
    *  thread, which would undo the one made in caretaker. */
   supervised?: boolean;
+  /** The level chosen before the first message, then kept in the stored session. */
+  reasoning?: string;
+  client: AgentContext;
   /** The options as the client last had them. */
   options?: string;
 }
@@ -143,7 +153,51 @@ export function createAcpAgent(
     return s;
   };
 
-  /** Who answers the confirmations, and the agent. A conversation belongs to one
+  /** How much the model reasons. Not there for a model without levels. A chosen
+   *  level that this one lacks is kept and counts as automatic: Zed sets the last
+   *  choice again on every new thread, whatever its agent. */
+  const reasoningOption = async (
+    s: AcpSession,
+    agent: AgentConfig,
+    provider: ProviderConfig,
+  ): Promise<SessionConfigOption | null> => {
+    const asking = reasoningMenu(agent, provider, s.saved ? s.id : undefined).catch(() => null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(resolve, LEVELS_WAIT_MS, 'late');
+    });
+    const menu = await Promise.race([asking, late]);
+    clearTimeout(timer);
+    if (menu === 'late') void asking.then((m) => m && refreshOptions(s));
+    if (menu === 'late' || !menu?.levels.length) return null;
+    const stored = s.saved ? (await readSession(s.agentId, s.id)).meta.reasoning : s.reasoning;
+    const chosen = stored ?? agent.reasoning ?? '';
+    const nameOf = (value: string) =>
+      value === 'on' ? 'On' : value === 'off' ? 'Off' : menu.levels.find((l) => l.value === value)?.name;
+    const offered = menu.levels.some((l) => l.value === chosen);
+    const own = chosen === '' ? nameOf(menu.current) : undefined;
+    return {
+      type: 'select',
+      id: REASONING_OPTION,
+      name: 'Reasoning',
+      description:
+        chosen && !offered
+          ? `"${chosen}" is not available with this model, which works on automatic.`
+          : 'How much the model reasons before it answers. Counts from the next message.',
+      category: 'thought_level',
+      currentValue: offered ? chosen : AUTOMATIC,
+      options: [
+        { value: AUTOMATIC, name: own ? `Automatic (${own})` : 'Automatic' },
+        ...menu.levels.map((l) => ({
+          value: l.value,
+          name: nameOf(l.value) ?? l.value,
+          description: l.description,
+        })),
+      ],
+    };
+  };
+
+  /** Who answers the confirmations, the reasoning level and the agent. A conversation belongs to one
    *  agent, as in caretaker's other chats, so once it has started that agent is
    *  the only choice left. The categories only place them: Zed shows one option
    *  of each and hides the others in a menu, and Shift+Tab switches `mode`. */
@@ -172,6 +226,8 @@ export function createAcpAgent(
         ],
       });
     }
+    const reasoning = agent && provider && (await reasoningOption(s, agent, provider));
+    if (reasoning) options.push(reasoning);
     options.push({
       type: 'select',
       id: AGENT_OPTION,
@@ -187,6 +243,27 @@ export function createAcpAgent(
     s.options = JSON.stringify(options);
     return options;
   };
+
+  /** Sends the options again if they are no longer those the client has. */
+  const refreshOptions = async (s: AcpSession): Promise<void> => {
+    const known = s.options;
+    // Not answered yet: the answer carries them.
+    if (known === undefined || sessions.get(s.id) !== s) return;
+    try {
+      const options = await configOptions(s);
+      if (s.options !== known)
+        await s.client.notify('session/update', {
+          sessionId: s.id,
+          update: { sessionUpdate: 'config_option_update', configOptions: options },
+        });
+    } catch (err) {
+      console.error('[acp] options not sent:', err);
+    }
+  };
+  // An external agent says its levels only once its own session is up.
+  onReasoningChange((agentId) => {
+    for (const s of sessions.values()) if (s.agentId === agentId) void refreshOptions(s);
+  });
 
   /** Whether the supervisor is on. A slow one starts now, to be ready when asked. */
   const wakeSupervisor = async (s: AcpSession): Promise<boolean> =>
@@ -232,15 +309,12 @@ export function createAcpAgent(
     const { agent, provider } = await loadRuntime(s.agentId);
     if (!s.saved) {
       const title = input.text.length > 50 ? `${input.text.slice(0, 50)}…` : input.text || 'Image';
-      await createSession({ id: s.id, agentId: agent.id, title, workingDir: s.cwd });
+      await createSession({ id: s.id, agentId: agent.id, title, workingDir: s.cwd, reasoning: s.reasoning });
       s.saved = true;
       send({ sessionUpdate: 'session_info_update', title });
     }
     // Also what was changed in caretaker since the last message.
-    const known = s.options;
-    const options = await configOptions(s);
-    if (s.options !== known)
-      send({ sessionUpdate: 'config_option_update', configOptions: options });
+    await refreshOptions(s);
     const supervised = await wakeSupervisor(s);
     const { meta, messages: history } = await readSession(agent.id, s.id);
     const scope = sessionRunScope(meta, s.cwd);
@@ -277,6 +351,7 @@ export function createAcpAgent(
         memoryProjectId: scope.memoryProjectId,
         sessionId: s.id,
         promptAttachments: userMsg.attachments,
+        reasoning: meta.reasoning,
         acp: { supervised },
       },
       {
@@ -421,6 +496,7 @@ export function createAcpAgent(
         saved: false,
         running: null,
         gate: null,
+        client,
       };
       sessions.set(s.id, s);
       sendCommandsLater(client, s);
@@ -438,6 +514,7 @@ export function createAcpAgent(
         saved: true,
         running: null,
         gate: null,
+        client,
       };
       sessions.get(s.id)?.running?.abort();
       sessions.set(s.id, s);
@@ -474,6 +551,14 @@ export function createAcpAgent(
           throw RequestError.invalidParams(undefined, `unknown value "${params.value}"`);
         s.supervised = params.value === 'supervisor';
         await wakeSupervisor(s);
+        return { configOptions: await configOptions(s) };
+      }
+      if (params.configId === REASONING_OPTION) {
+        if (typeof params.value !== 'string')
+          throw RequestError.invalidParams(undefined, `unknown value "${params.value}"`);
+        const level = params.value === AUTOMATIC ? '' : params.value;
+        if (s.saved) await updateSessionReasoning({ agentId: s.agentId, id: s.id }, level);
+        else s.reasoning = level;
         return { configOptions: await configOptions(s) };
       }
       if (params.configId !== AGENT_OPTION)

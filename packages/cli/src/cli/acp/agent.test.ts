@@ -28,6 +28,8 @@ import { createAcpAgent } from './agent.js';
 type Reply = { text?: string; tool?: { name: string; args: unknown }; hang?: true };
 let replies: Reply[] = [];
 let requests: any[] = [];
+/** What the provider says of a model's reasoning, by model; as Ollama does. */
+let thinking: Record<string, { values: unknown[]; default?: unknown; after?: number }> = {};
 let server: Server;
 let cwd = '';
 const savedHome = process.env.CARETAKER_HOME;
@@ -37,6 +39,14 @@ before(async () => {
     let body = '';
     req.on('data', (d) => (body += d));
     req.on('end', () => {
+      if (req.url === '/api/show') {
+        const levels = thinking[JSON.parse(body).model];
+        const answer = () =>
+          levels
+            ? res.end(JSON.stringify({ capabilities: ['thinking'], thinking: levels }))
+            : res.writeHead(404).end();
+        return void setTimeout(answer, levels?.after ?? 0);
+      }
       requests.push(JSON.parse(body));
       const r = replies.shift() ?? { text: 'nothing queued' };
       res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -86,6 +96,7 @@ beforeEach(async () => {
   cwd = mkdtempSync(path.join(os.tmpdir(), 'ct-acp-project-'));
   replies = [];
   requests = [];
+  thinking = {};
   const { port } = server.address() as AddressInfo;
   await saveConfig({
     ...(await loadConfig()),
@@ -283,6 +294,79 @@ test('a change made in caretaker shows in the open conversation at the next mess
     await saveAgents([agentConfig('one', { supervisor: { enabled: true } })]);
     await ask(agent, sessionId, 'and now');
     assert.deepEqual(shown(), ['ask', 'supervisor']);
+  });
+});
+
+const reason = (agent: ClientContext, sessionId: string, value: string) =>
+  agent.request('session/set_config_option', { sessionId, configId: 'reasoning', value });
+
+test('the reasoning level is an option of the conversation, starting from the default of its agent', async () => {
+  thinking = { deep: { values: ['low', 'medium', 'high'], default: 'medium' } };
+  await saveAgents([
+    agentConfig('one', { model: 'deep' }),
+    agentConfig('two', { model: 'deep', reasoning: 'low' }),
+    agentConfig('plain'),
+  ]);
+  const e = editor();
+  await withAgent(e, async (agent) => {
+    const { sessionId, configOptions } = await open(agent);
+    const shown = option(configOptions, 'reasoning');
+    assert.equal(shown?.category, 'thought_level');
+    assert.equal(shown?.currentValue, 'automatic');
+    assert.deepEqual(
+      shown?.type === 'select' && shown.options.map((o) => o.name),
+      ['Automatic (medium)', 'low', 'medium', 'high'],
+    );
+    await ask(agent, sessionId, 'hi');
+    assert.equal(requests.at(-1).reasoning_effort, undefined);
+    assert.equal(option((await reason(agent, sessionId, 'high')).configOptions, 'reasoning')?.currentValue, 'high');
+    await ask(agent, sessionId, 'again');
+    assert.equal(requests.at(-1).reasoning_effort, 'high');
+    assert.equal((await readSession('one', sessionId)).meta.reasoning, 'high');
+
+    const other = (await open(agent)).sessionId;
+    const pick = async (value: string) =>
+      (await agent.request('session/set_config_option', { sessionId: other, configId: 'agent', value })).configOptions;
+    assert.equal(option(await pick('plain'), 'reasoning'), undefined, 'a model without levels');
+    assert.equal(option(await pick('two'), 'reasoning')?.currentValue, 'low');
+    await reason(agent, other, 'automatic');
+    await ask(agent, other, 'hi');
+    assert.equal(requests.at(-1).reasoning_effort, undefined, 'automatic wins over the default');
+    assert.equal((await loadAgents()).find((a) => a.id === 'two')?.reasoning, 'low');
+
+    await agent.request('session/load', { sessionId, cwd, mcpServers: [] }).then((r) =>
+      assert.equal(option(r.configOptions, 'reasoning')?.currentValue, 'high'),
+    );
+  });
+});
+
+test('a level the model lacks stops nothing and comes back with a model that has it', async () => {
+  // What Zed does: it sets the last choice again on every new thread.
+  thinking = { shallow: { values: ['low', 'high'] }, deeper: { values: ['low', 'high', 'max'] } };
+  await saveAgents([agentConfig('one', { model: 'shallow' })]);
+  await withAgent(editor(), async (agent) => {
+    const { sessionId } = await open(agent);
+    const shown = option((await reason(agent, sessionId, 'max')).configOptions, 'reasoning');
+    assert.equal(shown?.currentValue, 'automatic');
+    assert.match(shown?.description ?? '', /"max" is not available/);
+    assert.deepEqual(await ask(agent, sessionId, 'hi'), { stopReason: 'end_turn' });
+    assert.equal(requests.at(-1).reasoning_effort, undefined);
+    await saveAgents([agentConfig('one', { model: 'deeper' })]);
+    await ask(agent, sessionId, 'now');
+    assert.equal(requests.at(-1).reasoning_effort, 'max');
+  });
+});
+
+test('a provider slow to say its levels does not hold the conversation back', async () => {
+  thinking = { slow: { values: ['low', 'high'], after: 1_500 } };
+  await saveAgents([agentConfig('one', { model: 'slow' })]);
+  const e = editor();
+  await withAgent(e, async (agent) => {
+    assert.equal(option((await open(agent)).configOptions, 'reasoning'), undefined);
+    const sent = () =>
+      e.updates.some((u) => u.sessionUpdate === 'config_option_update' && option(u.configOptions, 'reasoning'));
+    for (let i = 0; i < 100 && !sent(); i++) await new Promise((r) => setTimeout(r, 30));
+    assert.ok(sent(), 'they follow');
   });
 });
 

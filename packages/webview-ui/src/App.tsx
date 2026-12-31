@@ -1352,6 +1352,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
               }
             : null
         }
+        reasoning={reasoning && { ...reasoning, set: onSetReasoning }}
         slashEntries={slashEntries}
         value={composerDraft}
         onValueChange={setComposerDraft}

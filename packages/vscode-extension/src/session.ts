@@ -45,6 +45,7 @@ export interface ChatDeps {
   appendMessage: typeof session.appendMessage;
   userMessage: typeof session.userMessage;
   saveAttachment: typeof session.saveAttachment;
+  readSession: typeof session.readSession;
 }
 
 export const productionDeps: ChatDeps = {
@@ -53,6 +54,7 @@ export const productionDeps: ChatDeps = {
   appendMessage: session.appendMessage,
   userMessage: session.userMessage,
   saveAttachment: session.saveAttachment,
+  readSession: session.readSession,
 };
 
 /** Attachment as it arrives from the webview composer (base64-encoded). */
@@ -69,6 +71,8 @@ export interface ChatSessionOptions {
   workingDir: string;
   /** Optional existing session id. If not provided, a new session is created on first start. */
   sessionId?: string;
+  /** The reasoning level chosen for a conversation that does not exist yet. */
+  newReasoning?: () => string | undefined;
   /** Override for tests; defaults to the real caretaker-cli implementations. */
   deps?: ChatDeps;
 }
@@ -142,7 +146,7 @@ export class ChatSessionController {
     if (!this.metaRecord) {
       if (this.sessionId) {
         // Load existing session
-        const sessionData = await session.readSession(this.opts.agent.id, this.sessionId);
+        const sessionData = await deps.readSession(this.opts.agent.id, this.sessionId);
         this.metaRecord = sessionData.meta;
         this.history = sessionData.messages;
       } else {
@@ -153,10 +157,14 @@ export class ChatSessionController {
           agentId: this.opts.agent.id,
           title,
           workingDir: this.opts.workingDir,
+          reasoning: this.opts.newReasoning?.(),
         });
         cb.onSessionCreated?.(this.metaRecord.id);
         this.history = [];
       }
+    } else {
+      // The level may have been changed since, here or by the agent itself.
+      this.metaRecord = (await deps.readSession(this.metaRecord.agentId, this.metaRecord.id)).meta;
     }
 
     // At this point metaRecord is guaranteed to be set
@@ -189,6 +197,7 @@ export class ChatSessionController {
         workingDir: this.opts.workingDir,
         sessionId: meta.id,
         promptAttachments: userMsg.attachments,
+        reasoning: meta.reasoning,
         takeQueued: harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b))),
       },
       {

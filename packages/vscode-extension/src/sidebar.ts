@@ -55,6 +55,7 @@ import {
   listForAgent,
   readSession,
   deleteSession,
+  updateSessionReasoning,
   computeContextUsage,
 } from '@hyperwindmill/caretaker-cli/session';
 import type {
@@ -85,6 +86,9 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
   private currentProvider: ProviderConfig | null = null;
   private currentTools: harness.Tool[] | null = null;
   private currentSessionId: string | null = null;
+  /** The reasoning level chosen for the next new conversation. */
+  private newReasoning: string | undefined;
+  private reasoningAsked = 0;
   private agents: AgentConfig[] = [];
   private watcher: FSWatcher | null = null;
   /** Pending confirm-gate round-trips: tool-call id → resolver for the
@@ -111,8 +115,13 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       if (agentId === this.currentAgent?.id) void this.sendSlashEntries(view.webview);
     });
 
+    const stopReasoning = harness.onReasoningChange((agentId) => {
+      if (agentId === this.currentAgent?.id) void this.sendReasoning(view.webview);
+    });
+
     view.onDidDispose(() => {
       stopAcpCommands();
+      stopReasoning();
       this.resolveAllPending('reject');
       this.controller?.abort();
       this.controller = null;
@@ -212,6 +221,31 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     this.post(webview, { type: 'slashEntriesLoaded', agentId, entries });
   }
 
+  /** The levels of the open conversation's model, and the one chosen. */
+  private async sendReasoning(webview: vscode.Webview): Promise<void> {
+    const asked = ++this.reasoningAsked;
+    const [agent, provider, sessionId] = [this.currentAgent, this.currentProvider, this.currentSessionId];
+    if (!agent || !provider) return;
+    // A provider may take seconds: the levels of another model must not stay.
+    const slow = setTimeout(() => {
+      if (asked === this.reasoningAsked) this.post(webview, { type: 'reasoning', levels: [], current: '', chosen: '' });
+    }, 200);
+    const menu = await harness.reasoningMenu(agent, provider, sessionId ?? undefined).catch(() => null);
+    clearTimeout(slow);
+    const session = sessionId && (await readSession(agent.id, sessionId).catch(() => null));
+    if (asked !== this.reasoningAsked) return;
+    const chosen = (session ? session.meta.reasoning : this.newReasoning) ?? agent.reasoning ?? '';
+    this.post(webview, { type: 'reasoning', levels: menu?.levels ?? [], current: menu?.current ?? '', chosen });
+  }
+
+  /** Another conversation is on screen, or a new one: `sessionId` null. */
+  private openConversation(webview: vscode.Webview, sessionId: string | null): void {
+    this.currentSessionId = sessionId;
+    this.controller = null;
+    this.newReasoning = undefined;
+    void this.sendReasoning(webview);
+  }
+
   private async loadAgentsAndSend(webview: vscode.Webview): Promise<void> {
     try {
       const [agentsRes, configRes] = await Promise.all([loadAgents(), loadConfig()]);
@@ -258,6 +292,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           }
           this.currentAgent = r.agent;
           this.currentProvider = r.provider;
+          void this.sendReasoning(webview);
           await this.sendSlashEntries(webview);
           if (r.changed) this.controllerStale = true;
           if (r.toolsChanged) {
@@ -295,8 +330,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     this.currentProvider = provider;
     await this.sendSlashEntries(webview);
     this.currentTools = await harness.resolveAgentTools(agent, harness.tools);
-    this.currentSessionId = null;
-    this.controller = null;
+    this.openConversation(webview, null);
     this.post(webview, { type: 'contextUsage', usage: null });
 
     // Load sessions for this agent
@@ -377,8 +411,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         return;
       }
       case 'selectSession': {
-        this.currentSessionId = msg.sessionId;
-        this.controller = null; // Reset controller to load existing session
+        this.openConversation(webview, msg.sessionId);
         // Load and send the session messages
         if (this.currentAgent) {
           await this.loadSessionMessagesAndSend(webview, this.currentAgent.id, msg.sessionId);
@@ -386,8 +419,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         return;
       }
       case 'createSession': {
-        this.currentSessionId = null;
-        this.controller = null;
+        this.openConversation(webview, null);
         this.post(webview, { type: 'contextUsage', usage: null });
         return;
       }
@@ -397,8 +429,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
             await deleteSession(this.currentAgent.id, msg.sessionId);
             if (this.currentSessionId === msg.sessionId) {
               this.controller?.abort();
-              this.currentSessionId = null;
-              this.controller = null;
+              this.openConversation(webview, null);
               this.post(webview, { type: 'contextUsage', usage: null });
             }
             await this.loadSessionsAndSend(webview, this.currentAgent.id);
@@ -578,6 +609,13 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           });
         }
         return;
+      case 'setReasoning':
+        if (!this.currentAgent) return;
+        if (this.currentSessionId)
+          await updateSessionReasoning({ agentId: this.currentAgent.id, id: this.currentSessionId }, msg.value);
+        else this.newReasoning = msg.value;
+        harness.reasoningChanged(this.currentAgent.id);
+        return;
       case 'fetchReasoning': {
         const saved = (await loadConfig()).providers.find((p) => p.name === msg.provider);
         const menu = saved && (await harness.modelReasoning(saved, msg.model).catch(() => null));
@@ -660,6 +698,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         tools: this.currentTools,
         workingDir: workspaceFolder,
         sessionId: this.currentSessionId ?? undefined,
+        newReasoning: () => this.newReasoning,
       });
     }
 
