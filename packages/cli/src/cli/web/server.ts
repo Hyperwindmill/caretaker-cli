@@ -72,7 +72,7 @@ import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
-import { LiveChat, chatMarks, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
+import { LiveChat, chatMarks, chatsChanged, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
 import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
@@ -1714,6 +1714,8 @@ export async function startServer(
                 }
               }
               await saveConfig(msg.config);
+              // Whether to notify travels with the marks.
+              chatsChanged();
               post({ type: 'voiceConfig', voice: voiceClientConfig(msg.config) });
               void loadAgentsAndSend();
               void sendSettingsData();

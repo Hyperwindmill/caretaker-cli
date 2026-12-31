@@ -1,4 +1,4 @@
-// System notifications for the conversations that want the user (see ChatMark).
+// System notifications for the conversations and tasks that want the user (see ChatMark).
 // The app's settings turn them on; the browser asks for its own permission.
 
 import type { ChatMark } from './bridge.js';

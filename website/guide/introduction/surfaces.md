@@ -79,7 +79,7 @@ The marks are the same: a spinner while the task runs, **!** when it is blocked.
 
 ### Notifications
 
-To be told while you do something else, turn on **Settings → General → Notify me about conversations**. A system notification comes when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation; a click opens it. Caretaker must be open, but it can be minimized, or in the tray for the desktop app. Browsers ask for your permission first, and allow notifications only over HTTPS or on `localhost`: from a plain `http://` address on your network there is only the number in the page title.
+To be told while you do something else, turn on **Settings → General → Notify me about conversations and tasks**. A system notification comes when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation; a click opens it. The same happens when a [task](../autonomous/projects-and-tasks) finishes or is blocked, with the reason: a click opens its page. Caretaker must be open, but it can be minimized, or in the tray for the desktop app. Browsers ask for your permission first, and allow notifications only over HTTPS or on `localhost`: from a plain `http://` address on your network there is only the number in the page title.
 
 Two windows can have the same conversation open: both follow it live, and a message sent from either joins the same run.
 

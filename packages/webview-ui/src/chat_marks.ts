@@ -20,3 +20,10 @@ export function waitingChats(sessions: SessionSummary[], marks: Marks, seen: str
 export function waitingTasks(tasks: OpenTask[]): number {
   return tasks.filter((t) => t.mark && t.mark !== 'working').length;
 }
+
+/** A task among the marks of the conversations. */
+export const taskKey = (id: string): string => `task:${id}`;
+
+export function taskMarks(tasks: OpenTask[]): Marks {
+  return Object.fromEntries(tasks.flatMap((t) => (t.mark ? [[taskKey(t.id), t.mark]] : [])));
+}

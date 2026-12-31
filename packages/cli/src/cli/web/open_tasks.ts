@@ -50,7 +50,8 @@ export function openTasks(
  *  one that is missing for a moment keeps its own. */
 const statuses = new Map<string, Task['status']>();
 const listeners = new Set<(tasks: OpenTask[]) => void>();
-let current: OpenTask[] = [];
+/** Null until they are read: an empty list would make the old ones look new. */
+let current: OpenTask[] | null = null;
 
 export async function refreshOpenTasks(): Promise<void> {
   const [tasks, config, agents] = await Promise.all([runQuery('SELECT * FROM tasks') as Promise<Task[]>, loadConfig(), loadAgents()]);
@@ -64,17 +65,17 @@ export async function refreshOpenTasks(): Promise<void> {
   const next = openTasks(tasks, config.projects ?? [], agents, unreadTasks());
   if (JSON.stringify(next) === JSON.stringify(current)) return;
   current = next;
-  listeners.forEach((listener) => listener(current));
+  listeners.forEach((listener) => listener(next));
 }
 
 export async function readTask(id: string): Promise<void> {
   if (setUnread(id, null, 'tasks')) await refreshOpenTasks();
 }
 
-/** Told at once, then at every change. */
+/** Told as soon as they are known, then at every change. */
 export function onOpenTasks(listener: (tasks: OpenTask[]) => void): () => void {
   listeners.add(listener);
-  listener(current);
+  if (current) listener(current);
   return () => void listeners.delete(listener);
 }
 

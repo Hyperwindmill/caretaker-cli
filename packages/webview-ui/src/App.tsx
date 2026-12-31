@@ -65,7 +65,7 @@ export type {
   ChatItem,
   PendingConfirm,
 } from './chat_state.js';
-import { waitingChats, waitingTasks } from './chat_marks.js';
+import { waitingChats, taskKey, taskMarks, waitingTasks } from './chat_marks.js';
 import { closeNotices, newNotices, showNotice } from './chat_notices.js';
 import { useWindowFocus } from './use_window_focus.js';
 import { lastOpenChat, rememberOpenChat } from './open_chat.js';
@@ -110,6 +110,7 @@ function takeInjectedActivation(): string | null {
 }
 
 const NO_MARKS: Record<string, ChatMark> = {};
+const NO_TASKS: OpenTask[] = [];
 
 export function App({ postMessage, layout = 'compact', setup = false }: AppProps) {
   const { t } = useTranslation();
@@ -138,9 +139,11 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
   const [orchestrationPending, setOrchestrationPending] = useState(0);
   const [marks, setMarks] = useState<Record<string, ChatMark> | null>(null);
-  const [openTasks, setOpenTasks] = useState<OpenTask[]>([]);
+  const [openTasks, setOpenTasks] = useState<OpenTask[] | null>(null);
   /** The one the Projects screen opens on, and the one it shows. */
   const [taskToOpen, setTaskToOpen] = useState<OpenTask | null>(null);
+  /** Changes at each task opened: the screen may be there already, on another. */
+  const [taskOpening, setTaskOpening] = useState(0);
   const [shownTask, setShownTask] = useState<string | null>(null);
   /** Whether the settings ask for notifications, as of the last marks. */
   const notify = useRef(false);
@@ -758,6 +761,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     openTask: (task) => {
       openScreen('projects');
       setTaskToOpen(task);
+      setTaskOpening((n) => n + 1);
     },
     create: onNewChat,
     remove: (session) => onDeleteSession(session.id, session.title, session.agentId),
@@ -838,13 +842,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   useEffect(() => {
     if (layout === 'sidebar') postMessage({ type: 'looking', on: looking });
   }, [layout, looking]);
-  const waiting = waitingChats(sessions, marks ?? NO_MARKS, looking ? selectedSessionId : null) + waitingTasks(openTasks);
+  const waiting = waitingChats(sessions, marks ?? NO_MARKS, looking ? selectedSessionId : null) + waitingTasks(openTasks ?? NO_TASKS);
   useEffect(() => {
     if (layout === 'sidebar') document.title = waiting > 0 ? `(${waiting}) Caretaker` : 'Caretaker';
   }, [layout, waiting]);
 
   // A finished task is read once it is on screen.
-  const readingTask = focused && openTasks.some((task) => task.id === shownTask && task.mark === 'unread');
+  const readingTask = focused && !!openTasks?.some((task) => task.id === shownTask && task.mark === 'unread');
   useEffect(() => {
     if (readingTask && shownTask) postMessage({ type: 'readTask', taskId: shownTask });
   }, [readingTask, shownTask]);
@@ -852,18 +856,26 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // What was marked when the page opened is no news.
   const marksBefore = useRef<Record<string, ChatMark> | null>(null);
   useEffect(() => {
+    if (!marks || !openTasks || layout !== 'sidebar') return;
     const before = marksBefore.current;
-    marksBefore.current = marks;
-    if (!marks || layout !== 'sidebar') return;
-    closeNotices(marks);
+    const now = { ...marks, ...taskMarks(openTasks) };
+    marksBefore.current = now;
+    closeNotices(now);
     if (!before || !notify.current) return;
-    for (const { id, mark } of newNotices(before, marks, looking ? selectedSessionId : null)) {
+    const seen = looking ? selectedSessionId : focused && shownTask ? taskKey(shownTask) : null;
+    for (const { id, mark } of newNotices(before, now, seen)) {
+      const task = openTasks.find((one) => taskKey(one.id) === id);
+      if (task) {
+        const body = t(task.mark === 'confirm' ? 'chat.taskBlocked' : 'chat.taskDone');
+        showNotice(id, task.title, task.reason ? `${body}: ${task.reason}` : body, () => sidebar.current.openTask(task));
+        continue;
+      }
       const chat = sessions.find((s) => s.id === id);
       showNotice(id, chat?.title ?? 'Caretaker', t(`chat.marks.${mark}`), () => openNotice.current(id));
     }
     // Only the marks bring news: the rest is read as it is when they come.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marks]);
+  }, [marks, openTasks]);
   const openNotice = useRef((_id: string) => {});
   openNotice.current = (id) => {
     setActiveScreen('chat');
@@ -914,6 +926,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         {navRail}
         <div className="app__screen">
           <ProjectsTab
+            key={taskOpening}
             agents={agents}
             open={taskToOpen}
             onShowTask={setShownTask}
@@ -1035,7 +1048,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           collapsed={collapsedGroups}
           pinned={pinnedSessions}
           marks={marks ?? NO_MARKS}
-          tasks={openTasks}
+          tasks={openTasks ?? NO_TASKS}
           view={chatView}
           actions={sidebarActions}
         />
