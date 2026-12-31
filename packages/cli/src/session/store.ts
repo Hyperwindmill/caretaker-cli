@@ -48,7 +48,7 @@ function agentDir(agentId: string): string {
   return join(sessionsRoot(), agentId);
 }
 
-function sessionPath(agentId: string, sessionId: string): string {
+export function sessionFile(agentId: string, sessionId: string): string {
   return join(agentDir(agentId), `${sessionId}.jsonl`);
 }
 
@@ -134,7 +134,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionM
     ...(input.pluginChoices ? { pluginChoices: input.pluginChoices } : {}),
   };
   await ensureDir(agentDir(input.agentId));
-  const path = sessionPath(input.agentId, meta.id);
+  const path = sessionFile(input.agentId, meta.id);
   // `wx` flag: fail if file already exists. Prevents accidental id collision overwriting an existing session.
   await writeFile(path, serialize(meta), { mode: 0o600, flag: 'wx' });
   return meta;
@@ -145,7 +145,7 @@ export async function appendMessage(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   record: MessageRecord,
 ): Promise<void> {
-  const path = sessionPath(meta.agentId, meta.id);
+  const path = sessionFile(meta.agentId, meta.id);
   // `appendFile` with default flag `a` is the right primitive: writes are
   // atomic per-call on POSIX for payloads under PIPE_BUF (typically 4 KiB);
   // larger payloads can interleave between concurrent writers, but the store
@@ -162,7 +162,7 @@ export async function appendMessage(
  * a console warning; the rest of the file is still returned.
  */
 export async function readSession(agentId: string, sessionId: string): Promise<Session> {
-  const path = sessionPath(agentId, sessionId);
+  const path = sessionFile(agentId, sessionId);
   const raw = await readFile(path, 'utf8');
   const lines = raw.split('\n');
 
@@ -255,7 +255,7 @@ async function patchMeta(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   change: (m: SessionMetaRecord) => SessionMetaRecord,
 ): Promise<SessionMetaRecord> {
-  const path = sessionPath(meta.agentId, meta.id);
+  const path = sessionFile(meta.agentId, meta.id);
   const lines = (await readFile(path, 'utf8')).split('\n');
   let last: SessionMetaRecord | null = null;
   for (let i = 0; i < lines.length; i++) {
@@ -280,7 +280,7 @@ export async function updateClaudeSessionId(
 ): Promise<void> {
   const current = await readSession(meta.agentId, meta.id);
   const record: SessionMetaRecord = { ...current.meta, claudeSessionId };
-  const path = sessionPath(meta.agentId, meta.id);
+  const path = sessionFile(meta.agentId, meta.id);
   await appendFile(path, serialize(record), { mode: 0o600 });
 }
 
@@ -297,7 +297,7 @@ export async function updateSessionWorkspace(
  *  written when `set_workspace` only appended. Keeps the file's date, which is
  *  the conversation's in the lists. */
 export async function settleFirstMeta(agentId: string, sessionId: string): Promise<void> {
-  const path = sessionPath(agentId, sessionId);
+  const path = sessionFile(agentId, sessionId);
   const first = await readFirstMeta(path);
   if (!first || first.taskId) return;
   const { workingDir, projectId } = (await readSession(agentId, sessionId)).meta;
@@ -314,7 +314,7 @@ export async function updateSessionPluginChoices(
   pluginChoices: Record<string, string>,
 ): Promise<void> {
   const current = await readSession(meta.agentId, meta.id);
-  await appendFile(sessionPath(meta.agentId, meta.id), serialize({ ...current.meta, pluginChoices }), { mode: 0o600 });
+  await appendFile(sessionFile(meta.agentId, meta.id), serialize({ ...current.meta, pluginChoices }), { mode: 0o600 });
 }
 
 export async function updateAcpSessionId(
@@ -323,12 +323,12 @@ export async function updateAcpSessionId(
 ): Promise<void> {
   const current = await readSession(meta.agentId, meta.id);
   const record: SessionMetaRecord = { ...current.meta, acpSessionId };
-  const path = sessionPath(meta.agentId, meta.id);
+  const path = sessionFile(meta.agentId, meta.id);
   await appendFile(path, serialize(record), { mode: 0o600 });
 }
 
 export async function deleteSession(agentId: string, sessionId: string): Promise<void> {
-  const path = sessionPath(agentId, sessionId);
+  const path = sessionFile(agentId, sessionId);
   await rm(path, { force: true });
   const attDir = attachmentsDir(sessionId);
   await rm(attDir, { recursive: true, force: true });
@@ -415,4 +415,4 @@ export function toolMessage(
 
 // ─── For tests / introspection ──────────────────────────────────────────────
 
-export const __forTesting = { sessionPath, agentDir, readFirstMeta };
+export const __forTesting = { sessionPath: sessionFile, agentDir, readFirstMeta };

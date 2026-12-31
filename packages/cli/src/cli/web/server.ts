@@ -67,6 +67,7 @@ import { updateSessionPluginChoices } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
 import { listChats } from './chat_list.js';
+import { searchMessages } from '../../session/search.js';
 import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
@@ -508,6 +509,13 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   const db = getDb();
 
   // Projects REST endpoints
+  // The sidebar's search inside the messages. An agent's id narrows it.
+  app.get('/api/chats/search', async (c) => {
+    const agentId = c.req.query('agentId');
+    const ids = (await loadAgents()).map((a) => a.id).filter((id) => !agentId || id === agentId);
+    return c.json(await searchMessages(ids, c.req.query('q') ?? '', c.req.raw.signal));
+  });
+
   // UI preferences (ui-state.json, see store/json.ts). A key absent from the
   // body is left alone: each part of the UI saves its own key.
   app.get('/api/ui-state', async (c) => c.json(await loadUiState()));

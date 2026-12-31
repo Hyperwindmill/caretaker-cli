@@ -29,6 +29,8 @@
     "noAgentsHint": "Aggiungi un agente nelle Impostazioni per iniziare",
     "search": "Cerca chat e progetti",
     "noResults": "Nessun risultato",
+    "inMessages": "Nei messaggi",
+    "moreMatches": "I risultati più vecchi non sono in elenco: aggiungi una parola.",
     "viewOptions": "Opzioni della vista",
     "groupByProject": "Raggruppa per progetto",
     "projectOrder": "Ordine dei progetti",

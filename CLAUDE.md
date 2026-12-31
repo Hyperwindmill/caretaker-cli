@@ -296,7 +296,12 @@ purpose. What keeps that affordable on a 200k-token session:
   name, or drop them: then the dates are the first level and each chat shows its folder under
   the title, as pinned ones always do. The search box (`searchSessions`, text never saved)
   filters what the view already has, on titles and folder names, and on the path only for a word
-  with a slash; while it is in use every group is open, whatever `collapsedSessionGroups` says. A new chat
+  with a slash; while it is in use every group is open, whatever `collapsedSessionGroups` says. Under those
+  it lists the chats found by what was said in them (`session/search.ts`, `GET /api/chats/search`,
+  GUI-internal; `useMessageSearch` asks when the typing stops): every word in one message, the
+  user's or the agent's, never in a tool's result; the files are read each time, newest first
+  (measured: 300 MB in 0.7 s), up to `MAX_MATCHES` chats. Opening one goes to that message
+  (`MessageList`'s `goTo`), found by its `createdAt`. A new chat
   picks folder and agent in `NewChatBar.tsx` and has no session until its first message,
   which travels after `createSession {agentId, workingDir}`; both are then fixed. The
   server shows a chat before its agent's tools are resolved (an MCP server may take seconds):

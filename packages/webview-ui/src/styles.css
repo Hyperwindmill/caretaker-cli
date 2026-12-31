@@ -3404,6 +3404,52 @@ button.tool-policy__group--server:hover {
   text-decoration: line-through;
 }
 
+/* Two lines around what was found in the messages. */
+.app__sidebar-session-match {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+}
+
+.app__sidebar-session-match mark {
+  background: oklch(0.8 0.15 90 / 0.3);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.app__sidebar-in-messages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+}
+
+/* The message a search result opened. */
+.bubble {
+  scroll-margin-top: 12px;
+}
+
+.bubble--found .bubble__text {
+  animation: bubble-found 2.5s ease-out;
+}
+
+@keyframes bubble-found {
+  from {
+    outline: 2px solid oklch(0.8 0.15 90 / 0.9);
+  }
+  to {
+    outline: 2px solid transparent;
+  }
+}
+
 /* Gives its place to the buttons. */
 .app__sidebar-session-agent {
   flex-shrink: 0;

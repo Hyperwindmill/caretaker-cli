@@ -1,6 +1,6 @@
 import { memo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgentSummary, ChatFolder, SessionSummary } from './bridge.js';
+import type { AgentSummary, ChatFolder, ChatMatch, SessionSummary } from './bridge.js';
 import {
   AddIcon,
   AgentIcon,
@@ -13,11 +13,13 @@ import {
   ProjectsIcon,
   RegisterFolderIcon,
   SearchIcon,
+  SpinnerIcon,
   UnpinIcon,
   ViewOptionsIcon,
 } from './icons.js';
 import { folderOf, groupByFolder, groupSessions, searchSessions, type FolderOrder, type SessionGroup } from './session_groups.js';
 import { useDismiss } from './use_dismiss.js';
+import { useMessageSearch } from './use_message_search.js';
 
 /** A project, a plain folder, or none. */
 export function FolderKindIcon({ folder, size }: { folder: ChatFolder; size: number }) {
@@ -32,7 +34,8 @@ export interface ChatView {
 }
 
 export interface SidebarActions {
-  open: (session: SessionSummary) => void;
+  /** With a match, at that message. */
+  open: (session: SessionSummary, match?: ChatMatch) => void;
   /** Without a directory, the one in use. */
   create: (dir?: string) => void;
   remove: (session: SessionSummary) => void;
@@ -79,6 +82,11 @@ export const ChatSidebar = memo(function ChatSidebar({
     (s) => nameOf(folderBySession(s)),
     query,
   );
+  const said = useMessageSearch(query, agentFilter);
+  const inMessages = said.matches.flatMap((match) => {
+    const session = sessions.find((s) => s.id === match.id && s.agentId === match.agentId);
+    return session && !shown.includes(session) ? [{ session, match }] : [];
+  });
   // A search looks inside the closed groups too, and leaves them as they were.
   const isClosed = (group: string) => !searching && collapsed.includes(group);
   const toggle = (group: string) => {
@@ -87,52 +95,59 @@ export const ChatSidebar = memo(function ChatSidebar({
   const isPinned = (s: SessionSummary) => pinned.includes(`${s.agentId}/${s.id}`);
   const pinnedOnes = shown.filter(isPinned);
 
-  const items = (list: SessionSummary[], withFolder: boolean) =>
-    list.map((session) => {
-      const folder = withFolder ? folderBySession(session) : undefined;
-      const agent = agentFilter ? undefined : agents.find((a) => a.id === session.agentId)?.name;
-      return (
-        <div
-          key={`${session.agentId}/${session.id}`}
-          className={`app__sidebar-session-item ${selectedId === session.id ? 'app__sidebar-session-item--active' : ''}`}
-          onClick={() => actions.open(session)}
+  const items = (list: SessionSummary[], withFolder: boolean) => list.map((session) => item(session, withFolder));
+  const item = (session: SessionSummary, withFolder: boolean, match?: ChatMatch) => {
+    const folder = withFolder ? folderBySession(session) : undefined;
+    const agent = agentFilter ? undefined : agents.find((a) => a.id === session.agentId)?.name;
+    return (
+      <div
+        key={`${session.agentId}/${session.id}`}
+        className={`app__sidebar-session-item ${selectedId === session.id ? 'app__sidebar-session-item--active' : ''}`}
+        onClick={() => actions.open(session, match)}
+      >
+        <span className="app__sidebar-session-text">
+          <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
+          {folder && (
+            <span
+              className={`app__sidebar-session-folder ${folder.missing ? 'app__sidebar-session-folder--missing' : ''}`}
+              title={folder.missing ? t('chat.folderMissing', { path: folder.path }) : session.dir || undefined}
+            >
+              <FolderKindIcon folder={folder} size={11} />
+              <span>{nameOf(folder)}</span>
+            </span>
+          )}
+          {match && (
+            <span className="app__sidebar-session-match">
+              {match.before}
+              <mark>{match.hit}</mark>
+              {match.after}
+            </span>
+          )}
+        </span>
+        {agent && <span className="app__sidebar-session-agent" title={agent}>{agent}</span>}
+        <button
+          className="app__sidebar-session-pin"
+          title={isPinned(session) ? t('chat.unpin') : t('chat.pin')}
+          onClick={(e) => {
+            e.stopPropagation();
+            actions.pin(session);
+          }}
         >
-          <span className="app__sidebar-session-text">
-            <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
-            {folder && (
-              <span
-                className={`app__sidebar-session-folder ${folder.missing ? 'app__sidebar-session-folder--missing' : ''}`}
-                title={folder.missing ? t('chat.folderMissing', { path: folder.path }) : session.dir || undefined}
-              >
-                <FolderKindIcon folder={folder} size={11} />
-                <span>{nameOf(folder)}</span>
-              </span>
-            )}
-          </span>
-          {agent && <span className="app__sidebar-session-agent" title={agent}>{agent}</span>}
-          <button
-            className="app__sidebar-session-pin"
-            title={isPinned(session) ? t('chat.unpin') : t('chat.pin')}
-            onClick={(e) => {
-              e.stopPropagation();
-              actions.pin(session);
-            }}
-          >
-            {isPinned(session) ? <UnpinIcon size={12} /> : <PinIcon size={12} />}
-          </button>
-          <button
-            className="app__sidebar-session-delete"
-            title={t('chat.deleteConversation')}
-            onClick={(e) => {
-              e.stopPropagation();
-              actions.remove(session);
-            }}
-          >
-            <DeleteIcon size={12} />
-          </button>
-        </div>
-      );
-    });
+          {isPinned(session) ? <UnpinIcon size={12} /> : <PinIcon size={12} />}
+        </button>
+        <button
+          className="app__sidebar-session-delete"
+          title={t('chat.deleteConversation')}
+          onClick={(e) => {
+            e.stopPropagation();
+            actions.remove(session);
+          }}
+        >
+          <DeleteIcon size={12} />
+        </button>
+      </div>
+    );
+  };
 
   const dates = (list: SessionSummary[]) =>
     groupSessions(list, () => false, now).map((group) => {
@@ -206,7 +221,7 @@ export const ChatSidebar = memo(function ChatSidebar({
             <ViewOptions view={view} onChange={actions.arrange} />
           </div>
           <div className="app__sidebar-sessions-list">
-            {shown.length === 0 && (
+            {shown.length === 0 && inMessages.length === 0 && !said.waiting && (
               <div className="app__sidebar-empty-text">{t(searching ? 'chat.noResults' : 'chat.noConversations')}</div>
             )}
             {pinnedOnes.length > 0 && flat('pinned', pinnedOnes)}
@@ -254,6 +269,16 @@ export const ChatSidebar = memo(function ChatSidebar({
                 </section>
               );
             })}
+            {searching && (inMessages.length > 0 || said.waiting) && (
+              <section>
+                <div className="app__sidebar-in-messages">
+                  {t('chat.inMessages')}
+                  {said.waiting && <SpinnerIcon className="tool__spinner" size={12} />}
+                </div>
+                {inMessages.map(({ session, match }) => item(session, true, match))}
+                {said.more && <div className="app__sidebar-empty-text">{t('chat.moreMatches')}</div>}
+              </section>
+            )}
           </div>
         </div>
       </div>
