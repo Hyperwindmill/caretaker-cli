@@ -4,6 +4,8 @@ A canvas is content an agent shows beside the chat instead of inside it: a plan,
 
 Ask for it ("show me the plan in a canvas") or let the agent decide. The panel opens on the right with one tab per canvas, and the conversation gets a card for each one. Click the card to open the canvas again.
 
+![A canvas beside the chat](/screenshots/canvas.png)
+
 ## The panel
 
 - Drag its left edge to resize it. The width is remembered.

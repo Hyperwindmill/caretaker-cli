@@ -71,21 +71,22 @@ export function PronunciationTable({
               />
               <button
                 type="button"
+                className="btn btn--secondary"
                 disabled={listening || !e.term.trim()}
                 onClick={() => onListen(e.term.trim())}
               >
                 {t('voice.listen')}
               </button>
-              <button type="button" onClick={() => onChange(entries.filter((_, j) => j !== i))}>
+              <button type="button" className="btn btn--secondary" onClick={() => onChange(entries.filter((_, j) => j !== i))}>
                 {t('common.remove')}
               </button>
             </div>
           ))}
           <div className="voice-backend-status">
-            <button type="button" onClick={() => onChange([...entries, { term: '', say: '' }])}>
+            <button type="button" className="btn btn--secondary" onClick={() => onChange([...entries, { term: '', say: '' }])}>
               {t('voice.pron.add')}
             </button>
-            <button type="button" onClick={onRestoreDefaults}>
+            <button type="button" className="btn btn--secondary" onClick={onRestoreDefaults}>
               {t('voice.pron.restore')}
             </button>
           </div>

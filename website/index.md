@@ -22,22 +22,27 @@ hero:
 features:
   - icon: 🔑
     title: Your keys, your agents
-    details: Any OpenAI-compatible endpoint, or full agents like Claude and Codex over ACP. Named agents, each with its own model, prompt, folder and tools.
+    details: OpenAI, Anthropic, Grok, Gemini, OpenRouter, any compatible or local server, or full agents like Claude and Codex over ACP. Named agents, each with its own model, prompt, folder and tools.
     link: /guide/providers/openai-compatible
     linkText: Providers
   - icon: 🔒
     title: Closed by default
-    details: A new agent has no tools. You allow them one by one, and tools you mark "ask first" stop for your confirmation on every call.
-    link: /guide/introduction/core-concepts
-    linkText: Core concepts
+    details: A new agent has no tools. You allow them one by one, and those set to "Ask" stop for your confirmation, or for a second model's that knows what you asked for.
+    link: /guide/introduction/supervisor
+    linkText: Supervisor
   - icon: 🛠️
     title: Autonomous tasks
     details: Plan, develop and review in the background, each task on its own git worktree and branch, with an independent review before anything is done.
     link: /guide/autonomous/projects-and-tasks
     linkText: Projects & tasks
+  - icon: 🖼️
+    title: Canvas
+    details: Plans, reports and small interactive pages the agent writes beside the chat. Keep the ones you like and reuse them as models.
+    link: /guide/introduction/canvas
+    linkText: Canvas
   - icon: 🧩
     title: Plugins & MCP
-    details: Claude Code plugins, skills and slash commands, MCP servers, and sub-agents to delegate work to.
+    details: Claude Code plugins, skills and slash commands, MCP servers, sub-agents to delegate work to, and extensions of caretaker's own interface.
     link: /guide/extending/plugins
     linkText: Extending
   - icon: 🐳
@@ -57,7 +62,7 @@ features:
     linkText: Services
   - icon: 🔌
     title: Integrations
-    details: A token-protected REST API with OpenAPI docs, remote orchestration — ready to use with Caretaker Platform — and the task tools inside Claude Code.
+    details: A token-protected REST API with OpenAPI docs, remote orchestration — ready to use with Caretaker Platform — your agents inside Zed and JetBrains IDEs, and the task tools inside Claude Code.
     link: /guide/integrations/api
     linkText: Integrations
 ---
@@ -66,9 +71,23 @@ features:
 
 ## Talk to your agents
 
-Every agent has its own conversations, rendered with tool calls, code and tables. The same chat runs in the terminal, the browser, the desktop app and VSCode.
+Conversations are grouped by project, whatever agent they are with, and a search finds what was said in them. Leave one while the agent works and it goes on: the list shows who is still working, who has finished and who waits for you, and a notification can tell you.
 
-![A conversation with the Developer agent](/screenshots/chat.png)
+![A conversation with the Developer agent, beside the list of projects, tasks and chats](/screenshots/chat.png)
+
+[How conversations work →](/guide/introduction/conversations)
+
+## See the work, not a wall of text
+
+Ask for a plan, a report or a comparison and the agent writes it as a page beside the chat, and keeps it up to date as you talk.
+
+![A release plan in a canvas beside the chat](/screenshots/canvas.png)
+
+## Approve only what matters
+
+Turn the supervisor on and a second model lets run what is clearly part of your request. The rest comes to you, with the reason of the doubt.
+
+![The supervisor let the tests run and leaves a push to the user](/screenshots/supervisor.png)
 
 ## Let them work on their own
 

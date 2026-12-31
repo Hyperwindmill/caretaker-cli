@@ -140,13 +140,14 @@ export function BuiltinVoiceBlock({
                     : t('voice.builtin.downloads', { size: sizeLabel(selected.bytes) }))}
               </span>
               {!selected.installed && (
-                <button type="button" onClick={install} disabled={busy}>
+                <button type="button" className="btn btn--primary" onClick={install} disabled={busy}>
                   {busy ? t('voice.builtin.installing') : t('voice.builtin.install')}
                 </button>
               )}
               {selected.installed && (
                 <button
                   type="button"
+                  className="btn btn--secondary"
                   onClick={confirmingDelete ? remove : () => setConfirmingDelete(true)}
                   disabled={busy}
                 >

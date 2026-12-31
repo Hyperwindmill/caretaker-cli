@@ -11,7 +11,7 @@
 
 Yet another agent harness. Yes — but built the way I want one to be.
 
-A terminal-native home for your agents that you can also drive from a local web app, an Electron desktop app, or a VSCode sidebar. You create _named agents_, each with its own identity, its own tools, its own working directory, and its own conversations. You bring your keys. They do the work. All on-disk state lives under `~/.caretaker/`.
+A terminal-native home for your agents that you can also drive from a local web app, an Electron desktop app, or a VSCode sidebar. You create _named agents_, each with its own identity, its own tools, its own folder, and its own conversations. You bring your keys. They do the work. All on-disk state lives under `~/.caretaker/`.
 
 **📖 Documentation: <https://hyperwindmill.github.io/caretaker-cli/>** — guides for every feature, with screenshots.
 
@@ -19,10 +19,11 @@ A terminal-native home for your agents that you can also drive from a local web 
 
 All of them share the same agents, providers, plugins and conversations under `~/.caretaker/`.
 
-- **Web app** (`caretaker web`): the full feature set, including the scheduler, autonomous tasks, services and voice.
+- **Web app** (`caretaker web`): the full feature set, including the scheduler, autonomous tasks, services, canvases and voice.
 - **Desktop app**: the web app in its own window, with a tray icon. Installers on every [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases).
 - **TUI** (`caretaker`): the terminal app.
 - **VSCode sidebar**: chat and configuration inside the editor.
+- **Zed and JetBrains IDEs** (`caretaker acp`, started by the editor): your agents in the editor's own agent panel.
 - **Headless** (`caretaker run`): one-shot runs for scripts and CI.
 
 Scheduled and autonomous work runs only while the web app or the desktop app is up. See [Surfaces](https://hyperwindmill.github.io/caretaker-cli/guide/introduction/surfaces).
@@ -53,7 +54,7 @@ Requires Node ≥ 22.12. Electron desktop and VSCode sidebar builds are attached
 
 **Staying up to date.** When a newer release is published, the web GUI and the desktop app show a banner at the top with a **Download** button (the release page) and **Dismiss** (hides it until the next release). If a `caretaker` on your `PATH` is older than the release, the banner also offers **Update CLI**, which runs `npm i -g @hyperwindmill/caretaker-cli@latest` for you (`pnpm add -g …` when you installed it with pnpm), and **Copy command**. With a system-wide Node that command may need admin rights; the banner then shows the error and you run it yourself. Restart open `caretaker` sessions afterwards. The TUI prints one line under the logo instead. The check asks GitHub at most every 6 hours; set `"updateCheck": false` in `~/.caretaker/caretaker.json` to turn it off.
 
-On first run: pick **Providers → + Add Provider**, paste your base URL and key, save. Then **Agents → + Add Agent**, choose a model, name the agent, set a working directory, pick your tools, write a system prompt, and start chatting.
+On first run: pick **Providers → + Add Provider**, pick the type, paste your key (and the base URL, when it is not there already), save. Then **Agents → + Add Agent**, choose a model, name the agent, set a folder, pick your tools, write a system prompt, and start chatting.
 
 
 ## From source (development)

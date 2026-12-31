@@ -191,17 +191,18 @@ export function VoiceBackendBlock({
       <div className="voice-backend-status">
         <span>{progress ?? backendStatusText(status)}</span>
         {status.container === 'running' ? (
-          <button type="button" onClick={stop} disabled={busy}>
+          <button type="button" className="btn btn--secondary" onClick={stop} disabled={busy}>
             {busy ? t('voice.stopping') : t('voice.stop')}
           </button>
         ) : (
-          <button type="button" onClick={start} disabled={busy}>
+          <button type="button" className="btn btn--primary" onClick={start} disabled={busy}>
             {busy ? t('voice.starting') : t('voice.start')}
           </button>
         )}
         {status.container !== 'absent' && (
           <button
             type="button"
+            className="btn btn--secondary"
             onClick={confirmingDelete ? remove : armDelete}
             disabled={busy}
           >

@@ -1,6 +1,6 @@
 # Getting started
 
-caretaker is a harness for AI agents that runs on your machine. You create named agents, give each one a model, a folder and the tools it may use, and talk to them from a terminal app, a local web app, a desktop app or a VSCode sidebar. You bring your own API keys. Everything it stores lives under `~/.caretaker/`.
+caretaker is a harness for AI agents that runs on your machine. You create named agents, give each one a model, a folder and the tools it may use, and talk to them from a terminal app, a local web app, a desktop app or a VSCode sidebar, or from your editor's own agent panel. You bring your own API keys. Everything it stores lives under `~/.caretaker/`.
 
 ## Install
 
@@ -24,13 +24,15 @@ The command was called `caretaker-cli` up to 0.49. That name still works and run
 
 The **desktop app** (Linux `.deb`, Windows installer) and the **VSCode extension** (`.vsix`) are attached to every [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases). The desktop app is the web app in its own window, with a tray icon. See [Surfaces](./surfaces) for what each one can do.
 
+To talk to your agents from **Zed** or a **JetBrains IDE**, run `caretaker config zed` or `caretaker config jetbrains`. See [Use from Zed](../integrations/zed) and [Use from JetBrains IDEs](../integrations/jetbrains).
+
 ## Your first agent
 
-1. Open **Settings → Providers → Add Provider**. For an OpenAI-compatible endpoint, paste the base URL and the API key and save. For an agent such as Claude or Codex, pick **External agent (ACP)** instead (see [ACP agents](../providers/acp)).
+1. Open **Settings → Providers → Add Provider**. For [OpenAI, Grok](../providers/openai-responses), [Anthropic](../providers/anthropic), [Gemini or OpenRouter](../providers/openai-compatible) the address is already there: paste the API key and save. For any other OpenAI-compatible endpoint, a local model server included, paste its base URL too. For an agent such as Claude or Codex, with its own login, pick **External agent (ACP)** (see [ACP agents](../providers/acp)).
 2. Open **Settings → Agents → + Add Agent**. Name the agent, choose the provider and a model (**Fetch** lists the models the endpoint offers), set a folder (where it works unless you choose another place), tick the tools it may use, write a system prompt.
 3. Go back to **Chat**, choose the folder to work in and the agent above the message box, and start talking.
 
-A new agent has no tools at all until you turn them on. That is on purpose: see [Core concepts](./core-concepts).
+A new agent has no tools at all until you turn them on. That is on purpose: see [Core concepts](./core-concepts). How chats are kept and followed is in [Conversations](./conversations).
 
 ## Language
 

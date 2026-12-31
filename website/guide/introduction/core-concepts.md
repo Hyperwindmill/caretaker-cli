@@ -12,7 +12,7 @@ An agent can have a folder. It is the place for the agent's own files, such as a
 
 - `@<file>` references in the system prompt (`@./character.md`) are read from it, wherever the agent works.
 - The file tools reach it besides the directory the agent works in, with the same Off / Allow / Ask as everywhere else. An agent on another provider ([ACP](../providers/acp) or Claude Code) is given it as an additional directory. An ACP agent that does not support one is only told the path, and decides by itself whether to go there.
-- It is the working directory when no other is chosen: it is what a new chat proposes when you come from none, and where a service without a directory of its own works. A chat keeps the folder it was [started in](./surfaces#starting-a-conversation), even if you give the agent another one later.
+- It is the working directory when no other is chosen: it is what a new chat proposes when you come from none, and where a service without a directory of its own works. A chat keeps the folder it was [started in](./conversations#starting-a-conversation), even if you give the agent another one later.
 
 Nothing stops you from giving an agent a project as its folder. An `AGENTS.md` in the folder is loaded only when the agent works there.
 
@@ -28,9 +28,9 @@ A new agent has **no tools**. You opt in one by one in the tool picker, where ev
 
 The picker shows the built-in tools and, below them, one group per [MCP server](../extending/mcp), whose tools follow the same three states. A filter and the *Set visible* buttons change many tools at once.
 
-When an agent calls an *Ask* tool, a confirmation card offers **Run once**, **Always (this session)** or **Reject**. "Always" lasts for the session only, so a restart restores caution. A confirmation that fails counts as a reject. In the web and desktop app a second model can answer in your place: see [Supervisor](./supervisor).
+When an agent calls an *Ask* tool, a confirmation card offers **Run once**, **Always (this chat)** or **Reject**. "Always" holds for that conversation and is not saved, so a restart restores caution. A confirmation that fails counts as a reject. In the web and desktop app a second model can answer in your place: see [Supervisor](./supervisor).
 
-There is no implicit shell and no implicit file write. The only tool every agent always gets is `get_agent_context`, a read-only look at the agent's own token usage. Two more groups appear on their own, only when they have something to do: the skill and command tools when the agent has an active plugin, and the memory reader when memory is configured.
+There is no implicit shell and no implicit file write. The only tool every agent always gets is `get_agent_context`, a read-only look at the agent's own token usage. Two more groups appear on their own, only when they have something to do: the skill and command tools when the agent has an active plugin, and the memory reader when [memory](./memory) is on.
 
 ## The caretaker prelude
 
@@ -42,7 +42,7 @@ The full system prompt is assembled on every turn, always in the same order:
 2. your agent's own system prompt
 3. project context: `AGENTS.md` and its common alternatives, found by walking up from the working directory, plus `~/.caretaker/AGENTS.md` for rules that apply everywhere. `@<file>` references are resolved once.
 4. a runtime-info block: the agent's name, model, provider, working directory and folder
-5. relevant memories, when memory is configured
+5. relevant memories, when [memory](./memory) is on
 
 Plugin skills are not part of it: the agent loads them on demand (see [Plugins](../extending/plugins)).
 

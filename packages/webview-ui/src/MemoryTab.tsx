@@ -125,7 +125,7 @@ export function MemoryTab({ config, agents, onSave }: MemoryTabProps) {
       </div>
 
       <div className="form-actions">
-        <button type="button" onClick={save} disabled={enabled && !agentId}>
+        <button type="button" className="btn btn--primary" onClick={save} disabled={enabled && !agentId}>
           {t('common.save')}
         </button>
         <span role="status" aria-live="polite" className="form-save-state">
