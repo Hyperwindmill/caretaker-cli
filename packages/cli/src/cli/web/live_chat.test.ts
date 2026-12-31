@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const home = mkdtempSync(join(tmpdir(), 'ct-live-'));
@@ -11,8 +11,9 @@ import type { AgentConfig } from '../../types.js';
 import { __resetFetch, __setFetch } from '../../harness/loop.js';
 import type { Tool } from '../../harness/index.js';
 import { deleteSession, listForAgent, readSession } from '../../session/index.js';
-import { LiveChat, endChat, liveChat, type Watcher } from './live_chat.js';
+import { LiveChat, chatMarks, endChat, liveChat, type Watcher } from './live_chat.js';
 import { WebSessionController } from './server.js';
+import { unreadSaved } from './unread_chats.js';
 
 after(() => {
   __resetFetch();
@@ -224,4 +225,43 @@ test('deleting a conversation at work ends it for good', async () => {
   await deleteSession('a', id);
   await over;
   assert.ok(!(await listForAgent('a')).some((s) => s.meta.id === id));
+});
+
+test('marks: at work, waiting for an answer, then unread unless somebody was looking', async () => {
+  const { w, chat, over, id, answer } = await begun('act');
+  assert.equal(chatMarks()[id], 'working');
+  answer.call('act');
+  await until(() => w.has('permission_request'));
+  assert.equal(chatMarks()[id], 'confirm');
+  chat.look(w.watch, true);
+  chat.leave(w.watch); // whoever leaves looks no more
+  chat.answer('c1', 'once');
+  assert.equal(chatMarks()[id], 'working');
+  (await until(() => asked[1])).end();
+  await over;
+  assert.equal(chatMarks()[id], 'unread');
+  await unreadSaved();
+  assert.equal(JSON.parse(readFileSync(join(home, 'unread-chats.json'), 'utf8')).chats[id], 'unread');
+
+  const back = liveChat(id);
+  back.join(w.watch);
+  back.look(w.watch, true);
+  assert.equal(chatMarks()[id], undefined);
+  await back.open(w.watch, () => saved(id));
+  back.use(controller(id), agent, provider);
+  refuse = true;
+  await back.start({ prompt: 'again' }, w.watch);
+  assert.equal(chatMarks()[id], undefined); // seen as it happened
+  back.look(w.watch, false);
+  await back.start({ prompt: 'again' }, w.watch);
+  assert.equal(chatMarks()[id], 'failed');
+  await endChat(id);
+  assert.equal(chatMarks()[id], undefined);
+});
+
+test('a run the user stopped is not unread', async () => {
+  const { chat, over, id } = await begun('go');
+  chat.abort();
+  await over;
+  assert.equal(chatMarks()[id], undefined);
 });

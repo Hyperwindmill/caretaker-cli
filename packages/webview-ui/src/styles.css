@@ -3462,6 +3462,43 @@ button.tool-policy__group--server:hover {
   color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
 }
 
+/* What the agent of a conversation is doing, or left to read. */
+.app__sidebar-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-cyan, #a5f3fc);
+}
+
+.app__sidebar-mark--confirm {
+  border-radius: 50%;
+  background: #f59e0b;
+  color: #1c1917;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+
+.app__sidebar-mark--unread::before,
+.app__sidebar-mark--failed::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3b82f6;
+}
+
+.app__sidebar-mark--failed::before {
+  background: #ef4444;
+}
+
+.app__sidebar-session-item--unread .app__sidebar-session-title {
+  font-weight: 600;
+  color: #ffffff;
+}
+
 .app__sidebar-session-item:hover .app__sidebar-session-agent,
 .app__sidebar-session-item:focus-within .app__sidebar-session-agent {
   display: none;

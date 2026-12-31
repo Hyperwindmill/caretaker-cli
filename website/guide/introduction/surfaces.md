@@ -60,6 +60,17 @@ A message that is a `/command` of an ACP or Claude Code agent always waits for t
 
 In the web and desktop app the agent goes on working when you open another conversation, close or reload the page, or lose the connection. Open the conversation again and you find what it did meanwhile, then the rest live, with the messages still in the queue. If the agent needs a confirmation, it waits until you answer.
 
+The list shows how the other conversations are doing:
+
+| Mark | Meaning |
+|---|---|
+| Spinner | The agent is working. |
+| Orange **!** | It waits for your confirmation. |
+| Blue dot, title in bold | It has finished and you have not read it yet. |
+| Red dot, title in bold | It stopped with an error you have not seen yet. |
+
+A closed folder or date shows the most pressing mark among its conversations. The number on **Chat** in the navigation, also in the title of the page, counts the conversations that want you: everything but the spinners. A conversation becomes read when you have it in front of you, with the window active; the marks are the same in every window and survive a restart.
+
 Two windows can have the same conversation open: both follow it live, and a message sent from either joins the same run.
 
 What stops the agent is **Stop**, an error, deleting the conversation, or closing caretaker itself. In the desktop app, closing the window leaves caretaker running in the tray. In the TUI and VSCode a run still belongs to its window.
