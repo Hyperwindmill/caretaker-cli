@@ -331,6 +331,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         content: m.content,
         parts: m.parts,
         toolCallId: m.toolCallId,
+        ...(m.model ? { model: m.model } : {}),
         createdAt: m.createdAt,
       }));
       this.post(webview, { type: 'sessionLoaded', messages });
@@ -565,7 +566,10 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         return;
       case 'fetchModels':
         try {
-          const result = await harness.fetchProviderModels({ type: msg.providerType, endpoint: msg.endpoint, apiKey: msg.apiKey });
+          const saved = msg.provider ? (await loadConfig()).providers.find((p) => p.name === msg.provider) : undefined;
+          const result = await harness.fetchProviderModels(
+            saved ?? { type: msg.providerType, endpoint: msg.endpoint, apiKey: msg.apiKey },
+          );
           this.post(webview, { type: 'modelsFetched', result });
         } catch (err) {
           this.post(webview, {
@@ -656,6 +660,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     await this.controller.start(
       prompt,
       {
+        onModel: (model) => this.post(webview, { type: 'model', model }),
         onChunk: (text) => this.post(webview, { type: 'chunk', text }),
         onThinking: (text) => this.post(webview, { type: 'thinking', text }),
         onToolDraft: (draft) => this.post(webview, { type: 'tool_draft', ...draft }),

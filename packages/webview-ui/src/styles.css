@@ -745,6 +745,13 @@ body {
   flex-direction: row-reverse;
 }
 
+.bubble__model {
+  font-size: var(--text-2xs);
+  color: var(--vscode-descriptionForeground);
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+
 /* Hidden at rest so the thread looks unchanged; shown while the bubble is
    hovered or holds focus. */
 .bubble__time {
@@ -817,7 +824,11 @@ body.vscode-light .bubble--user .bubble__text {
   align-self: flex-start;
 }
 
+/* An agent's name, written as the user wrote it. */
 .bubble--assistant .bubble__role {
+  text-transform: none;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
   color: var(--primary-blue);
   background: oklch(0.55 0.22 250 / 0.12);
 }

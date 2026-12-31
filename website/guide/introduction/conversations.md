@@ -31,6 +31,10 @@ The button with a small **+** on a plain folder registers it as a project: it op
 
 To keep a conversation at hand, point at it and click the pin: it moves to a **Pinned** group at the top, whatever its date, until you unpin it.
 
+## Who answered
+
+Above each answer are the agent's name and, smaller, the model that wrote it: the one set on the agent or, with an [ACP agent](../providers/acp#the-model), the one the agent says it is using. When you change model, earlier answers keep the name of theirs. Answers from before this was recorded, and those of agents that do not say their model, show the agent's name only.
+
 ## Thinking blocks
 
 Some models show long reasoning. Click a thinking block's title to close or open it: the blocks that appear from then on start the way you left that one, in every conversation and after a restart. The blocks already on screen do not move.

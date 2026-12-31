@@ -221,7 +221,7 @@ async function attemptRun(
 
   // Assistant events arrive one block per event, sharing the message id;
   // merge them and flush one MessageRecord per anthropic message.
-  let pending: { id: string; parts: AssistantPart[]; usage?: AssistantUsage } | null = null;
+  let pending: { id: string; model?: string; parts: AssistantPart[]; usage?: AssistantUsage } | null = null;
   const flushPending = async () => {
     if (!pending) return;
     const p = pending;
@@ -231,7 +231,7 @@ async function attemptRun(
       addUsage(cumulative, p.usage);
       await safeEmit(() => cb.onUsage?.(p.usage!));
     }
-    await safeEmit(() => cb.onMessage?.(assistantMessage(p.parts, p.usage)));
+    await safeEmit(() => cb.onMessage?.(assistantMessage(p.parts, p.usage, { model: p.model })));
   };
 
   const child = spawnImpl(command, args, {
@@ -281,6 +281,7 @@ async function attemptRun(
         switch (evt.kind) {
           case 'init':
             claudeSessionId = evt.sessionId;
+            if (evt.model) await safeEmit(() => cb.onModel?.(evt.model!));
             break;
           case 'text':
             await safeEmit(() => cb.onChunk?.(evt.text));
@@ -290,7 +291,7 @@ async function attemptRun(
             break;
           case 'assistant_message': {
             if (pending && pending.id !== evt.id) await flushPending();
-            if (!pending) pending = { id: evt.id, parts: [], usage: undefined };
+            if (!pending) pending = { id: evt.id, model: evt.model, parts: [], usage: undefined };
             pending.parts.push(...evt.parts);
             if (evt.usage) pending.usage = evt.usage; // latest event wins per message
             for (const part of evt.parts) {

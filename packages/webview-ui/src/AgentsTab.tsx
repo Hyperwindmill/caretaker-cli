@@ -173,6 +173,12 @@ export function AgentsTab({
     setErrorMsg(null);
   };
 
+  // The list is of one provider only.
+  const changeProvider = (name: string) => {
+    setProvider(name);
+    setModelsResult(null);
+  };
+
   const fetchModelsList = () => {
     const selectedProv = config.providers.find(p => p.name === provider);
     if (!selectedProv) {
@@ -184,6 +190,7 @@ export function AgentsTab({
     setErrorMsg(null);
     postMessage({
       type: 'fetchModels',
+      ...(isAcp ? { provider: selectedProv.name } : {}),
       providerType: selectedProv.type,
       endpoint: selectedProv.endpoint,
       apiKey: selectedProv.apiKey,
@@ -205,8 +212,7 @@ export function AgentsTab({
       return;
     }
     if (!trimmedModel && !isAcp) {
-      // For ACP agents the model is chosen by the agent server itself; the
-      // field is only an optional label (shown in task threads).
+      // Empty leaves an ACP agent its own model.
       setErrorMsg(t('agents.modelRequired'));
       return;
     }
@@ -347,7 +353,7 @@ export function AgentsTab({
               <select
                 id="agent-provider"
                 value={provider}
-                onChange={(e) => setProvider(e.target.value)}
+                onChange={(e) => changeProvider(e.target.value)}
               >
                 <option value="" disabled>{t('agents.selectProvider')}</option>
                 {config.providers.map(p => (
@@ -374,15 +380,23 @@ export function AgentsTab({
           <div className="form-group">
             <label htmlFor="agent-model">{t('agents.model')}</label>
             <div className="input-with-action">
-              {!isExternalRunner && modelsResult?.ok ? (
+              {!isClaudeCode && modelsResult?.ok ? (
                 <select
                   id="agent-model"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 >
-                  <option value="">{t('agents.selectModel')}</option>
+                  <option value="">
+                    {!isAcp
+                      ? t('agents.selectModel')
+                      : modelsResult.current
+                        ? t('agents.ownModelNamed', { model: modelsResult.current })
+                        : t('agents.ownModel')}
+                  </option>
+                  {/* What is saved stays in sight also when the list lacks it. */}
+                  {model && !modelsResult.ids.includes(model) && <option value={model}>{model}</option>}
                   {modelsResult.ids.map(id => (
-                    <option key={id} value={id}>{id}</option>
+                    <option key={id} value={id}>{modelsResult.names?.[id] ?? id}</option>
                   ))}
                 </select>
               ) : (
@@ -394,7 +408,7 @@ export function AgentsTab({
                   onChange={(e) => setModel(e.target.value)}
                 />
               )}
-              {!isExternalRunner && (
+              {!isClaudeCode && (
                 <button
                   type="button"
                   className="btn btn--secondary btn--xs"
@@ -405,6 +419,7 @@ export function AgentsTab({
                 </button>
               )}
             </div>
+            {isAcp && <small>{t('agents.modelAcpHint')}</small>}
           </div>
 
           <div className="form-group">
@@ -650,7 +665,7 @@ export function AgentsTab({
                     )}
                   </div>
                   <div className="settings-card__subtitle">
-                    {agent.provider} • {agent.model}
+                    {[agent.provider, agent.model].filter(Boolean).join(' • ')}
                   </div>
                   <div className="settings-card__metadata">
                     {[

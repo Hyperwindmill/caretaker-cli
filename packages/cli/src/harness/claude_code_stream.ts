@@ -7,13 +7,14 @@ import type { AssistantUsage } from './provider.js';
 import type { AssistantPart } from '../session/types.js';
 
 export type ClaudeStreamEvent =
-  | { kind: 'init'; sessionId: string }
+  | { kind: 'init'; sessionId: string; model?: string }
   | { kind: 'text'; text: string }
   | { kind: 'thinking'; text: string }
   | {
       kind: 'assistant_message';
       /** Anthropic message id — events for the same message id must be merged. */
       id: string;
+      model?: string;
       /** Blocks contained in THIS event (Claude Code emits one event per completed block). */
       parts: AssistantPart[];
       usage?: AssistantUsage;
@@ -64,7 +65,7 @@ export function parseClaudeStreamLine(rawLine: string): ClaudeStreamEvent[] {
   switch (obj.type) {
     case 'system':
       if (obj.subtype === 'init' && typeof obj.session_id === 'string') {
-        return [{ kind: 'init', sessionId: obj.session_id }];
+        return [{ kind: 'init', sessionId: obj.session_id, ...(typeof obj.model === 'string' ? { model: obj.model } : {}) }];
       }
       return [];
     case 'stream_event': {
@@ -104,6 +105,7 @@ export function parseClaudeStreamLine(rawLine: string): ClaudeStreamEvent[] {
         {
           kind: 'assistant_message',
           id: typeof msg.id === 'string' ? msg.id : '',
+          ...(typeof msg.model === 'string' ? { model: msg.model } : {}),
           parts,
           usage: mapUsage(msg.usage),
         },

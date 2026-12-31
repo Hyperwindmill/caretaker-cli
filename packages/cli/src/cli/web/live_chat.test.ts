@@ -118,7 +118,7 @@ test('a conversation left while its agent works goes on, and is live again when 
   const { messages, live = [] } = back.has('sessionLoaded')!;
   // The message of this run is saved already: it must come once.
   assert.deepEqual(messages, []);
-  assert.deepEqual(live.map(({ msg }) => msg.type), ['userMessage', 'sessionCreated', 'chunk']);
+  assert.deepEqual(live.map(({ msg }) => msg.type), ['userMessage', 'sessionCreated', 'model', 'chunk']);
 
   answer.say(three);
   answer.end();

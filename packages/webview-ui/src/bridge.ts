@@ -110,6 +110,8 @@ export interface ChatMessage {
   >;
   toolCallId?: string;
   attachments?: ToolAttachmentRecord[];
+  /** Of an assistant message: the model that wrote it. */
+  model?: string;
   /** Task cycle closing notice (handoff recap); rendered as a notice. */
   recap?: true;
   /** Of a tool result: what the supervisor approved in the user's place. */
@@ -121,6 +123,8 @@ export interface ChatMessage {
 export type CycleEvent =
   /** A user turn known only mid-run (the email triage prompt). */
   | { type: 'user'; text: string }
+  /** The model that answers from here on. */
+  | { type: 'model'; model: string }
   | { type: 'chunk'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'tool_call'; id: string; name: string; args: unknown }
@@ -137,7 +141,15 @@ export interface ContextUsage {
 
 import type { AcpAgentPreset, PronunciationEntry, ProviderConfig, SlashEntry, SupervisedCall } from 'caretaker-types';
 
-export type ModelsResult = { ok: true; ids: string[] } | { ok: false; error: string };
+export type ModelsResult =
+  | {
+      ok: true;
+      ids: string[];
+      /** ACP only: names by id, and the name of the one the agent uses on its own. */
+      names?: Record<string, string>;
+      current?: string;
+    }
+  | { ok: false; error: string };
 
 export type AcpRegistryResult =
   | { ok: true; agents: AcpAgentPreset[] }
@@ -277,6 +289,8 @@ export type HostToView =
   /** Sent from another window on the same conversation, like `queued`. */
   | ({ type: 'userMessage' } & Omit<QueuedInput, 'id'>)
   | { type: 'queued'; message: QueuedInput }
+  /** The model that answers from here on. */
+  | { type: 'model'; model: string }
   | { type: 'chunk'; text: string }
   | { type: 'thinking'; text: string }
   /** The model is writing a call; sent again as its arguments grow. */
@@ -379,7 +393,8 @@ export type ViewToHost =
   | { type: 'setPluginChoice'; key: string; value: string }
   | { type: 'saveMcpServer'; server: any }
   | { type: 'deleteMcpServer'; serverId: string }
-  | { type: 'fetchModels'; providerType?: ProviderConfig['type']; endpoint: string; apiKey?: string }
+  /** `provider`: the name of a saved one, for an external agent. */
+  | { type: 'fetchModels'; provider?: string; providerType?: ProviderConfig['type']; endpoint: string; apiKey?: string }
   | { type: 'fetchAcpRegistry' }
   /** List one configured MCP server's tools for the agent tool picker. */
   | { type: 'fetchMcpServerTools'; serverId: string }
@@ -498,6 +513,7 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
             ...(value.providerType === 'anthropic' || value.providerType === 'openai-responses'
               ? { providerType: value.providerType }
               : {}),
+            ...optionalString(value, 'provider'),
             endpoint: value.endpoint,
             apiKey: typeof value.apiKey === 'string' ? value.apiKey : undefined,
           }

@@ -21,6 +21,7 @@ import type { AgentConfig, ProviderConfig } from '@hyperwindmill/caretaker-cli/t
 export type AskConfirm = (id: string, toolName: string, args: unknown) => Promise<ConfirmDecision>;
 
 export interface ChatCallbacks {
+  onModel?: (model: string) => void;
   onChunk: (text: string) => void;
   onThinking: (text: string) => void;
   onToolDraft?: harness.RunCallbacks['onToolDraft'];
@@ -191,6 +192,7 @@ export class ChatSessionController {
         takeQueued: harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b))),
       },
       {
+        onModel: cb.onModel,
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
         onToolDraft: cb.onToolDraft,

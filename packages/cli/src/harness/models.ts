@@ -1,16 +1,32 @@
 // Ported from caretaker server's src/api/models.ts (fetchOpenAiStyleModels).
 // Queries /v1/models on a provider with an HTTP endpoint; returns the list of
-// ids or a structured error. 5s timeout.
+// ids or a structured error. 5s timeout. An ACP agent is started and asked.
 
 import type { ProviderConfig } from '../types.js';
+import { listAcpModels } from './acp_runner.js';
 import { apiUrl, wireFor } from './wire.js';
 
-export type ModelsResult = { ok: true; ids: string[] } | { ok: false; error: string };
+export type ModelsResult =
+  | {
+      ok: true;
+      ids: string[];
+      /** ACP only: names by id, and the name of the one the agent uses on its own. */
+      names?: Record<string, string>;
+      current?: string;
+    }
+  | { ok: false; error: string };
+
+/** The first start of an npx agent downloads it. */
+const ACP_TIMEOUT_MS = 90_000;
 
 export async function fetchProviderModels(
-  provider: Pick<ProviderConfig, 'type' | 'endpoint' | 'apiKey'>,
+  provider: Pick<ProviderConfig, 'type' | 'endpoint' | 'apiKey'> & Partial<ProviderConfig>,
   signal?: AbortSignal,
 ): Promise<ModelsResult> {
+  if (provider.type === 'acp') {
+    const timeout = AbortSignal.timeout(ACP_TIMEOUT_MS);
+    return listAcpModels({ name: 'acp', ...provider }, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  }
   const wire = wireFor(provider.type);
   const url = apiUrl(provider.endpoint, wire.modelsPath);
   const ac = new AbortController();

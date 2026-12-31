@@ -584,7 +584,7 @@ export function ProjectsTab({ agents, open, onShowTask, onOpenSettings, postMess
     if (!selectedTask) return undefined;
     const agentLabelFor = (agentId?: string | null): string | undefined => {
       const a = agents.find((x) => x.id === agentId);
-      return a ? `${a.name} · ${a.model}` : undefined;
+      return a ? [a.name, a.model].filter(Boolean).join(' · ') : undefined;
     };
     const developerId = selectedTask.agentId || selectedProject?.agentId || agents[0]?.id;
     return {
@@ -682,6 +682,7 @@ export function ProjectsTab({ agents, open, onShowTask, onOpenSettings, postMess
               task={selectedTask}
               taskMessages={taskMessages}
               agentLabels={taskAgentLabels}
+              agents={agents}
               isActiveLike={isActiveLike}
               reviewRound={reviewRound}
               onSend={handleSendMessage}
@@ -1225,6 +1226,7 @@ interface TaskLogViewProps {
   task: Task;
   taskMessages: TaskMessage[];
   agentLabels?: { developer?: string; planner?: string; reviewer?: string };
+  agents: { id: string; name: string }[];
   isActiveLike: boolean;
   reviewRound: number;
   onSend: (text: string) => Promise<boolean>;
@@ -1240,6 +1242,7 @@ function TaskLogView({
   task,
   taskMessages,
   agentLabels,
+  agents,
   isActiveLike,
   reviewRound,
   onSend,
@@ -1395,6 +1398,7 @@ function TaskLogView({
             <TaskCycleView
               key={liveCycle.sessionId}
               item={liveCycle}
+              agentName={agents.find((a) => a.id === liveCycle.agentId)?.name}
               postMessage={postMessage}
               onBack={() => setOpenCycle(null)}
             />

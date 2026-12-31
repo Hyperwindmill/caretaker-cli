@@ -47,7 +47,7 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
       if (msg.parts && msg.parts.length > 0) {
         for (const part of msg.parts) {
           if (part.type === 'text') {
-            items.push({ kind: 'assistant', text: part.text, streaming: false });
+            items.push({ kind: 'assistant', text: part.text, streaming: false, model: msg.model });
           } else if (part.type === 'thinking') {
             items.push({ kind: 'thinking', text: part.text });
           } else if (part.type === 'tool_use') {
@@ -61,7 +61,7 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
           }
         }
       } else {
-        items.push({ kind: 'assistant', text: msg.content, streaming: false });
+        items.push({ kind: 'assistant', text: msg.content, streaming: false, model: msg.model });
       }
     } else if (msg.role === 'tool') {
       const toolCallId = msg.toolCallId;

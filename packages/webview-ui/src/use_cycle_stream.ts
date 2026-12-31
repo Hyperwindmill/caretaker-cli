@@ -26,6 +26,9 @@ export function useCycleStream(id: string, handlers: { watch: () => void; unwatc
         case 'user':
           dispatch({ kind: 'send-user', text: ev.text });
           return;
+        case 'model':
+          dispatch({ kind: 'model', model: ev.model });
+          return;
         case 'chunk':
           dispatch({ kind: 'append-chunk', text: ev.text });
           return;

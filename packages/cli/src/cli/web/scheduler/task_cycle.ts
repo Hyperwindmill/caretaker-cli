@@ -9,7 +9,7 @@ import type { AgentConfig } from '../../../types.js';
 import {
   addTaskMessage,
   runQuery,
-  setCycleOutcome,
+  setCycleAgentLabel, setCycleOutcome,
   type CycleOutcome,
   type Task,
   type TaskMessage,
@@ -69,9 +69,15 @@ function fallbackNote(outcome: CycleOutcome, lastText: string): string {
 export interface CycleRecorder {
   sessionId: string;
   agentId: string;
-  callbacks: Pick<RunCallbacks, 'onChunk' | 'onThinking' | 'onToolCall' | 'onToolResult' | 'onMessage'>;
+  /** The agent and the model that ran, as far as known by now. */
+  agentLabel(): string;
+  callbacks: Pick<RunCallbacks, 'onModel' | 'onChunk' | 'onThinking' | 'onToolCall' | 'onToolResult' | 'onMessage'>;
   close(i: { outcome: CycleOutcome }): Promise<void>;
 }
+
+/** An external agent without a model of its choice says later which one it uses. */
+export const agentLabelOf = (agent: Pick<AgentConfig, 'name' | 'model'>): string =>
+  [agent.name, agent.model].filter(Boolean).join(' · ');
 
 export async function openCycle(i: {
   task: Task;
@@ -80,7 +86,8 @@ export async function openCycle(i: {
   agentLabel: string;
   prompt: string;
 }): Promise<CycleRecorder> {
-  const { task, agent, role, agentLabel, prompt } = i;
+  const { task, agent, role, prompt } = i;
+  let { agentLabel } = i;
   const meta = await createSession({
     agentId: agent.id,
     title: `${task.id} · ${role}`,
@@ -155,6 +162,13 @@ export async function openCycle(i: {
   };
 
   const callbacks: CycleRecorder['callbacks'] = {
+    onModel: (model) => {
+      emitCycleEvent(meta.id, { type: 'model', model });
+      const label = agentLabelOf({ name: agent.name, model });
+      if (label === agentLabel) return;
+      agentLabel = label;
+      setCycleAgentLabel(cycleMsg.id, label).catch((err) => console.warn('[task_cycle] agent label not saved:', err));
+    },
     onChunk: (text) => {
       partialText += text;
       emitCycleEvent(meta.id, { type: 'chunk', text });
@@ -171,5 +185,5 @@ export async function openCycle(i: {
     },
   };
 
-  return { sessionId: meta.id, agentId: agent.id, callbacks, close };
+  return { sessionId: meta.id, agentId: agent.id, agentLabel: () => agentLabel, callbacks, close };
 }

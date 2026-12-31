@@ -1044,7 +1044,7 @@ function AgentForm({
 
 type ModelStepState =
   | { mode: 'loading' }
-  | { mode: 'select'; ids: string[] }
+  | { mode: 'select'; ids: string[]; own?: string }
   | { mode: 'manual'; reason: string | null };
 
 function ModelStep({
@@ -1058,21 +1058,23 @@ function ModelStep({
 }) {
   const isClaudeCode = provider.type === 'claude-code';
   const isAcp = provider.type === 'acp';
-  const isExternalRunner = isClaudeCode || isAcp;
   const [state, setState] = useState<ModelStepState>(
-    isExternalRunner ? { mode: 'manual', reason: null } : { mode: 'loading' },
+    isClaudeCode ? { mode: 'manual', reason: null } : { mode: 'loading' },
   );
   const [manualValue, setManualValue] = useState(initialModel ?? '');
 
   useEffect(() => {
-    // External-runner providers (claude-code, acp) never expose a
-    // model-listing endpoint — always go straight to manual entry.
-    if (isExternalRunner) return;
+    // Claude Code has no list to ask for: straight to manual entry.
+    if (isClaudeCode) return;
     let cancelled = false;
     void fetchProviderModels(provider).then((res) => {
       if (cancelled) return;
       if (res.ok && res.ids.length > 0) {
-        setState({ mode: 'select', ids: res.ids.sort() });
+        setState(
+          isAcp
+            ? { mode: 'select', ids: ['', ...res.ids], own: res.current }
+            : { mode: 'select', ids: res.ids.sort() },
+        );
       } else if (res.ok) {
         setState({ mode: 'manual', reason: 'provider returned an empty list' });
       } else {
@@ -1082,7 +1084,7 @@ function ModelStep({
     return () => {
       cancelled = true;
     };
-  }, [isExternalRunner, provider.type, provider.endpoint, provider.apiKey]);
+  }, [isClaudeCode, isAcp, provider.type, provider.endpoint, provider.apiKey]);
 
   if (state.mode === 'loading') {
     return <Text dimColor>fetching models from {provider.name}…</Text>;
@@ -1096,15 +1098,14 @@ function ModelStep({
           onChange={setManualValue}
           onSubmit={() => {
             const v = manualValue.trim();
-            // acp: the agent server picks its own model — the field is only an
-            // optional label (shown in task threads), so empty is fine.
+            // acp: empty leaves the agent its own model.
             if (v || isAcp) onPick(v);
           }}
           placeholder={
             isClaudeCode
               ? 'sonnet | opus | haiku (or full model id)'
               : isAcp
-                ? 'optional — label shown in task threads'
+                ? "optional — empty = the agent's own model"
                 : 'e.g. gpt-4o-mini'
           }
         />
@@ -1118,7 +1119,10 @@ function ModelStep({
   }
 
   const items = [
-    ...state.ids.map((id) => ({ label: id, value: `m:${id}` })),
+    ...state.ids.map((id) => ({
+      label: id || `the agent's own${state.own ? ` (${state.own})` : ''}`,
+      value: `m:${id}`,
+    })),
     { label: '✏ enter manually', value: '__manual__' },
   ];
   const initialIndex = initialModel ? Math.max(0, state.ids.indexOf(initialModel)) : 0;

@@ -79,6 +79,9 @@ export interface MessageRecord {
   parts?: AssistantPart[];
   /** Tool only — links the result back to its assistant tool_use id. */
   toolCallId?: string;
+  /** Assistant only: the model that wrote it, as its provider or its agent
+   *  names it. Absent when unknown, and in older files. */
+  model?: string;
   /** Assistant only, openai-style only. */
   usage?: AssistantUsage;
   attachments?: ToolAttachmentRecord[];

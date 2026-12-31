@@ -120,6 +120,7 @@ function toChatMessage(m: MessageRecord): ChatMessage {
     content: m.content,
     parts: m.parts,
     toolCallId: m.toolCallId,
+    ...(m.model ? { model: m.model } : {}),
     ...(m.recap ? { recap: true as const } : {}),
     ...(m.supervised ? { supervised: m.supervised } : {}),
     createdAt: m.createdAt,
@@ -143,6 +144,7 @@ function supervisorChoice(config: CaretakerConfig, agent: AgentConfig): { superv
 }
 
 export interface ChatCallbacks {
+  onModel?: (model: string) => void;
   /** The conversation as it is before the message is added to it. */
   onHistory?: (messages: ChatMessage[]) => void;
   onChunk: (text: string) => void;
@@ -356,6 +358,7 @@ export class WebSessionController {
         takeQueued: harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b))),
       },
       {
+        onModel: cb.onModel,
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
         onToolDraft: cb.onToolDraft,
@@ -1873,7 +1876,12 @@ export async function startServer(
           case 'fetchModels':
 
             try {
-              const result = await harness.fetchProviderModels({ type: msg.providerType, endpoint: msg.endpoint, apiKey: msg.apiKey });
+              // An external agent is started with the command saved here, never
+              // with one that comes from the view.
+              const saved = msg.provider ? (await loadConfig()).providers.find((p) => p.name === msg.provider) : undefined;
+              const result = await harness.fetchProviderModels(
+                saved ?? { type: msg.providerType, endpoint: msg.endpoint, apiKey: msg.apiKey },
+              );
               post({ type: 'modelsFetched', result });
             } catch (err) {
               post({
