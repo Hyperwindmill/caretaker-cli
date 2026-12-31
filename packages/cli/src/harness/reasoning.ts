@@ -6,8 +6,13 @@
 
 import type { AgentConfig, ProviderConfig } from '../types.js';
 import { acpReasoning } from './acp_reasoning.js';
+import { apiReasoning } from './api_reasoning.js';
+
+/** Of `claude --effort`: the CLI does not say which ones a model has. */
+export const CLAUDE_CODE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export interface ReasoningMenu {
+  /** `on` and `off` (api_reasoning.ts) are the view's to name. */
   levels: { value: string; name: string; description?: string }[];
   /** The one in use, when it is known. */
   current: string;
@@ -16,7 +21,11 @@ export interface ReasoningMenu {
 /** The levels to offer for a conversation of `agent`, or for a new one without
  *  `sessionId`. Null when they are not known. */
 export async function reasoningMenu(agent: AgentConfig, provider: ProviderConfig, sessionId?: string): Promise<ReasoningMenu | null> {
-  return provider.type === 'acp' ? acpReasoning(agent, provider, sessionId) : null;
+  if (provider.type === 'acp') return acpReasoning(agent, provider, sessionId);
+  if (provider.type === 'claude-code') {
+    return { levels: CLAUDE_CODE_EFFORTS.map((value) => ({ value, name: value })), current: '' };
+  }
+  return (await apiReasoning(agent, provider)) ?? null;
 }
 
 const listeners = new Set<(agentId: string) => void>();

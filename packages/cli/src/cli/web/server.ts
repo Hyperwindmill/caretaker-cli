@@ -1354,7 +1354,13 @@ export async function startServer(
       const asked = ++reasoningAsked;
       const [agent, provider, sessionId] = [currentAgent, currentProvider, currentSessionId];
       if (!agent) return;
-      const menu = provider && (await harness.reasoningMenu(agent, provider, sessionId ?? undefined).catch(() => null));
+      const asking = provider && harness.reasoningMenu(agent, provider, sessionId ?? undefined).catch(() => null);
+      // A provider may take seconds: the levels of another model must not stay.
+      const slow = setTimeout(() => {
+        if (asked === reasoningAsked) post({ type: 'reasoning', levels: [], current: '', chosen: '' });
+      }, 200);
+      const menu = await asking;
+      clearTimeout(slow);
       const session = sessionId && (await readSession(agent.id, sessionId).catch(() => null));
       if (asked !== reasoningAsked) return;
       const chosen = session ? (session.meta.reasoning ?? '') : newReasoning;

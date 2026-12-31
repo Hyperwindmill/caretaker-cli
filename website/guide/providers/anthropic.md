@@ -17,6 +17,6 @@ In the agent form, **Fetch** next to the model field lists the models your key c
 ## What it does
 
 - **Prompt caching** is always on: at each step of a run the model reads the system prompt, the tools and the conversation so far from the cache, at a fraction of the price. Servers without caching ignore it.
-- **Thinking** is shown in the chat as a summary. Claude models before 4.6 answer without it.
+- **Thinking** is shown in the chat as a summary. Claude models before 4.6 answer without it. How much the model reasons is chosen [in the chat](../introduction/conversations#reasoning-level).
 - **Images** you attach, or that a tool returns, are sent as PNG, JPEG, GIF or WebP.
 - When Claude declines a request, the run stops with its explanation.

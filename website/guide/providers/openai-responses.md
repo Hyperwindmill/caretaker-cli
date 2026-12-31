@@ -20,7 +20,7 @@ Grok support follows xAI's documentation and has not been tried with a real key 
 
 ## What it does
 
-- **Reasoning** is shown in the chat as a summary. OpenAI may ask you to verify your organization first; until then, the model answers without showing it.
+- **Reasoning** is shown in the chat as a summary. OpenAI may ask you to verify your organization first; until then, the model answers without showing it. How much the model reasons is chosen [in the chat](../introduction/conversations#reasoning-level).
 - **Prompt caching** is on: the model reads what it has already seen at a fraction of the price.
 - **Nothing is stored for later on the provider's side**: caretaker asks for that at each request, and sends the whole conversation itself.
 - **Images** you attach, or that a tool returns, are sent to the model.

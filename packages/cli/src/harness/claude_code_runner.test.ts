@@ -83,6 +83,7 @@ afterEach(() => {
 test('buildClaudeArgs: full flag surface', () => {
   const args = buildClaudeArgs({
     model: 'sonnet',
+    effort: 'max',
     permissionMode: 'acceptEdits',
     appendSystemPrompt: 'SYS',
     allowedTools: ['Read', 'mcp__task'],
@@ -100,6 +101,8 @@ test('buildClaudeArgs: full flag surface', () => {
     '--include-partial-messages',
     '--model',
     'sonnet',
+    '--effort',
+    'max',
     '--permission-mode',
     'acceptEdits',
     '--append-system-prompt',

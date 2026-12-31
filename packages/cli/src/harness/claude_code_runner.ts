@@ -28,6 +28,7 @@ import { loadMcpServers } from '../store/json.js';
 import { resolvedServerRuntime } from '../mcp/client.js';
 import { DOCKER_BASH_HOOK_SCRIPT, dockerClaudeSettings } from '../lib/docker.js';
 import { mergeShellEnv } from './tools/builtin/shell-env.js';
+import { CLAUDE_CODE_EFFORTS } from './reasoning.js';
 
 export type ClaudeCodeRunExtras = {
   permissionMode?: string;
@@ -74,6 +75,7 @@ export function detectClaudeDefaultPermissionMode(
 
 export interface ClaudeArgsInput {
   model?: string;
+  effort?: string;
   permissionMode?: string;
   appendSystemPrompt?: string;
   allowedTools?: string[];
@@ -92,6 +94,7 @@ export interface ClaudeArgsInput {
 export function buildClaudeArgs(i: ClaudeArgsInput): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
   if (i.model) args.push('--model', i.model);
+  if (i.effort) args.push('--effort', i.effort);
   if (i.permissionMode) args.push('--permission-mode', i.permissionMode);
   if (i.appendSystemPrompt) args.push('--append-system-prompt', i.appendSystemPrompt);
   if (i.allowedTools?.length) args.push('--allowedTools', ...i.allowedTools);
@@ -400,6 +403,7 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
   const runAttempt = (resume: string | undefined) => {
     const args = buildClaudeArgs({
       model: agent.model,
+      effort: CLAUDE_CODE_EFFORTS.includes(opts.reasoning ?? '') ? opts.reasoning : undefined,
       permissionMode,
       appendSystemPrompt: appendSystemPrompt || undefined,
       allowedTools: opts.claudeCode?.allowedTools,

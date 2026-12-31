@@ -144,6 +144,8 @@
     "selectorHint": "Quanto il modello ragiona prima di rispondere. Vale dal prossimo messaggio.",
     "label": "Ragionamento",
     "automatic": "Automatico",
+    "on": "Acceso",
+    "off": "Spento",
     "automaticIs": "Automatico · {{level}}",
     "unavailable": "{{level}} non disponibile con questo modello"
   },

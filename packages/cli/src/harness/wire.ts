@@ -5,6 +5,7 @@
 
 import type { ProviderConfig } from '../types.js';
 import { anthropicWire } from './anthropic.js';
+import { effortOf } from './api_reasoning.js';
 import { responsesWire } from './responses.js';
 import {
   buildRequestBody,
@@ -25,6 +26,8 @@ export interface WireRequest {
   /** The same for every request of a conversation, for the formats that use it
    *  to find the cache again. */
   conversationId?: string;
+  /** The reasoning level, one of the model's own (api_reasoning.ts). */
+  reasoning?: string;
 }
 
 type Endpoint = Pick<ProviderConfig, 'endpoint' | 'apiKey'>;
@@ -50,11 +53,19 @@ export interface Wire {
   plainText(json: any): string | undefined;
 }
 
+const isOpenRouter = (endpoint: string) => /^https?:\/\/openrouter\.ai(:\d+)?(\/|$)/i.test(endpoint.trim());
+
+function effortFields({ reasoning }: WireRequest, endpoint: string): Record<string, unknown> {
+  if (!reasoning) return {};
+  const effort = effortOf(reasoning);
+  return isOpenRouter(endpoint) ? { reasoning: { effort } } : { reasoning_effort: effort };
+}
+
 /** OpenRouter's own fields: caching has to be asked for with Claude models (the
  *  others do it by themselves), and the id keeps a conversation on the server
  *  that has its cache. */
 function openRouterFields(req: WireRequest, endpoint: string): Record<string, unknown> {
-  if (!/^https?:\/\/openrouter\.ai(:\d+)?(\/|$)/i.test(endpoint.trim())) return {};
+  if (!isOpenRouter(endpoint)) return {};
   return {
     ...(req.conversationId ? { session_id: shortHash(req.conversationId) } : {}),
     ...(/^~?anthropic\//.test(req.model) ? { cache_control: { type: 'ephemeral' } } : {}),
@@ -65,7 +76,11 @@ const openAiWire: Wire = {
   path: '/chat/completions',
   modelsPath: '/models',
   headers: ({ apiKey }): Record<string, string> => (apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-  body: (req, { endpoint }) => ({ ...buildRequestBody(req), ...openRouterFields(req, endpoint) }),
+  body: (req, { endpoint }) => ({
+    ...buildRequestBody(req),
+    ...effortFields(req, endpoint),
+    ...openRouterFields(req, endpoint),
+  }),
   parser: () => chatCompletionsParser(),
   thinkTags: true,
   plainBody: ({ model, messages }) => ({ model, stream: false, messages }),
