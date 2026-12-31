@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dirLabel, folderOf, groupByFolder, groupSessions, lastAgentIn } from './session_groups.js';
+import { dirLabel, folderOf, groupByFolder, groupSessions, lastAgentIn, searchSessions } from './session_groups.js';
 
 const now = new Date(2026, 11, 30, 9, 0);
 const at = (id: string, d: Date) => ({ id, title: id, updatedAt: d.toISOString() });
@@ -78,4 +78,24 @@ test('a new conversation takes the agent that last wrote in the folder', () => {
   const list = [chat('a', '/notes', 'writer'), chat('b', 'project:shop', 'dev'), chat('c', 'project:shop', 'writer')];
   assert.equal(lastAgentIn('project:shop', list), 'dev');
   assert.equal(lastAgentIn('/other', list), undefined);
+});
+
+test('folders by name, whatever the case, with "no folder" still last', () => {
+  const list = [chat('a', ''), chat('b', 'project:shop'), chat('c', '/notes'), chat('d', 'project:api')];
+  assert.deepEqual(groupByFolder(list, folders, 'name').map((g) => g.folder.name), ['API', 'notes', 'Shop', '']);
+});
+
+test('a search looks in titles and folder names, and in paths when it has a slash', () => {
+  const list = [
+    { ...chat('a', 'project:shop'), title: 'Perché è lento?', dir: '/home/me/shop' },
+    { ...chat('b', '/notes'), title: 'Spesa', dir: '/home/me/notes' },
+  ];
+  const find = (query: string) => searchSessions(list, (s) => (s.folder === '/notes' ? 'notes' : 'Shop'), query).map((s) => s.id);
+  assert.deepEqual(find('  '), ['a', 'b']);
+  assert.deepEqual(find('PERCHE'), ['a']);
+  assert.deepEqual(find('shop lento'), ['a']);
+  assert.deepEqual(find('shop spesa'), []);
+  assert.deepEqual(find('note'), ['b']);
+  assert.deepEqual(find('home'), []);
+  assert.deepEqual(find('me/notes'), ['b']);
 });

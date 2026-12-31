@@ -17,6 +17,8 @@ export {
   Paperclip as AttachIcon,
   FileText as DocIcon,
   MessageSquare as ChatIcon,
+  Search as SearchIcon,
+  SlidersHorizontal as ViewOptionsIcon,
   Folder as FolderIcon,
   FolderPlus as RegisterFolderIcon,
   Ban as NoFolderIcon,

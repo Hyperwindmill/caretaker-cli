@@ -64,6 +64,15 @@ describe('PUT /api/ui-state', () => {
     assert.equal((await pin({ agentId: 'dev' })).status, 400);
   });
 
+  test('keeps how the chats are grouped and ordered', async () => {
+    await put({ groupChatsByProject: false });
+    const saved = (await (await put({ chatProjectOrder: 'name' })).json()) as any;
+    assert.equal(saved.groupChatsByProject, false);
+    assert.equal(saved.chatProjectOrder, 'name');
+    assert.equal((await put({ groupChatsByProject: 'no' })).status, 400);
+    assert.equal((await put({ chatProjectOrder: 'size' })).status, 400);
+  });
+
   test('refuses groups that are not strings', async () => {
     assert.equal((await put({ collapsedSessionGroups: 'older' })).status, 400);
     assert.equal((await put({ collapsedSessionGroups: [1] })).status, 400);

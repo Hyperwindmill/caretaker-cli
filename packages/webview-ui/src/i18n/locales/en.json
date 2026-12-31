@@ -27,6 +27,15 @@
     "allAgents": "All agents",
     "filterByAgent": "Filter by agent",
     "noAgentsHint": "Add an agent in Settings to start",
+    "search": "Search chats and projects",
+    "noResults": "Nothing found",
+    "viewOptions": "View options",
+    "groupByProject": "Group by project",
+    "projectOrder": "Order of the projects",
+    "projectOrders": {
+      "recent": "Last used on top",
+      "name": "Alphabetical"
+    },
     "folder": "Folder of the conversation",
     "noFolder": "No folder",
     "folderMissing": "{{path}} no longer exists",
