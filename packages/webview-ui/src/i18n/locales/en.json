@@ -56,6 +56,14 @@
     "new": "+ New",
     "noConversations": "No conversations yet",
     "noConversationsHint": "Start a new chat to create a conversation",
+    "marks": {
+      "working": "The agent is working",
+      "confirm": "Waiting for your confirmation",
+      "unread": "Finished, not read yet",
+      "failed": "Stopped by an error, not read yet"
+    },
+    "waiting_one": "{{count}} conversation to read or confirm",
+    "waiting_other": "{{count}} conversations to read or confirm",
     "pin": "Pin conversation",
     "unpin": "Unpin conversation",
     "deleteConversation": "Delete conversation",

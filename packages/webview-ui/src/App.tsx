@@ -20,7 +20,7 @@ import type {
   AgentSummary,
   CanvasSummary, 
   ChatFolder,
-  ChatMatch,
+  ChatMark, ChatMatch,
   ChatMessage, 
   ConfirmDecision, 
   HostToView, 
@@ -65,6 +65,8 @@ export type {
   ChatItem,
   PendingConfirm,
 } from './chat_state.js';
+import { waitingChats } from './chat_marks.js';
+import { useWindowFocus } from './use_window_focus.js';
 import { lastOpenChat, rememberOpenChat } from './open_chat.js';
 import { activityOf, chatReducer, initialChatState, localAttachments, type Action, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
 import { SetupBanner } from './SetupBanner.js';
@@ -132,6 +134,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects' | 'canvas' | `plugin:${string}`>('chat');
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
   const [orchestrationPending, setOrchestrationPending] = useState(0);
+  const [marks, setMarks] = useState<Record<string, ChatMark>>({});
   const [settingsData, setSettingsData] = useState<{
     config: CaretakerConfig;
     agents: AgentConfig[];
@@ -210,6 +213,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         case 'sessionsLoaded':
           setSessions(msg.sessions);
           if (msg.folders) setFolders(msg.folders);
+          return;
+        case 'chatMarks':
+          setMarks(msg.marks);
           return;
         case 'sessionCreated':
           setSelectedSessionId((open) => open ?? msg.sessionId);
@@ -807,6 +813,16 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     </div>
   );
 
+  // The server needs it to tell what is read. Not in VSCode, which has no marks.
+  const looking = useWindowFocus() && activeScreen === 'chat';
+  useEffect(() => {
+    if (layout === 'sidebar') postMessage({ type: 'looking', on: looking });
+  }, [layout, looking]);
+  const waiting = waitingChats(sessions, marks, looking ? selectedSessionId : null);
+  useEffect(() => {
+    if (layout === 'sidebar') document.title = waiting > 0 ? `(${waiting}) Caretaker` : 'Caretaker';
+  }, [layout, waiting]);
+
   // Persistent nav rail for the sidebar layout (web/desktop). Projects is
   // scheduler-driven, so — like the Services settings tab — it never shows in
   // the compact/VSCode surface, which keeps its header buttons instead.
@@ -829,6 +845,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         >
           <Icon size={18} />
           <span>{label}</span>
+          {id === 'chat' && waiting > 0 && (
+            <span className="app__nav-badge" title={t('chat.waiting', { count: waiting })}>{waiting}</span>
+          )}
           {id === 'settings' && orchestrationPending > 0 && (
             <span className="app__nav-badge">{orchestrationPending}</span>
           )}
@@ -964,6 +983,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           agentFilter={agentFilter}
           collapsed={collapsedGroups}
           pinned={pinnedSessions}
+          marks={marks}
           view={chatView}
           actions={sidebarActions}
         />

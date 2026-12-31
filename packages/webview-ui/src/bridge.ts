@@ -220,6 +220,10 @@ export interface ToolDraft {
   end: string;
 }
 
+/** What the list says of a conversation: its agent is at work, waits for a
+ *  confirmation, or finished or failed while nobody was looking. */
+export type ChatMark = 'working' | 'confirm' | 'unread' | 'failed';
+
 /** A message as it was typed, waiting for the agent's next step. */
 export interface QueuedInput {
   id: string;
@@ -237,6 +241,8 @@ export type HostToView =
   | { type: 'ready' }
   | { type: 'agentsLoaded'; agents: AgentSummary[] }
   | { type: 'sessionsLoaded'; sessions: SessionSummary[]; folders?: ChatFolder[] }
+  /** By session id; the others have none. Web server only. */
+  | { type: 'chatMarks'; marks: Record<string, ChatMark> }
   /** The new conversation got its first message, and with it an id. */
   | { type: 'sessionCreated'; agentId: string; sessionId: string }
   /** Agent switch finished server-side (tools resolved, sessions sent). Web server only. */
@@ -327,6 +333,8 @@ export type ViewToHost =
   /** `queueId`: sent while a turn is running; it waits, unless that turn is over. */
   | { type: 'start'; queueId?: string; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[] }
   | { type: 'abort' }
+  /** Whether the user has the open conversation before them. */
+  | { type: 'looking'; on: boolean }
   | { type: 'unqueue'; id: string }
   | { type: 'permission_response'; id: string; decision: ConfirmDecision }
   | { type: 'selectAgent'; agentId: string }

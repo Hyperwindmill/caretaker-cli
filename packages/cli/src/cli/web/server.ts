@@ -71,7 +71,7 @@ import { searchMessages } from '../../session/search.js';
 import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
-import { LiveChat, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
+import { LiveChat, chatMarks, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
 import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
@@ -1271,6 +1271,7 @@ export async function startServer(
   wss.on('connection', async (ws: WebSocket) => {
     // The open conversation. Its run is not this window's: see live_chat.ts.
     let chat = new LiveChat();
+    let looking = false;
     const follow: Watcher = (msg) => {
       if (msg.type === 'sessionCreated') currentSessionId = msg.sessionId;
       post(msg);
@@ -1426,6 +1427,7 @@ export async function startServer(
       chat.leave(follow);
       chat = sessionId ? liveChat(sessionId) : new LiveChat();
       chat.join(follow);
+      chat.look(follow, looking);
       currentSessionId = sessionId;
       newFolder = folder;
       post({ type: 'contextUsage', usage: null });
@@ -1487,7 +1489,11 @@ export async function startServer(
         post({ type: 'error', ...codedMessage('error.loadHistory') });
       }
     };
-    const stopChatsChange = onChatsChange(() => void sendSessions());
+    const sendMarks = () => post({ type: 'chatMarks', marks: chatMarks() });
+    const stopChatsChange = onChatsChange((list) => {
+      sendMarks();
+      if (list) void sendSessions();
+    });
 
     const sendSettingsData = async () => {
       try {
@@ -1567,6 +1573,7 @@ export async function startServer(
         switch (msg.type) {
           case 'webviewReady':
             post({ type: 'ready' });
+            sendMarks();
             await resetPluginChoices();
             void sendPluginPages();
             await loadAgentsAndSend();
@@ -1618,6 +1625,10 @@ export async function startServer(
             );
             return;
           }
+          case 'looking':
+            looking = msg.on;
+            chat.look(follow, looking);
+            return;
           case 'abort':
             chat.abort();
             return;

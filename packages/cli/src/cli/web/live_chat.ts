@@ -6,8 +6,9 @@
 
 import { randomUUID } from 'node:crypto';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
-import type { ChatMessage, ConfirmDecision, HostToView, LiveEvent, PageInstructions, QueuedInput } from 'webview-ui/bridge';
+import type { ChatMark, ChatMessage, ConfirmDecision, HostToView, LiveEvent, PageInstructions, QueuedInput } from 'webview-ui/bridge';
 import type { ChatCallbacks, WebSessionController } from './server.js';
+import { setUnread, unreadChats } from './unread_chats.js';
 
 /** One window's way in. The same function joins and leaves. */
 export type Watcher = (msg: HostToView) => void;
@@ -25,19 +26,28 @@ interface Run {
   before: Promise<ChatMessage[] | null>;
   setBefore: (messages: ChatMessage[] | null) => void;
   log: LiveEvent[];
+  /** By the user, who needs no telling. */
+  stopped?: boolean;
   ended: Promise<void>;
   setEnded: () => void;
 }
 
 const chats = new Map<string, LiveChat>();
-const changeListeners = new Set<() => void>();
+const changeListeners = new Set<(list: boolean) => void>();
 
-/** Some conversation was created, or has finished a run. */
-export function onChatsChange(listener: () => void): () => void {
+/** The marks may have changed; with `list`, some conversation was created or has
+ *  finished a run. */
+export function onChatsChange(listener: (list: boolean) => void): () => void {
   changeListeners.add(listener);
   return () => changeListeners.delete(listener);
 }
-const changed = () => changeListeners.forEach((listener) => listener());
+const changed = (list = false) => changeListeners.forEach((listener) => listener(list));
+
+export function chatMarks(): Record<string, ChatMark> {
+  const marks: Record<string, ChatMark> = { ...unreadChats() };
+  for (const [id, chat] of chats) if (chat.running) marks[id] = chat.waiting ? 'confirm' : 'working';
+  return marks;
+}
 
 /** The one of a saved conversation. Join it, or nothing keeps it. */
 export function liveChat(sessionId: string): LiveChat {
@@ -49,9 +59,11 @@ export function liveChat(sessionId: string): LiveChat {
 /** Before a conversation is deleted: its run must not write it again. */
 export async function endChat(sessionId: string): Promise<void> {
   const chat = chats.get(sessionId);
-  if (!chat) return;
-  await chat.stop();
-  chats.delete(sessionId);
+  if (chat) {
+    await chat.stop();
+    chats.delete(sessionId);
+  }
+  if (setUnread(sessionId, null)) changed();
 }
 
 export function stopAllChats(): void {
@@ -67,6 +79,8 @@ export class LiveChat {
   /** Those that have joined, and among them those that have what came before. */
   private readonly watchers = new Set<Watcher>();
   private readonly following = new Set<Watcher>();
+  /** Those with the user before them. */
+  private readonly seeing = new Set<Watcher>();
   private readonly confirms = new Map<string, (d: ConfirmDecision) => void>();
   private readonly queued = new Map<string, { message: QueuedInput; from: Watcher }>();
   /** What ended with no window open and is in no saved message: told to the next one. */
@@ -77,6 +91,11 @@ export class LiveChat {
 
   get running(): boolean {
     return this.run !== null;
+  }
+
+  /** For the user's answer. */
+  get waiting(): boolean {
+    return this.confirms.size > 0;
   }
 
   /** What the controller was built with; null before the first message. */
@@ -103,7 +122,15 @@ export class LiveChat {
   leave(watcher: Watcher): void {
     this.watchers.delete(watcher);
     this.following.delete(watcher);
+    this.seeing.delete(watcher);
     this.release();
+  }
+
+  /** Whether the user is looking at it in this window: then it is read. */
+  look(watcher: Watcher, on: boolean): void {
+    if (on) this.seeing.add(watcher);
+    else this.seeing.delete(watcher);
+    if (on && this.id && setUnread(this.id, null)) changed();
   }
 
   /** Send a joined window the conversation, then whatever happens in it.
@@ -151,11 +178,13 @@ export class LiveChat {
     const resolve = this.confirms.get(id);
     if (!resolve) return;
     this.confirms.delete(id);
+    changed();
     this.emit({ type: 'permission_resolved', id });
     resolve(decision);
   }
 
   abort(): void {
+    if (this.run) this.run.stopped = true;
     const returned = this.controller?.abort() ?? [];
     this.rejectConfirms();
     this.giveBack(returned);
@@ -180,6 +209,8 @@ export class LiveChat {
     this.runs++;
     // An error nobody has seen is of the run before.
     this.missed = this.missed.filter((msg) => msg.type !== 'error');
+    if (this.id) setUnread(this.id, null);
+    changed();
   }
 
   /** Called by the controller in the same step in which it becomes free. */
@@ -191,7 +222,8 @@ export class LiveChat {
     this.emit(last);
     run?.setBefore(null);
     run?.setEnded();
-    changed();
+    if (this.id && this.seeing.size === 0 && !run?.stopped) setUnread(this.id, last.type === 'error' ? 'failed' : 'unread');
+    changed(true);
     // After the controller has given back what it did not send.
     queueMicrotask(() => this.release());
   }
@@ -209,6 +241,7 @@ export class LiveChat {
       askConfirm: (id, toolName, args, supervisor) =>
         new Promise((resolve) => {
           this.confirms.set(id, resolve);
+          changed();
           this.emit({ type: 'permission_request', id, toolName, args, supervisor });
         }),
       onError: (message, by) => this.end({ type: 'error', message, ...by }),
@@ -225,7 +258,7 @@ export class LiveChat {
         this.id = sessionId;
         chats.set(sessionId, this);
         this.emit({ type: 'sessionCreated', agentId: this.builtFor!.agent.id, sessionId });
-        changed();
+        changed(true);
       },
     };
   }

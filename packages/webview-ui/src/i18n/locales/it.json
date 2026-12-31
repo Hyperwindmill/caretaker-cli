@@ -56,6 +56,14 @@
     "new": "+ Nuova",
     "noConversations": "Ancora nessuna conversazione",
     "noConversationsHint": "Inizia una nuova chat per creare una conversazione",
+    "marks": {
+      "working": "L'agente sta lavorando",
+      "confirm": "Aspetta una tua conferma",
+      "unread": "Ha finito, non ancora letta",
+      "failed": "Si è fermata per un errore, non ancora letta"
+    },
+    "waiting_one": "{{count}} conversazione da leggere o confermare",
+    "waiting_other": "{{count}} conversazioni da leggere o confermare",
     "pin": "Fissa la conversazione",
     "unpin": "Non fissare più la conversazione",
     "deleteConversation": "Elimina la conversazione",

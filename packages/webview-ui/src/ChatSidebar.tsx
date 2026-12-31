@@ -1,6 +1,6 @@
 import { memo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgentSummary, ChatFolder, ChatMatch, SessionSummary } from './bridge.js';
+import type { AgentSummary, ChatFolder, ChatMark, ChatMatch, SessionSummary } from './bridge.js';
 import {
   AddIcon,
   AgentIcon,
@@ -17,6 +17,7 @@ import {
   UnpinIcon,
   ViewOptionsIcon,
 } from './icons.js';
+import { pressingMark } from './chat_marks.js';
 import { folderOf, groupByFolder, groupSessions, searchSessions, type FolderOrder, type SessionGroup } from './session_groups.js';
 import { useDismiss } from './use_dismiss.js';
 import { useMessageSearch } from './use_message_search.js';
@@ -25,6 +26,18 @@ import { useMessageSearch } from './use_message_search.js';
 export function FolderKindIcon({ folder, size }: { folder: ChatFolder; size: number }) {
   const Icon = folder.project ? ProjectsIcon : folder.key ? FolderIcon : NoFolderIcon;
   return <Icon size={size} />;
+}
+
+function Mark({ mark }: { mark: ChatMark | undefined }) {
+  const { t } = useTranslation();
+  if (!mark) return null;
+  const label = t(`chat.marks.${mark}`);
+  return (
+    <span className={`app__sidebar-mark app__sidebar-mark--${mark}`} role="img" aria-label={label} title={label}>
+      {mark === 'working' && <SpinnerIcon className="tool__spinner" size={13} />}
+      {mark === 'confirm' && '!'}
+    </span>
+  );
 }
 
 /** How the list is arranged, kept in ui-state.json. */
@@ -56,6 +69,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   agentFilter,
   collapsed,
   pinned,
+  marks,
   view,
   actions,
 }: {
@@ -68,6 +82,8 @@ export const ChatSidebar = memo(function ChatSidebar({
   collapsed: string[];
   /** `<agentId>/<sessionId>` */
   pinned: string[];
+  /** By session id. */
+  marks: Record<string, ChatMark>;
   view: ChatView;
   actions: SidebarActions;
 }) {
@@ -102,7 +118,11 @@ export const ChatSidebar = memo(function ChatSidebar({
     return (
       <div
         key={`${session.agentId}/${session.id}`}
-        className={`app__sidebar-session-item ${selectedId === session.id ? 'app__sidebar-session-item--active' : ''}`}
+        className={[
+          'app__sidebar-session-item',
+          selectedId === session.id && 'app__sidebar-session-item--active',
+          ['unread', 'failed'].includes(marks[session.id]) && 'app__sidebar-session-item--unread',
+        ].filter(Boolean).join(' ')}
         onClick={() => actions.open(session, match)}
       >
         <span className="app__sidebar-session-text">
@@ -125,6 +145,7 @@ export const ChatSidebar = memo(function ChatSidebar({
           )}
         </span>
         {agent && <span className="app__sidebar-session-agent" title={agent}>{agent}</span>}
+        <Mark mark={marks[session.id]} />
         <button
           className="app__sidebar-session-pin"
           title={isPinned(session) ? t('chat.unpin') : t('chat.pin')}
@@ -158,6 +179,7 @@ export const ChatSidebar = memo(function ChatSidebar({
             {closed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
             <span>{t(`sessionGroups.${group.id}`)}</span>
             {closed && <span className="app__sidebar-session-group-count">{group.sessions.length}</span>}
+            {closed && <Mark mark={pressingMark(group.sessions, marks)} />}
           </button>
           {!closed && items(group.sessions, false)}
         </div>
@@ -174,6 +196,7 @@ export const ChatSidebar = memo(function ChatSidebar({
             {closed ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
             <span className="app__sidebar-folder-name">{t(`sessionGroups.${id}`)}</span>
             {closed && <span className="app__sidebar-session-group-count">{list.length}</span>}
+            {closed && <Mark mark={pressingMark(list, marks)} />}
           </button>
         </div>
         {!closed && items(list, true)}
@@ -243,6 +266,7 @@ export const ChatSidebar = memo(function ChatSidebar({
                       <FolderKindIcon folder={folder} size={14} />
                       <span className="app__sidebar-folder-name">{name}</span>
                       {closed && <span className="app__sidebar-session-group-count">{list.length}</span>}
+                      {closed && <Mark mark={pressingMark(list, marks)} />}
                     </button>
                     {!folder.missing && (
                       <>
