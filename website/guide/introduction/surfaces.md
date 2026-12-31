@@ -17,7 +17,12 @@ In the web and desktop app the sidebar lists the conversations of all your agent
 
 Inside a folder they are grouped by the date of their last message: Today, Yesterday, Previous 7 days, Previous 30 days, Older. Click the title of a folder or of a date to close or open it; a date closes in every folder at once, and the choice is remembered.
 
-The menu at the top shows only the conversations of one agent.
+The box at the top searches as you type, in the titles of the conversations and in the names of projects and folders: a project that matches shows all its conversations. Type a slash to search in the folders' paths (`code/shop`). The menu under it shows only the conversations of one agent, and the two work together.
+
+The button beside the menu holds the options of the list, which are remembered:
+
+- **Group by project**: off, the list is by date only and each conversation shows its project or folder under the title.
+- **Order of the projects**: the last used on top, or alphabetical.
 
 The name of a folder that no longer exists is struck through. Its conversations can still be read, but not continued.
 

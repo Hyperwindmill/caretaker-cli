@@ -41,9 +41,13 @@ export interface FolderGroup {
   sessions: SessionSummary[];
 }
 
-/** By folder, the one with the latest message first and "no folder" last. Expects
- *  `sessions` newest first, as the server sends them. */
-export function groupByFolder(sessions: SessionSummary[], folders: ChatFolder[]): FolderGroup[] {
+/** `recent`: the folder with the latest message first. */
+export type FolderOrder = 'recent' | 'name';
+
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+/** By folder, "no folder" last. Expects `sessions` newest first, as the server sends them. */
+export function groupByFolder(sessions: SessionSummary[], folders: ChatFolder[], order: FolderOrder = 'recent'): FolderGroup[] {
   const groups = new Map<string, FolderGroup>();
   for (const session of sessions) {
     const key = session.folder ?? '';
@@ -51,7 +55,30 @@ export function groupByFolder(sessions: SessionSummary[], folders: ChatFolder[])
     if (!group) groups.set(key, (group = { folder: folders.find((f) => f.key === key) ?? folderOf(session.dir ?? '', []), sessions: [] }));
     group.sessions.push(session);
   }
-  return [...groups.values()].sort((a, b) => Number(!a.folder.key) - Number(!b.folder.key));
+  return [...groups.values()].sort(
+    (a, b) =>
+      Number(!a.folder.key) - Number(!b.folder.key) ||
+      (order === 'name' ? collator.compare(a.folder.name, b.folder.name) : 0),
+  );
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** The conversations with every word of `query` in the title or in the name of
+ *  their folder. A word with a slash is looked for in the path: a plain one
+ *  would find `home` or the user's name in all of them. */
+export function searchSessions(
+  sessions: SessionSummary[],
+  folderName: (session: SessionSummary) => string,
+  query: string,
+): SessionSummary[] {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return sessions;
+  return sessions.filter((s) => {
+    const names = plain(`${s.title}\n${folderName(s)}`);
+    const path = plain(s.dir ?? '');
+    return words.every((w) => names.includes(w) || (/[/\\]/.test(w) && path.includes(w)));
+  });
 }
 
 const separator = (path: string) => (path.includes('\\') ? '\\' : '/');

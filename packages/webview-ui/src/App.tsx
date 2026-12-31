@@ -68,7 +68,7 @@ import { activityOf, chatReducer, initialChatState, localAttachments, type Queue
 import { SetupBanner } from './SetupBanner.js';
 import { setupStep } from './setup_step.js';
 import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
-import { ChatSidebar, FolderKindIcon, type SidebarActions } from './ChatSidebar.js';
+import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import { NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
@@ -122,6 +122,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [showSessions, setShowSessions] = useState(false);
   // Closed groups of the sidebar's conversations, dates and `folder:<key>`, kept in ui-state.json.
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  const [chatView, setChatView] = useState<ChatView>({ byProject: true, order: 'recent' });
   // Pinned conversations, `<agentId>/<sessionId>`, same file.
   const [pinnedSessions, setPinnedSessions] = useState<string[]>([]);
   const [pendingDelete, setPendingDelete] = useState<{ sessionId: string; agentId?: string; title: string } | null>(null);
@@ -476,7 +477,11 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     }
     void fetch('/api/ui-state')
       .then((res) => (res.ok ? res.json() : {}))
-      .then(({ collapsedSessionGroups, pinnedSessions, thinkingOpen, canvasWidth: savedWidth }: Record<string, unknown>) => {
+      .then(({ collapsedSessionGroups, pinnedSessions, thinkingOpen, canvasWidth: savedWidth, ...saved }: Record<string, unknown>) => {
+        setChatView({
+          byProject: saved.groupChatsByProject !== false,
+          order: saved.chatProjectOrder === 'name' ? 'name' : 'recent',
+        });
         loadThinkingFromServer(thinkingOpen);
         if (Array.isArray(collapsedSessionGroups)) setCollapsedGroups(collapsedSessionGroups);
         if (typeof savedWidth === 'number') setCanvasWidth(savedWidth);
@@ -492,6 +497,15 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ collapsedSessionGroups: next }),
+    }).catch(() => {});
+  };
+
+  const onArrangeChats = (view: ChatView): void => {
+    setChatView(view);
+    void fetch('/api/ui-state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groupChatsByProject: view.byProject, chatProjectOrder: view.order }),
     }).catch(() => {});
   };
 
@@ -695,6 +709,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     pin: onTogglePin,
     toggle: onToggleSessionGroup,
     filter: setAgentFilter,
+    arrange: onArrangeChats,
     register: (dir) => {
       openScreen('settings', 'projects');
       setNewProjectDir(dir);
@@ -708,6 +723,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       pin: (s) => sidebar.current.pin(s),
       toggle: (id) => sidebar.current.toggle(id),
       filter: (id) => sidebar.current.filter(id),
+      arrange: (view) => sidebar.current.arrange(view),
       register: (dir) => sidebar.current.register(dir),
     }),
     [],
@@ -916,6 +932,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           agentFilter={agentFilter}
           collapsed={collapsedGroups}
           pinned={pinnedSessions}
+          view={chatView}
           actions={sidebarActions}
         />
 

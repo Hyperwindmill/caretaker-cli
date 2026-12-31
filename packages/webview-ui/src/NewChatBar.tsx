@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentSummary, ChatFolder } from './bridge.js';
 import { FolderKindIcon } from './ChatSidebar.js';
 import { FolderDialog } from './FolderPicker.js';
 import { AgentIcon, ChevronDownIcon } from './icons.js';
 import { dirLabel, folderOf } from './session_groups.js';
+import { useDismiss } from './use_dismiss.js';
 
 /** Where a new conversation works and with whom. Both are fixed once it starts. */
 export function NewChatBar({
@@ -27,18 +28,7 @@ export function NewChatBar({
   const [browsing, setBrowsing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [open]);
+  useDismiss(root, open, () => setOpen(false));
 
   const pick = (path: string) => {
     setOpen(false);

@@ -27,6 +27,15 @@
     "allAgents": "Tutti gli agenti",
     "filterByAgent": "Filtra per agente",
     "noAgentsHint": "Aggiungi un agente nelle Impostazioni per iniziare",
+    "search": "Cerca chat e progetti",
+    "noResults": "Nessun risultato",
+    "viewOptions": "Opzioni della vista",
+    "groupByProject": "Raggruppa per progetto",
+    "projectOrder": "Ordine dei progetti",
+    "projectOrders": {
+      "recent": "Più recenti in alto",
+      "name": "Alfabetico"
+    },
     "folder": "Cartella della conversazione",
     "noFolder": "Senza cartella",
     "folderMissing": "{{path}} non esiste più",

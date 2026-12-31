@@ -529,7 +529,17 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (canvasWidth !== undefined && !(typeof canvasWidth === 'number' && canvasWidth > 0 && canvasWidth < 100)) {
       return c.json({ error: 'canvasWidth must be a percentage' }, 400);
     }
+    const byProject = body?.groupChatsByProject;
+    if (byProject !== undefined && typeof byProject !== 'boolean') {
+      return c.json({ error: 'groupChatsByProject must be a boolean' }, 400);
+    }
+    const order = body?.chatProjectOrder;
+    if (order !== undefined && order !== 'recent' && order !== 'name') {
+      return c.json({ error: 'chatProjectOrder must be recent or name' }, 400);
+    }
     const state = await loadUiState();
+    if (byProject !== undefined) state.groupChatsByProject = byProject;
+    if (order) state.chatProjectOrder = order;
     if (canvasWidth !== undefined) state.canvasWidth = canvasWidth;
     if (id) state.lastProjectId = id;
     else if (id !== undefined) delete state.lastProjectId;

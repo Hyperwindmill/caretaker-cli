@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentSummary, ChatFolder, SessionSummary } from './bridge.js';
 import {
@@ -12,14 +12,23 @@ import {
   PinIcon,
   ProjectsIcon,
   RegisterFolderIcon,
+  SearchIcon,
   UnpinIcon,
+  ViewOptionsIcon,
 } from './icons.js';
-import { groupByFolder, groupSessions } from './session_groups.js';
+import { folderOf, groupByFolder, groupSessions, searchSessions, type FolderOrder, type SessionGroup } from './session_groups.js';
+import { useDismiss } from './use_dismiss.js';
 
 /** A project, a plain folder, or none. */
 export function FolderKindIcon({ folder, size }: { folder: ChatFolder; size: number }) {
   const Icon = folder.project ? ProjectsIcon : folder.key ? FolderIcon : NoFolderIcon;
   return <Icon size={size} />;
+}
+
+/** How the list is arranged, kept in ui-state.json. */
+export interface ChatView {
+  byProject: boolean;
+  order: FolderOrder;
 }
 
 export interface SidebarActions {
@@ -30,6 +39,7 @@ export interface SidebarActions {
   pin: (session: SessionSummary) => void;
   toggle: (group: string) => void;
   filter: (agentId: string) => void;
+  arrange: (view: ChatView) => void;
   register: (dir: string) => void;
 }
 
@@ -43,6 +53,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   agentFilter,
   collapsed,
   pinned,
+  view,
   actions,
 }: {
   agents: AgentSummary[];
@@ -54,16 +65,31 @@ export const ChatSidebar = memo(function ChatSidebar({
   collapsed: string[];
   /** `<agentId>/<sessionId>` */
   pinned: string[];
+  view: ChatView;
   actions: SidebarActions;
 }) {
   const { t } = useTranslation();
   const now = new Date();
-  const shown = agentFilter ? sessions.filter((s) => s.agentId === agentFilter) : sessions;
+  const [query, setQuery] = useState('');
+  const searching = query.trim() !== '';
+  const folderBySession = (s: SessionSummary) => folders.find((f) => f.key === (s.folder ?? '')) ?? folderOf(s.dir ?? '', []);
+  const nameOf = (folder: ChatFolder) => (folder.key ? folder.name : t('chat.noFolder'));
+  const shown = searchSessions(
+    agentFilter ? sessions.filter((s) => s.agentId === agentFilter) : sessions,
+    (s) => nameOf(folderBySession(s)),
+    query,
+  );
+  // A search looks inside the closed groups too, and leaves them as they were.
+  const isClosed = (group: string) => !searching && collapsed.includes(group);
+  const toggle = (group: string) => {
+    if (!searching) actions.toggle(group);
+  };
   const isPinned = (s: SessionSummary) => pinned.includes(`${s.agentId}/${s.id}`);
   const pinnedOnes = shown.filter(isPinned);
 
-  const items = (list: SessionSummary[]) =>
+  const items = (list: SessionSummary[], withFolder: boolean) =>
     list.map((session) => {
+      const folder = withFolder ? folderBySession(session) : undefined;
       const agent = agentFilter ? undefined : agents.find((a) => a.id === session.agentId)?.name;
       return (
         <div
@@ -71,7 +97,18 @@ export const ChatSidebar = memo(function ChatSidebar({
           className={`app__sidebar-session-item ${selectedId === session.id ? 'app__sidebar-session-item--active' : ''}`}
           onClick={() => actions.open(session)}
         >
-          <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
+          <span className="app__sidebar-session-text">
+            <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
+            {folder && (
+              <span
+                className={`app__sidebar-session-folder ${folder.missing ? 'app__sidebar-session-folder--missing' : ''}`}
+                title={folder.missing ? t('chat.folderMissing', { path: folder.path }) : session.dir || undefined}
+              >
+                <FolderKindIcon folder={folder} size={11} />
+                <span>{nameOf(folder)}</span>
+              </span>
+            )}
+          </span>
           {agent && <span className="app__sidebar-session-agent" title={agent}>{agent}</span>}
           <button
             className="app__sidebar-session-pin"
@@ -99,20 +136,37 @@ export const ChatSidebar = memo(function ChatSidebar({
 
   const dates = (list: SessionSummary[]) =>
     groupSessions(list, () => false, now).map((group) => {
-      const closed = collapsed.includes(group.id);
+      const closed = isClosed(group.id);
       return (
         <div key={group.id}>
-          <button className="app__sidebar-session-group" aria-expanded={!closed} onClick={() => actions.toggle(group.id)}>
+          <button className="app__sidebar-session-group" aria-expanded={!closed} onClick={() => toggle(group.id)}>
             {closed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
             <span>{t(`sessionGroups.${group.id}`)}</span>
             {closed && <span className="app__sidebar-session-group-count">{group.sessions.length}</span>}
           </button>
-          {!closed && items(group.sessions)}
+          {!closed && items(group.sessions, false)}
         </div>
       );
     });
 
-  const pinnedClosed = collapsed.includes('pinned');
+  /** A group of the first level that is not a folder: its chats say theirs. */
+  const flat = (id: SessionGroup['id'], list: SessionSummary[]) => {
+    const closed = isClosed(id);
+    return (
+      <section key={id}>
+        <div className="app__sidebar-folder">
+          <button className="app__sidebar-folder-toggle" aria-expanded={!closed} onClick={() => toggle(id)}>
+            {closed ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
+            <span className="app__sidebar-folder-name">{t(`sessionGroups.${id}`)}</span>
+            {closed && <span className="app__sidebar-session-group-count">{list.length}</span>}
+          </button>
+        </div>
+        {!closed && items(list, true)}
+      </section>
+    );
+  };
+
+  const rest = shown.filter((s) => !isPinned(s));
   return (
     <aside className="app__sidebar">
       <div className="app__sidebar-content">
@@ -129,32 +183,38 @@ export const ChatSidebar = memo(function ChatSidebar({
             </button>
           </div>
           <label className="app__sidebar-filter">
-            <AgentIcon size={14} />
-            <select aria-label={t('chat.filterByAgent')} value={agentFilter} onChange={(e) => actions.filter(e.target.value)}>
-              <option value="">{t('chat.allAgents')}</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
+            <SearchIcon size={14} />
+            <input
+              type="search"
+              placeholder={t('chat.search')}
+              aria-label={t('chat.search')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+            />
           </label>
+          <div className="app__sidebar-filters">
+            <label className="app__sidebar-filter">
+              <AgentIcon size={14} />
+              <select aria-label={t('chat.filterByAgent')} value={agentFilter} onChange={(e) => actions.filter(e.target.value)}>
+                <option value="">{t('chat.allAgents')}</option>
+                {agents.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </label>
+            <ViewOptions view={view} onChange={actions.arrange} />
+          </div>
           <div className="app__sidebar-sessions-list">
-            {shown.length === 0 && <div className="app__sidebar-empty-text">{t('chat.noConversations')}</div>}
-            {pinnedOnes.length > 0 && (
-              <section>
-                <div className="app__sidebar-folder">
-                  <button className="app__sidebar-folder-toggle" aria-expanded={!pinnedClosed} onClick={() => actions.toggle('pinned')}>
-                    {pinnedClosed ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
-                    <span className="app__sidebar-folder-name">{t('sessionGroups.pinned')}</span>
-                    {pinnedClosed && <span className="app__sidebar-session-group-count">{pinnedOnes.length}</span>}
-                  </button>
-                </div>
-                {!pinnedClosed && items(pinnedOnes)}
-              </section>
+            {shown.length === 0 && (
+              <div className="app__sidebar-empty-text">{t(searching ? 'chat.noResults' : 'chat.noConversations')}</div>
             )}
-            {groupByFolder(shown.filter((s) => !isPinned(s)), folders).map(({ folder, sessions: list }) => {
+            {pinnedOnes.length > 0 && flat('pinned', pinnedOnes)}
+            {!view.byProject && groupSessions(rest, () => false, now).map((g) => flat(g.id, g.sessions))}
+            {view.byProject && groupByFolder(rest, folders, view.order).map(({ folder, sessions: list }) => {
               const id = `folder:${folder.key}`;
-              const closed = collapsed.includes(id);
-              const name = folder.key ? folder.name : t('chat.noFolder');
+              const closed = isClosed(id);
+              const name = nameOf(folder);
               return (
                 <section key={id}>
                   <div className={`app__sidebar-folder ${folder.missing ? 'app__sidebar-folder--missing' : ''}`}>
@@ -162,7 +222,7 @@ export const ChatSidebar = memo(function ChatSidebar({
                       className="app__sidebar-folder-toggle"
                       aria-expanded={!closed}
                       title={folder.missing ? t('chat.folderMissing', { path: folder.path }) : folder.path || undefined}
-                      onClick={() => actions.toggle(id)}
+                      onClick={() => toggle(id)}
                     >
                       {closed ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
                       <FolderKindIcon folder={folder} size={14} />
@@ -200,3 +260,45 @@ export const ChatSidebar = memo(function ChatSidebar({
     </aside>
   );
 });
+
+function ViewOptions({ view, onChange }: { view: ChatView; onChange: (view: ChatView) => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(root, open, () => setOpen(false));
+  return (
+    <div ref={root}>
+      <button
+        type="button"
+        className="app__sidebar-view-btn"
+        title={t('chat.viewOptions')}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <ViewOptionsIcon size={14} />
+      </button>
+      {open && (
+        <div className="app__sidebar-view-menu">
+          <label>
+            <input type="checkbox" checked={view.byProject} onChange={(e) => onChange({ ...view, byProject: e.target.checked })} />
+            {t('chat.groupByProject')}
+          </label>
+          <fieldset disabled={!view.byProject}>
+            <legend>{t('chat.projectOrder')}</legend>
+            {(['recent', 'name'] as const).map((order) => (
+              <label key={order}>
+                <input
+                  type="radio"
+                  name="chat-project-order"
+                  checked={view.order === order}
+                  onChange={() => onChange({ ...view, order })}
+                />
+                {t(`chat.projectOrders.${order}`)}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      )}
+    </div>
+  );
+}

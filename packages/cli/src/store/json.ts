@@ -138,12 +138,16 @@ export async function saveConfig(c: CaretakerConfig): Promise<void> {
  *  copy it loaded, which would put back a stale value. */
 export interface UiState {
   lastProjectId?: string;
-  /** Date groups closed in the chat sidebar (ids of webview-ui's session_groups.ts). */
+  /** Groups closed in the chat sidebar (dates of webview-ui's session_groups.ts, `folder:<key>`). */
   collapsedSessionGroups?: string[];
   /** Whether thinking blocks start open: the user's last toggle. Unset = open. */
   thinkingOpen?: boolean;
   /** Conversations pinned in the chat sidebar, as `<agentId>/<sessionId>`. */
   pinnedSessions?: string[];
+  /** Whether the chat sidebar groups by project. Unset = yes. */
+  groupChatsByProject?: boolean;
+  /** Order of those groups. Unset = the last used first. */
+  chatProjectOrder?: 'recent' | 'name';
   /** Width of the canvas panel, in percent of the chat area. */
   canvasWidth?: number;
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
