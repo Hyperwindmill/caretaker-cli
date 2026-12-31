@@ -21,6 +21,9 @@ export type ProviderConfig = {
    *  fabricated context block), e.g. ['CLAUDE.md'] for claude-agent-acp,
    *  ['AGENTS.md'] for codex-acp. */
   selfLoadedContextFiles?: string[];
+  /** acp only: id of the registry agent picked in the form, which shows it again
+   *  on edit. Absent = a manual command, or saved before the id was kept. */
+  acpAgentId?: string;
 };
 
 /** One agent from the ACP Agent Registry, normalized for the current

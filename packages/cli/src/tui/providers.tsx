@@ -114,6 +114,7 @@ export default function Providers({ onBack }: { onBack: () => void }) {
         {selected.type === 'acp' ? (
           <>
             <Text>type: External agent (ACP)</Text>
+            {selected.acpAgentId && <Text>agent: {selected.acpAgentId}</Text>}
             <Text>command: {selected.command || '(none)'}</Text>
             <Text>args: {(selected.args ?? []).join(' ') || '(none)'}</Text>
           </>
@@ -245,6 +246,7 @@ function ProviderForm({
   const [presetLabel, setPresetLabel] = useState<string>('Custom (manual command)');
   const [selfLoaded, setSelfLoaded] = useState<string[]>(initial?.selfLoadedContextFiles ?? []);
   const [env, setEnv] = useState<Record<string, string> | undefined>(initial?.env);
+  const [acpAgentId, setAcpAgentId] = useState(initial?.acpAgentId);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -288,6 +290,7 @@ function ProviderForm({
       return;
     }
     setPresetLabel(chosen.name);
+    setAcpAgentId(chosen.id);
     setSelfLoaded(chosen.selfLoadedContextFiles);
     if (chosen.dist?.env) setEnv(chosen.dist.env);
     // Prefill only — the user reviews command/args before saving. A binary
@@ -308,6 +311,7 @@ function ProviderForm({
       };
       const argList = args.trim() ? args.trim().split(/\s+/) : [];
       if (argList.length) p.args = argList;
+      if (acpAgentId) p.acpAgentId = acpAgentId;
       const envToSave = env ?? initial?.env;
       if (envToSave) p.env = envToSave;
       const selfLoadedToSave = selfLoaded.length ? selfLoaded : initial?.selfLoadedContextFiles;
