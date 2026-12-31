@@ -24,7 +24,7 @@ The model you choose is used everywhere: chats, tasks, services and the supervis
 
 ## The reasoning level
 
-Some agents let you choose how much the model reasons before it answers. In the web and desktop app the chat then has a **Reasoning** menu under the message box, with the levels the agent declares for the model in use: see [Conversations](../introduction/conversations#reasoning-level). With an agent you have never used it appears after the first message, because only then does the agent say its levels; later chats show it at once. Pressing **Fetch** in the agent's settings reads them too, and there you can choose the agent's [default level](../introduction/conversations#an-agent-s-default-level).
+Some agents let you choose how much the model reasons before it answers. The chat then has a **Reasoning** menu under the message box, with the levels the agent declares for the model in use: see [Conversations](../introduction/conversations#reasoning-level). With an agent you have never used it appears after the first message, because only then does the agent say its levels; later chats show it at once. Pressing **Fetch** in the agent's settings reads them too, and there you can choose the agent's [default level](../introduction/conversations#an-agent-s-default-level).
 
 ## Logging in
 

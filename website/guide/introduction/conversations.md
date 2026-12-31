@@ -37,7 +37,7 @@ Above each answer are the agent's name and, smaller, the model that wrote it: th
 
 ## Reasoning level
 
-When the model in use has reasoning levels, the web and desktop app show a **Reasoning** menu under the message box. The levels are the model's own, with its own names; a model that can only switch its reasoning has **On** and **Off**. **Automatic** asks for nothing: the model does as it does on its own, and the menu shows its level when the provider says it.
+When the model in use has reasoning levels, the web and desktop app and the [VSCode sidebar](./surfaces) show a **Reasoning** menu under the message box. In [Zed](../integrations/zed#how-it-works) it is one of the conversation's options. The levels are the model's own, with its own names; a model that can only switch its reasoning has **On** and **Off**. **Automatic** asks for nothing: the model does as it does on its own, and the menu shows its level when the provider says it.
 
 | Provider | Where the levels come from |
 | --- | --- |

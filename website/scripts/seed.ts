@@ -148,6 +148,7 @@ export async function seed(home: string, llmUrl = 'http://127.0.0.1:9'): Promise
       type: 'message',
       id: crypto.randomUUID(),
       role,
+      ...(role === 'assistant' ? { model: 'qwen3-coder-30b' } : {}),
       content,
       createdAt: new Date().toISOString(),
       ...extra,

@@ -81,6 +81,7 @@ function makeDeps(overrides: Partial<ChatDeps> = {}): {
         agentId: input.agentId,
         title: input.title,
         createdAt: nowIso(),
+        ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
       };
       created.push(meta);
       return meta;
@@ -90,6 +91,7 @@ function makeDeps(overrides: Partial<ChatDeps> = {}): {
     },
     userMessage: fakeUserMessage,
     saveAttachment: async () => 'att-unused',
+    readSession: async (_agentId, id) => ({ meta: created.find((m) => m.id === id)!, messages: [] }),
     run: async () => ({
       text: '',
       toolCalls: 0,
@@ -153,6 +155,31 @@ test('reuses the session across subsequent starts', async () => {
   await ctl.start('second', cb);
 
   assert.equal(created.length, 1);
+});
+
+test('a new conversation takes the level chosen for it, then follows the stored one', async () => {
+  const levels: (string | undefined)[] = [];
+  const { deps, created } = makeDeps({
+    run: async (opts) => {
+      levels.push(opts.reasoning);
+      return { text: '', toolCalls: 0, usage: { input: 0, output: 0 }, stop: 'done' };
+    },
+  });
+  let chosen: string | undefined = 'high';
+  const ctl = new ChatSessionController({
+    agent: fakeAgent,
+    provider: fakeProvider,
+    tools: [],
+    workingDir: '/tmp',
+    newReasoning: () => chosen,
+    deps,
+  });
+  const { cb } = makeCallbacks();
+  await ctl.start('first', cb);
+  chosen = 'max';
+  created[0] = { ...created[0]!, reasoning: '' };
+  await ctl.start('second', cb);
+  assert.deepEqual(levels, ['high', ''], 'automatic is a choice too');
 });
 
 test('persists attachments and passes them to the harness run', async () => {
