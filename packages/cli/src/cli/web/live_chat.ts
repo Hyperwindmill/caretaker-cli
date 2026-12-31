@@ -1,0 +1,275 @@
+// The conversations at work, or open in some window. The run belongs to the
+// server and windows only follow it: leaving a conversation, closing the page or
+// losing the network stops nothing, and whoever opens it again gets what
+// happened so far, then the rest live. One run per conversation, whichever
+// window writes.
+
+import { randomUUID } from 'node:crypto';
+import type { AgentConfig, ProviderConfig } from '../../types.js';
+import type { ChatMessage, ConfirmDecision, HostToView, LiveEvent, PageInstructions, QueuedInput } from 'webview-ui/bridge';
+import type { ChatCallbacks, WebSessionController } from './server.js';
+
+/** One window's way in. The same function joins and leaves. */
+export type Watcher = (msg: HostToView) => void;
+
+export interface ChatStart extends Omit<QueuedInput, 'id'> {
+  queueId?: string;
+  voice?: boolean;
+  plugins?: { choices?: Record<string, string>; instructions?: PageInstructions[] };
+}
+
+type Controller = Pick<WebSessionController, 'start' | 'abort' | 'unqueue' | 'getContextUsage'>;
+
+interface Run {
+  /** The conversation as it was before the run; null when it failed before reading it. */
+  before: Promise<ChatMessage[] | null>;
+  setBefore: (messages: ChatMessage[] | null) => void;
+  log: LiveEvent[];
+  ended: Promise<void>;
+  setEnded: () => void;
+}
+
+const chats = new Map<string, LiveChat>();
+const changeListeners = new Set<() => void>();
+
+/** Some conversation was created, or has finished a run. */
+export function onChatsChange(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => changeListeners.delete(listener);
+}
+const changed = () => changeListeners.forEach((listener) => listener());
+
+/** The one of a saved conversation. Join it, or nothing keeps it. */
+export function liveChat(sessionId: string): LiveChat {
+  let chat = chats.get(sessionId);
+  if (!chat) chats.set(sessionId, (chat = new LiveChat(sessionId)));
+  return chat;
+}
+
+/** Before a conversation is deleted: its run must not write it again. */
+export async function endChat(sessionId: string): Promise<void> {
+  const chat = chats.get(sessionId);
+  if (!chat) return;
+  await chat.stop();
+  chats.delete(sessionId);
+}
+
+export function stopAllChats(): void {
+  for (const chat of chats.values()) chat.abort();
+}
+
+export class LiveChat {
+  private controller: Controller | null = null;
+  private builtFor: { agent: AgentConfig; provider: ProviderConfig } | null = null;
+  private run: Run | null = null;
+  /** Runs begun so far. */
+  private runs = 0;
+  /** Those that have joined, and among them those that have what came before. */
+  private readonly watchers = new Set<Watcher>();
+  private readonly following = new Set<Watcher>();
+  private readonly confirms = new Map<string, (d: ConfirmDecision) => void>();
+  private readonly queued = new Map<string, { message: QueuedInput; from: Watcher }>();
+  /** What ended with no window open and is in no saved message: told to the next one. */
+  private missed: HostToView[] = [];
+
+  /** Without an id, a conversation that has no message yet. */
+  constructor(private id: string | null = null) {}
+
+  get running(): boolean {
+    return this.run !== null;
+  }
+
+  /** What the controller was built with; null before the first message. */
+  get runtime(): { agent: AgentConfig; provider: ProviderConfig } | null {
+    return this.builtFor;
+  }
+
+  /** Never while a run is on. */
+  use(controller: Controller, agent: AgentConfig, provider: ProviderConfig): void {
+    this.controller = controller;
+    this.builtFor = { agent, provider };
+  }
+
+  contextUsage(): ReturnType<Controller['getContextUsage']> {
+    return this.controller?.getContextUsage() ?? null;
+  }
+
+  /** A new conversation has nothing to `open`. */
+  join(watcher: Watcher): void {
+    this.watchers.add(watcher);
+    if (!this.id) this.following.add(watcher);
+  }
+
+  leave(watcher: Watcher): void {
+    this.watchers.delete(watcher);
+    this.following.delete(watcher);
+    this.release();
+  }
+
+  /** Send a joined window the conversation, then whatever happens in it.
+   *  `read` gives the saved messages. */
+  async open(watcher: Watcher, read: () => Promise<ChatMessage[]>): Promise<void> {
+    for (;;) {
+      const { run, runs } = this;
+      const saved = await read();
+      const messages = run ? await run.before : saved;
+      if (!this.watchers.has(watcher)) return;
+      // A run began or ended meanwhile: what was read may lack a part.
+      if (this.run !== run || this.runs !== runs || !messages) continue;
+      watcher({ type: 'sessionLoaded', messages, ...(run ? { live: [...run.log] } : {}) });
+      for (const msg of this.missed.splice(0)) watcher(msg);
+      this.following.add(watcher);
+      return;
+    }
+  }
+
+  /** Send a message. While a run is on it waits in its queue. */
+  async start(input: ChatStart, from: Watcher): Promise<void> {
+    const controller = this.controller!;
+    // Two windows may both have found it idle: the second one's message waits.
+    const queueId = input.queueId ?? (this.run ? randomUUID() : undefined);
+    const begins = !this.run;
+    if (begins) this.begin();
+    const { prompt: text, attachments } = input;
+    if (queueId) {
+      const message = { id: queueId, prompt: text, attachments };
+      this.queued.set(queueId, { message, from });
+      this.emit({ type: 'queued', message }, from);
+    } else {
+      this.emit({ type: 'userMessage', prompt: text, attachments }, from);
+    }
+    await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId);
+  }
+
+  unqueue(id: string): void {
+    if (!this.controller?.unqueue(id)) return;
+    this.queued.delete(id);
+    this.emit({ type: 'queueRemoved', id });
+  }
+
+  answer(id: string, decision: ConfirmDecision): void {
+    const resolve = this.confirms.get(id);
+    if (!resolve) return;
+    this.confirms.delete(id);
+    this.emit({ type: 'permission_resolved', id });
+    resolve(decision);
+  }
+
+  abort(): void {
+    const returned = this.controller?.abort() ?? [];
+    this.rejectConfirms();
+    this.giveBack(returned);
+  }
+
+  /** Abort, and wait for the run to have written its last. */
+  async stop(): Promise<void> {
+    const ended = this.run?.ended;
+    this.abort();
+    if (!ended) return;
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([ended, new Promise((resolve) => (timer = setTimeout(resolve, 5000)))]);
+    clearTimeout(timer);
+  }
+
+  private begin(): void {
+    let setBefore!: Run['setBefore'];
+    let setEnded!: () => void;
+    const before = new Promise<ChatMessage[] | null>((resolve) => (setBefore = resolve));
+    const ended = new Promise<void>((resolve) => (setEnded = resolve));
+    this.run = { before, setBefore, log: [], ended, setEnded };
+    this.runs++;
+    // An error nobody has seen is of the run before.
+    this.missed = this.missed.filter((msg) => msg.type !== 'error');
+  }
+
+  /** Called by the controller in the same step in which it becomes free. */
+  private end(last: HostToView): void {
+    const run = this.run;
+    this.rejectConfirms();
+    this.run = null;
+    if (last.type === 'error' && this.following.size === 0) this.missed.push(last);
+    this.emit(last);
+    run?.setBefore(null);
+    run?.setEnded();
+    changed();
+    // After the controller has given back what it did not send.
+    queueMicrotask(() => this.release());
+  }
+
+  private callbacks(): ChatCallbacks {
+    return {
+      onHistory: (messages) => this.run?.setBefore(messages),
+      onChunk: (text) => this.emit({ type: 'chunk', text }),
+      onThinking: (text) => this.emit({ type: 'thinking', text }),
+      onToolDraft: (draft) => this.emit({ type: 'tool_draft', ...draft }),
+      onToolCall: (id, name, args) => this.emit({ type: 'tool_call', id, name, args }),
+      onToolResult: (id, content) => this.emit({ type: 'tool_result', id, content }),
+      onSupervising: (tool) => this.emit({ type: 'supervising', tool }),
+      onSupervised: (id, approval) => this.emit({ type: 'supervised', id, approval }),
+      askConfirm: (id, toolName, args, supervisor) =>
+        new Promise((resolve) => {
+          this.confirms.set(id, resolve);
+          this.emit({ type: 'permission_request', id, toolName, args, supervisor });
+        }),
+      onError: (message, by) => this.end({ type: 'error', message, ...by }),
+      onDone: () => {
+        this.end({ type: 'done' });
+        this.emit({ type: 'contextUsage', usage: this.contextUsage() });
+      },
+      onQueueSent: (ids) => {
+        for (const id of ids) this.queued.delete(id);
+        this.emit({ type: 'queueSent', ids });
+      },
+      onQueueReturned: (ids) => this.giveBack(ids),
+      onSessionCreated: (sessionId) => {
+        this.id = sessionId;
+        chats.set(sessionId, this);
+        this.emit({ type: 'sessionCreated', agentId: this.builtFor!.agent.id, sessionId });
+        changed();
+      },
+    };
+  }
+
+  private emit(msg: HostToView, except?: Watcher): void {
+    if (this.run) record(this.run.log, msg);
+    for (const watcher of this.following) if (watcher !== except) watcher(msg);
+  }
+
+  private rejectConfirms(): void {
+    for (const id of [...this.confirms.keys()]) this.answer(id, 'reject');
+  }
+
+  /** Messages that will not be sent go back to the window that wrote them, or
+   *  to another one if it is gone: to one only, or each would send them again. */
+  private giveBack(ids: string[]): void {
+    const to = new Map<Watcher, string[]>();
+    for (const id of ids) {
+      const entry = this.queued.get(id);
+      if (!entry) continue;
+      this.queued.delete(id);
+      const watcher = this.following.has(entry.from) ? entry.from : [...this.following][0];
+      if (watcher) to.set(watcher, [...(to.get(watcher) ?? []), id]);
+      else this.missed.push({ type: 'queued', message: entry.message }, { type: 'queueReturned', ids: [id] });
+      this.emit({ type: 'queueRemoved', id }, watcher);
+    }
+    for (const [watcher, mine] of to) watcher({ type: 'queueReturned', ids: mine });
+  }
+
+  private release(): void {
+    if (this.id && !this.run && this.watchers.size === 0 && this.missed.length === 0 && chats.get(this.id) === this) {
+      chats.delete(this.id);
+    }
+  }
+}
+
+/** Keep `msg` for who opens the conversation later, in as few events as tell the same. */
+function record(log: LiveEvent[], msg: HostToView): void {
+  const last = log[log.length - 1]?.msg;
+  if ((msg.type === 'chunk' || msg.type === 'thinking') && last?.type === msg.type) {
+    log[log.length - 1] = { at: log[log.length - 1].at, msg: { type: msg.type, text: last.text + msg.text } };
+  } else if (msg.type === 'tool_draft' && last?.type === 'tool_draft' && last.index === msg.index) {
+    log[log.length - 1] = { at: log[log.length - 1].at, msg };
+  } else {
+    log.push({ at: new Date().toISOString(), msg });
+  }
+}

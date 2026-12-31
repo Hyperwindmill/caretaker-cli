@@ -54,7 +54,15 @@ All the queued messages go out together, as one message, at the agent's next ste
 | ACP | At the next step, with agents that accept messages mid-turn (Claude Agent and Codex do). With the others, as soon as the turn ends. |
 | Claude Code (deprecated) | As soon as the turn ends. |
 
-A message that is a `/command` of an ACP or Claude Code agent always waits for the end of the turn and goes alone. If you press **Stop**, or the turn fails, the queued messages go back into the message box, unsent. The queue belongs to the open window: reloading the page loses it, and if you move to another conversation its messages are still sent to the one you left.
+A message that is a `/command` of an ACP or Claude Code agent always waits for the end of the turn and goes alone. If you press **Stop**, or the turn fails, the queued messages go back into the message box, unsent. If you move to another conversation, the messages are still sent to the one you left.
+
+## Leaving a conversation while the agent works
+
+In the web and desktop app the agent goes on working when you open another conversation, close or reload the page, or lose the connection. Open the conversation again and you find what it did meanwhile, then the rest live, with the messages still in the queue. If the agent needs a confirmation, it waits until you answer.
+
+Two windows can have the same conversation open: both follow it live, and a message sent from either joins the same run.
+
+What stops the agent is **Stop**, an error, deleting the conversation, or closing caretaker itself. In the desktop app, closing the window leaves caretaker running in the tray. In the TUI and VSCode a run still belongs to its window.
 
 ::: tip Scheduled work needs a web server
 The scheduler, autonomous tasks, email triage and Telegram only run while a web server process is up: `caretaker web` or the desktop app. The TUI and the VSCode sidebar never start it.

@@ -191,11 +191,11 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
   return closeStreamingAssistant(items);
 }
 
-// ponytail: live items read the clock inside the reducer (StrictMode's double
-// invoke may differ by a millisecond). A reload replaces them with the stored time.
-const now = () => new Date().toISOString();
-
-export function chatReducer(state: State, action: Action): State {
+/** `at`: when it happened, for what is replayed; absent for now. */
+export function chatReducer(state: State, action: Action & { at?: string }): State {
+  // ponytail: live items read the clock inside the reducer (StrictMode's double
+  // invoke may differ by a millisecond). A reload replaces them with the stored time.
+  const now = () => action.at ?? new Date().toISOString();
   switch (action.kind) {
     case 'send-user':
       return {
@@ -206,6 +206,7 @@ export function chatReducer(state: State, action: Action): State {
       };
 
     case 'queue-add':
+      if (state.queue.some((m) => m.id === action.message.id)) return state;
       return { ...state, queue: [...state.queue, action.message] };
 
     case 'queue-sent': {
