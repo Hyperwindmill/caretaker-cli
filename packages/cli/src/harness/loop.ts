@@ -60,6 +60,9 @@ export interface ToolDraft {
 export interface RunCallbacks {
   /** Streamed assistant text fragments as they arrive. */
   onChunk?: (chunk: string) => void;
+  /** The model that answers from here on, before its first text and whenever it
+   *  changes. Not called when an external agent does not say it. */
+  onModel?: (model: string) => void;
   /** Streamed model "thinking" / reasoning fragments (provider-dependent). */
   onThinking?: (text: string) => void;
   /** Fired once per tool invocation, after arguments are fully decoded, before execution. */
@@ -346,6 +349,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     chat.flatMap((m) => (m.role === 'assistant' ? (m.tool_calls ?? []) : [])).map((tc) => tc.id),
   );
 
+  cb.onModel?.(agent.model);
   for (let turn = 0; turn < maxTurns; turn++) {
     // With the results of the tools the previous turn called.
     if (turn > 0) await deliverQueued();
@@ -529,7 +533,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
 
     // Persist the assistant turn (parts + usage). Caller serializes via the
     // session store; we await so writes are ordered.
-    const assistantMsg = assistantMessage(assistantParts, turnUsage);
+    const assistantMsg = assistantMessage(assistantParts, turnUsage, { model: agent.model });
     await safeEmit(assistantMsg);
 
     // Mirror the assistant turn into the chat-completions array for the next iteration.

@@ -12,6 +12,8 @@
 // history and accumulates, hence the split.
 
 import { agentDirNote, reachableAgentDir } from './agent_dir.js';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   ContentBlock,
@@ -39,6 +41,8 @@ import {
   type AcpRunExtras,
 } from './acp_policy.js';
 import { isAcpCommand, loadAcpCommands, saveAcpCommands } from './acp_commands.js';
+import { applyModel, modelInUse, modelsOf } from './acp_models.js';
+import type { ModelsResult } from './models.js';
 import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
 import { readSession, updateAcpSessionId, assistantMessage, toolMessage } from '../session/store.js';
 import { loadMcpServers } from '../store/json.js';
@@ -200,24 +204,6 @@ export function claudeJudgeMeta(init: InitializeResponse, systemPrompt: string):
   };
 }
 
-/** Put a session on the model the agent's `model` names, by id or by name. */
-async function chooseModel(handle: AcpAgentHandle, session: NewSessionResponse, model: string): Promise<void> {
-  const option = session.configOptions?.find((o) => o.category === 'model');
-  if (option?.type !== 'select') return;
-  const wanted = model.trim().toLowerCase();
-  const all = option.options.flatMap((o) => ('options' in o ? o.options : [o]));
-  const found = all.find((o) => [o.value, o.name].some((n) => n.toLowerCase() === wanted));
-  if (!found) {
-    console.warn(`[acp] model "${model}" is not among the agent's (${all.map((o) => o.value).join(', ')}): it keeps its own`);
-  } else if (found.value !== option.currentValue) {
-    await handle.conn.agent.request('session/set_config_option', {
-      sessionId: session.sessionId,
-      configId: option.id,
-      value: found.value,
-    });
-  }
-}
-
 /** A confined run needs the agent to ask, or the policy never sees the call. */
 async function confine(handle: AcpAgentHandle, agentName: string): Promise<void> {
   const { conn, acpSessionId } = handle;
@@ -250,8 +236,10 @@ export async function openAcpJudge(
     const _meta = claudeJudgeMeta(handle.init, await resolveFileReferences(agent.systemPrompt, agent.workingDir || cwd));
     const params = { cwd, mcpServers: [], ...(_meta ? { _meta } : {}) };
     const session = await newSessionWithAuth(handle, params, provider, { mode: 'deny-all' }, {});
-    if (agent.model.trim()) await chooseModel(handle, session, agent.model);
     handle.acpSessionId = session.sessionId;
+    handle.models = modelsOf(session);
+    const kept = await applyModel(handle, agent.model);
+    if (kept) console.warn(`[acp] ${kept}`);
     handle.modes = session.modes;
     handle.modeId = session.modes?.currentModeId;
     // Without a place of their own, the instructions go with the question.
@@ -261,6 +249,32 @@ export async function openAcpJudge(
   } catch (err) {
     releaseAcpAgent(null, handle);
     throw err;
+  }
+}
+
+/** The models an agent offers, by id, with their names and the one it uses on its
+ *  own. Starts the agent in an empty directory and opens a session, to which
+ *  nothing is sent. Without a login there is no session, so no list. */
+export async function listAcpModels(provider: RunOptions['provider'], signal: AbortSignal): Promise<ModelsResult> {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'caretaker-models-'));
+  let handle: AcpAgentHandle | undefined;
+  try {
+    handle = await acquireAcpAgent(provider, null, undefined, signal);
+    const session = await newSessionWithAuth(handle, { cwd, mcpServers: [] }, provider, { mode: 'deny-all' }, {});
+    const models = modelsOf(session);
+    if (!models?.choices.length) return { ok: false, error: `"${provider.name}" does not say which models it has.` };
+    return {
+      ok: true,
+      ids: models.choices.map((c) => c.value),
+      names: Object.fromEntries(models.choices.map((c) => [c.value, c.name])),
+      current: modelInUse(models),
+    };
+  } catch (err) {
+    if (signal.aborted) return { ok: false, error: `"${provider.name}" did not answer in time.` };
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  } finally {
+    if (handle) releaseAcpAgent(null, handle);
+    await rm(cwd, { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -329,7 +343,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     const [p, t] = [parts, toolMessages];
     parts = [];
     toolMessages = [];
-    if (p.length > 0) await safeEmit(() => cb.onMessage?.(assistantMessage(p, usage)));
+    if (p.length > 0) await safeEmit(() => cb.onMessage?.(assistantMessage(p, usage, { model: modelInUse(handle.models) })));
     for (const m of t) await safeEmit(() => cb.onMessage?.(m));
   };
 
@@ -485,6 +499,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
             mcpServers,
           });
           modes = loadRes.modes;
+          handle.models = modelsOf(loadRes);
           acpSessionId = persisted;
         } catch (err) {
           console.warn(`[acp] session/load "${persisted}" failed; starting fresh:`, err);
@@ -500,6 +515,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         );
         acpSessionId = res.sessionId;
         modes = res.modes;
+        handle.models = modelsOf(res);
         handle.contextOwed = opts.history?.length ?? 0;
       }
       handle.acpSessionId = acpSessionId;
@@ -536,6 +552,22 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       }
     }
 
+    // Every turn too: the agent's settings may have changed since the last. A
+    // judge has had its model already.
+    if (!extras.judge) {
+      const kept = await applyModel(handle, agent.model).catch((err) => `Setting the model "${agent.model}" failed: ${err?.message ?? err}`);
+      if (kept) {
+        console.warn(`[acp] agent "${agent.name}": ${kept}`);
+        cb.onThinking?.(kept);
+      }
+    }
+    let toldModel = '';
+    const tellModel = () => {
+      const model = modelInUse(handle.models);
+      if (model && model !== toldModel) cb.onModel?.((toldModel = model));
+    };
+    tellModel();
+
     // 6. Prompt blocks: stable context on the session's first turn; volatile
     //    every turn; history folded only into a brand-new session. A command of
     //    the agent goes alone, because agents look for it at the start of the
@@ -566,7 +598,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     }
 
     // 7. Arm the binding, wire abort, send the prompt.
-    handle.binding.current = { acpSessionId, onUpdate, onPermission };
+    handle.binding.current = { acpSessionId, onUpdate, onOptions: tellModel, onPermission };
     const onAbort = () => {
       aborted = true;
       void handle.conn.agent.notify('session/cancel', { sessionId: acpSessionId! }).catch(() => {});

@@ -8,13 +8,14 @@ import { useTranslation } from 'react-i18next';
 
 export interface TaskCycleViewProps {
   item: CycleItem;
+  agentName?: string;
   postMessage: (msg: ViewToHost) => void;
   onBack: () => void;
 }
 
 /** One task cycle, full pane: the cycle's own chat session, replayed from the
  *  host and followed live. Same reducer and renderer as the main chat. */
-export function TaskCycleView({ item, postMessage, onBack }: TaskCycleViewProps) {
+export function TaskCycleView({ item, agentName, postMessage, onBack }: TaskCycleViewProps) {
   const { t } = useTranslation();
   const { sessionId, agentId } = item;
   const chat = useCycleStream(sessionId, {
@@ -42,7 +43,7 @@ export function TaskCycleView({ item, postMessage, onBack }: TaskCycleViewProps)
           </div>
         </div>
       </header>
-      <MessageList items={chat.items} sessionId={null} isStreaming={running} agentName={item.label} />
+      <MessageList items={chat.items} sessionId={null} isStreaming={running} agentName={agentName ?? item.label} />
       {chat.errorText && <div className="notice notice--block">{chat.errorText}</div>}
     </div>
   );

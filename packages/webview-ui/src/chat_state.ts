@@ -21,6 +21,8 @@ export interface AssistantItem {
   streaming: boolean;
   /** Optional role label shown instead of "assistant" (e.g. the task agent name · model). */
   label?: string;
+  /** The model that wrote it, when known. */
+  model?: string;
   createdAt?: string;
 }
 export interface ToolItem {
@@ -76,6 +78,8 @@ type Status = 'idle' | 'streaming' | 'error';
 
 export interface State {
   items: ChatItem[];
+  /** The one that writes the live text. */
+  model?: string;
   status: Status;
   errorText: string | null;
   pendingConfirms: PendingConfirm[];
@@ -98,6 +102,7 @@ export type Action =
   | { kind: 'queue-returned'; ids: string[] }
   | { kind: 'returned-taken' }
   | { kind: 'send-user'; text: string; attachments?: ToolAttachmentRecord[] }
+  | { kind: 'model'; model: string }
   | { kind: 'append-chunk'; text: string }
   | { kind: 'append-thinking'; text: string }
   | { kind: 'tool-call'; id: string; name: string; args: unknown }
@@ -140,7 +145,7 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
       if (msg.parts && msg.parts.length > 0) {
         for (const part of msg.parts) {
           if (part.type === 'text') {
-            items.push({ kind: 'assistant', text: part.text, streaming: false, createdAt: msg.createdAt });
+            items.push({ kind: 'assistant', text: part.text, streaming: false, model: msg.model, createdAt: msg.createdAt });
           } else if (part.type === 'thinking' && part.text.trim().length > 0) {
             items.push({ kind: 'thinking', text: part.text, createdAt: msg.createdAt });
           } else if (part.type === 'tool_use') {
@@ -163,7 +168,7 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
           }
         }
       } else {
-        items.push({ kind: 'assistant', text: msg.content, streaming: false, createdAt: msg.createdAt });
+        items.push({ kind: 'assistant', text: msg.content, streaming: false, model: msg.model, createdAt: msg.createdAt });
       }
     } else if (msg.role === 'tool') {
       const toolCallId = msg.toolCallId;
@@ -242,6 +247,9 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
     case 'returned-taken':
       return { ...state, returned: [] };
 
+    case 'model':
+      return { ...state, model: action.model };
+
     case 'append-chunk': {
       const last = state.items[state.items.length - 1];
       if (last && last.kind === 'assistant' && last.streaming) {
@@ -250,7 +258,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
       }
       return {
         ...state,
-        items: [...state.items, { kind: 'assistant', text: action.text, streaming: true, createdAt: now() }],
+        items: [...state.items, { kind: 'assistant', text: action.text, streaming: true, model: state.model, createdAt: now() }],
       };
     }
 
@@ -347,6 +355,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
       return {
         ...state,
         items: [],
+        model: undefined,
         status: 'idle',
         errorText: null,
         pendingConfirms: [],
@@ -375,6 +384,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
       return {
         ...state,
         items: historyItems,
+        model: undefined,
         // A cycle opened mid-run keeps the stream indicator on until its `done`.
         status: action.streaming ? 'streaming' : 'idle',
         errorText: null,

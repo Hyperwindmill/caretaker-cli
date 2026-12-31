@@ -357,7 +357,7 @@ export function userMessage(
 export function assistantMessage(
   parts: AssistantPart[],
   usage?: AssistantUsage,
-  opts?: { id?: string; createdAt?: string },
+  opts?: { id?: string; createdAt?: string; model?: string },
 ): MessageRecord {
   const content = textConcat(parts);
   return {
@@ -367,6 +367,7 @@ export function assistantMessage(
     role: 'assistant',
     content,
     parts,
+    ...(opts?.model ? { model: opts.model } : {}),
     ...(usage ? { usage } : {}),
     createdAt: opts?.createdAt ?? nowIso(),
   };

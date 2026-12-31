@@ -133,3 +133,12 @@ test('a failed cycle ends its stream with an error event', async () => {
   await rec.close({ outcome: 'failed' });
   assert.equal(seen.at(-1)?.type, 'error');
 });
+
+test('the label of a cycle follows the model the agent says it uses', async () => {
+  const rec = await cycle.openCycle({ task, agent: { ...agent, name: "Dan's" }, role: 'developer', agentLabel: "Dan's", prompt: 'p' });
+  rec.callbacks.onModel!('Gemini 4 Neon');
+  assert.equal(rec.agentLabel(), "Dan's · Gemini 4 Neon");
+  await rec.close({ outcome: 'handoff' });
+  const rows = (await db.runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as { sessionId?: string; agentLabel?: string }[];
+  assert.equal(rows.find((r) => r.sessionId === rec.sessionId)?.agentLabel, "Dan's · Gemini 4 Neon");
+});

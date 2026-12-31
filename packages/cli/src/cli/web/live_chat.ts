@@ -231,6 +231,7 @@ export class LiveChat {
   private callbacks(): ChatCallbacks {
     return {
       onHistory: (messages) => this.run?.setBefore(messages),
+      onModel: (model) => this.emit({ type: 'model', model }),
       onChunk: (text) => this.emit({ type: 'chunk', text }),
       onThinking: (text) => this.emit({ type: 'thinking', text }),
       onToolDraft: (draft) => this.emit({ type: 'tool_draft', ...draft }),

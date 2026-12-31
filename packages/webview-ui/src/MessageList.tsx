@@ -154,6 +154,7 @@ export const MessageList = memo(function MessageList({
               item={g.item}
               sessionId={sessionId}
               compact={compact}
+              agentName={g.item.kind === 'assistant' ? agentName : undefined}
               onOpenCycle={onOpenCycle}
               canvases={g.item.kind === 'tool' ? canvases : undefined}
               onOpenCanvas={onOpenCanvas}
@@ -442,12 +443,13 @@ const CycleCard = memo(function CycleCard({ item, onOpen }: { item: CycleItem; o
   );
 });
 
-/** Role pill plus the message time, revealed on hover/focus (see .bubble__time). */
-function BubbleHead({ role, createdAt }: { role: string; createdAt?: string }) {
+/** Role pill, the model that wrote the message, plus the message time, revealed on hover/focus (see .bubble__time). */
+function BubbleHead({ role, model, createdAt }: { role: string; model?: string; createdAt?: string }) {
   const time = shortTime(createdAt);
   return (
     <div className="bubble__head">
       <div className="bubble__role">{role}</div>
+      {model && <span className="bubble__model">{model}</span>}
       {time && (
         <time className="bubble__time" dateTime={createdAt} title={fullDateTime(createdAt)}>
           {time}
@@ -461,11 +463,13 @@ const Item = memo(function Item({
   item,
   sessionId,
   compact,
+  agentName,
   onOpenCycle,
   canvases,
   onOpenCanvas,
 }: {
   item: ChatItem;
+  agentName?: string;
   sessionId: string | null;
   compact: boolean;
   onOpenCycle?: (item: CycleItem) => void;
@@ -527,7 +531,7 @@ const Item = memo(function Item({
     case 'assistant':
       return (
         <div className="bubble bubble--assistant">
-          <BubbleHead role={item.label || t('chat.roleAssistant')} createdAt={item.createdAt} />
+          <BubbleHead role={item.label || agentName || t('chat.roleAssistant')} model={item.model} createdAt={item.createdAt} />
           <div className="bubble__text">
             <MarkdownText content={item.text} cache={!item.streaming} />
             {item.streaming && <span className="bubble__caret">▌</span>}

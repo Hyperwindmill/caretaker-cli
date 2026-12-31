@@ -10,7 +10,7 @@ import { runDoneReview, ownerNotes, MAX_REVIEW_ROUNDS, reviewTransition, reviewR
 import { runBudget } from './run_budget.js';
 import { taskSupervisor } from './task_supervisor.js';
 import { finalizeTaskWorktree } from './task_teardown.js';
-import { openCycle, filterHandoffMessages, resolveCycleOutcome, type CycleRecorder, type CycleRole } from './task_cycle.js';
+import { agentLabelOf, openCycle, filterHandoffMessages, resolveCycleOutcome, type CycleRecorder, type CycleRole } from './task_cycle.js';
 import type { AgentConfig, ProviderConfig, ProjectConfig } from '../../../types.js';
 import type { Tool } from '../../../harness/tools/types.js';
 import type { RunCallbacks, RunOptions } from '../../../harness/index.js';
@@ -493,7 +493,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
       task,
       agent,
       role: cycleRole,
-      agentLabel: `${agent.name} · ${agent.model}`,
+      agentLabel: agentLabelOf(agent),
       prompt: effectivePrompt,
     });
 
@@ -725,7 +725,7 @@ async function runReviewCycle(opts: {
       dockerHasGit,
       supervisor,
       openCycle: (prompt) =>
-        openCycle({ task, agent, role: 'reviewer', agentLabel: `${agent.name} · ${agent.model}`, prompt }),
+        openCycle({ task, agent, role: 'reviewer', agentLabel: agentLabelOf(agent), prompt }),
     });
     verdict = review.verdict;
     reviewText = review.text;
@@ -778,7 +778,7 @@ async function runReviewCycle(opts: {
       content: `[CODE REVIEW round ${reviewRoundLabel(round)}] verdict=${verdict}\n\n${reviewText}`,
       // role is 'user' so the verdict replays into the agent's history as feedback,
       // but the reviewer agent produced it — capture that for the log display.
-      agentLabel: `${agent.name} · ${agent.model}`,
+      agentLabel: cycle?.agentLabel() ?? agentLabelOf(agent),
     });
   }
   await closeCycle();

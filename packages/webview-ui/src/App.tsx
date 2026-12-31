@@ -251,6 +251,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         case 'permission_resolved':
           put({ kind: 'permission-resolved', id: msg.id });
           return;
+        case 'model':
+          put({ kind: 'model', model: msg.model });
+          return;
         case 'chunk':
           put({ kind: 'append-chunk', text: msg.text });
           return;

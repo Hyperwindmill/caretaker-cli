@@ -10,6 +10,8 @@ import type { MessageRecord } from '../../../session/types.js';
 export type CycleEvent =
   /** A user turn known only mid-run (the triage prompt is built after listing mail). */
   | { type: 'user'; text: string }
+  /** The model that answers from here on. */
+  | { type: 'model'; model: string }
   | { type: 'chunk'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'tool_call'; id: string; name: string; args: unknown }

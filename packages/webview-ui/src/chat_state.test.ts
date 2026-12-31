@@ -130,3 +130,20 @@ test('a run opened midway: events keep their time, a queued message comes once',
   assert.deepEqual(s.items.map((i) => i.createdAt), [at, at]);
   assert.equal(s.queue.length, 1);
 });
+
+test('each answer keeps the model that wrote it, saved or live', () => {
+  const at = '2026-01-01T10:00:00.000Z';
+  let state = chatReducer(initialChatState, {
+    kind: 'load-history',
+    messages: [
+      { id: '1', role: 'assistant', content: 'old', model: 'a', createdAt: at },
+      { id: '2', role: 'assistant', content: 'older caretaker', createdAt: at },
+    ],
+  });
+  state = chatReducer(state, { kind: 'model', model: 'b' });
+  state = chatReducer(state, { kind: 'append-chunk', text: 'new' });
+  state = chatReducer(state, { kind: 'model', model: 'c' });
+  state = chatReducer(state, { kind: 'append-chunk', text: ' text' });
+  state = chatReducer(state, { kind: 'done' });
+  assert.deepEqual(state.items.map((i) => (i.kind === 'assistant' ? i.model : null)), ['a', undefined, 'b']);
+});

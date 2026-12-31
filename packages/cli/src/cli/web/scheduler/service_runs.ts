@@ -40,8 +40,9 @@ export function emitServiceRunEvent(runId: string, text: string, type: 'user' | 
 
 export function serviceRunCallbacks(
   runId: string,
-): Pick<RunCallbacks, 'onChunk' | 'onThinking' | 'onToolCall' | 'onToolResult'> {
+): Pick<RunCallbacks, 'onModel' | 'onChunk' | 'onThinking' | 'onToolCall' | 'onToolResult'> {
   return {
+    onModel: (model) => emitCycleEvent(runId, { type: 'model', model }),
     onChunk: (text) => emitCycleEvent(runId, { type: 'chunk', text }),
     onThinking: (text) => emitCycleEvent(runId, { type: 'thinking', text }),
     onToolCall: (id, name, args) => emitCycleEvent(runId, { type: 'tool_call', id, name, args }),

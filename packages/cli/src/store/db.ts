@@ -300,6 +300,12 @@ export async function updateTaskMessageContent(
   }
 }
 
+/** Who runs a cycle, once an external agent has said its model. */
+export async function setCycleAgentLabel(messageId: number, label: string): Promise<void> {
+  const cleaned = label.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  await runQuery(`UPDATE task_messages SET agentLabel = '${cleaned}' WHERE id = ${messageId}`);
+}
+
 /** Close a `cycle` message with its outcome. Only the outcome changes. */
 export async function setCycleOutcome(messageId: number, outcome: CycleOutcome): Promise<void> {
   await runQuery(`UPDATE task_messages SET cycleOutcome = '${outcome}' WHERE id = ${messageId}`);

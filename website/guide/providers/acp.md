@@ -14,6 +14,12 @@ The [Agent Client Protocol](https://agentclientprotocol.com) (ACP) lets caretake
 
 On an agent that uses an ACP provider you can set a **session mode** to pin one of the modes the agent offers, for example `acceptEdits`.
 
+## The model
+
+Leave the agent's **Model** empty and the ACP agent uses its own. To choose another, press **Fetch** next to the field: caretaker starts the agent, asks which models it offers and shows them in a list, with the one it uses on its own on top. No message is sent, so it costs no tokens. The agent must be logged in, and some agents do not say which models they have.
+
+The model you choose is used everywhere: chats, tasks, services and the supervisor. In a chat that is already open it counts from the next message. A name the agent does not know is ignored, and the chat says so. Each answer shows the model the agent says it is using.
+
 ## Logging in
 
 Credentials belong to the agent, never to caretaker. When the agent says it needs a login, an interactive chat starts the agent's own default method (for Antigravity, a Google sign-in page in your browser) and retries once it is done. Scheduled and autonomous runs never start a login: run one interactive chat with that agent first, or log in with the agent's own CLI.

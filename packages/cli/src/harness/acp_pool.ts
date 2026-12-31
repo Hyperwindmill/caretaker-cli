@@ -28,6 +28,7 @@ import {
   type Usage,
 } from '@agentclientprotocol/sdk/unstable';
 import type { ProviderConfig } from '../types.js';
+import { modelsOf, type AcpModels } from './acp_models.js';
 import { mergeShellEnv } from './tools/builtin/shell-env.js';
 
 export type TurnBinding = {
@@ -35,6 +36,8 @@ export type TurnBinding = {
    *  belong to our session — one child, one session). */
   acpSessionId: string | null;
   onUpdate: (n: SessionNotification) => void | Promise<void>;
+  /** The agent changed the options of the session, the model perhaps. */
+  onOptions?: () => void;
   onPermission: (r: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
 };
 
@@ -50,6 +53,11 @@ export type AcpAgentHandle = {
   /** The modes the session was created with, and the one last asked for. */
   modes?: SessionModeState | null;
   modeId?: string;
+  /** The models the agent offers and the one in use, when it says them. */
+  models?: AcpModels;
+  /** The model last asked for, and the one the session had before. */
+  wishedModel?: string;
+  ownModel?: string;
   /** Last session-cumulative usage snapshot (per-turn usage is the diff). */
   lastUsage?: Usage;
   kill: () => void;
@@ -131,11 +139,17 @@ async function createHandle(
 ): Promise<AcpAgentHandle> {
   signal?.throwIfAborted();
   const binding: { current: TurnBinding | null } = { current: null };
+  let handle: AcpAgentHandle | undefined;
   const app = client({ name: 'caretaker' })
     .onNotification('session/update', async (ctx) => {
       // Usually sent between session/new and the prompt, when no turn is bound.
       if (ctx.params.update.sessionUpdate === 'available_commands_update') {
         onCommands?.(ctx.params.update.availableCommands);
+        return;
+      }
+      if (ctx.params.update.sessionUpdate === 'config_option_update' && handle) {
+        handle.models = modelsOf(ctx.params.update) ?? handle.models;
+        binding.current?.onOptions?.();
         return;
       }
       const b = binding.current;
@@ -179,7 +193,8 @@ async function createHandle(
     if (tail) throw new Error(`${(err as Error)?.message ?? err} — agent stderr: ${tail.slice(-1500)}`);
     throw err;
   }
-  return { conn, init, binding, kill, lastUsed: Date.now() };
+  handle = { conn, init, binding, kill, lastUsed: Date.now() };
+  return handle;
 }
 
 export async function acquireAcpAgent(

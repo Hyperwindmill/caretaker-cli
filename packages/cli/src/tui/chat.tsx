@@ -504,7 +504,7 @@ function MessageView({ msg }: { msg: MessageRecord }) {
         ) : null}
         {msg.usage && (
           <Text dimColor>
-            {`  [usage: in=${msg.usage.input} out=${msg.usage.output}${
+            {`  [${msg.model ? `${msg.model} · ` : ''}usage: in=${msg.usage.input} out=${msg.usage.output}${
               msg.usage.cacheRead ? ` cR=${msg.usage.cacheRead}` : ''
             }${msg.usage.reasoning ? ` r=${msg.usage.reasoning}` : ''}]`}
           </Text>
