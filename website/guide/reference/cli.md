@@ -6,15 +6,22 @@ caretaker [command] [options]
 
 With no command, `caretaker` starts the terminal app (TUI). `caretaker-cli`, the command's name up to 0.49, is an alias of it.
 
-## `run [prompt...]`
+## `run [prompt...]` {#run-prompt}
 
-Run an agent once, without a UI.
+Run an agent once, without a UI. `-` as the prompt reads it from standard input.
 
 | Option | Meaning |
 |---|---|
 | `-a, --agent <name>` | Agent to run. Optional when exactly one agent exists. |
 | `-t, --tools <list>` | Comma-separated tool names, replacing the agent's allowed tools for this run. The agent's [MCP server](../extending/mcp) tools are kept, unless the list names MCP server tools itself (`mcp__<server id>__<tool>` or `mcp__<server id>__*`). |
 | `-o, --output <format>` | `plain` (streamed text, default) or `json` (one final object). |
+| `-d, --dir <path>` | Directory to work in, instead of the agent's own [folder](../introduction/core-concepts#the-agent-s-folder). |
+| `--read-only` | The agent may read and search, but not write or run commands. It holds for the sub-agents it calls too, and wins over `--unattended`. |
+| `--sdd` | With `--read-only`: the agent may still write Markdown files, nothing else. |
+| `--unattended` | Agents on an external runner ([ACP](../providers/acp), Claude Code) approve their own tool calls, since nobody is there to answer. |
+| `--docker-container <name>` | Run the agent's shell commands inside this container, which you keep running and which mounts the working directory at the same path. Not for ACP agents. See [Docker isolation](../autonomous/docker#outside-a-task). |
+
+A native agent never stops to ask in a `run`: its tools set to *Ask* run at once.
 
 ## `web`
 

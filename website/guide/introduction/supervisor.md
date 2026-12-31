@@ -6,6 +6,8 @@ An agent stops for your confirmation at every tool you set to **Ask**. With the 
 The supervisor is a model and can make mistakes, more so a small one. It saves you clicks on ordinary work; it is not a security barrier. Keep on **Ask me** an agent that can do damage you could not repair.
 :::
 
+![The supervisor let the tests run and leaves a push to the user, with the reason](/screenshots/supervisor.png)
+
 ## Turning it on
 
 The menu next to the message box says who answers for the current agent: **Ask me** or **Supervisor**. The choice is saved for that agent, in every conversation, and counts at once, even while the agent is working.

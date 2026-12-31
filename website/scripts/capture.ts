@@ -10,6 +10,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startFakeLlm } from './fake_llm.ts';
 import { chromium, type Browser, type Page } from 'playwright';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -61,9 +62,10 @@ async function openSettings(page: Page, tab: string): Promise<void> {
   await settingsTab(page, tab);
 }
 
+// In order: the last one leaves a chat waiting for an answer.
 const shots: Record<string, (page: Page) => Promise<void>> = {
   async chat(page) {
-    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await page.getByRole('button', { name: 'Chat' }).first().click();
     await page.getByText('Why is /orders slow?').click();
     await page.getByText('p95 latency').waitFor();
   },
@@ -71,6 +73,11 @@ const shots: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole('button', { name: 'Projects', exact: true }).click();
     await page.getByText('Restore pagination on GET /orders').click();
     await page.getByText('Code review').waitFor();
+  },
+  async canvas(page) {
+    await page.getByRole('button', { name: 'Chat' }).first().click();
+    await page.getByText('Release 2.4 plan').click();
+    await page.frameLocator('iframe').getByText('Open risk').waitFor();
   },
   async 'agent-settings'(page) {
     await openSettings(page, 'Agents');
@@ -99,12 +106,22 @@ const shots: Record<string, (page: Page) => Promise<void>> = {
     await page.locator('input').first().waitFor();
     await page.waitForTimeout(800);
   },
+  async supervisor(page) {
+    await page.getByRole('button', { name: 'Chat' }).first().click();
+    await page.getByText('Rename the image loader').click();
+    await page.locator('select').filter({ hasText: 'Supervisor' }).last().selectOption({ label: 'Supervisor' });
+    await page.locator('textarea').fill('The checkout test fails after the rename. Fix it and commit.');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByText('Run once').waitFor({ timeout: 60_000 });
+    await page.mouse.move(900, 20);
+  },
 };
 
 async function main(): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), 'ct-shots-'));
   let server: ChildProcess | undefined;
   let browser: Browser | undefined;
+  let llm: Awaited<ReturnType<typeof startFakeLlm>> | undefined;
   // Everything that can fail sits inside the try, so the detached server
   // group and the temp home never outlive the script — Ctrl+C included.
   const cleanup = async () => {
@@ -117,18 +134,24 @@ async function main(): Promise<void> {
       }
       server = undefined;
     }
+    llm?.close();
     await rm(home, { recursive: true, force: true });
   };
   process.once('SIGINT', () => void cleanup().then(() => process.exit(130)));
   try {
     process.env.CARETAKER_HOME = home;
     const { seed } = await import('./seed.ts');
-    await seed(home);
+    llm = await startFakeLlm();
+    await seed(home, llm.url);
 
     const port = await freePort();
     server = startServer(home, port);
     const base = `http://127.0.0.1:${port}`;
-    browser = await chromium.launch();
+    browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH,
+      // Without it a canvas, a frame of its own process, is drawn at half its size.
+      args: ['--force-device-scale-factor=2'],
+    });
     await waitForServer(`${base}/api/projects`);
     await mkdir(outDir, { recursive: true });
     const context = await browser.newContext({
@@ -139,13 +162,16 @@ async function main(): Promise<void> {
       timezoneId: 'UTC',
     });
     const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
     await page.goto(base);
     await page.getByText('Why is /orders slow?').waitFor({ timeout: 30_000 });
     // The seeded folders do not exist on this machine.
     await page.addStyleTag({
       content: '.app__sidebar-folder--missing, .app__sidebar-folder--missing * { opacity: 1 !important; text-decoration: none !important; }',
     });
+    const only = process.argv.slice(2);
     for (const [name, open] of Object.entries(shots)) {
+      if (only.length && !only.includes(name)) continue;
       await open(page);
       await page.waitForTimeout(400); // let transitions settle
       await page.screenshot({ path: join(outDir, `${name}.png`) });

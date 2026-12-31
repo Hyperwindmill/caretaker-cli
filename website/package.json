@@ -7,7 +7,8 @@
     "docs:dev": "vitepress dev",
     "docs:build": "vitepress build",
     "docs:preview": "vitepress preview",
-    "screenshots": "tsx scripts/capture.ts"
+    "screenshots": "tsx scripts/capture.ts",
+    "screenshots:board": "tsx scripts/board.ts"
   },
   "devDependencies": {
     "playwright": "^1.65.1",

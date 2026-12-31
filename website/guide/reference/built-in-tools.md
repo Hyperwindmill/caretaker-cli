@@ -50,5 +50,5 @@ Every tool is off on a new agent until you turn it on in the tool picker, except
 | `get_agent_context` | Always: the agent's own token usage and context-window percentage. Read-only. |
 | `list_skills` / `read_skill` | When the agent has at least one active plugin. |
 | `list_commands` / `invoke_command` | Same condition. |
-| `mcp__memory__memory_read` | When memory is configured: reads a recalled memory in full. |
+| `mcp__memory__memory_read` | When [memory](../introduction/memory) is on: reads a recalled memory in full. |
 | `mcp__<server>__<tool>` | One per tool of each MCP server configured on the agent. |

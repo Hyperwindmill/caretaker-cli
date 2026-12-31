@@ -9,29 +9,39 @@
  * reviewing): the web server's task heartbeat would run it against the fake
  * provider and change what the screenshots show.
  */
-import { utimes } from 'node:fs/promises';
+import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const cli = (rel: string) => new URL(`../../packages/cli/src/${rel}`, import.meta.url).href;
 
-export async function seed(home: string): Promise<void> {
+/** `llmUrl`: the provider's endpoint; only the supervisor's shot calls it (fake_llm.ts). */
+export async function seed(home: string, llmUrl = 'http://127.0.0.1:9'): Promise<void> {
   if (process.env.CARETAKER_HOME !== home) throw new Error('set CARETAKER_HOME to the seed home first');
   const json = await import(cli('store/json.ts'));
   const sessions = await import(cli('session/store.ts'));
   const db = await import(cli('store/db.ts'));
   const registry = await import(cli('acp/registry.ts'));
+  const canvas = await import(cli('canvas/store.ts'));
+  const cycles = await import(cli('cli/web/scheduler/task_cycle.ts'));
 
   // A readable path for the screenshots. It need not exist: nothing runs in it
   // (no task is left in a status the scheduler picks up), and capture.ts hides
   // the mark of a missing folder.
   const projectDir = '/home/you/code/acme-api';
+  // This one exists: the supervisor's shot runs a command in it.
+  const storefront = join(home, 'demo', 'storefront');
+  await mkdir(storefront, { recursive: true });
+  await writeFile(
+    join(storefront, 'package.json'),
+    JSON.stringify({ name: 'storefront', private: true, scripts: { test: `node -e "console.log('14 tests passed')"` } })
+  );
 
   await json.saveConfig({
     port: 3000,
     updateCheck: false,
     providers: [
-      { name: 'Local LLM', type: 'openai', endpoint: 'http://127.0.0.1:9/v1' },
+      { name: 'Local LLM', type: 'openai', endpoint: `${llmUrl}/v1` },
       {
         name: 'Claude (ACP)',
         type: 'acp',
@@ -69,6 +79,12 @@ export async function seed(home: string): Promise<void> {
         },
       ],
     },
+    supervisor: {
+      enabled: false,
+      agentId: '',
+      rules: 'Pushing to a work branch is always fine. Never touch the infra folder without asking me.',
+    },
+    memory: { agentId: 'planner' },
     voice: {
       enabled: true,
       endpoint: 'https://speech.example.com/v1',
@@ -87,7 +103,7 @@ export async function seed(home: string): Promise<void> {
       name: 'Developer',
       ...base,
       systemPrompt: 'You are a careful senior developer. Prefer small, tested changes.',
-      allowedTools: ['read_file', 'glob', 'grep', 'edit', 'write', 'bash', 'invoke_agent'],
+      allowedTools: ['read_file', 'glob', 'grep', 'edit', 'write', 'bash', 'invoke_agent', 'mcp__canvas__*'],
       confirmTools: ['bash'],
       workingDir: projectDir,
     },
@@ -112,19 +128,22 @@ export async function seed(home: string): Promise<void> {
 
   // Company for the sidebar: other agents, another folder, other days.
   const older = async (agentId: string, title: string, workingDir: string, daysAgo: number) => {
-    const { id } = await sessions.createSession({ agentId, title, workingDir });
+    const meta = await sessions.createSession({ agentId, title, workingDir });
+    const { id } = meta;
     const day = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
     await utimes(join(home, 'sessions', agentId, `${id}.jsonl`), day, day);
+    return meta;
   };
   await older('planner', 'Plan the invoices export', projectDir, 1);
-  await older('reviewer', 'Check the auth middleware', projectDir, 4);
-  await older('developer', 'Rename the image loader', '/home/you/code/storefront', 2);
+  const unread = await older('reviewer', 'Check the auth middleware', projectDir, 1.001);
+  await writeFile(join(home, 'unread-chats.json'), JSON.stringify({ chats: { [unread.id]: 'unread' }, tasks: {} }));
+  await older('developer', 'Rename the image loader', storefront, 2);
   await older('planner', 'Outline the release post', '/home/you/notes', 12);
 
   // A finished chat: question, a tool call with its result, a markdown answer.
   const meta = await sessions.createSession({ agentId: 'developer', title: 'Why is /orders slow?', workingDir: projectDir });
-  const msg = (role: string, content: string, extra: Record<string, unknown> = {}) =>
-    sessions.appendMessage(meta, {
+  const say = (to: unknown) => (role: string, content: string, extra: Record<string, unknown> = {}) =>
+    sessions.appendMessage(to, {
       v: 1,
       type: 'message',
       id: crypto.randomUUID(),
@@ -133,6 +152,7 @@ export async function seed(home: string): Promise<void> {
       createdAt: new Date().toISOString(),
       ...extra,
     });
+  const msg = say(meta);
   await msg('user', 'The /orders endpoint got slow after last week’s release. Can you find out why?');
   await msg('assistant', 'Let me look at the orders route first.', {
     parts: [
@@ -161,6 +181,19 @@ export async function seed(home: string): Promise<void> {
   ].join('\n');
   await msg('assistant', answer, { parts: [{ type: 'text', text: answer }] });
 
+  // A chat with a canvas beside it.
+  const plan = await sessions.createSession({ agentId: 'developer', title: 'Release 2.4 plan', workingDir: storefront });
+  const tell = say(plan);
+  const page = await canvas.createCanvas({ sessionId: plan.id, name: 'Release 2.4', format: 'html', content: RELEASE_PLAN });
+  await tell('user', 'Show me in a canvas where we are with release 2.4.');
+  await tell('assistant', '', {
+    parts: [{ type: 'tool_use', id: 'canvas-1', name: 'mcp__canvas__canvas_create', args: { name: 'Release 2.4', format: 'html' } }],
+  });
+  await tell('tool', `Canvas ${page.id}: "Release 2.4".`, { toolCallId: 'canvas-1' });
+  const summary =
+    'Here it is. Two of the four parts are done and the checkout tests are running. The one thing that can move the date is the **payment provider’s sandbox**: without it we cannot try refunds.';
+  await tell('assistant', summary, { parts: [{ type: 'text', text: summary }] });
+
   // Tasks: the showcased one is paused mid-way, with a plan and a review.
   const item = (text: string, status: string, order: number) => ({ id: `i${order}`, text, status, order });
   const task = await db.createTask({
@@ -185,11 +218,14 @@ export async function seed(home: string): Promise<void> {
     messageType: 'chat',
     content: 'Keep the response shape backwards compatible: existing clients read `orders` at the top level.',
   });
-  await db.addTaskMessage({
-    taskId: task.id,
-    role: 'assistant',
+  // Each note is left by a cycle, whose card comes before it.
+  const cycle = async (agentId: string, role: string, agentLabel: string, outcome: string, note: Record<string, unknown>) => {
+    const recorder = await cycles.openCycle({ task, agent: { id: agentId }, role, agentLabel, prompt: task.objective });
+    await db.addTaskMessage({ taskId: task.id, role: 'assistant', agentLabel, ...note });
+    await recorder.close({ outcome });
+  };
+  await cycle('planner', 'planner', 'Planner · qwen3-coder-30b', 'plan', {
     messageType: 'plan',
-    agentLabel: 'Planner · qwen3-coder-30b',
     content: [
       '## Plan',
       '1. Add `cursor` and `limit` to the query schema in `src/routes/orders.ts`.',
@@ -198,19 +234,13 @@ export async function seed(home: string): Promise<void> {
       '4. Integration tests: first page, middle page, last page, limit above the cap.',
     ].join('\n'),
   });
-  await db.addTaskMessage({
-    taskId: task.id,
-    role: 'assistant',
+  await cycle('developer', 'developer', 'Developer · qwen3-coder-30b', 'completed', {
     messageType: 'chat',
-    agentLabel: 'Developer · qwen3-coder-30b',
     content: 'Pagination is in and the first two checklist items are done. Next cycle: the integration tests.',
   });
-  await db.addTaskMessage({
-    taskId: task.id,
-    role: 'assistant',
+  await cycle('reviewer', 'reviewer', 'Reviewer · claude', 'review-changes', {
     messageType: 'review',
-    agentLabel: 'Reviewer · claude',
-    content: 'CHANGES_REQUESTED\n\nThe clamp uses `Math.min(limit, 200)` before validating, so `limit=-5` reaches the query. Validate first, then clamp.',
+    content: 'The clamp uses `Math.min(limit, 200)` before validating, so `limit=-5` reaches the query. Validate first, then clamp.',
   });
 
   await db.createTask({
@@ -249,8 +279,42 @@ export async function seed(home: string): Promise<void> {
 
   // The provider form lists ACP registry presets; fill the cache now so the
   // capture itself needs no network.
+  registry.__setFetch(async (url: string) => {
+    const answer = await fetch(url).catch(() => null);
+    return answer?.ok ? answer : fetch(REGISTRY_RELEASE);
+  });
   await registry.fetchAcpRegistry();
+  registry.__resetFetch();
 }
+
+/** The same registry as the CDN's, for networks where that is not reachable. */
+const REGISTRY_RELEASE = 'https://github.com/agentclientprotocol/registry/releases/latest/download/registry.json';
+
+const RELEASE_PLAN = `<style>
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0 24px; }
+  .tile { border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 12px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 1.6em; }
+  .bar { height: 10px; border-radius: 5px; background: rgba(128, 128, 128, 0.25); overflow: hidden; margin: 4px 0 14px; }
+  .bar i { display: block; height: 100%; border-radius: 5px; background: #1fa3e5; }
+  .row { display: flex; justify-content: space-between; }
+</style>
+<h1>Release 2.4</h1>
+<p>Guest checkout, refunds from the back office, faster product pages.</p>
+<div class="tiles">
+  <div class="tile"><b>2 / 4</b>parts done</div>
+  <div class="tile"><b>9 days</b>to the date</div>
+  <div class="tile"><b>1</b>risk open</div>
+</div>
+<h2>Progress</h2>
+<div class="row"><span>Faster product pages</span><span>100%</span></div><div class="bar"><i style="width: 100%"></i></div>
+<div class="row"><span>Guest checkout: forms</span><span>100%</span></div><div class="bar"><i style="width: 100%"></i></div>
+<div class="row"><span>Guest checkout: tests</span><span>60%</span></div><div class="bar"><i style="width: 60%"></i></div>
+<div class="row"><span>Refunds</span><span>15%</span></div><div class="bar"><i style="width: 15%"></i></div>
+<h2>Open risk</h2>
+<table>
+  <tr><th>What</th><th>If it happens</th><th>Who</th></tr>
+  <tr><td>Payment sandbox not ready by Tuesday</td><td>Refunds move to 2.5</td><td>Payments team</td></tr>
+</table>`;
 
 // Standalone: `tsx scripts/seed.ts <home>` (the home must not exist yet).
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -27,4 +27,4 @@ Heartbeat and email triage services have a **Run now** button (▶). It starts a
 
 ## What else the scheduler does
 
-Besides your services, the scheduler always advances [autonomous tasks](./projects-and-tasks) and, when memory is configured, digests your conversations into memories that later chats can recall.
+Besides your services, the scheduler always advances [autonomous tasks](./projects-and-tasks) and, when [memory](../introduction/memory) is on, digests your conversations into memories that later chats can recall.
