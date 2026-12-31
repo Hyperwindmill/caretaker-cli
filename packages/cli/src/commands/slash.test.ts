@@ -86,6 +86,15 @@ describe('slash entries', () => {
     assert.equal(await expandSlashInput('/review it', agent, { name: 'codex', type: 'acp' }), null);
   });
 
+  it('prefers what an ACP agent offered in the same directory', async () => {
+    const codex = { name: 'codex', type: 'acp' as const };
+    const names = async (dir?: string) => (await listSlashEntries({ ...agent, id: 'b' }, codex, dir)).map((e) => e.name);
+    await saveAcpCommands('b', 'codex', [{ name: 'deploy' }], '/shop');
+    await saveAcpCommands('b', 'codex', [{ name: 'lint' }], '/api');
+    assert.deepEqual(await names('/shop'), ['deploy']);
+    assert.deepEqual(await names('/never/seen'), ['lint']);
+  });
+
   it('expands a command with its arguments', async () => {
     assert.equal(await expandSlashInput('/release 1.2 now', agent, native), 'Release 1.2. All: 1.2 now');
     assert.equal(await expandSlashInput('/both', agent, native), 'the command');

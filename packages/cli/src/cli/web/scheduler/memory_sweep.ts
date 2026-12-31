@@ -19,11 +19,12 @@ import {
   buildCombinedPrompt,
   formatDedupBlock,
   parseCombinedResponse,
-  resolveProjectId,
   validateMemories,
   type CombinedResult,
   type SummarizeContext,
 } from './memory_extract.js';
+import { sessionDir } from '../../../session/folders.js';
+import { resolveProjectIdForDir } from '../../../lib/project_resolve.js';
 
 export const DEFAULT_SWEEP_MINUTES = 5;
 export const DEFAULT_MIN_NEW_MESSAGES = 4;
@@ -263,7 +264,7 @@ export async function sweepMemory(
         // across sessions the fresh listMemories() covers it.
         // Task sessions carry their project explicitly: a worktree or managed
         // repo dir never prefix-matches the project's workingDir.
-        const projectId = session.meta.projectId || resolveProjectId(agentId, resolved.agents, resolved.projects);
+        const projectId = session.meta.projectId || resolveProjectIdForDir(await sessionDir(session.meta, resolved.agents.find((a) => a.id === agentId)), resolved.projects);
         const dedup: Array<{ title: string; keywords: string[] }> = (await listMemories())
           .filter((m) => m.projectId === '' || m.projectId === projectId)
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

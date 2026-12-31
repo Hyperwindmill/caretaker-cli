@@ -17,7 +17,7 @@ export function guardTurnCallbacks(cb: ChatCallbacks, isCurrent: () => boolean):
       isCurrent() ? cb.askConfirm(id, toolName, args, supervisor) : Promise.resolve('reject'),
     onSupervising: (tool) => isCurrent() && cb.onSupervising?.(tool),
     onSupervised: (id, approval) => isCurrent() && cb.onSupervised?.(id, approval),
-    onError: (m) => isCurrent() && cb.onError(m),
+    onError: (m, by) => isCurrent() && cb.onError(m, by),
     onDone: () => isCurrent() && cb.onDone(),
     onQueueSent: (ids) => isCurrent() && cb.onQueueSent?.(ids),
     onQueueReturned: (ids) => isCurrent() && cb.onQueueReturned?.(ids),

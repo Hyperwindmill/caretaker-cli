@@ -64,7 +64,6 @@ async function openSettings(page: Page, tab: string): Promise<void> {
 const shots: Record<string, (page: Page) => Promise<void>> = {
   async chat(page) {
     await page.getByRole('button', { name: 'Chat', exact: true }).click();
-    await page.getByText('Developer', { exact: true }).first().click();
     await page.getByText('Why is /orders slow?').click();
     await page.getByText('p95 latency').waitFor();
   },
@@ -141,7 +140,11 @@ async function main(): Promise<void> {
     });
     const page = await context.newPage();
     await page.goto(base);
-    await page.getByText('Developer', { exact: true }).first().waitFor({ timeout: 30_000 });
+    await page.getByText('Why is /orders slow?').waitFor({ timeout: 30_000 });
+    // The seeded folders do not exist on this machine.
+    await page.addStyleTag({
+      content: '.app__sidebar-folder--missing, .app__sidebar-folder--missing * { opacity: 1 !important; text-decoration: none !important; }',
+    });
     for (const [name, open] of Object.entries(shots)) {
       await open(page);
       await page.waitForTimeout(400); // let transitions settle

@@ -303,7 +303,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   const poolKey = opts.sessionId ? `${agent.id}:${opts.sessionId}` : null;
   // Only chats teach the menu: a task runs in a worktree, whose commands differ.
   const onCommands = poolKey
-    ? (commands: unknown) => void saveAcpCommands(agent.id, provider.name, commands)
+    ? (commands: unknown) => void saveAcpCommands(agent.id, provider.name, commands, workingDir)
     : undefined;
   let handle: AcpAgentHandle;
   try {
@@ -541,7 +541,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     //    the agent goes alone, because agents look for it at the start of the
     //    prompt: what the session was owed waits for the next ordinary turn.
     const blocks: ContentBlock[] = [];
-    if (isAcpCommand(opts.prompt, await loadAcpCommands(agent.id, provider.name))) {
+    if (isAcpCommand(opts.prompt, await loadAcpCommands(agent.id, provider.name, workingDir))) {
       blocks.push({ type: 'text', text: opts.prompt });
     } else {
       const owed = handle.contextOwed;

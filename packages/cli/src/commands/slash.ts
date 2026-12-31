@@ -13,13 +13,20 @@ const slashName = (skill: string) => skill.trim().replace(/\s+/g, '-');
 /** The commands and skills of the agent's active plugins. A command hides a
  *  skill of the same name. caretaker's plugins do not apply to external agents,
  *  and `/name` is theirs to interpret: an ACP agent has the commands it last
- *  advertised, a claude-code one nothing. */
+ *  advertised in `dir`, or anywhere if it has never worked there; a claude-code one nothing. */
 export async function listSlashEntries(
   agent: AgentConfig,
   provider: Pick<ProviderConfig, 'type' | 'name'>,
+  dir?: string,
 ): Promise<SlashEntry[]> {
   if (provider.type === 'claude-code') return [];
-  if (provider.type === 'acp') return (await loadAcpCommands(agent.id, provider.name)) ?? [];
+  if (provider.type === 'acp') {
+    return (
+      (dir ? await loadAcpCommands(agent.id, provider.name, dir) : null) ??
+      (await loadAcpCommands(agent.id, provider.name)) ??
+      []
+    );
+  }
   const active = agent.plugins ?? [];
   const out: SlashEntry[] = (await listActiveCommands(active)).map((c) => ({
     kind: 'command',

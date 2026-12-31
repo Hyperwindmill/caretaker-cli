@@ -13,7 +13,19 @@ Every surface drives the same harness against the same `~/.caretaker/` folder: t
 
 ## Finding a conversation
 
-In the web and desktop app the sidebar groups the selected agent's conversations by the date of their last message: Today, Yesterday, Previous 7 days, Previous 30 days, Older. Click a group's title to close or open it; the choice is remembered, for every agent.
+In the web and desktop app the sidebar lists the conversations of all your agents, grouped by the folder they work in, the last used on top. A folder registered as a [project](../autonomous/projects-and-tasks), or inside one, has the project's name; any other shows its own name, and its full path when you point at it. Conversations without a folder are under **No folder**.
+
+Inside a folder they are grouped by the date of their last message: Today, Yesterday, Previous 7 days, Previous 30 days, Older. Click the title of a folder or of a date to close or open it; a date closes in every folder at once, and the choice is remembered.
+
+The menu at the top shows only the conversations of one agent.
+
+The name of a folder that no longer exists is struck through. Its conversations can still be read, but not continued.
+
+## Starting a conversation
+
+**New** opens an empty conversation, and **+** beside a folder opens one there. Above the message box choose where it works and with which agent: a project, a folder used before or any other one. The first message settles both, and the title bar shows them from then on. To work elsewhere, start another conversation. A native agent with the `set_workspace` tool can also move the one you are in to another project.
+
+The button with a small **+** on a plain folder registers it as a project: it opens the form with name and folder filled in.
 
 To keep a conversation at hand, point at it and click the pin: it moves to a **Pinned** group at the top, whatever its date, until you unpin it.
 

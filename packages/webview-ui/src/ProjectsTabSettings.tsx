@@ -25,9 +25,11 @@ interface ProjectsTabSettingsProps {
   config: CaretakerConfig;
   agents: AgentConfig[];
   postMessage: (msg: ViewToHost) => void;
+  /** Start with the form of a new project in this directory. */
+  newDir?: string;
 }
 
-export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTabSettingsProps) {
+export function ProjectsTabSettings({ newDir, config, agents, postMessage }: ProjectsTabSettingsProps) {
   const { t } = useTranslation();
   const [editingProject, setEditingProject] = useState<ProjectConfig | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -125,6 +127,15 @@ export function ProjectsTabSettings({ config, agents, postMessage }: ProjectsTab
     resetFileState();
     setErrorMsg(null);
   };
+
+  useEffect(() => {
+    if (!newDir) return;
+    const base = newDir.split(/[/\\]/).pop() || '';
+    startCreate();
+    setWorkingDir(newDir);
+    setName(base);
+    setSlugText(base.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 39).replace(/^-+|-+$/g, ''));
+  }, [newDir]);
 
   const cancelForm = () => {
     setIsCreating(false);

@@ -52,7 +52,7 @@ export const setWorkspaceTool: Tool = {
       }
       ctx.workingDir = own;
       ctx.agentDir = undefined;
-      await updateSessionWorkspace({ agentId, id: ctx.sessionId }, null);
+      await updateSessionWorkspace({ agentId, id: ctx.sessionId }, { workingDir: own });
       return {
         content:
           `Back to the agent's own working directory (${own}). File and shell tools already use it; ` +

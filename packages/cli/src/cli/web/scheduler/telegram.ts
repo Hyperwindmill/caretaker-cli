@@ -10,6 +10,7 @@ import {
   readSession,
   createSession,
   appendMessage,
+  updateSessionWorkspace,
   userMessage,
 } from '../../../session/store.js';
 import type { MessageRecord, ToolAttachmentRecord } from '../../../session/types.js';
@@ -251,7 +252,8 @@ export async function executeTelegramTaskRun(
     }
 
     const tools = await harness.resolveAgentTools(agent, harness.tools);
-    const workingDir = task.workingDir || agent.workingDir || process.cwd();
+    const folder = task.workingDir || agent.workingDir || '';
+    const workingDir = folder || process.cwd();
 
     // Resolve the prompt format exactly as in the previous repository
     // Reconstruct conversation history using standard stable Chat Sessions
@@ -269,8 +271,11 @@ export async function executeTelegramTaskRun(
         agentId: agent.id,
         title: `Telegram Chat: ${fromUser} (${chatId})`,
         id: sessionId,
+        workingDir: folder,
       });
     }
+    // The service may have been given another directory since.
+    if (sessionMeta.workingDir !== folder) await updateSessionWorkspace(sessionMeta, { workingDir: folder });
 
     const isNewSession = historyMessages.length === 0;
     const effectivePrompt = buildMergedPrompt(chat, isNewSession);

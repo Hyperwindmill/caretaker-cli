@@ -9,6 +9,8 @@
  * reviewing): the web server's task heartbeat would run it against the fake
  * provider and change what the screenshots show.
  */
+import { utimes } from 'node:fs/promises';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const cli = (rel: string) => new URL(`../../packages/cli/src/${rel}`, import.meta.url).href;
@@ -21,7 +23,8 @@ export async function seed(home: string): Promise<void> {
   const registry = await import(cli('acp/registry.ts'));
 
   // A readable path for the screenshots. It need not exist: nothing runs in it
-  // (no task is left in a status the scheduler picks up).
+  // (no task is left in a status the scheduler picks up), and capture.ts hides
+  // the mark of a missing folder.
   const projectDir = '/home/you/code/acme-api';
 
   await json.saveConfig({
@@ -107,8 +110,19 @@ export async function seed(home: string): Promise<void> {
     },
   ]);
 
+  // Company for the sidebar: other agents, another folder, other days.
+  const older = async (agentId: string, title: string, workingDir: string, daysAgo: number) => {
+    const { id } = await sessions.createSession({ agentId, title, workingDir });
+    const day = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+    await utimes(join(home, 'sessions', agentId, `${id}.jsonl`), day, day);
+  };
+  await older('planner', 'Plan the invoices export', projectDir, 1);
+  await older('reviewer', 'Check the auth middleware', projectDir, 4);
+  await older('developer', 'Rename the image loader', '/home/you/code/storefront', 2);
+  await older('planner', 'Outline the release post', '/home/you/notes', 12);
+
   // A finished chat: question, a tool call with its result, a markdown answer.
-  const meta = await sessions.createSession({ agentId: 'developer', title: 'Why is /orders slow?' });
+  const meta = await sessions.createSession({ agentId: 'developer', title: 'Why is /orders slow?', workingDir: projectDir });
   const msg = (role: string, content: string, extra: Record<string, unknown> = {}) =>
     sessions.appendMessage(meta, {
       v: 1,

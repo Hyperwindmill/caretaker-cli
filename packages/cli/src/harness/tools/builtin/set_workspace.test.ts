@@ -72,7 +72,7 @@ test('no session errors and leaves ctx untouched', async () => {
   assert.equal(c.workingDir, '/elsewhere');
 });
 
-test('agent_default restores ctx.workingDir and clears the override', async () => {
+test('agent_default restores ctx.workingDir and moves the session out of the project', async () => {
   const s2 = await createSession({ agentId: 'a1', title: 't2' });
   const c = ctx({ sessionId: s2.id, callerAgent: { id: 'a1', workingDir: '/agent/own' } as any });
   await setWorkspaceTool.execute({ project_id: 'p1' }, c);
@@ -81,10 +81,8 @@ test('agent_default restores ctx.workingDir and clears the override', async () =
   assert.doesNotMatch(res.content, /^Error:/);
   assert.equal(c.workingDir, '/agent/own');
   const meta = (await readSession('a1', s2.id)).meta;
-  assert.equal(meta.workingDir, undefined);
+  assert.equal(meta.workingDir, '/agent/own');
   assert.equal(meta.projectId, undefined);
-  const { sessionRunScope } = await import('../../../cli/web/session_scope.js');
-  assert.deepEqual(sessionRunScope(meta, '/agent/own'), { workingDir: '/agent/own' });
 });
 
 test('both or neither of project_id / agent_default is an error', async () => {

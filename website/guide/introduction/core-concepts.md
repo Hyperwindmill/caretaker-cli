@@ -12,7 +12,7 @@ An agent can have a folder. It is the place for the agent's own files, such as a
 
 - `@<file>` references in the system prompt (`@./character.md`) are read from it, wherever the agent works.
 - The file tools reach it besides the directory the agent works in, with the same Off / Allow / Ask as everywhere else. An agent on another provider ([ACP](../providers/acp) or Claude Code) is given it as an additional directory. An ACP agent that does not support one is only told the path, and decides by itself whether to go there.
-- It is the working directory when no other is chosen: a chat not moved into a project, a service without a directory of its own.
+- It is the working directory when no other is chosen: it is what a new chat proposes when you come from none, and where a service without a directory of its own works. A chat keeps the folder it was [started in](./surfaces#starting-a-conversation), even if you give the agent another one later.
 
 Nothing stops you from giving an agent a project as its folder. An `AGENTS.md` in the folder is loaded only when the agent works there.
 

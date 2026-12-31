@@ -13,12 +13,13 @@ import { serverText } from './server_text.js';
 import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
 import { CanvasScreen } from './CanvasScreen.js';
 import { canvasToShow, clampWidth } from './canvas_state.js';
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { localSelectionFor, onAgentSelected, onSelectFailed, resolvePending, type Activation } from './assistant_activation.js';
 
 import type { 
   AgentSummary,
   CanvasSummary, 
+  ChatFolder,
   ChatMessage, 
   ConfirmDecision, 
   HostToView, 
@@ -48,7 +49,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { CanvasIcon, ChatIcon, SettingsIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ProjectsIcon, WarningIcon, DeleteIcon, PinIcon, UnpinIcon, PluginIcon } from './icons.js';
+import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, AgentIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -66,7 +67,9 @@ export type {
 import { activityOf, chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
 import { SetupBanner } from './SetupBanner.js';
 import { setupStep } from './setup_step.js';
-import { groupSessions } from './session_groups.js';
+import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
+import { ChatSidebar, FolderKindIcon, type SidebarActions } from './ChatSidebar.js';
+import { NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
 import { loadThinkingFromBrowser, loadThinkingFromServer } from './thinking_default.js';
@@ -78,6 +81,8 @@ interface AppState {
   selectedSessionId: string | null;
   chatState: State;
 }
+
+const NO_FOLDERS: ChatFolder[] = [];
 
 let queueCount = 0;
 /** Not crypto.randomUUID, which plain http on a private network does not have. */
@@ -108,13 +113,18 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  // Null until the first list. The compact layout has none.
+  const [folders, setFolders] = useState<ChatFolder[] | null>(null);
+  // Where the conversation not yet started will work, '' for no folder.
+  const [newDir, setNewDir] = useState('');
+  const [agentFilter, setAgentFilter] = useState('');
+  const [newProjectDir, setNewProjectDir] = useState<string | undefined>();
   const [showSessions, setShowSessions] = useState(false);
-  // Closed date groups of the sidebar's conversations, kept in ui-state.json.
+  // Closed groups of the sidebar's conversations, dates and `folder:<key>`, kept in ui-state.json.
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   // Pinned conversations, `<agentId>/<sessionId>`, same file.
   const [pinnedSessions, setPinnedSessions] = useState<string[]>([]);
-  const [showAllAgents, setShowAllAgents] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<{ sessionId: string; title: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ sessionId: string; agentId?: string; title: string } | null>(null);
 
   const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects' | 'canvas' | `plugin:${string}`>('chat');
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
@@ -192,6 +202,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           return;
         case 'sessionsLoaded':
           setSessions(msg.sessions);
+          if (msg.folders) setFolders(msg.folders);
+          return;
+        case 'sessionCreated':
+          setSelectedSessionId((open) => open ?? msg.sessionId);
           return;
         case 'sessionLoaded':
           dispatch({ kind: 'load-history', messages: msg.messages });
@@ -431,12 +445,24 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     return width;
   };
 
+  const ownDir = (agentId: string): string => agents.find((a) => a.id === agentId)?.workingDir ?? '';
+
+  /** A new conversation of `agentId` in `dir`, on screen and on the server. */
+  const startNew = (dir: string, agentId: string): void => {
+    setSelectedAgentId(agentId);
+    setNewDir(dir);
+    setSelectedSessionId(null);
+    postMessage({ type: 'createSession', agentId, workingDir: dir });
+    showCanvasesAgain();
+    dispatch({ kind: 'clear' });
+  };
+
   const onSelectAgent = (agentId: string): void => {
     if (!agentId) return; // Ignore empty selection
     setSelectedAgentId(agentId);
     setSelectedSessionId(null);
+    setNewDir(ownDir(agentId));
     setShowSessions(false);
-    setShowAllAgents(false);
     postMessage({ type: 'selectAgent', agentId });
     showCanvasesAgain();
     // Clear chat state when switching agent
@@ -469,23 +495,22 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     }).catch(() => {});
   };
 
-  const isPinned = (sessionId: string): boolean => pinnedSessions.includes(`${selectedAgentId}/${sessionId}`);
-
-  const onTogglePin = (sessionId: string): void => {
-    const key = `${selectedAgentId}/${sessionId}`;
+  const onTogglePin = ({ id: sessionId, agentId }: SessionSummary): void => {
+    const key = `${agentId}/${sessionId}`;
     const pinned = !pinnedSessions.includes(key);
     setPinnedSessions(pinned ? [...pinnedSessions, key] : pinnedSessions.filter((k) => k !== key));
     void fetch('/api/ui-state/pin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agentId: selectedAgentId, sessionId, pinned }),
+      body: JSON.stringify({ agentId, sessionId, pinned }),
     }).catch(() => {});
   };
 
-  const onSelectSession = (sessionId: string): void => {
+  const onSelectSession = (sessionId: string, agentId?: string): void => {
     setSelectedSessionId(sessionId);
+    if (agentId) setSelectedAgentId(agentId);
     setShowSessions(false);
-    postMessage({ type: 'selectSession', sessionId });
+    postMessage({ type: 'selectSession', sessionId, agentId });
     showCanvasesAgain();
     // Clear chat state when switching session
     dispatch({ kind: 'clear' });
@@ -500,20 +525,47 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     dispatch({ kind: 'clear' });
   };
 
-  const onDeleteSession = (sessionId: string, title: string): void => {
+  const openSession = selectedSessionId
+    ? sessions.find((s) => s.id === selectedSessionId && s.agentId === selectedAgentId)
+    : undefined;
+  /** Where the conversation on screen works, or will. */
+  const openDir = openSession?.dir ?? newDir;
+
+  /** Proposes the folder in use and the agent that last wrote there. */
+  const onNewChat = (dir = openDir): void => {
+    const last = lastAgentIn(folderOf(dir, folders ?? NO_FOLDERS).key, sessions);
+    const agentId = agentFilter || last || selectedAgentId || agents[0]?.id;
+    if (!agentId) return;
+    setActivation(null);
+    startNew(dir, agentId);
+    setComposerFocusToken((t) => t + 1);
+  };
+
+  // The web GUI opens on a new conversation where the last one was.
+  useEffect(() => {
+    if (!folders || selectedAgentId || agents.length === 0 || activation || pendingAssistantId) return;
+    const last = sessions.find((s) => agents.some((a) => a.id === s.agentId));
+    const agentId = last?.agentId ?? agents[0].id;
+    const missing = last && folders.find((f) => f.key === last.folder)?.missing;
+    startNew(last && !missing ? last.dir ?? '' : ownDir(agentId), agentId);
+  }, [folders, agents, selectedAgentId, activation, pendingAssistantId]);
+
+  const onDeleteSession = (sessionId: string, title: string, agentId?: string): void => {
     // VSCode webviews disable window.confirm(); use an inline confirmation
     // card instead so the feature works in both the web app and the sidebar.
-    setPendingDelete({ sessionId, title });
+    setPendingDelete({ sessionId, title, agentId });
   };
 
   const confirmDeleteSession = (): void => {
     if (!pendingDelete) return;
-    const { sessionId } = pendingDelete;
+    const { sessionId, agentId } = pendingDelete;
     if (selectedSessionId === sessionId) {
       setSelectedSessionId(null);
       dispatch({ kind: 'clear' });
     }
-    postMessage({ type: 'deleteSession', sessionId });
+    postMessage({ type: 'deleteSession', sessionId, agentId });
+    // The server is on a new conversation of its own: say where it works.
+    if (selectedSessionId === sessionId && folders && selectedAgentId) startNew(openDir, selectedAgentId);
     setPendingDelete(null);
   };
 
@@ -574,9 +626,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     const adopt = localSelectionFor(activation, selectedAgentId);
     if (adopt) {
       setSelectedAgentId(adopt);
-      setShowAllAgents(false);
     }
-    onCreateSession();
+    startNew(ownDir(activation.agentId), activation.agentId);
     if (voice.available) {
       voice.setMode('conversation');
       setActivation({ ...activation, step: 'mic' });
@@ -632,7 +683,38 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const selectedAgentName = agents.find((a) => a.id === selectedAgentId)?.name;
   const activeAgent = agents.find((a) => a.id === selectedAgentId);
 
+  // Stable for ChatSidebar's memo, always calling the latest ones.
+  const sidebar = useRef<SidebarActions>(null!);
+  sidebar.current = {
+    open: (session) => {
+      setActivation(null);
+      onSelectSession(session.id, session.agentId);
+    },
+    create: onNewChat,
+    remove: (session) => onDeleteSession(session.id, session.title, session.agentId),
+    pin: onTogglePin,
+    toggle: onToggleSessionGroup,
+    filter: setAgentFilter,
+    register: (dir) => {
+      openScreen('settings', 'projects');
+      setNewProjectDir(dir);
+    },
+  };
+  const sidebarActions = useMemo<SidebarActions>(
+    () => ({
+      open: (s) => sidebar.current.open(s),
+      create: (dir) => sidebar.current.create(dir),
+      remove: (s) => sidebar.current.remove(s),
+      pin: (s) => sidebar.current.pin(s),
+      toggle: (id) => sidebar.current.toggle(id),
+      filter: (id) => sidebar.current.filter(id),
+      register: (dir) => sidebar.current.register(dir),
+    }),
+    [],
+  );
+
   const openScreen = (screen: typeof activeScreen, tab?: TabId) => {
+    setNewProjectDir(undefined);
     setActiveScreen(screen);
     setSettingsTab(tab);
     if (screen === 'settings') postMessage({ type: 'getSettingsData' });
@@ -756,6 +838,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           postMessage={postMessage}
           settingsData={settingsData}
           initialTab={setup ? setupTab : settingsTab}
+          newProjectDir={newProjectDir}
           modelsResult={modelsResult}
           acpRegistry={acpRegistry}
           acpInstall={acpInstall}
@@ -811,6 +894,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   );
 
   if (layout === 'sidebar') {
+    // A new conversation still lets choose its folder and its agent.
+    const started = selectedSessionId !== null || chatState.items.length > 0;
+    const openFolder = folderOf(openDir, folders ?? NO_FOLDERS);
     const canvasTabs = canvases.filter((c) => c.open);
     const canvasShown = canvasTabs.length > 0 && !canvasHidden;
     const toggleCanvas = () => {
@@ -822,123 +908,16 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     return withShell(
       <div className="app app--with-sidebar">
         {navRail}
-        <aside className="app__sidebar">
-          <div className="app__sidebar-content">
-            <div className="app__sidebar-section">
-              <div className="app__sidebar-section-title">{t('chat.agents')}</div>
-              <div className="app__sidebar-agents-list">
-                {selectedAgentId && !showAllAgents ? (
-                  <button
-                    className="app__sidebar-agent-item app__sidebar-agent-item--collapsed-active"
-                    onClick={() => setShowAllAgents(true)}
-                    title={t('chat.switchAgent')}
-                  >
-                    <span className="agent-status-dot agent-status-dot--active" />
-                    <span className="app__sidebar-agent-name">{activeAgent?.name || selectedAgentId}</span>
-                    <ChevronDownIcon className="app__sidebar-chevron" size={10} />
-                  </button>
-                ) : (
-                  <div className={`app__sidebar-agents-list-expanded ${selectedAgentId ? 'app__sidebar-agents-list-expanded--has-active' : ''}`}>
-                    {agents.length === 0 ? (
-                      <div className="app__sidebar-empty-text">{t('chat.noAgents')}</div>
-                    ) : (
-                      agents.map((agent) => {
-                        const isSelected = selectedAgentId === agent.id;
-                        return (
-                          <button
-                            key={agent.id}
-                            className={`app__sidebar-agent-item ${isSelected ? 'app__sidebar-agent-item--active' : ''}`}
-                            onClick={() => {
-                              if (isSelected) {
-                                setShowAllAgents(false);
-                              } else {
-                                setActivation(null);
-                                onSelectAgent(agent.id);
-                              }
-                            }}
-                          >
-                            <span className={`agent-status-dot ${isSelected ? 'agent-status-dot--active' : ''}`} />
-                            <span className="app__sidebar-agent-name">{agent.name}</span>
-                            {isSelected && (
-                              <ChevronUpIcon className="app__sidebar-chevron app__sidebar-chevron--up" size={10} />
-                            )}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {selectedAgentId && (
-              <div className="app__sidebar-section">
-                <div className="app__sidebar-section-header">
-                  <span className="app__sidebar-section-title">{t('chat.conversations')}</span>
-                  <button
-                    className="app__sidebar-new-chat-btn"
-                    onClick={onCreateSession}
-                    title={t('chat.newChat')}
-                  >
-                    {t('chat.new')}
-                  </button>
-                </div>
-                <div className="app__sidebar-sessions-list">
-                  {sessions.length === 0 ? (
-                    <div className="app__sidebar-empty-text">{t('chat.noConversations')}</div>
-                  ) : (
-                    groupSessions(sessions, isPinned, new Date()).map((group) => {
-                      const collapsed = collapsedGroups.includes(group.id);
-                      return (
-                        <Fragment key={group.id}>
-                          <button
-                            className="app__sidebar-session-group"
-                            aria-expanded={!collapsed}
-                            onClick={() => onToggleSessionGroup(group.id)}
-                          >
-                            {collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
-                            <span>{t(`sessionGroups.${group.id}`)}</span>
-                            {collapsed && <span className="app__sidebar-session-group-count">{group.sessions.length}</span>}
-                          </button>
-                          {!collapsed && group.sessions.map((session) => (
-                            <div
-                              key={session.id}
-                              className={`app__sidebar-session-item ${selectedSessionId === session.id ? 'app__sidebar-session-item--active' : ''}`}
-                              onClick={() => onSelectSession(session.id)}
-                            >
-                              <span className="app__sidebar-session-icon"><ChatIcon size={13} /></span>
-                              <span className="app__sidebar-session-title" title={session.title}>{session.title}</span>
-                              <button
-                                className="app__sidebar-session-pin"
-                                title={isPinned(session.id) ? t('chat.unpin') : t('chat.pin')}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onTogglePin(session.id);
-                                }}
-                              >
-                                {isPinned(session.id) ? <UnpinIcon size={12} /> : <PinIcon size={12} />}
-                              </button>
-                              <button
-                                className="app__sidebar-session-delete"
-                                title={t('chat.deleteConversation')}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onDeleteSession(session.id, session.title);
-                                }}
-                              >
-                                <DeleteIcon size={12} />
-                              </button>
-                            </div>
-                          ))}
-                        </Fragment>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </aside>
+        <ChatSidebar
+          agents={agents}
+          sessions={sessions}
+          folders={folders ?? NO_FOLDERS}
+          selectedId={selectedSessionId}
+          agentFilter={agentFilter}
+          collapsed={collapsedGroups}
+          pinned={pinnedSessions}
+          actions={sidebarActions}
+        />
 
         <div className="chat-split" ref={splitRef}>
           <main className="app__chat-pane">
@@ -946,8 +925,20 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
               <>
                 <header className="app__chat-header app__chat-header--row">
                   <div className="app__chat-header-info">
-                    <h2 className="app__chat-header-title">{selectedAgentName}</h2>
+                    <h2 className="app__chat-header-title">{openSession?.title ?? t('chat.newChat')}</h2>
                     <span className="app__chat-header-status">
+                      {started && (
+                        <>
+                          <span className="app__chat-header-place" title={openDir || undefined}>
+                            <FolderKindIcon folder={openFolder} size={13} />
+                            {openDir ? dirLabel(openDir, folders ?? NO_FOLDERS) : t('chat.noFolder')}
+                          </span>
+                          <span className="app__chat-header-place">
+                            <AgentIcon size={13} />
+                            {selectedAgentName}
+                          </span>
+                        </>
+                      )}
                       <span className={`agent-status-dot agent-status-dot--active ${chatState.status === 'streaming' ? 'agent-status-dot--pulsing' : ''}`} />
                       {chatState.status === 'streaming' ? t('chat.streaming') : t('chat.ready')}
                     </span>
@@ -981,6 +972,17 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                 </div>
                 {(chatState.errorText || voice.error) && (
                   <div className="app__error"><WarningIcon size={14} /> {chatState.errorText || voice.error}</div>
+                )}
+                {!started && (
+                  <NewChatBar
+                    agents={agents}
+                    folders={folders ?? NO_FOLDERS}
+                    agentId={selectedAgentId}
+                    dir={newDir}
+                    onDir={(dir) => startNew(dir, selectedAgentId)}
+                    // Its own folder, when the other agent's was the one proposed.
+                    onAgent={(id) => startNew(newDir === ownDir(selectedAgentId) ? ownDir(id) : newDir, id)}
+                  />
                 )}
                 <PluginMenus
                   pages={pluginPages}
@@ -1031,7 +1033,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
               </>
             ) : (
               <div className="app__empty-state">
-                <p>{t('chat.selectAgentSidebar')}</p>
+                {agents.length === 0 && <p>{t('chat.noAgentsHint')}</p>}
               </div>
             )}
           </main>

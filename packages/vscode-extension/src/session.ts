@@ -148,7 +148,11 @@ export class ChatSessionController {
         // Create new session
         const prompt = batch[0].text;
         const title = prompt.length > 50 ? `${prompt.slice(0, 50)}…` : prompt;
-        this.metaRecord = await deps.createSession({ agentId: this.opts.agent.id, title });
+        this.metaRecord = await deps.createSession({
+          agentId: this.opts.agent.id,
+          title,
+          workingDir: this.opts.workingDir,
+        });
         cb.onSessionCreated?.(this.metaRecord.id);
         this.history = [];
       }

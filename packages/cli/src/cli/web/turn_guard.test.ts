@@ -14,7 +14,7 @@ function recorder() {
       calls.push(`ask:${id}`);
       return 'once';
     },
-    onError: (m) => calls.push(`error:${m}`),
+    onError: (m, by) => calls.push(`error:${m}${by?.code ?? ''}`),
     onDone: () => calls.push('done'),
     onSessionCreated: (id) => calls.push(`session:${id}`),
   };
@@ -29,10 +29,10 @@ test('forwards every callback while the turn is current', async () => {
   g.onToolCall('t1', 'bash', {});
   g.onToolResult('t1', 'x');
   assert.equal(await g.askConfirm('t2', 'bash', {}), 'once');
-  g.onError('e');
+  g.onError('e', { code: 'error.noAgent' });
   g.onDone();
   g.onSessionCreated?.('s1');
-  assert.deepEqual(calls, ['chunk:a', 'thinking:b', 'tool_call:t1', 'tool_result:t1', 'ask:t2', 'error:e', 'done', 'session:s1']);
+  assert.deepEqual(calls, ['chunk:a', 'thinking:b', 'tool_call:t1', 'tool_result:t1', 'ask:t2', 'error:eerror.noAgent', 'done', 'session:s1']);
 });
 
 test('a superseded turn reaches nothing and its confirms are rejected', async () => {

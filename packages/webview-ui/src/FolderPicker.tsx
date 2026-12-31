@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CloseIcon, UpIcon, WarningIcon, FolderIcon } from './icons.js';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,44 @@ interface FolderPickerProps {
 export default function FolderPicker({ id, value, onChange, placeholder }: FolderPickerProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="input-with-action" style={{ display: 'flex', gap: '6px', width: '100%' }}>
+      <input
+        id={id}
+        type="text"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ flex: 1, minWidth: 0 }}
+      />
+      <button
+        type="button"
+        className="btn btn--secondary btn--xs"
+        onClick={() => setIsOpen(true)}
+        style={{ flexShrink: 0, padding: '6px 12px', fontSize: 'var(--text-sm)', height: '100%' }}
+      >
+        {t('folders.browse')}
+      </button>
+
+      {isOpen && (
+        <FolderDialog initial={value} onSelect={onChange} onClose={() => setIsOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+/** The browser of the server's directories, on its own. */
+export function FolderDialog({
+  initial,
+  onSelect,
+  onClose,
+}: {
+  initial?: string;
+  onSelect: (path: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
   const [currentPath, setCurrentPath] = useState<string | null>(null);
   const [directories, setDirectories] = useState<{ name: string; path: string }[]>([]);
   const [loading, setLoading] = useState(false);
@@ -37,14 +75,9 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
     }
   };
 
-  const handleOpen = () => {
-    setIsOpen(true);
-    fetchDir(value || undefined);
-  };
-
-  const handleClose = () => {
-    setIsOpen(false);
-  };
+  useEffect(() => {
+    void fetchDir(initial || undefined);
+  }, []);
 
   const traverseUp = () => {
     if (!currentPath) return;
@@ -73,9 +106,9 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
 
   const selectCurrent = () => {
     if (currentPath) {
-      onChange(currentPath);
+      onSelect(currentPath);
     }
-    handleClose();
+    onClose();
   };
 
   // Modern Premium Glassmorphic Styles
@@ -112,140 +145,119 @@ export default function FolderPicker({ id, value, onChange, placeholder }: Folde
   };
 
   return (
-    <div className="input-with-action" style={{ display: 'flex', gap: '6px', width: '100%' }}>
-      <input
-        id={id}
-        type="text"
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        style={{ flex: 1, minWidth: 0 }}
-      />
-      <button
-        type="button"
-        className="btn btn--secondary btn--xs"
-        onClick={handleOpen}
-        style={{ flexShrink: 0, padding: '6px 12px', fontSize: 'var(--text-sm)', height: '100%' }}
-      >
-        {t('folders.browse')}
-      </button>
+    <div style={modalOverlayStyle} onClick={onClose}>
+      <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
+        {/* Header */}
+        <div style={{ padding: '16px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 600, fontSize: 'var(--text-lg)', letterSpacing: '0.02em' }}>{t('folders.title')}</span>
+          <button
+            onClick={onClose}
+            aria-label={t('common.close')}
+            style={{ background: 'transparent', border: 'none', color: '#a1a1aa', cursor: 'pointer', fontSize: 'var(--text-2xl)', display: 'flex', alignItems: 'center' }}
+          >
+            <CloseIcon size={16} />
+          </button>
+        </div>
 
-      {isOpen && (
-        <div style={modalOverlayStyle} onClick={handleClose}>
-          <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
-            {/* Header */}
-            <div style={{ padding: '16px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 600, fontSize: 'var(--text-lg)', letterSpacing: '0.02em' }}>{t('folders.title')}</span>
-              <button
-                onClick={handleClose}
-                aria-label={t('common.close')}
-                style={{ background: 'transparent', border: 'none', color: '#a1a1aa', cursor: 'pointer', fontSize: 'var(--text-2xl)', display: 'flex', alignItems: 'center' }}
-              >
-                <CloseIcon size={16} />
-              </button>
-            </div>
-
-            {/* Navigation Path Header */}
-            <div style={{ padding: '10px 16px', background: 'rgba(0, 0, 0, 0.2)', borderBottom: '1px solid rgba(255, 255, 255, 0.06)', display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <button
-                type="button"
-                onClick={traverseUp}
-                className="btn btn--secondary btn--xs"
-                style={{ padding: '4px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-              >
-                <UpIcon size={12} /> {t('folders.up')}
-              </button>
-              <div 
-                style={{ 
-                  flex: 1, 
-                  fontSize: 'var(--text-sm)', 
-                  fontFamily: 'monospace', 
-                  whiteSpace: 'nowrap', 
-                  overflow: 'hidden', 
-                  textOverflow: 'ellipsis', 
-                  padding: '5px 8px', 
-                  background: 'rgba(255, 255, 255, 0.04)', 
-                  border: '1px solid rgba(255, 255, 255, 0.05)', 
-                  borderRadius: '4px',
-                  color: '#38bdf8'
-                }}
-              >
-                {currentPath || t('folders.loadingDir')}
-              </div>
-            </div>
-
-            {/* List Body */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '12px', minHeight: 0 }}>
-              {loading ? (
-                <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#a1a1aa' }}>
-                  {t('folders.loading')}
-                </div>
-              ) : error ? (
-                <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  <WarningIcon size={14} /> {error}
-                </div>
-              ) : directories.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#71717a', fontStyle: 'italic' }}>
-                  {t('folders.empty')}
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                  {directories.map((dir) => (
-                    <button
-                      key={dir.path}
-                      type="button"
-                      onClick={() => fetchDir(dir.path)}
-                      style={{
-                        width: '100%',
-                        textAlign: 'left',
-                        padding: '8px 12px',
-                        fontSize: 'var(--text-md)',
-                        background: 'transparent',
-                        border: 'none',
-                        borderRadius: '6px',
-                        color: '#d4d4d8',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        transition: 'background 0.2s',
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(56, 189, 248, 0.08)'}
-                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                    >
-                      <span style={{ fontSize: 'var(--text-lg)', display: 'inline-flex' }}><FolderIcon size={14} /></span>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {dir.name}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Actions Footer */}
-            <div style={{ padding: '12px 16px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'flex-end', gap: '8px', background: 'rgba(0, 0, 0, 0.15)' }}>
-              <button
-                type="button"
-                className="btn btn--secondary"
-                onClick={handleClose}
-                style={{ padding: '6px 14px', fontSize: 'var(--text-md)' }}
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={selectCurrent}
-                disabled={!currentPath}
-                style={{ padding: '6px 14px', fontSize: 'var(--text-md)' }}
-              >
-                {t('folders.select')}
-              </button>
-            </div>
+        {/* Navigation Path Header */}
+        <div style={{ padding: '10px 16px', background: 'rgba(0, 0, 0, 0.2)', borderBottom: '1px solid rgba(255, 255, 255, 0.06)', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={traverseUp}
+            className="btn btn--secondary btn--xs"
+            style={{ padding: '4px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          >
+            <UpIcon size={12} /> {t('folders.up')}
+          </button>
+          <div 
+            style={{ 
+              flex: 1, 
+              fontSize: 'var(--text-sm)', 
+              fontFamily: 'monospace', 
+              whiteSpace: 'nowrap', 
+              overflow: 'hidden', 
+              textOverflow: 'ellipsis', 
+              padding: '5px 8px', 
+              background: 'rgba(255, 255, 255, 0.04)', 
+              border: '1px solid rgba(255, 255, 255, 0.05)', 
+              borderRadius: '4px',
+              color: '#38bdf8'
+            }}
+          >
+            {currentPath || t('folders.loadingDir')}
           </div>
         </div>
-      )}
+
+        {/* List Body */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '12px', minHeight: 0 }}>
+          {loading ? (
+            <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#a1a1aa' }}>
+              {t('folders.loading')}
+            </div>
+          ) : error ? (
+            <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+              <WarningIcon size={14} /> {error}
+            </div>
+          ) : directories.length === 0 ? (
+            <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#71717a', fontStyle: 'italic' }}>
+              {t('folders.empty')}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              {directories.map((dir) => (
+                <button
+                  key={dir.path}
+                  type="button"
+                  onClick={() => fetchDir(dir.path)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '8px 12px',
+                    fontSize: 'var(--text-md)',
+                    background: 'transparent',
+                    border: 'none',
+                    borderRadius: '6px',
+                    color: '#d4d4d8',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    transition: 'background 0.2s',
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(56, 189, 248, 0.08)'}
+                  onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                >
+                  <span style={{ fontSize: 'var(--text-lg)', display: 'inline-flex' }}><FolderIcon size={14} /></span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {dir.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Actions Footer */}
+        <div style={{ padding: '12px 16px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'flex-end', gap: '8px', background: 'rgba(0, 0, 0, 0.15)' }}>
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={onClose}
+            style={{ padding: '6px 14px', fontSize: 'var(--text-md)' }}
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={selectCurrent}
+            disabled={!currentPath}
+            style={{ padding: '6px 14px', fontSize: 'var(--text-md)' }}
+          >
+            {t('folders.select')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

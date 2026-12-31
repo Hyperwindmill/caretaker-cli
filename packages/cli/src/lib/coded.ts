@@ -67,6 +67,7 @@ export const TEXTS = {
   'error.saveConfig': 'Failed to save config:',
   'error.providerMissing': 'Provider "{{provider}}" for agent "{{agent}}" is missing from caretaker.json.',
   'error.noAgent': 'Agent not selected. Please select an agent from the dropdown.',
+  'error.chatFolderGone': 'The folder of this conversation no longer exists:',
   'error.noFolder': 'Open a folder to use Caretaker — the agent runs against the workspace root.',
   'error.loadHistory': 'Failed to load conversation history',
   'error.deleteConversation': 'Failed to delete conversation:',
@@ -107,6 +108,16 @@ export function codedError(code: TextCode, params?: TextParams, rest = ''): Code
 export function codedMessage(code: TextCode, params?: TextParams, rest = ''): Coded & { message: string } {
   const { text, ...by } = coded(code, params, rest);
   return { message: text, ...by };
+}
+
+/** An error whose text the view can translate. */
+export class CodedError extends Error {
+  readonly by: Coded;
+  constructor(code: TextCode, params?: TextParams, rest = '') {
+    const { text, ...by } = coded(code, params, rest);
+    super(text);
+    this.by = by;
+  }
 }
 
 /** The content of a task message. */

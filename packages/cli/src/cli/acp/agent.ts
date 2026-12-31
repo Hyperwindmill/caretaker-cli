@@ -47,6 +47,7 @@ import {
 import type { Session } from '../../session/types.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
+import { sessionDir } from '../../session/folders.js';
 import { sessionRunScope } from '../web/session_scope.js';
 import { canOpenBrowser, firstUsableAgent, runSetup } from './setup.js';
 import {
@@ -453,7 +454,7 @@ export function createAcpAgent(
       const found: SessionInfo[] = [];
       for (const agent of await loadAgents()) {
         for (const { meta, updatedAt } of await listForAgent(agent.id)) {
-          const cwd = meta.workingDir || agent.workingDir;
+          const cwd = await sessionDir(meta, agent);
           if (!cwd || !path.isAbsolute(cwd) || (wanted && path.resolve(cwd) !== wanted)) continue;
           found.push({
             sessionId: meta.id,

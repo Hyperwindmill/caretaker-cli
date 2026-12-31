@@ -1,4 +1,4 @@
-import { codedError, codedMessage, codedNote } from '../../lib/coded.js';
+import { CodedError, codedError, codedMessage, codedNote, type Coded } from '../../lib/coded.js';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -53,7 +53,6 @@ import {
 import { authenticateMcpServer, revokeMcpAuth } from '../../mcp/oauth.js';
 
 import {
-  listForAgent,
   readSession,
   deleteSession,
   computeContextUsage,
@@ -67,6 +66,9 @@ import {
 import { updateSessionPluginChoices } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
+import { listChats } from './chat_list.js';
+import { sessionDir } from '../../session/folders.js';
+import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
 import { guardTurnCallbacks } from './turn_guard.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall } from '../../types.js';
@@ -151,7 +153,8 @@ export interface ChatCallbacks {
   onSupervising?: (tool: string | null) => void;
   /** It approved, in the user's place, the call `id` or one made inside it. */
   onSupervised?: (id: string, approval: SupervisedCall) => void;
-  onError: (message: string) => void;
+  /** `by`: what the view translates it by. */
+  onError: (message: string, by?: Coded) => void;
   onDone: () => void;
   onSessionCreated?: (sessionId: string) => void;
   /** Queued messages went to the model, merged into one user turn. */
@@ -168,6 +171,12 @@ interface TurnInput extends harness.ChatInput {
 
 const idsOf = (batch: TurnInput[]): string[] => batch.flatMap((i) => i.id ?? []);
 
+/** Never run somewhere else because the conversation's folder is gone. */
+async function requireFolder(dir: string): Promise<void> {
+  if (!dir || (await stat(dir).then((s) => s.isDirectory(), () => false))) return;
+  throw new CodedError('error.chatFolderGone', undefined, ` ${dir}`);
+}
+
 export class WebSessionController {
   private metaRecord: SessionMetaRecord | null = null;
   private history: MessageRecord[] = [];
@@ -180,7 +189,9 @@ export class WebSessionController {
     private readonly opts: {
       agent: AgentConfig;
       provider: ProviderConfig;
-      tools: harness.Tool[];
+      /** Still being resolved when the agent's MCP servers are connecting. */
+      tools: harness.Tool[] | Promise<harness.Tool[]>;
+      /** Where a new conversation works, '' for no folder. A saved one says it itself. */
       workingDir: string;
       sessionId?: string;
     },
@@ -233,7 +244,7 @@ export class WebSessionController {
     } catch (err) {
       // A provider's stream cut by Stop ends in an error: it is what the user asked for.
       if (ac.signal.aborted) cb.onDone();
-      else cb.onError(err instanceof Error ? err.message : String(err));
+      else cb.onError(err instanceof Error ? err.message : String(err), err instanceof CodedError ? err.by : undefined);
       // A batch that did reach the model is no longer in the view's queue.
       const returned = idsOf([...batch, ...this.queue.drain()]);
       if (returned.length > 0) cb.onQueueReturned?.(returned);
@@ -250,11 +261,13 @@ export class WebSessionController {
         this.metaRecord = sessionData.meta;
         this.history = sessionData.messages;
       } else {
+        await requireFolder(this.opts.workingDir);
         const prompt = batch[0].text;
         const title = prompt.length > 50 ? `${prompt.slice(0, 50)}…` : prompt;
         const metaRec = await createSession({
           agentId: this.opts.agent.id,
           title,
+          workingDir: this.opts.workingDir,
           pluginChoices: plugins.choices,
         });
         this.metaRecord = metaRec;
@@ -268,7 +281,9 @@ export class WebSessionController {
     }
 
     const meta = this.metaRecord!;
-    const scope = sessionRunScope(meta, this.opts.workingDir);
+    const folder = await sessionDir(meta, this.opts.agent);
+    await requireFolder(folder);
+    const scope = sessionRunScope(meta, folder || process.cwd());
 
     const prepare = (inputs: TurnInput[]) =>
       harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
@@ -324,7 +339,7 @@ export class WebSessionController {
       {
         agent: this.opts.agent,
         provider: this.opts.provider,
-        tools: [...this.opts.tools, ...fromPlugins.tools, ...canvas.tools],
+        tools: [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools],
         ...external,
         acp: { ...external.acp, supervised },
         pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
@@ -1244,9 +1259,12 @@ export async function startServer(
     let controllerStale = false;
     let currentAgent: AgentConfig | null = null;
     let currentProvider: ProviderConfig | null = null;
-    let currentTools: harness.Tool[] | null = null;
+    let currentTools: Promise<harness.Tool[]> | null = null;
+    // Of the conversation not yet started; undefined is the agent's own.
+    let newFolder: string | undefined;
     let currentSessionId: string | null = null;
     let agents: AgentConfig[] = [];
+    let providers: ProviderConfig[] = [];
     // The plugins' menus: what the open session has chosen, or a new one will.
     let pluginChoices: Record<string, string> = {};
     const setPluginChoices = (choices: Record<string, string>) => {
@@ -1293,9 +1311,10 @@ export async function startServer(
 
     const sendSlashEntries = async () => {
       if (!currentAgent || !currentProvider) return;
-      const agentId = currentAgent.id;
-      const entries = await harness.listSlashEntries(currentAgent, currentProvider);
-      post({ type: 'slashEntriesLoaded', agentId, entries });
+      const agent = currentAgent;
+      const dir = await openFolder();
+      const entries = await harness.listSlashEntries(agent, currentProvider, dir || process.cwd());
+      if (agent.id === currentAgent.id) post({ type: 'slashEntriesLoaded', agentId: agent.id, entries });
     };
 
     const stopAcpCommands = harness.onAcpCommands((agentId) => {
@@ -1317,13 +1336,15 @@ export async function startServer(
       try {
         const [agentsRes, configRes] = await Promise.all([loadAgents(), loadConfig()]);
         agents = agentsRes;
-        const providers = configRes.providers;
+        providers = configRes.providers;
+        void sendSessions();
 
         const agentSummaries = agents.map((a) => ({
           id: a.id,
           name: a.name,
           model: a.model,
           provider: a.provider,
+          workingDir: a.workingDir?.trim() || undefined,
           ...supervisorChoice(configRes, a),
         }));
         post({ type: 'agentsLoaded', agents: agentSummaries });
@@ -1332,7 +1353,7 @@ export async function startServer(
 
         // Select the first agent as default if none is active
         if (!currentAgent && agents.length > 0) {
-          await selectAgentInternal(agents[0], providers);
+          await startConversation(agents[0]);
           return;
         }
 
@@ -1353,8 +1374,8 @@ export async function startServer(
             currentProvider = r.provider;
             await sendSlashEntries();
             if (r.changed) controllerStale = true;
-            if (r.toolsChanged) {
-              currentTools = await harness.resolveAgentTools(currentAgent, harness.tools);
+            if (r.toolsChanged || !currentTools) {
+              currentTools = resolveTools(currentAgent);
               post({ type: 'contextUsage', usage: controller?.getContextUsage() ?? null });
             }
           }
@@ -1369,51 +1390,79 @@ export async function startServer(
       }
     };
 
-    const selectAgentInternal = async (agent: AgentConfig, providers: ProviderConfig[]) => {
-      const provider = providers.find((p) => p.name === agent.provider);
-      if (!provider) {
+    const resolveTools = (agent: AgentConfig): Promise<harness.Tool[]> => {
+      const tools = harness.resolveAgentTools(agent, harness.tools);
+      // The turn that needs them reports the failure.
+      tools.catch(() => {});
+      return tools;
+    };
+
+    /** Make `agent` the one that answers. Synchronous, so that no message sent
+     *  meanwhile reaches the previous one: its tools are awaited by the turn.
+     *  False when it was already. Without its provider it only can be read. */
+    const switchAgent = (agent: AgentConfig): boolean => {
+      if (agent.id === currentAgent?.id && currentProvider) return false;
+      currentAgent = agent;
+      currentProvider = providers.find((p) => p.name === agent.provider) ?? null;
+      currentTools = currentProvider ? resolveTools(agent) : null;
+      controllerStale = false;
+      return true;
+    };
+
+    /** Leave the open conversation for a saved one, or for a new one in `folder`. */
+    const leaveConversation = (sessionId: string | null, folder?: string) => {
+      // A confirm card of the superseded turn can no longer be answered
+      // (the view was cleared); reject it so that run can wind down.
+      resolveAllPending('reject');
+      currentSessionId = sessionId;
+      newFolder = folder;
+      controller = null;
+      post({ type: 'contextUsage', usage: null });
+    };
+
+    /** Where the open conversation works, or the new one will. */
+    const openFolder = async (): Promise<string> => {
+      const agent = currentAgent;
+      if (!agent) return '';
+      if (!currentSessionId) return newFolder ?? agent.workingDir?.trim() ?? '';
+      const session = await readSession(agent.id, currentSessionId).catch(() => null);
+      return session ? sessionDir(session.meta, agent) : '';
+    };
+
+    const startConversation = async (agent: AgentConfig, folder?: string) => {
+      const changed = switchAgent(agent);
+      leaveConversation(null, folder);
+      if (!currentProvider) {
         post({
           type: 'error',
           ...codedMessage('error.providerMissing', { provider: agent.provider, agent: agent.name }),
         });
-        return;
       }
-
-      currentAgent = agent;
-      currentProvider = provider;
-      void sendSupervisorStatus(true);
+      if (changed) void sendSupervisorStatus(true);
       await sendSlashEntries();
-      currentTools = await harness.resolveAgentTools(agent, harness.tools);
-      currentSessionId = null;
-      controller = null;
-      post({ type: 'contextUsage', usage: null });
       await sendCanvases();
       await resetPluginChoices();
-
-      await loadSessionsAndSend(agent.id);
-      // Ack: the switch is complete server-side. The desktop assistant waits
-      // for it before opening the mic, so a `start` cannot reach the previous
-      // agent while this one's MCP servers are still connecting.
-      post({ type: 'agentSelected', agentId: agent.id });
+      // Ack, for the desktop assistant: it opens the mic only when the server is
+      // on its agent. A refused switch has none.
+      if (currentProvider && currentAgent?.id === agent.id) post({ type: 'agentSelected', agentId: agent.id });
     };
 
-    const loadSessionsAndSend = async (agentId: string) => {
+    // Only the last list asked for is sent: an older one may come after it.
+    let sessionsAsked = 0;
+    const sendSessions = async () => {
+      const asked = ++sessionsAsked;
       try {
-        const entries = await listForAgent(agentId);
-        const sessionSummaries = entries.map((e) => ({
-          id: e.meta.id,
-          title: e.meta.title,
-          updatedAt: e.updatedAt.toISOString(),
-        }));
-        post({ type: 'sessionsLoaded', sessions: sessionSummaries });
+        const list = await listChats(agents, (await loadConfig()).projects ?? []);
+        if (asked === sessionsAsked) post({ type: 'sessionsLoaded', ...list });
       } catch (err) {
-        post({ type: 'sessionsLoaded', sessions: [] });
+        console.warn('[web] failed to list the conversations:', err);
       }
     };
 
     const loadSessionMessagesAndSend = async (agentId: string, sessionId: string) => {
       try {
         const sessionData = await readSession(agentId, sessionId);
+        if (currentSessionId !== sessionId) return; // another was opened meanwhile
         const messages = sessionData.messages.map(toChatMessage);
         setPluginChoices(sessionData.meta.pluginChoices ?? {});
         post({ type: 'sessionLoaded', messages });
@@ -1509,6 +1558,13 @@ export async function startServer(
             await loadAgentsAndSend();
             return;
           case 'start': {
+            if (currentAgent && !currentProvider) {
+              post({
+                type: 'error',
+                ...codedMessage('error.providerMissing', { provider: currentAgent.provider, agent: currentAgent.name }),
+              });
+              return;
+            }
             if (!currentAgent || !currentProvider || !currentTools) {
               post({
                 type: 'error',
@@ -1516,10 +1572,6 @@ export async function startServer(
               });
               return;
             }
-
-            const workspaceFolder = (currentAgent.workingDir && currentAgent.workingDir.trim())
-              ? currentAgent.workingDir.trim()
-              : process.cwd();
 
             if (controllerStale && !controller?.isRunning) {
               controller = null;
@@ -1530,7 +1582,7 @@ export async function startServer(
                 agent: currentAgent,
                 provider: currentProvider,
                 tools: currentTools,
-                workingDir: workspaceFolder,
+                workingDir: newFolder ?? currentAgent.workingDir?.trim() ?? '',
                 sessionId: currentSessionId ?? undefined,
               });
             }
@@ -1552,9 +1604,9 @@ export async function startServer(
                     pendingConfirms.set(id, resolve);
                     post({ type: 'permission_request', id, toolName, args, supervisor });
                   }),
-                onError: (message) => {
+                onError: (message, by) => {
                   resolveAllPending('reject');
-                  post({ type: 'error', message });
+                  post({ type: 'error', message, ...by });
                 },
                 onDone: () => {
                   resolveAllPending('reject');
@@ -1564,13 +1616,14 @@ export async function startServer(
                     post({ type: 'contextUsage', usage });
                   }
                   // The conversation just became the most recent one.
-                  if (currentAgent) void loadSessionsAndSend(currentAgent.id);
+                  void sendSessions();
                 },
                 onQueueSent: (ids) => post({ type: 'queueSent', ids }),
                 onQueueReturned: (ids) => post({ type: 'queueReturned', ids }),
                 onSessionCreated: (sessionId: string) => {
                   currentSessionId = sessionId;
-                  void loadSessionsAndSend(currentAgent!.id);
+                  post({ type: 'sessionCreated', agentId: currentAgent!.id, sessionId });
+                  void sendSessions();
                 },
               }, () => controller === turnController),
               msg.attachments,
@@ -1597,44 +1650,41 @@ export async function startServer(
           }
           case 'selectAgent': {
             const agent = agents.find((a) => a.id === msg.agentId);
-            if (!agent) return;
-            const providers = (await loadConfig()).providers;
-            await selectAgentInternal(agent, providers);
-            await loadSessionsAndSend(agent.id);
+            if (agent) await startConversation(agent);
             return;
           }
           case 'selectSession': {
-            currentSessionId = msg.sessionId;
-            controller = null; // Reset controller to load existing session
+            const agent = msg.agentId ? agents.find((a) => a.id === msg.agentId) : currentAgent;
+            if (!agent) return;
+            // The messages first: the agent's MCP servers may take their time.
+            const changed = switchAgent(agent);
+            leaveConversation(msg.sessionId);
             await sendCanvases();
-            if (currentAgent) {
-              await loadSessionMessagesAndSend(currentAgent.id, msg.sessionId);
+            await loadSessionMessagesAndSend(agent.id, msg.sessionId);
+            if (changed) {
+              void sendSupervisorStatus(true);
+              post({ type: 'agentSelected', agentId: agent.id });
             }
+            await sendSlashEntries();
             return;
           }
           case 'createSession': {
-            // A confirm card of the superseded turn can no longer be answered
-            // (the view was cleared); reject it so that run can wind down.
-            resolveAllPending('reject');
-            currentSessionId = null;
-            controller = null;
-            post({ type: 'contextUsage', usage: null });
-            await sendCanvases();
-            await resetPluginChoices();
+            const agent = msg.agentId ? agents.find((a) => a.id === msg.agentId) : currentAgent;
+            if (agent) await startConversation(agent, msg.workingDir);
             return;
           }
           case 'deleteSession': {
             try {
-              if (currentAgent) {
-                await deleteSession(currentAgent.id, msg.sessionId);
-                await setSessionPinned(currentAgent.id, msg.sessionId, false);
+              const agentId = msg.agentId ?? currentAgent?.id;
+              if (agentId) {
+                // Before anything is awaited: the view opens another one at once.
                 if (currentSessionId === msg.sessionId) {
                   controller?.abort();
-                  currentSessionId = null;
-                  controller = null;
-                  post({ type: 'contextUsage', usage: null });
+                  leaveConversation(null);
                 }
-                await loadSessionsAndSend(currentAgent.id);
+                await deleteSession(agentId, msg.sessionId);
+                await setSessionPinned(agentId, msg.sessionId, false);
+                await sendSessions();
               }
             } catch (err) {
               post({ type: 'error', ...codedMessage('error.deleteConversation', undefined, ` ${err}`) });

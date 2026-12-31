@@ -1,7 +1,8 @@
 // Session store backed by JSONL files, one per session.
 // Layout: <dataDir>/sessions/<agentId>/<sessionId>.jsonl
 //
-// Append-only writes for new messages. Meta updates (retitle) rewrite the
+// Append-only writes for new messages. Meta updates the lists show (title,
+// directory) rewrite the
 // file atomically via temp+rename to keep "first line = current meta"
 // invariant — this lets `listForAgent()` read a single line per session for
 // the index view. Sort order in `listForAgent()` uses fs.stat.mtime, which
@@ -23,6 +24,7 @@ import {
   stat,
   writeFile,
   open,
+  utimes,
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import type {
@@ -109,7 +111,8 @@ export interface CreateSessionInput {
   /** Task cycle sessions only; written into the meta line when set. */
   taskId?: string;
   projectId?: string;
-  /** The directory this session works in, when it is not the agent's own. */
+  /** The directory this session works in, '' for none. Every surface says it: a
+   *  session without the key works where its agent's folder was (folders.ts). */
   workingDir?: string;
   taskRole?: SessionMetaRecord['taskRole'];
   pluginChoices?: Record<string, string>;
@@ -234,7 +237,7 @@ async function readFirstMeta(path: string): Promise<SessionMetaRecord | null> {
 }
 
 /**
- * Atomic title rewrite: read the whole file, replace the first meta line,
+ * Atomic title rewrite: read the whole file, replace the meta lines,
  * write to a temp file and rename. The rename is atomic on POSIX; on Windows
  * it's atomic when the target is on the same volume (which it always is here).
  * Returns the new meta.
@@ -243,30 +246,30 @@ export async function updateTitle(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   title: string,
 ): Promise<SessionMetaRecord> {
-  const path = sessionPath(meta.agentId, meta.id);
-  const raw = await readFile(path, 'utf8');
-  const lines = raw.split('\n');
+  return patchMeta(meta, (m) => ({ ...m, title }));
+}
 
-  // Find and update the first meta line. Trailing meta records (if any) are
-  // left as-is — readSession() walks all of them and the latest wins, but
-  // the canonical state is "first line = current meta", which we maintain.
-  let updated = false;
-  let newMeta: SessionMetaRecord | null = null;
+/** Change every meta line of a file: the first is what the lists read, the last
+ *  what readSession() returns. Atomic, see updateTitle. */
+async function patchMeta(
+  meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
+  change: (m: SessionMetaRecord) => SessionMetaRecord,
+): Promise<SessionMetaRecord> {
+  const path = sessionPath(meta.agentId, meta.id);
+  const lines = (await readFile(path, 'utf8')).split('\n');
+  let last: SessionMetaRecord | null = null;
   for (let i = 0; i < lines.length; i++) {
     const parsed = parseLine(lines[i]!);
-    if (isMeta(parsed)) {
-      newMeta = { ...parsed, title };
-      lines[i] = JSON.stringify(newMeta);
-      updated = true;
-      break;
-    }
+    if (!isMeta(parsed)) continue;
+    last = change(parsed);
+    lines[i] = JSON.stringify(last);
   }
-  if (!updated || !newMeta) throw new Error(`session ${meta.id} has no meta to update`);
+  if (!last) throw new Error(`session ${meta.id} has no meta to update`);
 
   const tmp = `${path}.tmp.${process.pid}.${Date.now()}`;
   await writeFile(tmp, lines.join('\n'), { mode: 0o600 });
   await rename(tmp, path);
-  return newMeta;
+  return last;
 }
 
 /** Persist the Claude Code session id by appending a fresh meta line
@@ -281,19 +284,28 @@ export async function updateClaudeSessionId(
   await appendFile(path, serialize(record), { mode: 0o600 });
 }
 
-/** Persist a session-level workspace override (`set_workspace`; `null` clears it). Appends a
- *  new session_meta record, latest wins — same pattern as claudeSessionId. */
+/** Move a session to another directory (`set_workspace`). Rewrites the first line
+ *  too, so that the lists show it where it now is. */
 export async function updateSessionWorkspace(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
-  ws: { workingDir: string; projectId: string } | null,
+  ws: { workingDir: string; projectId?: string },
 ): Promise<void> {
-  const current = await readSession(meta.agentId, meta.id);
-  // null clears the override: the appended record simply omits both keys
-  // (the latest record replaces the whole meta, so old files need no migration).
-  const { workingDir: _w, projectId: _p, ...rest } = current.meta;
-  const record: SessionMetaRecord = ws ? { ...rest, workingDir: ws.workingDir, projectId: ws.projectId } : rest;
-  const path = sessionPath(meta.agentId, meta.id);
-  await appendFile(path, serialize(record), { mode: 0o600 });
+  await patchMeta(meta, ({ projectId: _p, ...rest }) => ({ ...rest, ...ws }));
+}
+
+/** Copy the directory of a session's last meta line to its first, for the files
+ *  written when `set_workspace` only appended. Keeps the file's date, which is
+ *  the conversation's in the lists. */
+export async function settleFirstMeta(agentId: string, sessionId: string): Promise<void> {
+  const path = sessionPath(agentId, sessionId);
+  const first = await readFirstMeta(path);
+  if (!first || first.taskId) return;
+  const { workingDir, projectId } = (await readSession(agentId, sessionId)).meta;
+  if (first.workingDir === workingDir && first.projectId === projectId) return;
+  const { atime, mtime } = await stat(path);
+  // Undefined keys are left out of the JSON.
+  await patchMeta({ agentId, id: sessionId }, (m) => ({ ...m, workingDir, projectId }));
+  await utimes(path, atime, mtime);
 }
 
 /** Persist the choices made in the plugins' menus, same pattern. */
