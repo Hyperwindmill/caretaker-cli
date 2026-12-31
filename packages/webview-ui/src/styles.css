@@ -3366,6 +3366,28 @@ button.tool-policy__group--server:hover {
 .app__sidebar-session-item:has(.app__sidebar-session-folder) {
   align-items: flex-start;
 }
+button.app__sidebar-task {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  align-items: center;
+}
+.app__sidebar-task > svg {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+.app__sidebar-more-tasks {
+  padding: 4px 10px 8px 32px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--vscode-textLink-foreground, #3b82f6);
+  cursor: pointer;
+}
 
 .app__sidebar-session-text {
   flex: 1;

@@ -41,7 +41,7 @@ export function onChatsChange(listener: (list: boolean) => void): () => void {
   changeListeners.add(listener);
   return () => changeListeners.delete(listener);
 }
-const changed = (list = false) => changeListeners.forEach((listener) => listener(list));
+export const chatsChanged = (list = false) => changeListeners.forEach((listener) => listener(list));
 
 export function chatMarks(): Record<string, ChatMark> {
   const marks: Record<string, ChatMark> = { ...unreadChats() };
@@ -63,7 +63,7 @@ export async function endChat(sessionId: string): Promise<void> {
     await chat.stop();
     chats.delete(sessionId);
   }
-  if (setUnread(sessionId, null)) changed();
+  if (setUnread(sessionId, null)) chatsChanged();
 }
 
 export function stopAllChats(): void {
@@ -130,7 +130,7 @@ export class LiveChat {
   look(watcher: Watcher, on: boolean): void {
     if (on) this.seeing.add(watcher);
     else this.seeing.delete(watcher);
-    if (on && this.id && setUnread(this.id, null)) changed();
+    if (on && this.id && setUnread(this.id, null)) chatsChanged();
   }
 
   /** Send a joined window the conversation, then whatever happens in it.
@@ -178,7 +178,7 @@ export class LiveChat {
     const resolve = this.confirms.get(id);
     if (!resolve) return;
     this.confirms.delete(id);
-    changed();
+    chatsChanged();
     this.emit({ type: 'permission_resolved', id });
     resolve(decision);
   }
@@ -210,7 +210,7 @@ export class LiveChat {
     // An error nobody has seen is of the run before.
     this.missed = this.missed.filter((msg) => msg.type !== 'error');
     if (this.id) setUnread(this.id, null);
-    changed();
+    chatsChanged();
   }
 
   /** Called by the controller in the same step in which it becomes free. */
@@ -223,7 +223,7 @@ export class LiveChat {
     run?.setBefore(null);
     run?.setEnded();
     if (this.id && this.seeing.size === 0 && !run?.stopped) setUnread(this.id, last.type === 'error' ? 'failed' : 'unread');
-    changed(true);
+    chatsChanged(true);
     // After the controller has given back what it did not send.
     queueMicrotask(() => this.release());
   }
@@ -241,7 +241,7 @@ export class LiveChat {
       askConfirm: (id, toolName, args, supervisor) =>
         new Promise((resolve) => {
           this.confirms.set(id, resolve);
-          changed();
+          chatsChanged();
           this.emit({ type: 'permission_request', id, toolName, args, supervisor });
         }),
       onError: (message, by) => this.end({ type: 'error', message, ...by }),
@@ -258,7 +258,7 @@ export class LiveChat {
         this.id = sessionId;
         chats.set(sessionId, this);
         this.emit({ type: 'sessionCreated', agentId: this.builtFor!.agent.id, sessionId });
-        changed(true);
+        chatsChanged(true);
       },
     };
   }

@@ -1,0 +1,115 @@
+// The tasks shown in the chat list: those still open, and the finished ones
+// the user has not opened yet.
+
+import { mkdirSync, watch, type FSWatcher } from 'node:fs';
+import { loadAgents, loadConfig } from '../../store/json.js';
+import { dbStoreDir, runQuery, type Task } from '../../store/db.js';
+import type { AgentConfig, ProjectConfig } from '../../types.js';
+import type { OpenTask } from 'webview-ui/bridge';
+import { resolveRoleAgent } from './scheduler/task_roles.js';
+import { setUnread, unreadTasks } from './unread_chats.js';
+
+/** What asks for the user first, then what goes on by itself. */
+const ORDER: Task['status'][] = ['blocked', 'done', 'active', 'planning', 'reviewing', 'draft', 'paused'];
+const RUNNING = ['active', 'planning', 'reviewing'];
+const rank = (t: OpenTask) => (t.mark === 'working' ? ORDER.indexOf('active') : ORDER.indexOf(t.status));
+
+/** Pure. A task of a project that is gone is left out. */
+export function openTasks(
+  tasks: Task[],
+  projects: ProjectConfig[],
+  agents: AgentConfig[],
+  unread: Readonly<Record<string, unknown>>,
+): OpenTask[] {
+  return tasks
+    .flatMap((t): OpenTask[] => {
+      const project = projects.find((p) => p.id === t.projectId);
+      if (!project || t.archived || (t.status === 'done' && !unread[t.id])) return [];
+      const role = t.status === 'planning' ? 'planner' : t.status === 'reviewing' ? 'reviewer' : 'developer';
+      const mark = t.status === 'blocked' ? 'confirm' : t.status === 'done' ? 'unread' : RUNNING.includes(t.status) ? 'working' : undefined;
+      return [
+        {
+          id: t.id,
+          title: t.title,
+          projectId: t.projectId,
+          projectName: project.name,
+          status: t.status,
+          steps: t.checklist.length,
+          stepsDone: t.checklist.filter((i) => i.status === 'done' || i.status === 'skipped').length,
+          agentId: resolveRoleAgent(role, t, project, agents)?.id,
+          createdAt: t.createdAt,
+          ...(t.status === 'blocked' && t.blockedReason ? { reason: t.blockedReason.slice(0, 300) } : {}),
+          ...(mark ? { mark } : {}),
+        },
+      ];
+    })
+    .sort((a, b) => rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt));
+}
+
+/** The last status seen of each. A task is rewritten by deleting it first, so
+ *  one that is missing for a moment keeps its own. */
+const statuses = new Map<string, Task['status']>();
+const listeners = new Set<(tasks: OpenTask[]) => void>();
+/** Null until they are read: an empty list would make the old ones look new. */
+let current: OpenTask[] | null = null;
+
+export async function refreshOpenTasks(): Promise<void> {
+  const [tasks, config, agents] = await Promise.all([runQuery('SELECT * FROM tasks') as Promise<Task[]>, loadConfig(), loadAgents()]);
+  for (const t of tasks) {
+    const before = statuses.get(t.id);
+    if (t.status !== 'done') setUnread(t.id, null, 'tasks');
+    // Not those that were done before this server started.
+    else if (before && before !== 'done') setUnread(t.id, 'unread', 'tasks');
+    statuses.set(t.id, t.status);
+  }
+  const next = openTasks(tasks, config.projects ?? [], agents, unreadTasks());
+  if (JSON.stringify(next) === JSON.stringify(current)) return;
+  current = next;
+  listeners.forEach((listener) => listener(next));
+}
+
+export async function readTask(id: string): Promise<void> {
+  if (setUnread(id, null, 'tasks')) await refreshOpenTasks();
+}
+
+/** Told as soon as they are known, then at every change. */
+export function onOpenTasks(listener: (tasks: OpenTask[]) => void): () => void {
+  listeners.add(listener);
+  if (current) listener(current);
+  return () => void listeners.delete(listener);
+}
+
+let watcher: FSWatcher | null = null;
+let timer: NodeJS.Timeout | undefined;
+
+/** Follows the file, because other processes write tasks too (`caretaker mcp`). */
+export function startOpenTasks(): void {
+  const soon = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      refreshOpenTasks().catch((err) => {
+        // Another process may be half way through writing it.
+        console.warn('[web] open tasks not read:', err);
+        soon(2000);
+      });
+    }, ms);
+    timer.unref();
+  };
+  stopOpenTasks();
+  mkdirSync(dbStoreDir(), { recursive: true, mode: 0o700 });
+  try {
+    watcher = watch(dbStoreDir(), (_event, file) => {
+      if (!file || file === 'tasks.json') soon(200);
+    });
+    watcher.on('error', (err) => console.warn('[web] tasks not followed:', err));
+  } catch (err) {
+    console.warn('[web] tasks not followed:', err);
+  }
+  soon(0);
+}
+
+export function stopOpenTasks(): void {
+  clearTimeout(timer);
+  watcher?.close();
+  watcher = null;
+}

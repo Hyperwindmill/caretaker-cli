@@ -1,6 +1,6 @@
 import { memo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgentSummary, ChatFolder, ChatMark, ChatMatch, SessionSummary } from './bridge.js';
+import type { AgentSummary, ChatFolder, ChatMark, ChatMatch, OpenTask, SessionSummary } from './bridge.js';
 import {
   AddIcon,
   AgentIcon,
@@ -14,11 +14,12 @@ import {
   RegisterFolderIcon,
   SearchIcon,
   SpinnerIcon,
+  TaskIcon,
   UnpinIcon,
   ViewOptionsIcon,
 } from './icons.js';
 import { pressingMark } from './chat_marks.js';
-import { folderOf, groupByFolder, groupSessions, searchSessions, type FolderOrder, type SessionGroup } from './session_groups.js';
+import { folderOf, groupByFolder, groupSessions, searchSessions, searchTasks, taskFolder, type FolderOrder, type SessionGroup } from './session_groups.js';
 import { useDismiss } from './use_dismiss.js';
 import { useMessageSearch } from './use_message_search.js';
 
@@ -40,6 +41,9 @@ function Mark({ mark }: { mark: ChatMark | undefined }) {
   );
 }
 
+/** The most a folder shows before "show more". */
+const MAX_TASKS = 5;
+
 /** How the list is arranged, kept in ui-state.json. */
 export interface ChatView {
   byProject: boolean;
@@ -49,6 +53,8 @@ export interface ChatView {
 export interface SidebarActions {
   /** With a match, at that message. */
   open: (session: SessionSummary, match?: ChatMatch) => void;
+  /** On the page of its project, not as a chat. */
+  openTask: (task: OpenTask) => void;
   /** Without a directory, the one in use. */
   create: (dir?: string) => void;
   remove: (session: SessionSummary) => void;
@@ -70,6 +76,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   collapsed,
   pinned,
   marks,
+  tasks,
   view,
   actions,
 }: {
@@ -84,6 +91,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   pinned: string[];
   /** By session id. */
   marks: Record<string, ChatMark>;
+  tasks: OpenTask[];
   view: ChatView;
   actions: SidebarActions;
 }) {
@@ -98,6 +106,9 @@ export const ChatSidebar = memo(function ChatSidebar({
     (s) => nameOf(folderBySession(s)),
     query,
   );
+  const shownTasks = searchTasks(agentFilter ? tasks.filter((task) => task.agentId === agentFilter) : tasks, query);
+  /** The groups of tasks shown whole. */
+  const [whole, setWhole] = useState<string[]>([]);
   const said = useMessageSearch(query, agentFilter);
   const inMessages = said.matches.flatMap((match) => {
     const session = sessions.find((s) => s.id === match.id && s.agentId === match.agentId);
@@ -170,6 +181,60 @@ export const ChatSidebar = memo(function ChatSidebar({
     );
   };
 
+  const taskItem = (task: OpenTask, withFolder: boolean) => {
+    const status = t(`tasks.status.${task.status}`);
+    const steps = task.mark === 'working' && task.steps > 0 && t('chat.taskSteps', { done: task.stepsDone, count: task.steps });
+    const state = [status, steps || task.reason].filter(Boolean).join(' · ');
+    const folder = taskFolder(task, folders);
+    return (
+      <button
+        key={task.id}
+        className={`app__sidebar-session-item app__sidebar-task ${task.mark === 'unread' ? 'app__sidebar-session-item--unread' : ''}`}
+        onClick={() => actions.openTask(task)}
+      >
+        <TaskIcon size={14} />
+        <span className="app__sidebar-session-text">
+          <span className="app__sidebar-session-title" title={task.title}>{task.title}</span>
+          <span className="app__sidebar-session-folder" title={task.reason ?? state}>
+            {withFolder && <FolderKindIcon folder={folder} size={11} />}
+            <span>{withFolder ? `${nameOf(folder)} · ${state}` : state}</span>
+          </span>
+        </span>
+        <Mark mark={task.mark} />
+      </button>
+    );
+  };
+  /** `group`: the folder's, or '' for those of every project together. */
+  const taskItems = (list: OpenTask[], group: string) => {
+    const all = searching || whole.includes(group);
+    return (
+      <>
+        {(all ? list : list.slice(0, MAX_TASKS)).map((task) => taskItem(task, group === ''))}
+        {!all && list.length > MAX_TASKS && (
+          <button className="app__sidebar-more-tasks" onClick={() => setWhole([...whole, group])}>
+            {t('chat.moreTasks', { count: list.length - MAX_TASKS })}
+          </button>
+        )}
+      </>
+    );
+  };
+
+  const folderTasks = (list: OpenTask[], group: string) => {
+    if (list.length === 0) return null;
+    const closed = isClosed('tasks');
+    return (
+      <div>
+        <button className="app__sidebar-session-group" aria-expanded={!closed} onClick={() => toggle('tasks')}>
+          {closed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
+          <span>{t('chat.tasks')}</span>
+          {closed && <span className="app__sidebar-session-group-count">{list.length}</span>}
+          {closed && <Mark mark={pressingMark([], marks, list)} />}
+        </button>
+        {!closed && taskItems(list, group)}
+      </div>
+    );
+  };
+
   const dates = (list: SessionSummary[]) =>
     groupSessions(list, () => false, now).map((group) => {
       const closed = isClosed(group.id);
@@ -186,20 +251,21 @@ export const ChatSidebar = memo(function ChatSidebar({
       );
     });
 
-  /** A group of the first level that is not a folder: its chats say theirs. */
-  const flat = (id: SessionGroup['id'], list: SessionSummary[]) => {
+  /** A group of the first level that is not a folder: what is in it says its own. */
+  const flat = (id: SessionGroup['id'] | 'tasks', list: SessionSummary[], ofTasks: OpenTask[] = []) => {
     const closed = isClosed(id);
     return (
       <section key={id}>
         <div className="app__sidebar-folder">
           <button className="app__sidebar-folder-toggle" aria-expanded={!closed} onClick={() => toggle(id)}>
             {closed ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
-            <span className="app__sidebar-folder-name">{t(`sessionGroups.${id}`)}</span>
-            {closed && <span className="app__sidebar-session-group-count">{list.length}</span>}
-            {closed && <Mark mark={pressingMark(list, marks)} />}
+            <span className="app__sidebar-folder-name">{id === 'tasks' ? t('chat.tasks') : t(`sessionGroups.${id}`)}</span>
+            {closed && <span className="app__sidebar-session-group-count">{list.length + ofTasks.length}</span>}
+            {closed && <Mark mark={pressingMark(list, marks, ofTasks)} />}
           </button>
         </div>
         {!closed && items(list, true)}
+        {!closed && taskItems(ofTasks, '')}
       </section>
     );
   };
@@ -244,12 +310,13 @@ export const ChatSidebar = memo(function ChatSidebar({
             <ViewOptions view={view} onChange={actions.arrange} />
           </div>
           <div className="app__sidebar-sessions-list">
-            {shown.length === 0 && inMessages.length === 0 && !said.waiting && (
+            {shown.length === 0 && shownTasks.length === 0 && inMessages.length === 0 && !said.waiting && (
               <div className="app__sidebar-empty-text">{t(searching ? 'chat.noResults' : 'chat.noConversations')}</div>
             )}
             {pinnedOnes.length > 0 && flat('pinned', pinnedOnes)}
+            {!view.byProject && shownTasks.length > 0 && flat('tasks', [], shownTasks)}
             {!view.byProject && groupSessions(rest, () => false, now).map((g) => flat(g.id, g.sessions))}
-            {view.byProject && groupByFolder(rest, folders, view.order).map(({ folder, sessions: list }) => {
+            {view.byProject && groupByFolder(rest, folders, view.order, shownTasks).map(({ folder, sessions: list, tasks: ofFolder }) => {
               const id = `folder:${folder.key}`;
               const closed = isClosed(id);
               const name = nameOf(folder);
@@ -265,10 +332,10 @@ export const ChatSidebar = memo(function ChatSidebar({
                       {closed ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
                       <FolderKindIcon folder={folder} size={14} />
                       <span className="app__sidebar-folder-name">{name}</span>
-                      {closed && <span className="app__sidebar-session-group-count">{list.length}</span>}
-                      {closed && <Mark mark={pressingMark(list, marks)} />}
+                      {closed && <span className="app__sidebar-session-group-count">{list.length + ofFolder.length}</span>}
+                      {closed && <Mark mark={pressingMark(list, marks, ofFolder)} />}
                     </button>
-                    {!folder.missing && (
+                    {!folder.missing && (folder.path || !folder.project) && (
                       <>
                         {folder.key && !folder.project && (
                           <button
@@ -289,7 +356,7 @@ export const ChatSidebar = memo(function ChatSidebar({
                       </>
                     )}
                   </div>
-                  {!closed && <div className="app__sidebar-folder-body">{dates(list)}</div>}
+                  {!closed && <div className="app__sidebar-folder-body">{folderTasks(ofFolder, id)}{dates(list)}</div>}
                 </section>
               );
             })}

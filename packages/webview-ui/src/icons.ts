@@ -35,6 +35,7 @@ export {
   Lightbulb as TipIcon,
   GitBranch as GitIcon,
   ScrollText as LogsIcon,
+  SquareCheck as TaskIcon,
   Copy as CopyIcon,
   ArrowLeft as BackIcon,
   ArrowUp as UpIcon,

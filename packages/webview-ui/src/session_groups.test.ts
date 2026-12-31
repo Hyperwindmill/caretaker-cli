@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dirLabel, folderOf, groupByFolder, groupSessions, lastAgentIn, searchSessions } from './session_groups.js';
+import { dirLabel, folderOf, groupByFolder, groupSessions, lastAgentIn, searchSessions, searchTasks } from './session_groups.js';
 
 const now = new Date(2026, 11, 30, 9, 0);
 const at = (id: string, d: Date) => ({ id, title: id, updatedAt: d.toISOString() });
@@ -98,4 +98,26 @@ test('a search looks in titles and folder names, and in paths when it has a slas
   assert.deepEqual(find('note'), ['b']);
   assert.deepEqual(find('home'), []);
   assert.deepEqual(find('me/notes'), ['b']);
+});
+
+const openTask = (id: string, projectId: string, createdAt: string) =>
+  ({ id, title: `Fix ${id}`, projectId, projectName: `Project ${projectId}`, status: 'draft', steps: 0, stepsDone: 0, createdAt }) as const;
+
+test('tasks go in the folder of their project, also when it has no conversation', () => {
+  const site = { key: 'project:site', name: 'Site', path: '/site', project: true as const };
+  const chat = { ...at('chat', new Date('2026-12-02T00:00:00Z')), folder: 'project:site', dir: '/site' };
+  const groups = groupByFolder([chat], [site], 'recent', [
+    openTask('a', 'site', '2026-12-01T00:00:00Z'),
+    openTask('b', 'other', '2026-12-03T00:00:00Z'),
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.folder.name, g.sessions.length, g.tasks.map((t) => t.id)]),
+    [['Project other', 0, ['b']], ['Site', 1, ['a']]],
+  );
+});
+
+test('finds a task by title and project', () => {
+  const tasks = [openTask('a', 'site', ''), openTask('b', 'other', '')];
+  assert.deepEqual(searchTasks(tasks, 'fix OTHER').map((t) => t.id), ['b']);
+  assert.equal(searchTasks(tasks, '').length, 2);
 });
