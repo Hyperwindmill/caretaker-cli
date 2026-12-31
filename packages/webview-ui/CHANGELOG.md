@@ -1,5 +1,24 @@
 # webview-ui
 
+## 0.60.0
+
+### Minor Changes
+
+- 2b968a7: An agent's folder is now the place for its own files, and no longer only the directory it works in. `@` references in the system prompt are always read from it, and the file tools reach it wherever the agent works; ACP agents and Claude Code get it as an additional directory. In autonomous tasks, a folder that overlaps the repository stays out of reach. A sub-agent with a folder of its own now works in its caller's directory instead of that folder.
+  The agent form now calls the field "Agent's Folder" and explains it.
+- 2258215: Web and desktop: the chat list shows how each conversation is doing. A spinner while its agent works, a mark when it waits for a confirmation, a dot when it has finished or failed and you have not read it yet. The number of conversations that want you is on the Chat button and in the page title.
+- e976369: Web and desktop: system notifications for conversations, off by default (Settings → General). One comes when an agent finishes, stops with an error or waits for a confirmation, unless you are looking at that conversation; a click opens it, also when the desktop window is in the tray. Browsers allow them only over HTTPS or on localhost.
+- 85ba16c: In the web and desktop app an agent now goes on working whatever you do with its window: open another conversation, reload or close the page, lose the connection. Coming back shows what it did meanwhile and then the rest live, with the queued messages and the confirmations still waiting, which were refused before; Stop works again on it, and writing in it no longer starts a second run. Two windows on the same conversation follow the same run. After a reload or a lost connection the page reopens the conversation it had.
+- b8bfbb2: The search box of the chat sidebar (web and desktop app) also looks inside the messages: the conversations found this way are listed under those found by title or project, with the text around the words, and open at that message. A conversation now opens at its end at once, also after scrolling up in another one.
+- 3d5858b: The chat sidebar of the web and desktop app has a search box, over conversation titles and the names of projects and folders. A new options button turns the grouping by project off, which puts the project under each conversation's title, and orders the projects alphabetically instead of by last use. Both choices are remembered.
+- e7049a7: In the web and desktop app, conversations are now organised by the folder they work in, no longer by agent. The sidebar lists those of all agents, grouped by project or folder with the last used on top and by date inside; a menu shows one agent's only. A new conversation starts anywhere: choose its folder and its agent above the message box. A plain folder can be registered as a project from the sidebar.
+  Every conversation keeps its own folder, on every surface: giving an agent another folder no longer moves its past conversations, and memories are filed under the project the conversation worked in. The `/` menu of an ACP agent remembers its commands per folder.
+- d8b787e: Web and desktop: the chat list shows each project's open tasks above its conversations, drafts included, with the same marks: a spinner while one runs, "!" when it is blocked, a dot when it has finished and you have not opened it. A click opens the task's page. Search, the agent filter and the ungrouped view cover them too. With notifications on, a system notification also tells you when a task finishes or is blocked.
+
+### Patch Changes
+
+- b404c9d: Settings: the buttons of the Voice, Memory, Desktop and API tabs have the app's style instead of the browser's white one, and the links in the forms are readable on the dark background.
+
 ## 0.59.1
 
 No changes in this release.

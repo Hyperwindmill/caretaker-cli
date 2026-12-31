@@ -1,5 +1,11 @@
 # caretaker-types
 
+## 0.60.0
+
+### Minor Changes
+
+- e976369: Web and desktop: system notifications for conversations, off by default (Settings → General). One comes when an agent finishes, stops with an error or waits for a confirmation, unless you are looking at that conversation; a click opens it, also when the desktop window is in the tray. Browsers allow them only over HTTPS or on localhost.
+
 ## 0.59.1
 
 No changes in this release.

@@ -1,6 +1,6 @@
 {
   "name": "@hyperwindmill/caretaker-cli",
-  "version": "0.59.1",
+  "version": "0.60.0",
   "type": "module",
   "description": "Caretaker — in-process agent harness, TUI, file-based state.",
   "license": "MIT",

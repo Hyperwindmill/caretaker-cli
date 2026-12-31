@@ -1,5 +1,25 @@
 # caretaker-desktop
 
+## 0.60.0
+
+### Minor Changes
+
+- e976369: Web and desktop: system notifications for conversations, off by default (Settings → General). One comes when an agent finishes, stops with an error or waits for a confirmation, unless you are looking at that conversation; a click opens it, also when the desktop window is in the tray. Browsers allow them only over HTTPS or on localhost.
+
+### Patch Changes
+
+- Updated dependencies [2b968a7]
+- Updated dependencies [2258215]
+- Updated dependencies [e976369]
+- Updated dependencies [85ba16c]
+- Updated dependencies [b8bfbb2]
+- Updated dependencies [3d5858b]
+- Updated dependencies [e7049a7]
+- Updated dependencies [b404c9d]
+- Updated dependencies [d8b787e]
+  - @hyperwindmill/caretaker-cli@0.60.0
+  - webview-ui@0.60.0
+
 ## 0.59.1
 
 ### Patch Changes

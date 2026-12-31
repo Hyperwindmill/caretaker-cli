@@ -2,7 +2,7 @@
   "name": "caretaker-vscode",
   "displayName": "Caretaker",
   "description": "%description%",
-  "version": "0.59.1",
+  "version": "0.60.0",
   "private": true,
   "publisher": "Hyperwindmill",
   "author": "Hyperwindmill <hyperwindmill@gmail.com>",
