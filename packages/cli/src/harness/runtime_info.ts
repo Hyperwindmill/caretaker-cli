@@ -10,12 +10,15 @@ export function formatRuntimeInfoBlock(input: {
   model: string;
   provider: string;
   workingDir: string;
+  /** The agent's own folder, when it is not the working directory. */
+  agentDir?: string;
 }): string {
   const lines = [
     `agent_name: ${input.agentName || '(unnamed)'}`,
     `model: ${input.model || '(unset)'}`,
     `provider: ${input.provider || '(unset)'}`,
     `working_dir: ${input.workingDir}`,
+    ...(input.agentDir ? [`agent_dir: ${input.agentDir} (your own files; the file tools reach it by absolute path)`] : []),
   ];
   return `<runtime-info>\n${lines.join('\n')}\n</runtime-info>`;
 }

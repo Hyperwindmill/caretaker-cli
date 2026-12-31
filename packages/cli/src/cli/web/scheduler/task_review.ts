@@ -72,6 +72,8 @@ export async function runDoneReview(opts: {
   objective: string;
   branch: string;
   workingDir: string;
+  /** The checkout the worktree was made from (`RunOptions.guardedDir`). */
+  guardedDir?: string;
   /** The task's project — explicit memory-recall scope (the worktree the
    *  review runs in never prefix-matches the project's workingDir). */
   projectId?: string;
@@ -161,6 +163,7 @@ export async function runDoneReview(opts: {
         prompt,
         history: [],
         workingDir: opts.workingDir,
+        guardedDir: opts.guardedDir,
         memoryProjectId: opts.projectId,
         signal,
         dockerContainer: opts.dockerContainer,

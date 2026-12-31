@@ -11,6 +11,7 @@
 // persisting the user prompt before calling run(); the loop emits assistant
 // and tool messages via `cb.onMessage` as they are produced.
 
+import { reachableAgentDir } from './agent_dir.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -107,6 +108,12 @@ export interface RunOptions {
   signal?: AbortSignal;
   /** Working directory passed to fs/bash tools via ToolContext. Defaults to process.cwd(). */
   workingDir?: string;
+  /** The agent's own folder, when `agent.workingDir` was replaced by the run's
+   *  directory. Defaults to `agent.workingDir`. */
+  agentDir?: string;
+  /** A directory the run must leave alone: an agent's folder that overlaps it is
+   *  not reachable (see `agent_dir.ts`). */
+  guardedDir?: string;
   /** Frame counter for `invoke_agent` chains. The top-level user-driven
    *  run leaves this undefined (treated as 0). Each dispatched child
    *  passes parent depth + 1. */
@@ -181,9 +188,13 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
   // Tool execution context: signal defaults to a never-aborting one so tools
   // that always check `ctx.signal.aborted` work even when the caller passed
   // no signal.
+  const workingDir = opts.workingDir ?? process.cwd();
+  const ownDir = opts.agentDir ?? agent.workingDir;
   const toolCtx: ToolContext = {
     signal: opts.signal ?? new AbortController().signal,
-    workingDir: opts.workingDir ?? process.cwd(),
+    workingDir,
+    agentDir: await reachableAgentDir(ownDir, workingDir, opts.guardedDir),
+    guardedDir: opts.guardedDir,
     readPaths: new Set(),
     activePlugins: agent.plugins ?? [],
     callerAgent: agent,
@@ -197,12 +208,12 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
   // System prompt assembly, applied unconditionally (the prelude and
   // context-files block are harness-level concerns, not tied to which tools
   // the agent has active right now):
-  //   1. Resolve @<file> refs in the agent's prompt
+  //   1. Resolve @<file> refs in the agent's prompt, from the agent's own folder
   //   2. Prepend AGENTS.md / CLAUDE.md / GEMINI.md walk-up + globals
   //   3. Prepend the harness prelude
   let effectiveSystemPrompt = await resolveFileReferences(
     agent.systemPrompt ?? '',
-    toolCtx.workingDir,
+    ownDir || toolCtx.workingDir,
   );
   const ctxEntries = await loadContextFiles(toolCtx.workingDir);
   const ctxBlock = formatContextBlock(ctxEntries);
@@ -219,6 +230,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     model: agent.model,
     provider: agent.provider,
     workingDir: toolCtx.workingDir,
+    agentDir: toolCtx.agentDir,
   });
   effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${runtimeBlock}`.trim();
   // What follows can change at every user turn.

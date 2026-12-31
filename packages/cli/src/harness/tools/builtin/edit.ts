@@ -10,7 +10,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import type { Tool } from '../types.js';
-import { assertWithinRoot, OutsideRootError } from '../sandbox.js';
+import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 /** Pure: apply one replacement and return the new content. Throws on
  *  missing/non-unique. Exported for testing and reuse by multiedit. */
@@ -47,7 +47,7 @@ export const editTool: Tool = {
   parameters: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: 'Path within the working directory.' },
+      path: { type: 'string', description: `Path within the working directory${OR_AGENT_DIR}.` },
       oldString: { type: 'string' },
       newString: { type: 'string' },
       replaceAll: { type: 'boolean', description: 'Replace every occurrence (default false).' },
@@ -72,7 +72,7 @@ export const editTool: Tool = {
 
     let abs: string;
     try {
-      abs = assertWithinRoot(ctx.workingDir, a.path);
+      abs = resolveToolPath(ctx, a.path);
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };
       throw err;

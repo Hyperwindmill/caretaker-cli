@@ -5,7 +5,7 @@
 
 import fg from 'fast-glob';
 import type { Tool } from '../types.js';
-import { assertWithinRoot, OutsideRootError } from '../sandbox.js';
+import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 const MAX_RESULTS = 1000;
 
@@ -20,7 +20,7 @@ export const globTool: Tool = {
       pattern: { type: 'string', description: 'Glob pattern, e.g. **/*.ts' },
       path: {
         type: 'string',
-        description: 'Optional sub-path under the working directory to scope the search.',
+        description: `Optional sub-path under the working directory${OR_AGENT_DIR}, to scope the search.`,
       },
     },
     required: ['pattern'],
@@ -36,7 +36,7 @@ export const globTool: Tool = {
     try {
       root =
         typeof a.path === 'string' && a.path.trim()
-          ? assertWithinRoot(ctx.workingDir, a.path)
+          ? resolveToolPath(ctx, a.path)
           : ctx.workingDir;
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };

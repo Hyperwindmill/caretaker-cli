@@ -11,6 +11,7 @@
 // parts (<memories>, voice block) ride every turn. Under ACP the prompt enters
 // history and accumulates, hence the split.
 
+import { agentDirNote, reachableAgentDir } from './agent_dir.js';
 import path from 'node:path';
 import type {
   ContentBlock,
@@ -246,7 +247,7 @@ export async function openAcpJudge(
 ): Promise<AcpAgentHandle> {
   const handle = await acquireAcpAgent(provider, null, undefined, signal);
   try {
-    const _meta = claudeJudgeMeta(handle.init, await resolveFileReferences(agent.systemPrompt, cwd));
+    const _meta = claudeJudgeMeta(handle.init, await resolveFileReferences(agent.systemPrompt, agent.workingDir || cwd));
     const params = { cwd, mcpServers: [], ...(_meta ? { _meta } : {}) };
     const session = await newSessionWithAuth(handle, params, provider, { mode: 'deny-all' }, {});
     if (agent.model.trim()) await chooseModel(handle, session, agent.model);
@@ -278,11 +279,13 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   // 1. Stable context block (mirror of claude-code's --append-system-prompt,
   //    minus files this runner self-loads).
   const selfLoaded = new Set(provider.selfLoadedContextFiles ?? []);
-  const sys = await resolveFileReferences(agent.systemPrompt ?? '', workingDir);
+  const ownDir = opts.agentDir ?? agent.workingDir;
+  const agentDir = extras.judge ? undefined : await reachableAgentDir(ownDir, workingDir, opts.guardedDir);
+  const sys = await resolveFileReferences(agent.systemPrompt ?? '', ownDir || workingDir);
   const ctxEntries = (extras.judge ? [] : await loadContextFiles(workingDir)).filter(
     (e) => !selfLoaded.has(path.basename(e.path)),
   );
-  const stableBlock = [sys, ctxEntries.length ? formatContextBlock(ctxEntries) : '']
+  const stableBlock = [sys, agentDirNote(agentDir), ctxEntries.length ? formatContextBlock(ctxEntries) : '']
     .filter(Boolean)
     .join('\n\n');
 
@@ -457,6 +460,13 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     if (!acpSessionId) {
       let persisted: string | undefined;
       let modes: SessionModeState | null | undefined;
+      // Only an agent that advertises it may be sent more than one directory.
+      const place = {
+        cwd: workingDir,
+        ...(agentDir && handle.init.agentCapabilities?.sessionCapabilities?.additionalDirectories
+          ? { additionalDirectories: [agentDir] }
+          : {}),
+      };
       if (opts.sessionId) {
         try {
           persisted = (await readSession(agent.id, opts.sessionId)).meta.acpSessionId;
@@ -471,7 +481,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         try {
           const loadRes = await handle.conn.agent.request('session/load', {
             sessionId: persisted,
-            cwd: workingDir,
+            ...place,
             mcpServers,
           });
           modes = loadRes.modes;
@@ -483,7 +493,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       if (!acpSessionId) {
         const res = await newSessionWithAuth(
           handle,
-          { cwd: workingDir, mcpServers },
+          { ...place, mcpServers },
           provider,
           extras,
           cb,

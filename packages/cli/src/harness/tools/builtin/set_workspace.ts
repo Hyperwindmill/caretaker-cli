@@ -12,6 +12,7 @@
 import { stat } from 'node:fs/promises';
 import { loadConfig } from '../../../store/json.js';
 import { updateSessionWorkspace } from '../../../session/store.js';
+import { reachableAgentDir } from '../../agent_dir.js';
 import { projectWorkingDir } from '../../../lib/task_git.js';
 import type { Tool, ToolResult } from '../types.js';
 
@@ -50,6 +51,7 @@ export const setWorkspaceTool: Tool = {
         return { content: "Error: this agent has no working directory of its own to return to." };
       }
       ctx.workingDir = own;
+      ctx.agentDir = undefined;
       await updateSessionWorkspace({ agentId, id: ctx.sessionId }, null);
       return {
         content:
@@ -67,6 +69,7 @@ export const setWorkspaceTool: Tool = {
       return { content: `Error: project "${project.name}" has no directory on disk (${dir || 'no working dir configured'}).` };
     }
     ctx.workingDir = dir;
+    ctx.agentDir = await reachableAgentDir(ctx.callerAgent?.workingDir, dir, ctx.guardedDir);
     await updateSessionWorkspace({ agentId, id: ctx.sessionId }, { workingDir: dir, projectId: project.id });
     return {
       content:

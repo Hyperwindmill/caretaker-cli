@@ -51,6 +51,8 @@ export async function unattendedSupervisor(p: {
    *  that the agent can still finish and say what is missing. */
   atLimit: 'stop' | 'refuse';
   workingDir: string;
+  /** As in `RunOptions`. */
+  guardedDir?: string;
 }): Promise<UnattendedSupervisor | null> {
   const { where, agent, provider, advice, workingDir } = p;
   if (!(await supervisorStatus(agent.id, true, where).catch(() => null))) return null;
@@ -104,7 +106,7 @@ export async function unattendedSupervisor(p: {
           return answer(`${NOT_RUN}: too many refusals, so nothing else that needs a confirmation runs now. Finish without it.`);
         }
         budget?.hold();
-        const ruling = await review({ where, agent, provider, log, call, workingDir, signal }).finally(() => budget?.resume());
+        const ruling = await review({ where, agent, provider, log, call, workingDir, guardedDir: p.guardedDir, signal }).finally(() => budget?.resume());
         if (signal.aborted) return 'reject';
         if (!ruling) return 'once'; // turned off in the meantime
         if (ruling.decision === 'allow') {

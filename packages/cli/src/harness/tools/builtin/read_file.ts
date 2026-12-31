@@ -7,7 +7,7 @@ import { open, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type { Tool } from '../types.js';
-import { assertWithinRoot, OutsideRootError } from '../sandbox.js';
+import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 const DEFAULT_LIMIT = 2000;
 const MAX_LINE_LENGTH = 2000;
@@ -88,7 +88,7 @@ export const readFileTool: Tool = {
   parameters: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: 'Path within the working directory.' },
+      path: { type: 'string', description: `Path within the working directory${OR_AGENT_DIR}.` },
       offset: { type: 'number', description: '1-based line offset (default 1).' },
       limit: { type: 'number', description: 'Max lines to return (default 2000).' },
     },
@@ -103,7 +103,7 @@ export const readFileTool: Tool = {
 
     let abs: string;
     try {
-      abs = assertWithinRoot(ctx.workingDir, a.path);
+      abs = resolveToolPath(ctx, a.path);
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };
       throw err;

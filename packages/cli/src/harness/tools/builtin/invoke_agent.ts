@@ -9,7 +9,7 @@
 //
 //   2. Anonymous — `invoke_agent({task})` (no `name`) spins up an
 //      ephemeral generic agent that inherits provider, model, allowedTools,
-//      plugins, mcpServers, workingDir, confirmTools from the caller and
+//      plugins, mcpServers, confirmTools from the caller and
 //      has NO systemPrompt of its own. The task becomes the only user
 //      message. Useful for delegating speculative subtasks without
 //      polluting the parent's history and without dragging the parent's
@@ -54,7 +54,7 @@ export const invokeAgentTool: Tool = {
     'runtime fields it left empty inherit from you, but its systemPrompt ' +
     'is its own (so use this when you want a specific identity/goal). ' +
     '(2) omit `name` to spin up an ANONYMOUS sub-agent that inherits ' +
-    'provider/model/tools/plugins/mcpServers/workingDir from you and has ' +
+    'provider/model/tools/plugins/mcpServers from you, works in your working directory and has ' +
     'no systemPrompt — the task IS the prompt. Useful for speculative ' +
     'subtasks you want isolated from your own history. There is never ' +
     'shared history; each invocation starts fresh.',

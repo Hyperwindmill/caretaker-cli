@@ -35,6 +35,7 @@ export async function taskSupervisor(p: {
   /** The owner's messages in the thread. */
   notes: string[];
   workingDir: string;
+  guardedDir?: string;
 }): Promise<TaskSupervisor | null> {
   const { task, agent, provider, workingDir } = p;
   const supervisor = await unattendedSupervisor({
@@ -42,6 +43,7 @@ export async function taskSupervisor(p: {
     agent,
     provider,
     workingDir,
+    guardedDir: p.guardedDir,
     owner: [`${task.title}\n\n${task.objective}`, ...p.notes],
     judgedFrom: "the objective and the owner's messages",
     advice: advice(task.status === 'reviewing'),

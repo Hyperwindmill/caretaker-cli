@@ -4,6 +4,7 @@
 // owns display persistence (via cb.onMessage) and session continuity
 // (claudeSessionId on the session meta, resumed with --resume).
 
+import { agentDirNote, reachableAgentDir } from './agent_dir.js';
 import { spawn as nodeSpawn, type SpawnOptions } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -82,6 +83,8 @@ export interface ClaudeArgsInput {
    *  servers are used. Off (default) merges the user's native ~/.claude MCP. */
   strictMcp?: boolean;
   settingsPath?: string;
+  /** A directory Claude Code may work in besides its own. It must exist. */
+  addDir?: string;
   resumeId?: string;
   persistSession: boolean;
 }
@@ -98,6 +101,7 @@ export function buildClaudeArgs(i: ClaudeArgsInput): string[] {
     if (i.strictMcp) args.push('--strict-mcp-config');
   }
   if (i.settingsPath) args.push('--settings', i.settingsPath);
+  if (i.addDir) args.push('--add-dir', i.addDir);
   if (i.resumeId) args.push('--resume', i.resumeId);
   else if (!i.persistSession) args.push('--no-session-persistence');
   return args;
@@ -334,6 +338,9 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
   const { agent, provider } = opts;
   const workingDir = opts.workingDir ?? process.cwd();
 
+  const ownDir = opts.agentDir ?? agent.workingDir;
+  const agentDir = await reachableAgentDir(ownDir, workingDir, opts.guardedDir);
+
   // 1. Resume id from session meta (chat surfaces pass sessionId).
   let resumeId: string | undefined;
   if (opts.sessionId) {
@@ -347,7 +354,7 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
   // 2. --append-system-prompt: agent identity + non-CLAUDE.md context files
   //    (Claude Code auto-loads CLAUDE.md itself; AGENTS.md/GEMINI.md and
   //    ~/.caretaker/AGENTS.md it does not — verified on CLI 2.1.207).
-  const sys = await resolveFileReferences(agent.systemPrompt ?? '', workingDir);
+  const sys = await resolveFileReferences(agent.systemPrompt ?? '', ownDir || workingDir);
   const ctxEntries = (await loadContextFiles(workingDir)).filter(
     (e) => path.basename(e.path) !== 'CLAUDE.md',
   );
@@ -356,6 +363,7 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
     : await buildMemoriesBlock(opts.prompt, workingDir, opts.memoryProjectId);
   const appendSystemPrompt = [
     sys,
+    agentDirNote(agentDir),
     ctxEntries.length ? formatContextBlock(ctxEntries) : '',
     memoriesBlock,
     opts.pluginInstructions ?? '',
@@ -398,6 +406,7 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
       mcpConfigPath: mcp?.configPath,
       strictMcp: agent.strictMcp ?? false,
       settingsPath: settings?.settingsPath,
+      addDir: agentDir,
       resumeId: resume,
       persistSession: Boolean(opts.sessionId),
     });

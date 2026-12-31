@@ -3,6 +3,7 @@
 // first, and shows the card when the answer is not "allow". A run nobody attends
 // (`unattended_supervisor.ts`) refuses instead.
 
+import { reachableAgentDir } from '../agent_dir.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, SupervisedCall } from '../../types.js';
 import type { MessageRecord } from '../../session/index.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
@@ -162,6 +163,7 @@ export async function review(p: {
   log: CallLog;
   call: PastCall;
   workingDir: string;
+  guardedDir?: string;
   signal: AbortSignal;
   onStart?: () => void;
 }): Promise<Ruling | null> {
@@ -182,6 +184,7 @@ export async function review(p: {
         transcript: p.log.before(p.call),
         call: p.call,
         workingDir: p.workingDir,
+        agentDir: await reachableAgentDir(agent.workingDir, p.workingDir, p.guardedDir),
         agentInstructions: agent.systemPrompt,
         userRules: [p.where === 'tasks' && TASK_RULES, config.supervisor?.rules].filter(Boolean).join('\n\n'),
         signal: p.signal,

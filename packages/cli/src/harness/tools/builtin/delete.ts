@@ -3,9 +3,8 @@
 // Symlinks are removed themselves (lstat), never their targets.
 
 import { lstat, rmdir, unlink } from 'node:fs/promises';
-import * as path from 'node:path';
 import type { Tool } from '../types.js';
-import { assertWithinRoot, OutsideRootError } from '../sandbox.js';
+import { isRoot, OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 export const deleteTool: Tool = {
   name: 'delete',
@@ -15,7 +14,7 @@ export const deleteTool: Tool = {
   parameters: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: 'Path within the working directory.' },
+      path: { type: 'string', description: `Path within the working directory${OR_AGENT_DIR}.` },
     },
     required: ['path'],
     additionalProperties: false,
@@ -29,13 +28,13 @@ export const deleteTool: Tool = {
 
     let abs: string;
     try {
-      abs = assertWithinRoot(ctx.workingDir, a.path);
+      abs = resolveToolPath(ctx, a.path);
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };
       throw err;
     }
-    if (abs === path.resolve(ctx.workingDir)) {
-      return { content: 'Error: refusing to delete the working directory itself' };
+    if (isRoot(ctx, abs)) {
+      return { content: 'Error: refusing to delete the working directory or the agent\'s folder itself' };
     }
 
     const st = await lstat(abs).catch(() => null);

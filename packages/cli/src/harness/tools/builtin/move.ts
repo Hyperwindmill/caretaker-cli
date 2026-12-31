@@ -5,7 +5,7 @@
 import { lstat, mkdir, rename } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { Tool } from '../types.js';
-import { assertWithinRoot, OutsideRootError } from '../sandbox.js';
+import { isRoot, OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 export const moveTool: Tool = {
   name: 'move',
@@ -15,8 +15,8 @@ export const moveTool: Tool = {
   parameters: {
     type: 'object',
     properties: {
-      from: { type: 'string', description: 'Existing path within the working directory.' },
-      to: { type: 'string', description: 'New path within the working directory.' },
+      from: { type: 'string', description: `Existing path within the working directory${OR_AGENT_DIR}.` },
+      to: { type: 'string', description: `New path within the working directory${OR_AGENT_DIR}.` },
     },
     required: ['from', 'to'],
     additionalProperties: false,
@@ -34,15 +34,14 @@ export const moveTool: Tool = {
     let from: string;
     let to: string;
     try {
-      from = assertWithinRoot(ctx.workingDir, a.from);
-      to = assertWithinRoot(ctx.workingDir, a.to);
+      from = resolveToolPath(ctx, a.from);
+      to = resolveToolPath(ctx, a.to);
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };
       throw err;
     }
-    const root = path.resolve(ctx.workingDir);
-    if (from === root || to === root) {
-      return { content: 'Error: refusing to move the working directory itself' };
+    if (isRoot(ctx, from) || isRoot(ctx, to)) {
+      return { content: 'Error: refusing to move the working directory or the agent\'s folder itself' };
     }
 
     if (!(await lstat(from).catch(() => null))) {

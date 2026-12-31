@@ -415,6 +415,7 @@ export function AgentsTab({
               value={workingDir}
               onChange={setWorkingDir}
             />
+            <small>{t('agents.dirHint')}</small>
           </div>
 
           {isClaudeCode ? (

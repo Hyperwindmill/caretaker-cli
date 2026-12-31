@@ -4,7 +4,8 @@ import * as harness from '../../../harness/index.js';
 import { loadAgents, loadConfig } from '../../../store/json.js';
 import { getDb, Task, Project, TaskMessage, getTaskById, saveTask, addTaskMessage, runQuery } from '../../../store/db.js';
 import { runningTasks, runningTaskControllers, syncingProjects } from './locks.js';
-import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
+import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, mainCheckout, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
+import { reachableAgentDir } from '../../../harness/agent_dir.js';
 import { runDoneReview, ownerNotes, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
 import { runBudget } from './run_budget.js';
 import { taskSupervisor } from './task_supervisor.js';
@@ -36,9 +37,10 @@ function buildPrompt(
   maxRunSeconds: number,
   maxTurns: number,
   workingDir?: string,
+  agentDir?: string,
 ): string {
   const workspaceLine = workingDir
-    ? `\n**Your workspace is: \`${workingDir}\`** — operate exclusively inside this directory. Do NOT reference or modify any other path on the filesystem.\n`
+    ? `\n**Your workspace is: \`${workingDir}\`** — operate exclusively inside this directory. Do NOT reference or modify any other path on the filesystem${agentDir ? `, except your own folder \`${agentDir}\`` : ''}.\n`
     : '';
 
   return `${systemPrompt}
@@ -89,9 +91,10 @@ function buildPlanningPrompt(
   maxTurns: number,
   workingDir: string | undefined,
   sdd: boolean,
+  agentDir?: string,
 ): string {
   const workspaceLine = workingDir
-    ? `\n**Your workspace is: \`${workingDir}\`** — operate exclusively inside this directory.\n`
+    ? `\n**Your workspace is: \`${workingDir}\`** — operate exclusively inside this directory${agentDir ? ` and your own folder \`${agentDir}\`` : ''}.\n`
     : '';
 
   const accessBlock = sdd
@@ -252,6 +255,10 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     }
     // Non-git projects fall through: workingDir/mountRoot stay baseWorkingDir (run in place).
 
+    // Many an agent's own folder is the project itself: reaching it would let the
+    // agent write in the checkout its worktree keeps it out of.
+    const guardedDir = task.worktreePath ? await mainCheckout(workingDir) : undefined;
+
     // Docker isolation (project-level, phase 1): ensure the task's container is
     // up (idempotent by name), before bootstrap. A failure blocks the task with
     // the docker error — same policy as a failed bootstrap command.
@@ -355,7 +362,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     // review gate flag is read at decision time: disabling it while a task sits
     // in reviewing finalizes the task directly on the next tick.
     if (task.status === 'reviewing') {
-      await runReviewCycle({ task, project, agent: effectiveAgent, provider, tools, workingDir, signal: abortController.signal, dockerContainer, dockerHasGit });
+      await runReviewCycle({ task, project, agent: effectiveAgent, provider, tools, workingDir, guardedDir, signal: abortController.signal, dockerContainer, dockerHasGit });
       return; // the finally{} block still runs and releases the lock
     }
 
@@ -377,15 +384,16 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     const maxRunSeconds = resolveMaxRunSeconds(task, project, isClaudeCode || isAcp);
 
     // 5. Construct prompt
+    const agentDir = await reachableAgentDir(agent.workingDir, workingDir, guardedDir);
     const prompt = planning
-      ? buildPlanningPrompt(agent.systemPrompt, task.id, task.title, maxRunSeconds, maxTurns, workingDir, sdd)
-      : buildPrompt(agent.systemPrompt, task.id, task.title, maxRunSeconds, maxTurns, workingDir);
+      ? buildPlanningPrompt(agent.systemPrompt, task.id, task.title, maxRunSeconds, maxTurns, workingDir, sdd, agentDir)
+      : buildPrompt(agent.systemPrompt, task.id, task.title, maxRunSeconds, maxTurns, workingDir, agentDir);
 
     // Tell the dev agent (either provider) it is containerized, and warn when
     // git is unavailable in the image so it doesn't waste turns on failing git.
     let effectivePrompt = prompt;
     if (dockerContainer && !planning) {
-      let env = `\n\n**Execution environment:** your shell commands run inside a Docker container (image \`${dockerImage}\`) mounted at \`${workingDir}\`. File reads/writes are confined to this directory.`;
+      let env = `\n\n**Execution environment:** your shell commands run inside a Docker container (image \`${dockerImage}\`) mounted at \`${workingDir}\`.${agentDir ? '' : ' File reads/writes are confined to this directory.'}`;
       if (isAcp) {
         env += ` Shell commands MUST go through the \`run_command\` tool — direct shell/execute tool calls are denied in this run.`;
       }
@@ -401,7 +409,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     const historyMessages = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as TaskMessage[];
     historyMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-    const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(historyMessages), workingDir });
+    const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(historyMessages), workingDir, guardedDir });
     if (supervisor) effectivePrompt += supervisor.promptNote;
 
     // Map history to loop-compatible message records
@@ -501,6 +509,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
           prompt: effectivePrompt,
           history: historyRecords,
           workingDir,
+          guardedDir,
           // The worktree never prefix-matches the project's workingDir, so
           // the recall block gets the project scope explicitly.
           memoryProjectId: task.projectId,
@@ -661,11 +670,12 @@ async function runReviewCycle(opts: {
   provider: ProviderConfig;
   tools: Tool[];
   workingDir: string;
+  guardedDir?: string;
   signal?: AbortSignal;
   dockerContainer?: string;
   dockerHasGit?: boolean;
 }): Promise<void> {
-  const { task, project, agent, provider, tools, workingDir, signal, dockerContainer, dockerHasGit } = opts;
+  const { task, project, agent, provider, tools, workingDir, guardedDir, signal, dockerContainer, dockerHasGit } = opts;
   const maxRunSeconds = resolveMaxRunSeconds(task, project, provider.type === 'claude-code' || provider.type === 'acp');
   if (!task.worktreePath) return; // reviewing implies a worktree; nothing to review otherwise
 
@@ -696,7 +706,7 @@ async function runReviewCycle(opts: {
   let reviewText = '';
   let reviewError: string | null = null;
   let cycle: CycleRecorder | undefined;
-  const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(taskMessages), workingDir });
+  const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(taskMessages), workingDir, guardedDir });
   try {
     const review = await runDoneReview({
       agent,
@@ -706,6 +716,7 @@ async function runReviewCycle(opts: {
       notes: ownerNotes(taskMessages),
       branch: task.branch || '(unknown)',
       workingDir,
+      guardedDir,
       projectId: task.projectId,
       round,
       signal,

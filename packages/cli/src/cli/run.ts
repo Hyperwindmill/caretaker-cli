@@ -9,6 +9,7 @@
 // parseToolsOverride, runModeExtras) are exported for unit tests.
 
 import path from 'node:path';
+import { mainCheckout } from '../lib/task_git.js';
 import { stat } from 'node:fs/promises';
 
 import { loadAgents, loadConfig } from '../store/json.js';
@@ -229,6 +230,9 @@ export async function runCommand(prompt: string, opts: RunOptions): Promise<numb
       tools: mode.filterTools(await resolveAgentTools(effective, toolRegistry)),
       prompt,
       workingDir,
+      agentDir: effective.workingDir,
+      // A caller that gives a worktree (the caretaker-tasks board) wants the rest left alone.
+      guardedDir: opts.dir && workingDir ? await mainCheckout(workingDir) : undefined,
       claudeCode: mode.claudeCode,
       dockerContainer: mode.dockerContainer,
       acp: mode.acp,

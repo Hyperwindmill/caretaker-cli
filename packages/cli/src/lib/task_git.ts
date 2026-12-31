@@ -278,6 +278,13 @@ export async function gitCommonDir(worktreePath: string): Promise<string | null>
   }
 }
 
+/** The repository's own checkout, from any of its worktrees. */
+export async function mainCheckout(dir: string): Promise<string | undefined> {
+  const common = await gitCommonDir(dir);
+  if (!common) return undefined;
+  return basename(common) === '.git' ? dirname(common) : common;
+}
+
 export async function agentDirIn(worktreePath: string, projectWorkingDir: string): Promise<string> {
   // Preserve a sub-directory working dir when the project points below the repo root.
   const repoRoot = await git(projectWorkingDir, ['rev-parse', '--show-toplevel']);

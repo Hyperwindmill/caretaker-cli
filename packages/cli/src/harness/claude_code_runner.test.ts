@@ -120,6 +120,12 @@ test('buildClaudeArgs: full flag surface', () => {
   assert.ok(!oneShot.includes('--resume'));
 });
 
+test('buildClaudeArgs: --add-dir only for an agent folder besides the working directory', () => {
+  const args = buildClaudeArgs({ addDir: '/home/me/agents/a', persistSession: false });
+  assert.equal(args[args.indexOf('--add-dir') + 1], '/home/me/agents/a');
+  assert.ok(!buildClaudeArgs({ persistSession: false }).includes('--add-dir'));
+});
+
 test('buildClaudeArgs: --strict-mcp-config is gated on strictMcp (default merge)', () => {
   const merged = buildClaudeArgs({ mcpConfigPath: '/tmp/x.json', persistSession: false });
   assert.ok(merged.includes('--mcp-config'));
