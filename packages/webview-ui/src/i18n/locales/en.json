@@ -674,7 +674,7 @@
     "nameRequired": "Name is required.",
     "providerRequired": "Provider is required.",
     "modelRequired": "Model is required.",
-    "dirAbsolute": "Working Directory must be an absolute path.",
+    "dirAbsolute": "The agent's folder must be an absolute path.",
     "title": "Agents",
     "add": "+ Add Agent",
     "createTitle": "Create Agent",
