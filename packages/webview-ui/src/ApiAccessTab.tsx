@@ -125,7 +125,7 @@ export function ApiAccessTab() {
           </small>
         </div>
         <div className="form-actions">
-          <button type="button" onClick={savePort}>
+          <button type="button" className="btn btn--primary" onClick={savePort}>
             {t('apiAccess.savePort')}
           </button>
         </div>
@@ -176,7 +176,7 @@ export function ApiAccessTab() {
             onChange={(e) => setName(e.target.value)}
           />
           <div className="form-actions">
-            <button type="button" onClick={createToken} disabled={!name.trim()}>
+            <button type="button" className="btn btn--primary" onClick={createToken} disabled={!name.trim()}>
               {t('apiAccess.createToken')}
             </button>
           </div>
@@ -185,10 +185,10 @@ export function ApiAccessTab() {
               <small>{t('apiAccess.copyNow')}</small>
               <input type="text" readOnly value={created} aria-label={t('apiAccess.newToken')} onFocus={(e) => e.target.select()} />
               <div className="form-actions">
-                <button type="button" onClick={copy}>
+                <button type="button" className="btn btn--secondary" onClick={copy}>
                   {t('apiAccess.copy')}
                 </button>
-                <button type="button" onClick={() => setCreated(null)}>
+                <button type="button" className="btn btn--secondary" onClick={() => setCreated(null)}>
                   {t('apiAccess.done')}
                 </button>
                 <span role="status" aria-live="polite" className="form-save-state">

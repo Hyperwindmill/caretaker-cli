@@ -2371,6 +2371,21 @@ body.vscode-light .settings-panel__tab-btn--active {
   padding: 3px 8px;
 }
 
+.form-group a {
+  color: var(--vscode-textLink-foreground, #3794ff);
+}
+
+/* A form group is a column: without this its buttons are as wide as the form. */
+.form-group > .btn {
+  align-self: flex-start;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
 .btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

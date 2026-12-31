@@ -341,17 +341,19 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
       <h4>{t('voice.title')}</h4>
       <div className="glass-form__body">
         <div className="form-group">
-          {builtinStatus && !builtinStatus.runtime.loadError && (
-            <button type="button" onClick={() => applyPreset(builtinPreset(lang, builtinStatus))}>
-              {t('voice.presetBuiltin')}
+          <div className="btn-row">
+            {builtinStatus && !builtinStatus.runtime.loadError && (
+              <button type="button" className="btn btn--secondary" onClick={() => applyPreset(builtinPreset(lang, builtinStatus))}>
+                {t('voice.presetBuiltin')}
+              </button>
+            )}
+            <button type="button" className="btn btn--secondary" onClick={() => applyPreset(localDefaultsPreset(lang, builtinStatus))}>
+              {t('voice.presetLocal')}
             </button>
-          )}{' '}
-          <button type="button" onClick={() => applyPreset(localDefaultsPreset(lang, builtinStatus))}>
-            {t('voice.presetLocal')}
-          </button>{' '}
-          <button type="button" onClick={() => applyPreset(edgePreset())}>
-            {t('voice.presetEdge')}
-          </button>
+            <button type="button" className="btn btn--secondary" onClick={() => applyPreset(edgePreset())}>
+              {t('voice.presetEdge')}
+            </button>
+          </div>
           <small>
             {t('voice.presetHint')}
           </small>
@@ -463,7 +465,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
         {!sttBuiltin && (
           <>
         <div className="form-group">
-          <button type="button" onClick={fetchSttCatalog} disabled={fetching || !endpoint.trim()}>
+          <button type="button" className="btn btn--secondary" onClick={fetchSttCatalog} disabled={fetching || !endpoint.trim()}>
             {fetching ? t('voice.fetching') : t('voice.fetchStt')}
           </button>
           <small>
@@ -560,6 +562,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
           <div className="form-group">
             <button
               type="button"
+              className="btn btn--secondary"
               onClick={fetchTtsCatalog}
               disabled={fetchingTts}
             >
@@ -707,7 +710,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
         />
 
         <div className="form-group">
-          <button type="button" onClick={listening ? stopListening : () => void listen()}>
+          <button type="button" className="btn btn--secondary" onClick={listening ? stopListening : () => void listen()}>
             {listening ? t('voice.stop') : t('voice.listen')}
           </button>
           <small>{t('voice.listenHint')}</small>
@@ -715,7 +718,7 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
       </div>
 
       <div className="form-actions">
-        <button type="button" onClick={save}>
+        <button type="button" className="btn btn--primary" onClick={save}>
           {t('common.save')}
         </button>
         <span role="status" aria-live="polite" className="form-save-state">
