@@ -29,6 +29,7 @@ import {
 } from '@agentclientprotocol/sdk/unstable';
 import type { ProviderConfig } from '../types.js';
 import { modelsOf, type AcpModels } from './acp_models.js';
+import { reasoningOf, type AcpReasoning } from './acp_reasoning.js';
 import { mergeShellEnv } from './tools/builtin/shell-env.js';
 
 export type TurnBinding = {
@@ -58,6 +59,11 @@ export type AcpAgentHandle = {
   /** The model last asked for, and the one the session had before. */
   wishedModel?: string;
   ownModel?: string;
+  /** The same for the reasoning level (acp_reasoning.ts). `wishedLevel` is null
+   *  when a change of model may have undone it. */
+  reasoning?: AcpReasoning;
+  wishedLevel?: string | null;
+  ownLevel?: string;
   /** Last session-cumulative usage snapshot (per-turn usage is the diff). */
   lastUsage?: Usage;
   kill: () => void;
@@ -149,6 +155,7 @@ async function createHandle(
       }
       if (ctx.params.update.sessionUpdate === 'config_option_update' && handle) {
         handle.models = modelsOf(ctx.params.update) ?? handle.models;
+        handle.reasoning = reasoningOf(ctx.params.update);
         binding.current?.onOptions?.();
         return;
       }
@@ -225,6 +232,12 @@ export async function acquireAcpAgent(
     });
   }
   return handle;
+}
+
+/** The live child of a conversation, if any. */
+export function peekAcpAgent(poolKey: string): AcpAgentHandle | undefined {
+  const handle = pool.get(poolKey);
+  return handle?.conn.signal.aborted ? undefined : handle;
 }
 
 export function releaseAcpAgent(poolKey: string | null, handle: AcpAgentHandle): void {

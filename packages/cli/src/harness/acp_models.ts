@@ -5,6 +5,7 @@
 
 import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import type { AcpAgentHandle } from './acp_pool.js';
+import { reasoningOf } from './acp_reasoning.js';
 
 export interface AcpModels {
   /** The session option to set; absent for the older way. */
@@ -76,6 +77,7 @@ export async function applyModel(handle: AcpAgentHandle, wanted: string): Promis
   if (models.configId) {
     const res = await handle.conn.agent.request('session/set_config_option', { sessionId, configId: models.configId, value });
     handle.models = modelsOf(res) ?? { ...models, current: value };
+    handle.reasoning = reasoningOf(res);
   } else {
     await (handle.conn.agent.request as (method: string, params: unknown) => Promise<unknown>)('session/set_model', {
       sessionId,
@@ -83,5 +85,7 @@ export async function applyModel(handle: AcpAgentHandle, wanted: string): Promis
     });
     handle.models = { ...models, current: value };
   }
+  // Each model has its levels: the one chosen is to be set again.
+  if (handle.wishedLevel !== undefined) handle.wishedLevel = null;
   return undefined;
 }

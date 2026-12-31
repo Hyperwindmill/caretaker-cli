@@ -187,6 +187,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [canvasWidth, setCanvasWidth] = useState(55);
   const splitRef = useRef<HTMLDivElement>(null);
   // What the `/` menu offers, with the agent it belongs to.
+  const [reasoning, setReasoning] = useState<Omit<Extract<HostToView, { type: 'reasoning' }>, 'type'> | null>(null);
   const [slash, setSlash] = useState<{ agentId: string; entries: SlashEntry[] } | null>(null);
   const [composerDraft, setComposerDraft] = useState('');
   const [composerFiles, setComposerFiles] = useState<ComposerAttachment[]>([]);
@@ -379,6 +380,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           takeInjectedActivation();
           setPendingAssistantId(msg.agentId);
           return;
+        case 'reasoning':
+          setReasoning({ levels: msg.levels, current: msg.current, chosen: msg.chosen });
+          return;
         case 'slashEntriesLoaded':
           setSlash({ agentId: msg.agentId, entries: msg.entries });
           return;
@@ -444,6 +448,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const onSetSupervisor = (agentId: string, on: boolean): void => {
     setAgents((prev) => prev.map((a) => (a.id === agentId ? { ...a, supervisor: on } : a)));
     postMessage({ type: 'setSupervisor', agentId, on });
+  };
+
+  // Shown at once; the server saves it and tells every window.
+  const onSetReasoning = (value: string): void => {
+    setReasoning((prev) => prev && { ...prev, chosen: value });
+    postMessage({ type: 'setReasoning', value });
   };
 
   const onUnqueue = (id: string): void => postMessage({ type: 'unqueue', id });
@@ -1160,6 +1170,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                           judging: chatState.supervising !== null,
                         }
                   }
+                  reasoning={reasoning && { ...reasoning, set: onSetReasoning }}
                   slashEntries={slashEntries}
                   value={composerDraft}
                   onValueChange={setComposerDraft}

@@ -49,6 +49,9 @@ export interface SessionMetaRecord {
   /** What was chosen in the plugins' menus above the message box, by
    *  `<plugin id>/<menu id>`. Written by the web server only. */
   pluginChoices?: Record<string, string>;
+  /** The reasoning level chosen in the chat, as the provider names it. Absent or
+   *  '' = automatic. Kept when the model in use does not have it. */
+  reasoning?: string;
 }
 
 export type Role = 'user' | 'assistant' | 'tool';

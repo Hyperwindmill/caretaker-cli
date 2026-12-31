@@ -140,6 +140,13 @@
     "always": "Sempre (in questa chat)",
     "reject": "Rifiuta"
   },
+  "reasoning": {
+    "selectorHint": "Quanto il modello ragiona prima di rispondere. Vale dal prossimo messaggio.",
+    "label": "Ragionamento",
+    "automatic": "Automatico",
+    "automaticIs": "Automatico · {{level}}",
+    "unavailable": "{{level}} non disponibile con questo modello"
+  },
   "composer": {
     "drop": "Trascina qui file o immagini...",
     "queuedMessages": "Messaggi in coda",

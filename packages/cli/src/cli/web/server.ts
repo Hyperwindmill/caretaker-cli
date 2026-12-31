@@ -63,7 +63,7 @@ import {
   type MessageRecord,
   type SessionMetaRecord,
 } from '../../session/index.js';
-import { updateSessionPluginChoices } from '../../session/store.js';
+import { updateSessionPluginChoices, updateSessionReasoning } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
 import { listChats } from './chat_list.js';
@@ -173,6 +173,8 @@ export interface ChatCallbacks {
 interface TurnInput extends harness.ChatInput {
   voice?: boolean;
   plugins?: { choices?: Record<string, string>; instructions?: PageInstructions[] };
+  /** Of a new conversation: a saved one says it itself. */
+  reasoning?: string;
 }
 
 const idsOf = (batch: TurnInput[]): string[] => batch.flatMap((i) => i.id ?? []);
@@ -220,8 +222,9 @@ export class WebSessionController {
     voice?: boolean,
     plugins: TurnInput['plugins'] = {},
     queueId?: string,
+    reasoning?: string,
   ): Promise<void> {
-    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins };
+    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins, reasoning };
     if (this.inflight) {
       if (queueId) this.queue.add(input);
       else cb.onError('A turn is already in progress.');
@@ -271,6 +274,7 @@ export class WebSessionController {
           title,
           workingDir: this.opts.workingDir,
           pluginChoices: plugins.choices,
+          reasoning: batch[0].reasoning,
         });
         this.metaRecord = metaRec;
         cb.onSessionCreated?.(metaRec.id);
@@ -355,6 +359,7 @@ export class WebSessionController {
         sessionId: meta.id,
         promptAttachments: userMsg.attachments,
         voiceConversation: voice,
+        reasoning: meta.reasoning,
         takeQueued: harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b))),
       },
       {
@@ -1288,6 +1293,8 @@ export async function startServer(
     // Of the conversation not yet started; undefined is the agent's own.
     let newFolder: string | undefined;
     let currentSessionId: string | null = null;
+    // Chosen for the conversation not yet started; a saved one has its own.
+    let newReasoning = '';
     let agents: AgentConfig[] = [];
     let providers: ProviderConfig[] = [];
     // The plugins' menus: what the open session has chosen, or a new one will.
@@ -1340,7 +1347,23 @@ export async function startServer(
       if (agentId === currentAgent?.id) void sendSlashEntries();
     });
 
-    // Only the last answer asked for is sent: an older one may come after it.
+    // Only the last answer asked for is sent, here and below: an older one may
+    // come after it.
+    let reasoningAsked = 0;
+    const sendReasoning = async () => {
+      const asked = ++reasoningAsked;
+      const [agent, provider, sessionId] = [currentAgent, currentProvider, currentSessionId];
+      if (!agent) return;
+      const menu = provider && (await harness.reasoningMenu(agent, provider, sessionId ?? undefined).catch(() => null));
+      const session = sessionId && (await readSession(agent.id, sessionId).catch(() => null));
+      if (asked !== reasoningAsked) return;
+      const chosen = session ? (session.meta.reasoning ?? '') : newReasoning;
+      post({ type: 'reasoning', levels: menu?.levels ?? [], current: menu?.current ?? '', chosen });
+    };
+    const stopReasoning = harness.onReasoningChange((agentId) => {
+      if (agentId === currentAgent?.id) void sendReasoning();
+    });
+
     let statusAsked = 0;
     const sendSupervisorStatus = async (wake = false) => {
       const asked = ++statusAsked;
@@ -1391,6 +1414,7 @@ export async function startServer(
             }
             currentAgent = r.agent;
             currentProvider = r.provider;
+            void sendReasoning();
             await sendSlashEntries();
             if (r.toolsChanged || !currentTools) {
               currentTools = resolveTools(currentAgent);
@@ -1435,6 +1459,8 @@ export async function startServer(
       chat.look(follow, looking);
       currentSessionId = sessionId;
       newFolder = folder;
+      newReasoning = '';
+      void sendReasoning();
       post({ type: 'contextUsage', usage: null });
     };
 
@@ -1574,6 +1600,7 @@ export async function startServer(
       stopPluginToolCalls();
       stopCanvasChanges();
       stopAcpCommands();
+      stopReasoning();
       stopReadiness();
       for (const sessionId of [...cycleWatchers.keys()]) unwatchCycle(sessionId);
     });
@@ -1632,6 +1659,7 @@ export async function startServer(
                 voice: msg.voice,
                 plugins: { choices: pluginChoices, instructions: msg.pluginInstructions },
                 queueId: msg.queueId,
+                reasoning: newReasoning,
               },
               follow,
             );
@@ -1801,6 +1829,12 @@ export async function startServer(
             await rememberPluginChoice(currentAgent?.id, msg.key, msg.value);
             return;
           }
+          case 'setReasoning':
+            if (!currentAgent) return;
+            if (currentSessionId) await updateSessionReasoning({ agentId: currentAgent.id, id: currentSessionId }, msg.value);
+            else newReasoning = msg.value;
+            harness.reasoningChanged(currentAgent.id);
+            return;
           case 'setPluginExtensions':
             // The plugins.json watcher sends the new pages to every open window.
             try {

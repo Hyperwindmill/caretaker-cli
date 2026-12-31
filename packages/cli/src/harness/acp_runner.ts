@@ -42,9 +42,11 @@ import {
 } from './acp_policy.js';
 import { isAcpCommand, loadAcpCommands, saveAcpCommands } from './acp_commands.js';
 import { applyModel, modelInUse, modelsOf } from './acp_models.js';
+import { applyReasoning, movedLevel, reasoningOf, saveAcpReasoning } from './acp_reasoning.js';
+import { reasoningChanged } from './reasoning.js';
 import type { ModelsResult } from './models.js';
 import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
-import { readSession, updateAcpSessionId, assistantMessage, toolMessage } from '../session/store.js';
+import { readSession, updateAcpSessionId, updateSessionReasoning, assistantMessage, toolMessage } from '../session/store.js';
 import { loadMcpServers } from '../store/json.js';
 import { resolvedServerRuntime } from '../mcp/client.js';
 
@@ -500,6 +502,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
           });
           modes = loadRes.modes;
           handle.models = modelsOf(loadRes);
+          handle.reasoning = reasoningOf(loadRes);
           acpSessionId = persisted;
         } catch (err) {
           console.warn(`[acp] session/load "${persisted}" failed; starting fresh:`, err);
@@ -516,6 +519,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         acpSessionId = res.sessionId;
         modes = res.modes;
         handle.models = modelsOf(res);
+        handle.reasoning = reasoningOf(res);
         handle.contextOwed = opts.history?.length ?? 0;
       }
       handle.acpSessionId = acpSessionId;
@@ -561,12 +565,35 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         cb.onThinking?.(kept);
       }
     }
+    let level = opts.reasoning ?? '';
+    /** When the agent moved to another level by itself, that is the
+     *  conversation's from now on, unless the user has chosen again meanwhile. */
+    const followLevel = async () => {
+      const from = level;
+      const moved = from === handle.wishedLevel ? movedLevel(handle) : undefined;
+      if (moved === undefined) return;
+      level = moved;
+      if (opts.sessionId) await updateSessionReasoning({ agentId: agent.id, id: opts.sessionId }, moved, from);
+    };
+    const tellLevels = async () => {
+      await saveAcpReasoning(agent, provider, handle);
+      reasoningChanged(agent.id);
+    };
+    if (!extras.judge) {
+      await safeEmit(followLevel);
+      await applyReasoning(handle, level);
+      await safeEmit(tellLevels);
+    }
     let toldModel = '';
     const tellModel = () => {
       const model = modelInUse(handle.models);
       if (model && model !== toldModel) cb.onModel?.((toldModel = model));
     };
     tellModel();
+    const onOptions = () => {
+      tellModel();
+      if (!extras.judge) void safeEmit(followLevel).then(() => safeEmit(tellLevels));
+    };
 
     // 6. Prompt blocks: stable context on the session's first turn; volatile
     //    every turn; history folded only into a brand-new session. A command of
@@ -598,7 +625,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     }
 
     // 7. Arm the binding, wire abort, send the prompt.
-    handle.binding.current = { acpSessionId, onUpdate, onOptions: tellModel, onPermission };
+    handle.binding.current = { acpSessionId, onUpdate, onOptions, onPermission };
     const onAbort = () => {
       aborted = true;
       void handle.conn.agent.notify('session/cancel', { sessionId: acpSessionId! }).catch(() => {});

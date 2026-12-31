@@ -48,3 +48,8 @@ test('parseViewToHost: setSupervisor needs an agent and a boolean', () => {
   assert.equal(parseViewToHost({ type: 'setSupervisor', agentId: 'a', on: 'yes' }), null);
   assert.equal(parseViewToHost({ type: 'setSupervisor', on: true }), null);
 });
+
+test('parseViewToHost: the reasoning level', () => {
+  assert.deepEqual(parseViewToHost({ type: 'setReasoning', value: '' }), { type: 'setReasoning', value: '' });
+  assert.equal(parseViewToHost({ type: 'setReasoning' }), null);
+});

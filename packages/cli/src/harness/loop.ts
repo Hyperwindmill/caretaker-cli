@@ -99,6 +99,9 @@ export interface RunCallbacks {
 }
 
 export interface RunOptions {
+  /** How much the model reasons (reasoning.ts); absent or '' = as it does on its
+   *  own. ACP agents only, for now. */
+  reasoning?: string;
   agent: AgentConfig;
   provider: ProviderConfig;
   tools: Tool[];

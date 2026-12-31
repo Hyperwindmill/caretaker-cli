@@ -4630,6 +4630,16 @@ body.vscode-light .composer__attachment {
   color: var(--vscode-dropdown-foreground, #cccccc);
 }
 
+.composer__reasoning {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+.composer__reasoning-note {
+  opacity: 0.8;
+}
+
 .supervisor-light {
   display: inline-flex;
   align-items: center;
