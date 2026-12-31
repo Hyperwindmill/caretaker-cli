@@ -51,6 +51,17 @@ export interface SessionSummary {
   folder?: string;
 }
 
+/** A conversation found by what was said in it: the words found and those around them. */
+export interface ChatMatch {
+  agentId: string;
+  id: string;
+  before: string;
+  hit: string;
+  after: string;
+  /** The message's `createdAt`. */
+  at: string;
+}
+
 /** What the conversations are grouped by: a project, or a plain directory. */
 export interface ChatFolder {
   /** `project:<id>`, the directory's path, or '' for no folder. Saved in

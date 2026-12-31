@@ -20,6 +20,7 @@ import type {
   AgentSummary,
   CanvasSummary, 
   ChatFolder,
+  ChatMatch,
   ChatMessage, 
   ConfirmDecision, 
   HostToView, 
@@ -520,6 +521,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     }).catch(() => {});
   };
 
+  /** The message a search result opens at. */
+  const [goTo, setGoTo] = useState<ChatMatch | null>(null);
+
   const onSelectSession = (sessionId: string, agentId?: string): void => {
     setSelectedSessionId(sessionId);
     if (agentId) setSelectedAgentId(agentId);
@@ -700,9 +704,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // Stable for ChatSidebar's memo, always calling the latest ones.
   const sidebar = useRef<SidebarActions>(null!);
   sidebar.current = {
-    open: (session) => {
+    open: (session, match) => {
       setActivation(null);
       onSelectSession(session.id, session.agentId);
+      setGoTo(match ?? null);
     },
     create: onNewChat,
     remove: (session) => onDeleteSession(session.id, session.title, session.agentId),
@@ -717,7 +722,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   };
   const sidebarActions = useMemo<SidebarActions>(
     () => ({
-      open: (s) => sidebar.current.open(s),
+      open: (s, match) => sidebar.current.open(s, match),
       create: (dir) => sidebar.current.create(dir),
       remove: (s) => sidebar.current.remove(s),
       pin: (s) => sidebar.current.pin(s),
@@ -985,6 +990,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     onOpenCanvas={onOpenCanvas}
                     drafts={chatState.drafts}
                     activity={activityOf(chatState)}
+                    goTo={goTo?.id === selectedSessionId ? goTo : null}
                   />
                 </div>
                 {(chatState.errorText || voice.error) && (

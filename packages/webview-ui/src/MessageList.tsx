@@ -2,7 +2,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } 
 
 import type { ChatItem, CycleItem } from './chat_state.js';
 import { cycleOutcomeLabel, cycleRoleLabel } from './task_timeline.js';
-import type { CanvasSummary, ToolDraft } from './bridge.js';
+import type { CanvasSummary, ChatMatch, ToolDraft } from './bridge.js';
 import { canvasCall, writesCanvas, type CanvasCall } from './canvas_state.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
@@ -34,6 +34,8 @@ export interface MessageListProps {
   activity?: 'canvas' | 'tool' | 'supervisor';
   /** Tool calls that have not begun. Reference-stable, like `items`. */
   drafts?: ToolDraft[];
+  /** Scrolls to this message once, when it is there. */
+  goTo?: ChatMatch | null;
 }
 
 const STICK_THRESHOLD = 100;
@@ -57,6 +59,7 @@ export const MessageList = memo(function MessageList({
   onOpenCanvas,
   activity,
   drafts,
+  goTo,
 }: MessageListProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -73,6 +76,8 @@ export const MessageList = memo(function MessageList({
   };
 
   useEffect(() => {
+    // Another conversation is about to come: it opens at its end.
+    if (items.length === 0) stickRef.current = true;
     const container = containerRef.current;
     if (!container) return;
 
@@ -85,12 +90,29 @@ export const MessageList = memo(function MessageList({
 
     // Otherwise only follow new content when the user is already at the bottom.
     // Scroll the container directly (not scrollIntoView, which walks every
-    // scrollable ancestor and can jerk the surrounding task layout). 'auto'
+    // scrollable ancestor and can jerk the surrounding task layout). 'instant'
     // overrides the CSS smooth-scroll so high-frequency streaming doesn't lag.
     if (stickRef.current) {
-      container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+      container.scrollTo({ top: container.scrollHeight, behavior: 'instant' });
     }
   }, [items, trailing, isStreaming, drafts]);
+
+  // After the effect above, which goes to the bottom of a conversation just opened.
+  const goneTo = useRef<ChatMatch | null>(null);
+  useEffect(() => {
+    if (!goTo || goneTo.current === goTo) return;
+    // One turn may be several bubbles of the same time: the one with the words.
+    const said = items.filter((i) => (i.kind === 'user' || i.kind === 'assistant') && i.createdAt === goTo.at) as { text: string }[];
+    if (said.length === 0) return;
+    const index = Math.max(0, said.findIndex((i) => i.text.includes(goTo.hit)));
+    const times = containerRef.current?.querySelectorAll(`time[datetime="${CSS.escape(goTo.at)}"]`);
+    const bubble = times?.[index]?.closest('.bubble');
+    if (!bubble) return;
+    goneTo.current = goTo;
+    stickRef.current = false;
+    bubble.scrollIntoView({ block: 'start', behavior: 'instant' });
+    bubble.classList.add('bubble--found');
+  }, [items, goTo]);
 
   // One render-group per row; a day separator goes before the row that starts a
   // new calendar day. Compact rows are dated by their first item.

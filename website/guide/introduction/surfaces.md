@@ -17,7 +17,7 @@ In the web and desktop app the sidebar lists the conversations of all your agent
 
 Inside a folder they are grouped by the date of their last message: Today, Yesterday, Previous 7 days, Previous 30 days, Older. Click the title of a folder or of a date to close or open it; a date closes in every folder at once, and the choice is remembered.
 
-The box at the top searches as you type, in the titles of the conversations and in the names of projects and folders: a project that matches shows all its conversations. Type a slash to search in the folders' paths (`code/shop`). The menu under it shows only the conversations of one agent, and the two work together.
+The box at the top searches as you type, in the titles of the conversations and in the names of projects and folders: a project that matches shows all its conversations. Type a slash to search in the folders' paths (`code/shop`). Under those, **In the messages** lists the conversations where all the words are in one message, yours or the agent's, with the text around them; opening one goes to that message. What the tools returned is not searched. The menu under the box shows only the conversations of one agent, and the two work together.
 
 The button beside the menu holds the options of the list, which are remembered:
 
