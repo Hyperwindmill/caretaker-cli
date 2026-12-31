@@ -144,6 +144,8 @@
     "selectorHint": "How much the model reasons before it answers. Counts from the next message.",
     "label": "Reasoning",
     "automatic": "Automatic",
+    "on": "On",
+    "off": "Off",
     "automaticIs": "Automatic · {{level}}",
     "unavailable": "{{level}} is not available with this model"
   },

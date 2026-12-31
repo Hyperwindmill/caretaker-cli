@@ -4,6 +4,7 @@ import {
   resolveContextWindow,
   __setRegistryForTesting,
   parseModelsDevApi,
+  parseReasoningOptions,
 } from './model_limits.js';
 
 test('parseModelsDevApi flattens provider→models→limit.context into a map', () => {
@@ -50,4 +51,10 @@ test('resolveContextWindow strips :cloud suffix and retries', () => {
   assert.equal(resolveContextWindow('qwen3.5:397b-cloud'), 256_000);
   assert.equal(resolveContextWindow('qwen3.5:397b:cloud'), 256_000);
   assert.equal(resolveContextWindow('qwen3.5:397b'), 256_000);
+});
+
+test('parseReasoningOptions keeps the options by provider and model', () => {
+  const options = [{ type: 'effort', values: ['low'] }];
+  const map = parseReasoningOptions({ openai: { models: { a: { reasoning_options: options }, b: {} } } });
+  assert.deepEqual([...map], [['openai/a', options]]);
 });

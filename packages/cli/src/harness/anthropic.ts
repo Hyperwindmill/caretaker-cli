@@ -1,6 +1,7 @@
 // Anthropic Messages API (`POST /v1/messages`), also spoken by Ollama and
 // other servers. Translates the loop's chat-completions shape both ways.
 
+import { OFF, ON } from './api_reasoning.js';
 import { resolveClaudeOutputLimit } from './model_limits.js';
 import {
   apiToolName,
@@ -95,6 +96,16 @@ export function toAnthropicMessages(messages: ChatMessage[]): AnthropicMessage[]
   return out;
 }
 
+/** A model that only switches (Ollama's) takes the switch, any other the effort. */
+function thinkingFields(level: string | undefined, thinking: boolean): Record<string, unknown> {
+  if (level === OFF) return { thinking: { type: 'disabled' } };
+  if (level === ON) return { thinking: { type: 'enabled', budget_tokens: 16_000 } };
+  return {
+    ...(thinking ? { thinking: { type: 'adaptive', display: 'summarized' } } : {}),
+    ...(level ? { output_config: { effort: level } } : {}),
+  };
+}
+
 /** Two cache marks: the stable part of the system prompt (which covers the
  *  tools, rendered before it) and the end of the conversation, that the next
  *  step of the same run reads back. */
@@ -116,7 +127,7 @@ function requestBody(req: WireRequest, thinking: boolean): Record<string, unknow
     model: req.model,
     max_tokens: resolveClaudeOutputLimit(req.model) ?? DEFAULT_MAX_TOKENS,
     stream: true,
-    ...(thinking ? { thinking: { type: 'adaptive', display: 'summarized' } } : {}),
+    ...thinkingFields(req.reasoning, thinking),
     ...(system.length > 0 ? { system } : {}),
     ...(req.tools.length > 0
       ? {

@@ -37,9 +37,19 @@ Above each answer are the agent's name and, smaller, the model that wrote it: th
 
 ## Reasoning level
 
-With an [ACP agent](../providers/acp#the-reasoning-level) that offers it, the web and desktop app show a **Reasoning** menu under the message box. The levels are those of the model in use, with its own names. **Automatic** asks for nothing: the model does as it does on its own, and the menu shows its level when the agent says it.
+When the model in use has reasoning levels, the web and desktop app show a **Reasoning** menu under the message box. The levels are the model's own, with its own names; a model that can only switch its reasoning has **On** and **Off**. **Automatic** asks for nothing: the model does as it does on its own, and the menu shows its level when the provider says it.
 
-A choice counts from the next message and stays with that conversation; a new one starts from Automatic. If the agent changes level by itself, the menu follows. If you move to a model without the level you chose, the conversation goes on with Automatic and says so next to the menu; the choice counts again when you go back. Changing level in the middle of a long conversation can make the next message cost more, because the provider may not reuse what it had cached.
+| Provider | Where the levels come from |
+| --- | --- |
+| [ACP agents](../providers/acp#the-reasoning-level) | the agent itself |
+| Anthropic, OpenRouter | the provider's list of models |
+| OpenAI, Grok, Gemini | the [models.dev](https://models.dev) catalogue |
+| Ollama, local or cloud | Ollama itself, else models.dev for the models of its cloud |
+| Claude Code | the fixed list of the `claude` command |
+
+Other OpenAI-compatible servers do not say which levels a model has, so there is no menu. The same goes for models that take only a number of tokens.
+
+A choice counts from the next message and stays with that conversation; a new one starts from Automatic. If the agent changes level by itself, the menu follows. If you move to a model without the level you chose, the conversation goes on with Automatic and says so next to the menu; the choice counts again when you go back. The same happens if the provider refuses a level: the answer comes anyway, without it, and that level is no longer offered until caretaker restarts. Changing level in the middle of a long conversation can make the next message cost more, because the provider may not reuse what it had cached.
 
 ## Thinking blocks
 

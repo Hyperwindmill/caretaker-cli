@@ -3,9 +3,20 @@ const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24h
 
 let registry: Map<string, number> = new Map();
 let claudeOutput: Map<string, number> = new Map();
+let reasoningOptions: Map<string, ReasoningOption[]> = new Map();
+let refreshing: Promise<void> | null = null;
+let triedAt = 0;
 let refreshTimer: NodeJS.Timeout | null = null;
 
-type ModelsDevModel = { id?: string; limit?: { context?: number; output?: number } };
+/** What can be chosen about a model's reasoning: how much (`effort`, whose
+ *  values can include null), or just whether (`toggle`). */
+export type ReasoningOption = { type: string; values?: unknown[] };
+
+type ModelsDevModel = {
+  id?: string;
+  limit?: { context?: number; output?: number };
+  reasoning_options?: ReasoningOption[];
+};
 type ModelsDevProvider = { id?: string; models?: Record<string, ModelsDevModel> };
 type ModelsDevApi = Record<string, ModelsDevProvider>;
 
@@ -32,6 +43,17 @@ export function parseClaudeOutputLimits(api: ModelsDevApi): Map<string, number> 
   return out;
 }
 
+/** `<provider>/<model>` → its options, for the models that reason. */
+export function parseReasoningOptions(api: ModelsDevApi): Map<string, ReasoningOption[]> {
+  const out = new Map<string, ReasoningOption[]>();
+  for (const [provider, p] of Object.entries(api ?? {})) {
+    for (const [id, m] of Object.entries(p?.models ?? {})) {
+      if (Array.isArray(m?.reasoning_options)) out.set(`${provider}/${id}`, m.reasoning_options);
+    }
+  }
+  return out;
+}
+
 async function fetchOnce(): Promise<ModelsDevApi | null> {
   try {
     const ctrl = new AbortController();
@@ -47,13 +69,22 @@ async function fetchOnce(): Promise<ModelsDevApi | null> {
 
 /** Populate the registry from models.dev. Idempotent; safe to call multiple times.
  *  On failure, the existing cache (possibly empty) is retained. */
-export async function refreshModelLimits(): Promise<void> {
+export function refreshModelLimits(): Promise<void> {
+  triedAt = Date.now();
+  return (refreshing ??= refresh().finally(() => {
+    refreshing = null;
+  }));
+}
+
+async function refresh(): Promise<void> {
   const api = await fetchOnce();
   if (!api) return;
   const fresh = parseModelsDevApi(api);
   if (fresh.size > 0) registry = fresh;
   const output = parseClaudeOutputLimits(api);
   if (output.size > 0) claudeOutput = output;
+  const reasoning = parseReasoningOptions(api);
+  if (reasoning.size > 0) reasoningOptions = reasoning;
 }
 
 /** Boot-time hook: kicks off a background refresh and schedules a periodic one.
@@ -80,6 +111,19 @@ export function resolveContextWindow(model: string): number | null {
 
 export function resolveClaudeOutputLimit(model: string): number | null {
   return claudeOutput.get(model) ?? null;
+}
+
+/** A model's reasoning options: null when models.dev has none for it, undefined
+ *  when models.dev itself could not be read. */
+export async function modelsDevReasoning(provider: string, model: string): Promise<ReasoningOption[] | null | undefined> {
+  if (reasoningOptions.size === 0 && (refreshing || Date.now() - triedAt > 30_000)) await refreshModelLimits();
+  if (reasoningOptions.size === 0) return undefined;
+  return reasoningOptions.get(`${provider}/${model}`) ?? null;
+}
+
+/** Test hook. */
+export function __setReasoningOptionsForTesting(map: Map<string, ReasoningOption[]>): void {
+  reasoningOptions = map;
 }
 
 /** Test hook — replace the in-memory registry directly. */

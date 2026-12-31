@@ -11,6 +11,7 @@ import {
   type SseEvent,
   type UserContentPart,
 } from './provider.js';
+import { effortOf } from './api_reasoning.js';
 import type { Wire, WireRequest } from './wire.js';
 
 type Item = { type?: string; [key: string]: any };
@@ -104,11 +105,15 @@ const refusalKey = (endpoint: string, model: string) => `${endpoint} ${model}`;
 
 function requestBody(req: WireRequest, endpoint: string): Record<string, unknown> {
   const no = refused.get(refusalKey(endpoint, req.model));
+  const reasoning = {
+    ...(no?.has('summary') ? {} : { summary: 'auto' }),
+    ...(req.reasoning ? { effort: effortOf(req.reasoning) } : {}),
+  };
   return {
     model: req.model,
     stream: true,
     store: false,
-    ...(no?.has('summary') ? {} : { reasoning: { summary: 'auto' } }),
+    ...(Object.keys(reasoning).length > 0 ? { reasoning } : {}),
     // Sends the requests of one conversation to the server that has its cache.
     ...(req.conversationId ? { prompt_cache_key: shortHash(req.conversationId) } : {}),
     ...(req.tools.length > 0

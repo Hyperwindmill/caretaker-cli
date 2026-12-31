@@ -20,6 +20,8 @@ import { assistantMessage, toolMessage, saveAttachment, attachmentsDir } from '.
 import type { AssistantPart, MessageRecord, ToolAttachmentRecord } from '../session/types.js';
 import { readStream, type AssistantUsage, type ChatMessage } from './provider.js';
 import { apiUrl, wireFor } from './wire.js';
+import { refusesLevel, usableLevel } from './api_reasoning.js';
+import { reasoningChanged } from './reasoning.js';
 import { mapMessagesToChat } from './history.js';
 import { retryDelay, sleep } from './retry.js';
 import {
@@ -100,7 +102,7 @@ export interface RunCallbacks {
 
 export interface RunOptions {
   /** How much the model reasons (reasoning.ts); absent or '' = as it does on its
-   *  own. ACP agents only, for now. */
+   *  own. One the model does not have is not sent. */
   reasoning?: string;
   agent: AgentConfig;
   provider: ProviderConfig;
@@ -352,6 +354,8 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     chat.flatMap((m) => (m.role === 'assistant' ? (m.tool_calls ?? []) : [])).map((tc) => tc.id),
   );
 
+  let reasoning = await usableLevel(agent, provider, opts.reasoning);
+
   cb.onModel?.(agent.model);
   for (let turn = 0; turn < maxTurns; turn++) {
     // With the results of the tools the previous turn called.
@@ -359,7 +363,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     if (opts.signal?.aborted)
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
 
-    const request = { messages: chat, tools: openAiTools, model: agent.model, stableSystem, conversationId };
+    const request = { messages: chat, tools: openAiTools, model: agent.model, stableSystem, conversationId, reasoning };
     const post = (body: unknown) =>
       fetchImpl(endpoint, {
         method: 'POST',
@@ -373,6 +377,13 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     let response = await post(body);
     for (let retries = 0; !response.ok; response = await post(body)) {
       const errText = await errorText(response);
+      // First: a wire may take it for a complaint about another field.
+      if (reasoning && refusesLevel(response.status, errText, provider, agent.model, reasoning)) {
+        request.reasoning = reasoning = '';
+        reasoningChanged(agent.id);
+        body = wire.body(request, provider);
+        continue;
+      }
       const other = wire.retryBody?.(response.status, errText, request, provider);
       if (other) {
         body = other;

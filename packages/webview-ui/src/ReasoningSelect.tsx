@@ -13,9 +13,12 @@ export interface ReasoningChoice {
 
 export function ReasoningSelect({ levels, current, chosen, set }: ReasoningChoice) {
   const { t } = useTranslation();
+  // Of the models that only switch it on and off.
+  const nameOf = (value: string) =>
+    value === 'on' || value === 'off' ? t(`reasoning.${value}`) : levels.find((l) => l.value === value)?.name;
   const offered = levels.some((l) => l.value === chosen);
   // The one in use is the model's own only while nothing is chosen.
-  const own = chosen === '' ? levels.find((l) => l.value === current)?.name : undefined;
+  const own = chosen === '' ? nameOf(current) : undefined;
   return (
     <label className="composer__reasoning" title={t('reasoning.selectorHint')}>
       {t('reasoning.label')}
@@ -28,11 +31,11 @@ export function ReasoningSelect({ levels, current, chosen, set }: ReasoningChoic
         <option value="">{own ? t('reasoning.automaticIs', { level: own }) : t('reasoning.automatic')}</option>
         {levels.map((l) => (
           <option key={l.value} value={l.value} title={l.description}>
-            {l.name}
+            {nameOf(l.value)}
           </option>
         ))}
       </select>
-      {chosen && !offered && <span className="composer__reasoning-note">{t('reasoning.unavailable', { level: chosen })}</span>}
+      {chosen && !offered && <span className="composer__reasoning-note">{t('reasoning.unavailable', { level: nameOf(chosen) ?? chosen })}</span>}
     </label>
   );
 }
