@@ -242,7 +242,7 @@ export type HostToView =
   | { type: 'agentsLoaded'; agents: AgentSummary[] }
   | { type: 'sessionsLoaded'; sessions: SessionSummary[]; folders?: ChatFolder[] }
   /** By session id; the others have none. Web server only. */
-  | { type: 'chatMarks'; marks: Record<string, ChatMark> }
+  | { type: 'chatMarks'; marks: Record<string, ChatMark>; /** The user wants notifications. */ notify: boolean }
   /** The new conversation got its first message, and with it an id. */
   | { type: 'sessionCreated'; agentId: string; sessionId: string }
   /** Agent switch finished server-side (tools resolved, sessions sent). Web server only. */

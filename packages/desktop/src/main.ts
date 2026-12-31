@@ -192,6 +192,13 @@ if (!gotTheLock) {
 
     // Open external links in default user system browser
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+      // A click on a notification: the page cannot show a hidden window itself.
+      if (url === "caretaker:show") {
+        if (mainWindow?.isMinimized()) mainWindow.restore();
+        mainWindow?.show();
+        mainWindow?.focus();
+        return { action: "deny" };
+      }
       shell.openExternal(url);
       return { action: "deny" };
     });
@@ -319,6 +326,9 @@ if (!gotTheLock) {
     // carries the activation token).
     if (hasAssistantFlag(argv)) activateAssistant();
   });
+
+  // Without the installer's appId Windows shows no notification.
+  if (process.platform === "win32") app.setAppUserModelId("com.hyperwindmill.caretaker");
 
   app.whenReady().then(async () => {
     if (PORT === 0) {

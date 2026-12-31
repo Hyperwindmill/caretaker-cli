@@ -1045,7 +1045,12 @@
     "title": "Generale",
     "language": "Lingua",
     "automatic": "Automatica",
-    "languageHint": "Automatica segue il tuo browser, o VSCode nella sua barra laterale. Non cambia ciò che scrivono gli agenti; l'interfaccia da terminale e i log restano in inglese."
+    "languageHint": "Automatica segue il tuo browser, o VSCode nella sua barra laterale. Non cambia ciò che scrivono gli agenti; l'interfaccia da terminale e i log restano in inglese.",
+    "notifications": "Avvisami sulle conversazioni",
+    "notificationsHint": "Una notifica di sistema quando un agente finisce, si ferma per un errore o aspetta una tua conferma, se non stai guardando quella conversazione. L'app deve essere aperta, anche ridotta a icona.",
+    "notificationsUnavailable": "Non è possibile in questo browser a questo indirizzo: i browser permettono le notifiche solo in HTTPS o su localhost. Resta il numero nel titolo della pagina.",
+    "notificationsDenied": "Questo browser blocca le notifiche da questo indirizzo. Permettile nelle sue impostazioni del sito.",
+    "notificationsAllow": "Permettile in questo browser"
   },
   "server": {
     "task": {
