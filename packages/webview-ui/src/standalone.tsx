@@ -16,6 +16,7 @@ const setup = isSetupPage(window.location.search);
 function StandaloneApp() {
   const { t } = useTranslation();
   const [ws, setWs] = useState<WebSocket | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [setupClosed, setSetupClosed] = useState(false);
@@ -59,7 +60,7 @@ function StandaloneApp() {
       // Reconnect after 3 seconds
       setTimeout(() => {
         if (active) {
-          setWs(null);
+          setAttempt((n) => n + 1);
         }
       }, 3000);
     };
@@ -70,7 +71,9 @@ function StandaloneApp() {
       active = false;
       socket.close();
     };
-  }, [ws === null]);
+    // Not on `ws`, which is set here: the first connection would be closed at once
+    // for a second one, and what the app sent meanwhile was lost.
+  }, [attempt]);
 
   const postMessage = (msg: any) => {
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -125,7 +128,7 @@ function StandaloneApp() {
         <h3 style={{ color: '#ff6b6b' }}>{t('connection.failed')}</h3>
         <p>{error}</p>
         <button 
-          onClick={() => setWs(null)}
+          onClick={() => setAttempt((n) => n + 1)}
           style={{
             background: '#007acc',
             color: 'white',
