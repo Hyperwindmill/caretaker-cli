@@ -34,6 +34,8 @@ export type Review = {
   transcript: Entry[];
   call: PastCall;
   workingDir: string;
+  /** The supervised agent's own folder, when it reaches one besides `workingDir`. */
+  agentDir?: string;
   /** Instructions of the supervised agent, and the user's own rules for the supervisor. */
   agentInstructions?: string;
   userRules?: string;
@@ -108,6 +110,7 @@ export function reviewPrompt(r: Review, shown = { calls: RECENT_CALLS, chars: MA
   const block = (tag: string, text: string) => `<${tag}>\n${text}\n</${tag}>`;
   return [
     block('working_directory', data(r.workingDir)),
+    r.agentDir && block('agent_directory', `${data(r.agentDir)}\nThe agent's own files. It counts as part of the working directory.`),
     r.agentInstructions?.trim() && block('agent_instructions', data(r.agentInstructions)),
     r.userRules?.trim() && block('user_rules', data(r.userRules)),
     block('user_messages', users.map(({ e, i }) => line(e, i, shown.chars)).join('\n') || '(none)'),

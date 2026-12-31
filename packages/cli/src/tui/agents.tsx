@@ -353,7 +353,7 @@ export default function Agents({ onBack }: { onBack: () => void }) {
           mcp: {(selected.mcpServers ?? []).length === 0 ? '(none)' : selected.mcpServers!.length}{' '}
           server(s)
         </Text>
-        <Text>workDir: {selected.workingDir || '(cwd)'}</Text>
+        <Text>folder: {selected.workingDir || '(cwd)'}</Text>
         <Box marginTop={1} flexDirection="column">
           <Text dimColor>system prompt:</Text>
           <Text>{selected.systemPrompt || '(empty)'}</Text>
@@ -691,7 +691,7 @@ function AgentForm({
     } else if (step === 'workingDir') {
       const v = workingDir.trim();
       if (v && !isAbsolute(v))
-        return setError('workingDir must be an absolute path (or empty for cwd)');
+        return setError('the folder must be an absolute path (or empty for cwd)');
       setError(null);
       if (steps[steps.length - 1] === 'workingDir') {
         // acp flavor: workingDir is the last step — no maxTurns to collect.
@@ -901,13 +901,13 @@ function AgentForm({
       )}
 
       <Box>
-        <Text>workDir: </Text>
+        <Text>folder: </Text>
         {step === 'workingDir' ? (
           <TextInput
             value={workingDir}
             onChange={setWorkingDir}
             onSubmit={advance}
-            placeholder="(empty = process.cwd() — absolute path otherwise)"
+            placeholder="(absolute path: the agent's own files, and where it works by default; empty = cwd)"
           />
         ) : [
             'name',

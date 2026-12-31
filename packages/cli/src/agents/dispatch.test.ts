@@ -1,6 +1,6 @@
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -255,6 +255,29 @@ describe('dispatchAgent', () => {
     const c = { ...ctx(caller), workingDir: switchedDir };
     await dispatchAgent({ invoked: target, task: 'x', ctx: c });
     assert.match(system, new RegExp(`working_dir: ${switchedDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  });
+
+  it('child with a folder of its own works where the caller works, and brings its folder along', async () => {
+    await seedConfig();
+    let system = '';
+    __setFetch(async (_url, init) => {
+      const b = JSON.parse(init.body as string) as { messages: Array<{ role: string; content: string }> };
+      system = b.messages.find((m) => m.role === 'system')?.content ?? '';
+      return sseResponse(SINGLE_TURN('ok'));
+    });
+    const [project, home] = ['project', 'home'].map((n) => mkdtempSync(path.join(tmpdir(), `ct-${n}-`)));
+    writeFileSync(path.join(home, 'me.md'), 'I am precise.');
+    const target = agent({ provider: '', model: '', workingDir: home, systemPrompt: '@./me.md' });
+    const c = { ...ctx(agent({ provider: 'anthropic', model: 'm' })), workingDir: project };
+    await dispatchAgent({ invoked: target, task: 'x', ctx: c });
+    assert.ok(system.includes(`working_dir: ${project}\n`));
+    assert.ok(system.includes(`agent_dir: ${home} `));
+    assert.match(system, /I am precise\./);
+
+    // What the caller's run must leave alone, the child must too.
+    await dispatchAgent({ invoked: target, task: 'x', ctx: { ...c, guardedDir: home } });
+    assert.doesNotMatch(system, /agent_dir:/);
+    assert.match(system, /I am precise\./);
   });
 
   it("hands the gate the sub-agents' own confirm rules, nested ones included", async () => {

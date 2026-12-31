@@ -5,6 +5,7 @@
 // boundary against an adversarial filesystem.
 
 import * as path from 'node:path';
+import type { ToolContext } from './types.js';
 
 export class OutsideRootError extends Error {
   code = 'EOUTSIDE_ROOT';
@@ -23,4 +24,29 @@ export function assertWithinRoot(root: string, candidate: string): string {
     throw new OutsideRootError(absRoot, candidate);
   }
   return absCandidate;
+}
+
+type Roots = Pick<ToolContext, 'workingDir' | 'agentDir'>;
+
+/** For the `path` parameters of the file tools. */
+export const OR_AGENT_DIR = ', or the absolute path of something in agent_dir when <runtime-info> names one';
+
+/** A path a file tool was given: relative to the working directory and inside
+ *  it, or absolute and inside the agent's own folder. */
+export function resolveToolPath(ctx: Roots, candidate: string): string {
+  try {
+    return assertWithinRoot(ctx.workingDir, candidate);
+  } catch (err) {
+    if (!ctx.agentDir || !path.isAbsolute(candidate)) throw err;
+    try {
+      return assertWithinRoot(ctx.agentDir, candidate);
+    } catch {
+      throw err;
+    }
+  }
+}
+
+/** Whether a path is one of the folders themselves, which no tool may remove. */
+export function isRoot(ctx: Roots, abs: string): boolean {
+  return [ctx.workingDir, ctx.agentDir].some((dir) => dir !== undefined && path.resolve(dir) === abs);
 }

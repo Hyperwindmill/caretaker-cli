@@ -57,7 +57,8 @@ export function effectiveAgent(invoked: AgentConfig, caller: AgentConfig | undef
     confirmTools: merge(invoked.confirmTools, caller.confirmTools) ?? invoked.confirmTools,
     plugins: inheritArr(invoked.plugins, caller.plugins),
     mcpServers: inheritArr(invoked.mcpServers, caller.mcpServers),
-    workingDir: invoked.workingDir || caller.workingDir,
+    // Where the caller works, not the invoked agent's own folder: see `dispatchAgent`.
+    workingDir: caller.workingDir || invoked.workingDir,
   };
 }
 
@@ -159,7 +160,10 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
       prompt: opts.task,
       // No history — sub-agent invocation is one-shot.
       signal: opts.ctx.signal,
-      workingDir: effective.workingDir ?? opts.ctx.workingDir,
+      workingDir: opts.ctx.workingDir,
+      // Its own folder comes along; one without a folder has the caller's.
+      agentDir: opts.invoked.workingDir || opts.ctx.agentDir,
+      guardedDir: opts.ctx.guardedDir,
       dispatchDepth: depth,
       subAgents: limits,
       claudeCode: limits?.claudeCode,

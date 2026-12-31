@@ -641,7 +641,8 @@ export type AgentConfig = {
    *  is the dedupe key during sync. */
   pluginScopedName?: string;
   maxTurns: number;
-  /** Absolute directory passed to the harness as ToolContext.workingDir.
+  /** The agent's own folder: its files (`@` references of the system prompt),
+   *  reachable by its tools wherever it works, and the default working directory.
    *  Empty/undefined → process.cwd() (legacy behavior). Validated as
    *  absolute by the agent form. */
   workingDir?: string;

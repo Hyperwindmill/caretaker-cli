@@ -99,7 +99,7 @@ export function formatContextBlock(entries: ContextEntry[]): string {
  * Resolve `@<path>` references embedded in a system prompt.
  *
  * Syntax: `@path/to/file` or `@./relative/path` — the path is resolved
- * relative to the agent's working directory (or CWD if none is set).
+ * relative to the agent's own folder (the run's directory when it has none).
  *
  * Each reference is replaced inline with the file content wrapped in
  * `<context-file>` tags. If a referenced file does not exist or exceeds
@@ -108,7 +108,7 @@ export function formatContextBlock(entries: ContextEntry[]): string {
  *
  * Nested @-references inside resolved files are NOT expanded (single pass).
  */
-export async function resolveFileReferences(text: string, workingDir: string): Promise<string> {
+export async function resolveFileReferences(text: string, baseDir: string): Promise<string> {
   // Match @path — must start with /, ./, or ~ for an absolute/relative path.
   // This avoids false positives on email addresses, mentions, etc.
   const re = /@((?:\.\/|\/|~)[^\s@]+)/g;
@@ -122,7 +122,7 @@ export async function resolveFileReferences(text: string, workingDir: string): P
 
   for (const rawPath of uniquePaths) {
     const expanded = rawPath.startsWith('~') ? path.join(os.homedir(), rawPath.slice(1)) : rawPath;
-    const absPath = path.resolve(workingDir, expanded);
+    const absPath = path.resolve(baseDir, expanded);
 
     const content = await readIfExistsAndSmall(absPath);
     if (content !== null) {

@@ -55,6 +55,11 @@ export interface ToolContext {
   signal: AbortSignal;
   /** Working directory for fs/bash tools. Defaults to process.cwd(). */
   workingDir: string;
+  /** The agent's own folder, which the file tools reach besides `workingDir`.
+   *  Unset when there is none, or this run may not reach it (`agent_dir.ts`). */
+  agentDir?: string;
+  /** A directory no agent's folder may overlap with in this run, sub-agents' included. */
+  guardedDir?: string;
   /** Set of absolute paths read in this run. fs.read populates it; fs.write
    *  consults it for the read-before-write guard so the model cannot blind-
    *  overwrite a file it never inspected. The loop creates a fresh Set per

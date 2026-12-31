@@ -1,6 +1,6 @@
 # Built-in tools
 
-Every tool is off on a new agent until you turn it on in the tool picker, except where noted. File tools are confined to the agent's working directory (see [Core concepts](../introduction/core-concepts#a-soft-filesystem-jail)).
+Every tool is off on a new agent until you turn it on in the tool picker, except where noted. File tools are confined to the working directory and the agent's folder (see [Core concepts](../introduction/core-concepts#a-soft-filesystem-jail)).
 
 ## Files
 

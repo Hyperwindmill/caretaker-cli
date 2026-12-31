@@ -272,6 +272,7 @@ export function createAcpAgent(
         history,
         signal,
         workingDir: scope.workingDir,
+        agentDir: agent.workingDir,
         memoryProjectId: scope.memoryProjectId,
         sessionId: s.id,
         promptAttachments: userMsg.attachments,

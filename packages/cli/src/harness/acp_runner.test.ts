@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 process.env.CARETAKER_HOME = mkdtempSync(path.join(os.tmpdir(), 'ct-acprun-'));
@@ -28,9 +29,13 @@ const agentCfg: AgentConfig = {
 type PromptHandler = (ctx: any, params: PromptRequest) => Promise<any> | any;
 function useFakeAgent(onPrompt: PromptHandler, caps: Record<string, unknown> = {}) {
   const prompts: PromptRequest[] = [];
+  const opened: any[] = [];
   const app = acpAgent({ name: 'fake' })
     .onRequest('initialize', () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: caps }))
-    .onRequest('session/new', () => ({ sessionId: 'acp-1' }))
+    .onRequest('session/new', (ctx: any) => {
+      opened.push(ctx.params);
+      return { sessionId: 'acp-1' };
+    })
     .onRequest('session/prompt', async (ctx: any) => {
       prompts.push(ctx.params);
       return onPrompt(ctx, ctx.params);
@@ -39,7 +44,7 @@ function useFakeAgent(onPrompt: PromptHandler, caps: Record<string, unknown> = {
     const conn = clientApp.connect(app);
     return { conn, kill: () => conn.close() };
   });
-  return { prompts, app };
+  return { prompts, opened, app };
 }
 
 const textUpdate = (text: string) => ({
@@ -522,4 +527,21 @@ test('an agent that does not advertise steering leaves the queue alone', async (
   useSteerableAgent('unsupported');
   const { left } = await runWithQueued('and this');
   assert.equal(left, 'and this');
+});
+
+test("the agent's own folder is sent only to an agent that takes more than one directory, and told to every one", async () => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'ct-acp-home-'));
+  await writeFile(path.join(home, 'me.md'), 'I am precise.');
+  const agent = { ...agentCfg, systemPrompt: '@./me.md', workingDir: home };
+  for (const caps of [{}, { sessionCapabilities: { additionalDirectories: {} } }]) {
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- not a hook
+    const { prompts, opened } = useFakeAgent(() => ({ stopReason: 'end_turn' }), caps);
+    await runAcp({ agent, provider, tools: [], prompt: 'hi', workingDir: os.tmpdir() });
+    assert.equal(opened[0].cwd, os.tmpdir());
+    assert.deepEqual(opened[0].additionalDirectories, 'sessionCapabilities' in caps ? [home] : undefined);
+    const text = prompts[0].prompt.map((b: any) => b.text).join('\n');
+    assert.ok(text.includes(`<agent-dir path="${home}">`));
+    assert.match(text, /I am precise\./);
+  }
+  await rm(home, { recursive: true, force: true });
 });

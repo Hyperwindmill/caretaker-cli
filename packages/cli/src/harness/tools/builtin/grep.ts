@@ -6,7 +6,7 @@ import fg from 'fast-glob';
 import * as path from 'node:path';
 import { open, readFile, stat } from 'node:fs/promises';
 import type { Tool } from '../types.js';
-import { assertWithinRoot, OutsideRootError } from '../sandbox.js';
+import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 const MAX_HITS = 200;
 const SAMPLE_BYTES = 4096;
@@ -44,7 +44,7 @@ export const grepTool: Tool = {
     type: 'object',
     properties: {
       pattern: { type: 'string', description: 'Regular expression.' },
-      path: { type: 'string', description: 'Optional sub-path under workingDir.' },
+      path: { type: 'string', description: `Optional sub-path under the working directory${OR_AGENT_DIR}.` },
       glob: { type: 'string', description: 'Optional glob filter, e.g. **/*.ts' },
       type: {
         type: 'string',
@@ -64,7 +64,7 @@ export const grepTool: Tool = {
     try {
       root =
         typeof a.path === 'string' && a.path.trim()
-          ? assertWithinRoot(ctx.workingDir, a.path)
+          ? resolveToolPath(ctx, a.path)
           : ctx.workingDir;
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };

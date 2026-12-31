@@ -66,6 +66,7 @@ export const getAgentContextTool: Tool = {
         provider: agent?.provider ?? null,
       },
       workingDir: ctx.workingDir,
+      ...(ctx.agentDir ? { agentDir: ctx.agentDir } : {}),
       usage: {
         lastTurn: lastTurn
           ? {
