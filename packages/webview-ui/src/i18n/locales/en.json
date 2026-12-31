@@ -140,6 +140,13 @@
     "always": "Always (this chat)",
     "reject": "Reject"
   },
+  "reasoning": {
+    "selectorHint": "How much the model reasons before it answers. Counts from the next message.",
+    "label": "Reasoning",
+    "automatic": "Automatic",
+    "automaticIs": "Automatic · {{level}}",
+    "unavailable": "{{level}} is not available with this model"
+  },
   "composer": {
     "drop": "Drop files or images here...",
     "queuedMessages": "Queued messages",

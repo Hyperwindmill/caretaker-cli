@@ -35,6 +35,12 @@ To keep a conversation at hand, point at it and click the pin: it moves to a **P
 
 Above each answer are the agent's name and, smaller, the model that wrote it: the one set on the agent or, with an [ACP agent](../providers/acp#the-model), the one the agent says it is using. When you change model, earlier answers keep the name of theirs. Answers from before this was recorded, and those of agents that do not say their model, show the agent's name only.
 
+## Reasoning level
+
+With an [ACP agent](../providers/acp#the-reasoning-level) that offers it, the web and desktop app show a **Reasoning** menu under the message box. The levels are those of the model in use, with its own names. **Automatic** asks for nothing: the model does as it does on its own, and the menu shows its level when the agent says it.
+
+A choice counts from the next message and stays with that conversation; a new one starts from Automatic. If the agent changes level by itself, the menu follows. If you move to a model without the level you chose, the conversation goes on with Automatic and says so next to the menu; the choice counts again when you go back. Changing level in the middle of a long conversation can make the next message cost more, because the provider may not reuse what it had cached.
+
 ## Thinking blocks
 
 Some models show long reasoning. Click a thinking block's title to close or open it: the blocks that appear from then on start the way you left that one, in every conversation and after a restart. The blocks already on screen do not move.

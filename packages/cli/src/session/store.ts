@@ -116,6 +116,7 @@ export interface CreateSessionInput {
   workingDir?: string;
   taskRole?: SessionMetaRecord['taskRole'];
   pluginChoices?: Record<string, string>;
+  reasoning?: string;
 }
 
 /** Create a new session: writes the initial meta line. Returns the meta. */
@@ -132,6 +133,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionM
     ...(input.workingDir !== undefined ? { workingDir: input.workingDir } : {}),
     ...(input.taskRole !== undefined ? { taskRole: input.taskRole } : {}),
     ...(input.pluginChoices ? { pluginChoices: input.pluginChoices } : {}),
+    ...(input.reasoning ? { reasoning: input.reasoning } : {}),
   };
   await ensureDir(agentDir(input.agentId));
   const path = sessionFile(input.agentId, meta.id);
@@ -315,6 +317,18 @@ export async function updateSessionPluginChoices(
 ): Promise<void> {
   const current = await readSession(meta.agentId, meta.id);
   await appendFile(sessionFile(meta.agentId, meta.id), serialize({ ...current.meta, pluginChoices }), { mode: 0o600 });
+}
+
+/** Persist the reasoning level, same pattern. With `from`, only if that is still
+ *  the one chosen. */
+export async function updateSessionReasoning(
+  meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
+  reasoning: string,
+  from?: string,
+): Promise<void> {
+  const current = await readSession(meta.agentId, meta.id);
+  if (from !== undefined && (current.meta.reasoning ?? '') !== from) return;
+  await appendFile(sessionFile(meta.agentId, meta.id), serialize({ ...current.meta, reasoning }), { mode: 0o600 });
 }
 
 export async function updateAcpSessionId(

@@ -4,6 +4,7 @@ import type { ContextUsage, SupervisorStatus } from './bridge.js';
 import type { QueuedMessage } from './chat_state.js';
 import { DocIcon, CloseIcon, AttachIcon, MicIcon } from './icons.js';
 import { SupervisorLight } from './SupervisorLight.js';
+import { ReasoningSelect, type ReasoningChoice } from './ReasoningSelect.js';
 import { shouldFocusComposer } from './composer_utils.js';
 import { filterSlashEntries, slashQuery } from './slash_menu.js';
 import { dateLocale } from './i18n/index.js';
@@ -27,6 +28,8 @@ export interface ComposerProps {
   } | null;
   /** Who answers the agent's confirmations, or null where only the user can. */
   supervisor?: { on: boolean; set: (on: boolean) => void; status: SupervisorStatus | null; judging: boolean } | null;
+  /** How much the model reasons, or null where it has no levels. */
+  reasoning?: ReasoningChoice | null;
   value?: string;
   onValueChange?: (val: string) => void;
   /** false hides the attach control and ignores files (drop, paste, picker);
@@ -53,6 +56,7 @@ export function Composer({
   contextUsage,
   voice = null,
   supervisor = null,
+  reasoning = null,
   value: propValue,
   onValueChange: propOnValueChange,
   allowAttachments = true,
@@ -404,6 +408,7 @@ export function Composer({
         {supervisor?.on && supervisor.status && (
           <SupervisorLight status={supervisor.status} judging={supervisor.judging} />
         )}
+        {reasoning && reasoning.levels.length > 0 && <ReasoningSelect {...reasoning} />}
         <div className="composer__usage">
           {contextUsage && (
             <>

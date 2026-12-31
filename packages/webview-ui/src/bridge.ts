@@ -26,6 +26,13 @@ export interface AgentSummary {
   workingDir?: string;
 }
 
+/** A level of a model, in its provider's own words. */
+export interface ReasoningLevel {
+  value: string;
+  name: string;
+  description?: string;
+}
+
 /** Why the supervisor left a call to the user: its reason, or why it has none. */
 export interface SupervisorDoubt {
   reason: string;
@@ -344,6 +351,11 @@ export type HostToView =
       error?: string;
     }
   | { type: 'pluginPagesLoaded'; pages: PluginPage[] }
+  /** The reasoning levels of the open conversation: those of its model (none = no
+   *  choice), the one in use when known, and the one chosen, '' for automatic. It
+   *  may be one the model does not have: then nothing is asked of the model. Web
+   *  server only. */
+  | { type: 'reasoning'; levels: ReasoningLevel[]; current: string; chosen: string }
   /** What the open session has chosen in the plugins' menus, by menu key. */
   | { type: 'pluginChoices'; choices: Record<string, string> }
   /** The open conversation's canvases; `show` is the one the agent wants seen. */
@@ -391,6 +403,8 @@ export type ViewToHost =
   /** `approved`: the permissions shown to the user, or null to turn the extensions off. */
   | { type: 'setPluginExtensions'; pluginId: string; approved: string[] | null }
   | { type: 'setPluginChoice'; key: string; value: string }
+  /** Of the open conversation, from its next message; '' = automatic. */
+  | { type: 'setReasoning'; value: string }
   | { type: 'saveMcpServer'; server: any }
   | { type: 'deleteMcpServer'; serverId: string }
   /** `provider`: the name of a saved one, for an external agent. */
@@ -494,6 +508,8 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       return typeof value.key === 'string' && typeof value.value === 'string'
         ? { type, key: value.key, value: value.value }
         : null;
+    case 'setReasoning':
+      return typeof value.value === 'string' ? { type, value: value.value } : null;
     case 'setPluginExtensions': {
       const { pluginId, approved } = value;
       if (typeof pluginId !== 'string') return null;
