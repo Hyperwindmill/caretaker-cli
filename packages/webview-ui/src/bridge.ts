@@ -22,6 +22,8 @@ export interface AgentSummary {
   provider: string;
   /** Whether a supervisor answers its confirmations. Absent where it cannot. */
   supervisor?: boolean;
+  /** The agent's own folder. Web server only, like the chats' folders below. */
+  workingDir?: string;
 }
 
 /** Why the supervisor left a call to the user: its reason, or why it has none. */
@@ -42,6 +44,23 @@ export interface SessionSummary {
   id: string;
   title: string;
   updatedAt: string;
+  agentId?: string;
+  /** Where it works, '' for no folder. */
+  dir?: string;
+  /** Key of the ChatFolder it is listed under. */
+  folder?: string;
+}
+
+/** What the conversations are grouped by: a project, or a plain directory. */
+export interface ChatFolder {
+  /** `project:<id>`, the directory's path, or '' for no folder. Saved in
+   *  ui-state.json for the closed groups. */
+  key: string;
+  name: string;
+  path: string;
+  project?: true;
+  /** The directory is no longer on disk. */
+  missing?: true;
 }
 
 export interface ToolAttachmentRecord {
@@ -193,7 +212,9 @@ export interface ToolDraft {
 export type HostToView =
   | { type: 'ready' }
   | { type: 'agentsLoaded'; agents: AgentSummary[] }
-  | { type: 'sessionsLoaded'; sessions: SessionSummary[] }
+  | { type: 'sessionsLoaded'; sessions: SessionSummary[]; folders?: ChatFolder[] }
+  /** The new conversation got its first message, and with it an id. */
+  | { type: 'sessionCreated'; agentId: string; sessionId: string }
   /** Agent switch finished server-side (tools resolved, sessions sent). Web server only. */
   | { type: 'agentSelected'; agentId: string }
   /** What the agent's `/` menu offers. */
@@ -279,9 +300,11 @@ export type ViewToHost =
   | { type: 'unqueue'; id: string }
   | { type: 'permission_response'; id: string; decision: ConfirmDecision }
   | { type: 'selectAgent'; agentId: string }
-  | { type: 'selectSession'; sessionId: string }
-  | { type: 'deleteSession'; sessionId: string }
-  | { type: 'createSession' }
+  /** Without `agentId`, the agent in use. */
+  | { type: 'selectSession'; sessionId: string; agentId?: string }
+  | { type: 'deleteSession'; sessionId: string; agentId?: string }
+  /** `workingDir`: '' for no folder, absent for the agent's own. */
+  | { type: 'createSession'; agentId?: string; workingDir?: string }
   | { type: 'webviewReady' }
   | { type: 'getSettingsData' }
   | { type: 'saveConfig'; config: CaretakerConfig }
@@ -310,6 +333,9 @@ export type ViewToHost =
   | { type: 'unwatchCycle'; sessionId: string }
   | { type: 'runService'; serviceId: string }
   | { type: 'watchServiceRun'; runId: string };
+
+const optionalString = <K extends string>(value: Record<string, unknown>, key: K): { [P in K]?: string } =>
+  (typeof value[key] === 'string' ? { [key]: value[key] } : {}) as { [P in K]?: string };
 
 /** Runtime validator for messages coming from the webview. Returns
  * the typed message on success, or null on any structural mismatch.
@@ -363,11 +389,12 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
     case 'selectAgent':
       return typeof value.agentId === 'string' ? { type, agentId: value.agentId } : null;
     case 'selectSession':
-      return typeof value.sessionId === 'string' ? { type, sessionId: value.sessionId } : null;
     case 'deleteSession':
-      return typeof value.sessionId === 'string' ? { type, sessionId: value.sessionId } : null;
+      return typeof value.sessionId === 'string'
+        ? { type, sessionId: value.sessionId, ...optionalString(value, 'agentId') }
+        : null;
     case 'createSession':
-      return { type };
+      return { type, ...optionalString(value, 'agentId'), ...optionalString(value, 'workingDir') };
     case 'webviewReady':
       return { type };
     case 'getSettingsData':

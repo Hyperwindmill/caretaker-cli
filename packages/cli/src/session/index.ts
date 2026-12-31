@@ -7,6 +7,7 @@ export {
   readSession,
   listForAgent,
   updateTitle,
+  updateSessionWorkspace,
   deleteSession,
   userMessage,
   assistantMessage,
@@ -17,6 +18,7 @@ export {
   saveAttachment,
   attachmentsDir,
 } from './store.js';
+export { legacyFolders, sessionDir } from './folders.js';
 export { computeContextUsage } from './context_usage.js';
 export { initModelLimits } from '../harness/model_limits.js';
 export type { ContextUsage } from './context_usage.js';

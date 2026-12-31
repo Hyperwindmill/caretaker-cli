@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { dataDir } from '../store/json.js';
 import { resolveProjectIdForDir } from './project_resolve.js';
 import type { ProjectConfig } from '../types.js';
 
@@ -13,6 +15,11 @@ describe('resolveProjectIdForDir', () => {
     assert.equal(resolveProjectIdForDir('/home/u/dev/app', projects), 'inner');
     assert.equal(resolveProjectIdForDir('/home/u/dev/app/src', projects), 'inner');
     assert.equal(resolveProjectIdForDir('/home/u/dev/other', projects), 'outer');
+  });
+
+  it('matches the managed clone of a project without a directory', () => {
+    const remote = { ...proj('remote', ''), repositoryUrl: 'https://example.com/r.git' };
+    assert.equal(resolveProjectIdForDir(path.join(dataDir(), 'repos', 'remote', 'src'), [remote]), 'remote');
   });
 
   it('longest prefix wins (nested projects)', () => {

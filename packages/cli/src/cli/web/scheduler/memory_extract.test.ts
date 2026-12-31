@@ -1,6 +1,5 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { AgentConfig, ProjectConfig } from '../../../types.js';
 import * as ex from './memory_extract.js';
 
 // Pure functions only — no CARETAKER_HOME needed in this file.
@@ -125,53 +124,5 @@ describe('formatDedupBlock', () => {
 
   it('returns "" for no entries', () => {
     assert.equal(ex.formatDedupBlock([]), '');
-  });
-});
-
-describe('resolveProjectId', () => {
-  const agent = (id: string, workingDir?: string): AgentConfig => ({
-    id,
-    name: id,
-    systemPrompt: '',
-    provider: 'p',
-    model: 'm',
-    allowedTools: [],
-    maxTurns: 5,
-    ...(workingDir !== undefined ? { workingDir } : {}),
-  });
-  const project = (id: string, workingDir: string): ProjectConfig => ({
-    id,
-    name: id,
-    description: '',
-    workingDir,
-    agentId: '',
-    active: true,
-  });
-
-  const agents = [
-    agent('ag-in', '/home/u/dev/proj-a/sub'),
-    agent('ag-exact', '/home/u/dev/proj-a'),
-    agent('ag-out', '/home/u/elsewhere'),
-    agent('ag-nodir'),
-    agent('ag-rel', 'relative/dir'),
-  ];
-  const projects = [project('proj-a', '/home/u/dev/proj-a'), project('proj-nested', '/home/u/dev/proj-a/sub')];
-
-  it('matches exact dir and subdirectory (prefix, path-aware)', () => {
-    assert.equal(ex.resolveProjectId('ag-exact', agents, projects), 'proj-a');
-    // nested project wins over its parent (longest match)
-    assert.equal(ex.resolveProjectId('ag-in', agents, projects), 'proj-nested');
-  });
-
-  it('does not match a sibling dir sharing a name prefix', () => {
-    const p = [project('proj-a', '/home/u/dev/proj')];
-    assert.equal(ex.resolveProjectId('ag-exact', agents, p), '');
-  });
-
-  it("returns '' for unknown agent, no workingDir, relative workingDir, or no match", () => {
-    assert.equal(ex.resolveProjectId('nope', agents, projects), '');
-    assert.equal(ex.resolveProjectId('ag-nodir', agents, projects), '');
-    assert.equal(ex.resolveProjectId('ag-rel', agents, projects), '');
-    assert.equal(ex.resolveProjectId('ag-out', agents, projects), '');
   });
 });

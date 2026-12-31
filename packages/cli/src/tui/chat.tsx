@@ -18,6 +18,7 @@ import {
   saveAttachment,
   updateTitle,
 } from '../session/store.js';
+import { sessionDir } from '../session/folders.js';
 import { generateTitle } from '../harness/title.js';
 import { computeContextUsage } from '../session/context_usage.js';
 import type { AssistantPart, MessageRecord, SessionMetaRecord } from '../session/types.js';
@@ -229,7 +230,11 @@ export default function ChatScreen({
     let target = session;
     if (!target) {
       const input = batch[0].text;
-      target = await createSession({ agentId: agent.id, title: input.length > 50 ? `${input.slice(0, 50)}…` : input });
+      target = await createSession({
+        agentId: agent.id,
+        title: input.length > 50 ? `${input.slice(0, 50)}…` : input,
+        workingDir: agent.workingDir || process.cwd(),
+      });
       setSession(target);
       titlePendingRef.current = true;
     }
@@ -256,7 +261,7 @@ export default function ChatScreen({
         typedPrompt: userMsg.content,
         history: priorMessages,
         signal: ac.signal,
-        workingDir: agent.workingDir,
+        workingDir: (await sessionDir(target, agent)) || undefined,
         sessionId,
         takeQueued: queuedTaker(queueRef.current, prepare, dropQueued),
       },

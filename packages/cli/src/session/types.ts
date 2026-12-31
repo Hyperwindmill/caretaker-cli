@@ -42,10 +42,9 @@ export interface SessionMetaRecord {
   taskId?: string;
   projectId?: string;
   taskRole?: 'developer' | 'planner' | 'reviewer';
-  /** Session-level working-dir override written by the `set_workspace` tool
-   *  (together with `projectId`), or by `caretaker acp` for the editor's project.
-   *  Honoured per turn by the web server's chat controller and by `caretaker acp`; absent ⇒ the agent's own workingDir (clearing it appends a
-   *  record without the key). */
+  /** The directory the conversation works in, set when it is created and by the
+   *  `set_workspace` tool (together with `projectId`). '' = none was chosen.
+   *  Absent in older files: see folders.ts. */
   workingDir?: string;
   /** What was chosen in the plugins' menus above the message box, by
    *  `<plugin id>/<menu id>`. Written by the web server only. */

@@ -28,7 +28,7 @@ The **desktop app** (Linux `.deb`, Windows installer) and the **VSCode extension
 
 1. Open **Settings → Providers → Add Provider**. For an OpenAI-compatible endpoint, paste the base URL and the API key and save. For an agent such as Claude or Codex, pick **External agent (ACP)** instead (see [ACP agents](../providers/acp)).
 2. Open **Settings → Agents → + Add Agent**. Name the agent, choose the provider and a model (**Fetch** lists the models the endpoint offers), set a folder (where it works unless you choose another place), tick the tools it may use, write a system prompt.
-3. Go back to **Chat**, pick the agent and start talking.
+3. Go back to **Chat**, choose the folder to work in and the agent above the message box, and start talking.
 
 A new agent has no tools at all until you turn them on. That is on purpose: see [Core concepts](./core-concepts).
 

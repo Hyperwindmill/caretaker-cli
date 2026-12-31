@@ -48,6 +48,8 @@ interface SettingsPanelProps {
   taskRuns?: Record<string, any[]>;
   onClose: () => void;
   initialTab?: TabId;
+  /** Opens the form of a new project in this directory. */
+  newProjectDir?: string;
   orchestrationPending?: number;
   /** Must be reference-stable (a state setter): the tab's refresh effect depends on it. */
   onOrchestrationPendingChange?: (count: number) => void;
@@ -73,6 +75,7 @@ export function SettingsPanel({
   taskRuns = {},
   onClose,
   initialTab = 'providers',
+  newProjectDir,
   orchestrationPending = 0,
   onOrchestrationPendingChange,
 }: SettingsPanelProps) {
@@ -119,6 +122,7 @@ export function SettingsPanel({
       case 'projects':
         return (
           <ProjectsTabSettings
+            newDir={newProjectDir}
             config={config}
             agents={agents}
             postMessage={postMessage}
