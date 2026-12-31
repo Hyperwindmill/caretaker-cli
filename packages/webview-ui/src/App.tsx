@@ -20,7 +20,7 @@ import type {
   AgentSummary,
   CanvasSummary, 
   ChatFolder,
-  ChatMark, ChatMatch,
+  ChatMark, ChatMatch, OpenTask,
   ChatMessage, 
   ConfirmDecision, 
   HostToView, 
@@ -65,7 +65,7 @@ export type {
   ChatItem,
   PendingConfirm,
 } from './chat_state.js';
-import { waitingChats } from './chat_marks.js';
+import { waitingChats, waitingTasks } from './chat_marks.js';
 import { closeNotices, newNotices, showNotice } from './chat_notices.js';
 import { useWindowFocus } from './use_window_focus.js';
 import { lastOpenChat, rememberOpenChat } from './open_chat.js';
@@ -138,6 +138,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
   const [orchestrationPending, setOrchestrationPending] = useState(0);
   const [marks, setMarks] = useState<Record<string, ChatMark> | null>(null);
+  const [openTasks, setOpenTasks] = useState<OpenTask[]>([]);
+  /** The one the Projects screen opens on, and the one it shows. */
+  const [taskToOpen, setTaskToOpen] = useState<OpenTask | null>(null);
+  const [shownTask, setShownTask] = useState<string | null>(null);
   /** Whether the settings ask for notifications, as of the last marks. */
   const notify = useRef(false);
   const [settingsData, setSettingsData] = useState<{
@@ -222,6 +226,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         case 'chatMarks':
           setMarks(msg.marks);
           notify.current = msg.notify;
+          return;
+        case 'openTasks':
+          setOpenTasks(msg.tasks);
           return;
         case 'sessionCreated':
           setSelectedSessionId((open) => open ?? msg.sessionId);
@@ -748,6 +755,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       onSelectSession(session.id, session.agentId);
       setGoTo(match ?? null);
     },
+    openTask: (task) => {
+      openScreen('projects');
+      setTaskToOpen(task);
+    },
     create: onNewChat,
     remove: (session) => onDeleteSession(session.id, session.title, session.agentId),
     pin: onTogglePin,
@@ -762,6 +773,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const sidebarActions = useMemo<SidebarActions>(
     () => ({
       open: (s, match) => sidebar.current.open(s, match),
+      openTask: (task) => sidebar.current.openTask(task),
       create: (dir) => sidebar.current.create(dir),
       remove: (s) => sidebar.current.remove(s),
       pin: (s) => sidebar.current.pin(s),
@@ -775,6 +787,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
 
   const openScreen = (screen: typeof activeScreen, tab?: TabId) => {
     setNewProjectDir(undefined);
+    setTaskToOpen(null);
     setActiveScreen(screen);
     setSettingsTab(tab);
     if (screen === 'settings') postMessage({ type: 'getSettingsData' });
@@ -820,14 +833,21 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   );
 
   // The server needs it to tell what is read. Not in VSCode, which has no marks.
-  const looking = useWindowFocus() && activeScreen === 'chat';
+  const focused = useWindowFocus();
+  const looking = focused && activeScreen === 'chat';
   useEffect(() => {
     if (layout === 'sidebar') postMessage({ type: 'looking', on: looking });
   }, [layout, looking]);
-  const waiting = waitingChats(sessions, marks ?? NO_MARKS, looking ? selectedSessionId : null);
+  const waiting = waitingChats(sessions, marks ?? NO_MARKS, looking ? selectedSessionId : null) + waitingTasks(openTasks);
   useEffect(() => {
     if (layout === 'sidebar') document.title = waiting > 0 ? `(${waiting}) Caretaker` : 'Caretaker';
   }, [layout, waiting]);
+
+  // A finished task is read once it is on screen.
+  const readingTask = focused && openTasks.some((task) => task.id === shownTask && task.mark === 'unread');
+  useEffect(() => {
+    if (readingTask && shownTask) postMessage({ type: 'readTask', taskId: shownTask });
+  }, [readingTask, shownTask]);
 
   // What was marked when the page opened is no news.
   const marksBefore = useRef<Record<string, ChatMark> | null>(null);
@@ -893,7 +913,11 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       <div className="app app--with-sidebar">
         {navRail}
         <div className="app__screen">
-          <ProjectsTab agents={agents} onOpenSettings={() => openScreen('settings', 'projects')} postMessage={postMessage} />
+          <ProjectsTab
+            agents={agents}
+            open={taskToOpen}
+            onShowTask={setShownTask}
+            onOpenSettings={() => openScreen('settings', 'projects')} postMessage={postMessage} />
         </div>
       </div>,
     );
@@ -1011,6 +1035,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           collapsed={collapsedGroups}
           pinned={pinnedSessions}
           marks={marks ?? NO_MARKS}
+          tasks={openTasks}
           view={chatView}
           actions={sidebarActions}
         />

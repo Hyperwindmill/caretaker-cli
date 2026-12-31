@@ -1,6 +1,6 @@
 // What the chat list says of each conversation (see ChatMark).
 
-import type { ChatMark, SessionSummary } from './bridge.js';
+import type { ChatMark, OpenTask, SessionSummary } from './bridge.js';
 
 /** The most pressing first. */
 const ORDER: ChatMark[] = ['confirm', 'failed', 'unread', 'working'];
@@ -8,11 +8,15 @@ const ORDER: ChatMark[] = ['confirm', 'failed', 'unread', 'working'];
 type Marks = Record<string, ChatMark>;
 
 /** The one a closed group shows for all it holds. */
-export function pressingMark(sessions: SessionSummary[], marks: Marks): ChatMark | undefined {
-  return ORDER.find((mark) => sessions.some((s) => marks[s.id] === mark));
+export function pressingMark(sessions: SessionSummary[], marks: Marks, tasks: OpenTask[] = []): ChatMark | undefined {
+  return ORDER.find((mark) => sessions.some((s) => marks[s.id] === mark) || tasks.some((t) => t.mark === mark));
 }
 
 /** How many wait for the user, but the one before them. */
 export function waitingChats(sessions: SessionSummary[], marks: Marks, seen: string | null): number {
   return sessions.filter((s) => s.id !== seen && marks[s.id] && marks[s.id] !== 'working').length;
+}
+
+export function waitingTasks(tasks: OpenTask[]): number {
+  return tasks.filter((t) => t.mark && t.mark !== 'working').length;
 }

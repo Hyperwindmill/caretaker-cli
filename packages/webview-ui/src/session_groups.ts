@@ -1,7 +1,7 @@
 // Groups the sidebar's conversations: the pinned ones, then a group for each
 // project or directory, and in each of them the day of the last message. Pure.
 
-import type { ChatFolder, SessionSummary } from './bridge.js';
+import type { ChatFolder, OpenTask, SessionSummary } from './bridge.js';
 import { daysAgo } from './message_time.js';
 
 /** `maxDays`: the oldest a conversation may be, in calendar days. The ids are
@@ -39,26 +39,42 @@ export function groupSessions(sessions: SessionSummary[], isPinned: (session: Se
 export interface FolderGroup {
   folder: ChatFolder;
   sessions: SessionSummary[];
+  tasks: OpenTask[];
 }
 
-/** `recent`: the folder with the latest message first. */
+/** `recent`: the folder with the latest message, or task, first. */
 export type FolderOrder = 'recent' | 'name';
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
-/** By folder, "no folder" last. Expects `sessions` newest first, as the server sends them. */
-export function groupByFolder(sessions: SessionSummary[], folders: ChatFolder[], order: FolderOrder = 'recent'): FolderGroup[] {
+/** The folder of a task's project; one with no directory of its own is not among `folders`. */
+export function taskFolder(task: OpenTask, folders: ChatFolder[]): ChatFolder {
+  const key = `project:${task.projectId}`;
+  return folders.find((f) => f.key === key) ?? { key, name: task.projectName, path: '', project: true };
+}
+
+/** By folder, "no folder" last. The order inside a folder is the input's. */
+export function groupByFolder(
+  sessions: SessionSummary[],
+  folders: ChatFolder[],
+  order: FolderOrder = 'recent',
+  tasks: OpenTask[] = [],
+): FolderGroup[] {
   const groups = new Map<string, FolderGroup>();
-  for (const session of sessions) {
-    const key = session.folder ?? '';
-    let group = groups.get(key);
-    if (!group) groups.set(key, (group = { folder: folders.find((f) => f.key === key) ?? folderOf(session.dir ?? '', []), sessions: [] }));
-    group.sessions.push(session);
+  const groupOf = (folder: ChatFolder) => {
+    let group = groups.get(folder.key);
+    if (!group) groups.set(folder.key, (group = { folder, sessions: [], tasks: [] }));
+    return group;
+  };
+  for (const s of sessions) {
+    groupOf(folders.find((f) => f.key === (s.folder ?? '')) ?? { ...folderOf(s.dir ?? '', []), key: s.folder ?? '' }).sessions.push(s);
   }
+  for (const task of tasks) groupOf(taskFolder(task, folders)).tasks.push(task);
+  const latest = (g: FolderGroup) => [...g.sessions.map((s) => s.updatedAt), ...g.tasks.map((t) => t.createdAt)].sort().at(-1) ?? '';
   return [...groups.values()].sort(
     (a, b) =>
       Number(!a.folder.key) - Number(!b.folder.key) ||
-      (order === 'name' ? collator.compare(a.folder.name, b.folder.name) : 0),
+      (order === 'name' ? collator.compare(a.folder.name, b.folder.name) : latest(b).localeCompare(latest(a))),
   );
 }
 
@@ -72,13 +88,18 @@ export function searchSessions(
   folderName: (session: SessionSummary) => string,
   query: string,
 ): SessionSummary[] {
+  return sessions.filter((s) => matches(query, `${s.title}\n${folderName(s)}`, s.dir));
+}
+
+/** The tasks, by title and project. */
+export function searchTasks(tasks: OpenTask[], query: string): OpenTask[] {
+  return tasks.filter((t) => matches(query, `${t.title}\n${t.projectName}`));
+}
+
+function matches(query: string, names: string, path = ''): boolean {
   const words = plain(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return sessions;
-  return sessions.filter((s) => {
-    const names = plain(`${s.title}\n${folderName(s)}`);
-    const path = plain(s.dir ?? '');
-    return words.every((w) => names.includes(w) || (/[/\\]/.test(w) && path.includes(w)));
-  });
+  const inNames = plain(names);
+  return words.every((w) => inNames.includes(w) || (/[/\\]/.test(w) && plain(path).includes(w)));
 }
 
 const separator = (path: string) => (path.includes('\\') ? '\\' : '/');

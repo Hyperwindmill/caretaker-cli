@@ -13,7 +13,7 @@ All of caretaker's state lives in one folder: `~/.caretaker/`, or the folder nam
 | `encryption.key` | The key that encrypts stored secrets, unless the `ENCRYPTION_KEY` environment variable provides one. Readable by you only. **Losing it makes the stored secrets unreadable.** |
 | `sessions/<agent>/` | One JSONL file per conversation. |
 | `session-folders.json` | The folder each agent had when conversations began to remember their own: where the older ones stay. |
-| `unread-chats.json` | The conversations that finished, or failed, and that you have not read yet. |
+| `unread-chats.json` | The conversations that finished, or failed, and the tasks that finished, that you have not opened yet. |
 | `attachments/` | Files attached to conversations. |
 | `canvases/` | One JSON file per [canvas](../introduction/canvas), saved ones included. |
 | `store/` | The project and task database, plus memories. |

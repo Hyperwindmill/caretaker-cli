@@ -71,6 +71,7 @@ import { searchMessages } from '../../session/search.js';
 import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
+import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
 import { LiveChat, chatMarks, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
@@ -1261,6 +1262,7 @@ export async function startServer(
 
     // Start the background scheduler trigger daemon
     startBackgroundScheduler();
+    startOpenTasks();
     startOrchestrator(app);
 
     // Opt-in: start the managed local speech backend if configured to. Never
@@ -1494,6 +1496,7 @@ export async function startServer(
       const notify = await loadConfig().then((config) => config.notifications === true, () => false);
       post({ type: 'chatMarks', marks: chatMarks(), notify });
     };
+    let stopOpenTasks: (() => void) | undefined;
     const stopChatsChange = onChatsChange((list) => {
       void sendMarks();
       if (list) void sendSessions();
@@ -1563,6 +1566,7 @@ export async function startServer(
     ws.on('close', () => {
       chat.leave(follow);
       stopChatsChange();
+      stopOpenTasks?.();
       watcher.close();
       stopPluginToolCalls();
       stopCanvasChanges();
@@ -1578,6 +1582,7 @@ export async function startServer(
           case 'webviewReady':
             post({ type: 'ready' });
             void sendMarks();
+            stopOpenTasks ??= onOpenTasks((tasks) => post({ type: 'openTasks', tasks }));
             await resetPluginChoices();
             void sendPluginPages();
             await loadAgentsAndSend();
@@ -1632,6 +1637,9 @@ export async function startServer(
           case 'looking':
             looking = msg.on;
             chat.look(follow, looking);
+            return;
+          case 'readTask':
+            void readTask(msg.taskId).catch(() => {});
             return;
           case 'abort':
             chat.abort();

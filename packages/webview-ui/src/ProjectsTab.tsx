@@ -57,6 +57,10 @@ interface Task {
 interface ProjectsTabProps {
   agents: AgentSummary[];
   onOpenSettings?: () => void;
+  /** A task to open at once, from the chat list. */
+  open?: { id: string; projectId: string } | null;
+  /** Told of the task on screen, null for none. */
+  onShowTask?: (id: string | null) => void;
   /** Host channel: task cycles are watched over the same socket as the chat. */
   postMessage: (msg: ViewToHost) => void;
 }
@@ -96,16 +100,24 @@ const PAGE_SIZE = 20;
  *  clash with a project; persisted as lastProjectId like any other pick. */
 const ALL_PROJECTS = '*';
 
-export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTabProps) {
+export function ProjectsTab({ agents, open, onShowTask, onOpenSettings, postMessage }: ProjectsTabProps) {
   const { t } = useTranslation();
   const [projects, setProjects] = useState<Project[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(open?.projectId ?? null);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [tasksLoaded, setTasksLoaded] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(open?.id ?? null);
+  /** Until the first project is set: that one keeps the task it opens on. */
+  const openingTask = useRef(!!open);
   const [taskMessages, setTaskMessages] = useState<TaskMessage[]>([]);
 
   // View router: which route is active in the main pane.
-  const [view, setView] = useState<'list' | 'log' | 'edit'>('list');
+  const [view, setView] = useState<'list' | 'log' | 'edit'>(open ? 'log' : 'list');
+  const shown = view === 'list' ? null : selectedTaskId;
+  useEffect(() => {
+    onShowTask?.(shown);
+    return () => onShowTask?.(null);
+  }, [shown, onShowTask]);
   // Pagination for the list/table view.
   const [page, setPage] = useState(0);
 
@@ -141,8 +153,8 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
     // the first project" effect below never overrides it.
     void (async () => {
       try {
-        const res = await fetch('/api/ui-state');
-        if (res.ok) {
+        const res = open ? null : await fetch('/api/ui-state');
+        if (res?.ok) {
           const { lastProjectId } = await res.json();
           if (typeof lastProjectId === 'string') setSelectedProjectId(lastProjectId);
         }
@@ -165,7 +177,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
     if (projects.length > 0 && selectedProjectId !== null && selectedProjectId !== ALL_PROJECTS && !projects.some((p) => p.id === selectedProjectId)) {
       setSelectedProjectId(projects[0].id);
     }
-    if (projects.length === 0) {
+    if (projects.length === 0 && !openingTask.current) {
       setSelectedProjectId(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,6 +191,10 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
   useEffect(() => {
     if (selectedProjectId !== null) {
       fetchTasks(selectedProjectId);
+      if (openingTask.current) {
+        openingTask.current = false;
+        return;
+      }
       // Switching project returns to the list view and clears any open task.
       setView('list');
       setSelectedTaskId(null);
@@ -219,7 +235,10 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
       const res = await fetch(filter === ALL_PROJECTS ? `/api/tasks${qs}` : `/api/projects/${filter}/tasks${qs}`);
       if (res.ok) {
         const data = await res.json();
-        if (request === tasksRequestRef.current) setTasks(data);
+        if (request === tasksRequestRef.current) {
+          setTasks(data);
+          setTasksLoaded(true);
+        }
       }
     } catch (err) {
       console.error('Failed to fetch tasks:', err);
@@ -690,7 +709,7 @@ export function ProjectsTab({ agents, onOpenSettings, postMessage }: ProjectsTab
               onOpenLog={() => setView('log')}
               statusColor={statusColor}
             />
-          ) : (
+          ) : !tasksLoaded ? null : (
             <div className="app__empty-state">
               <p>{t('tasks.notFound')}</p>
               <button className="settings-panel__back-btn" onClick={backToList} style={{ marginTop: '12px' }}>

@@ -74,6 +74,24 @@ export interface ChatFolder {
   missing?: true;
 }
 
+/** A task in the chat list. */
+export interface OpenTask {
+  id: string;
+  title: string;
+  projectId: string;
+  projectName: string;
+  /** `done` only until the user opens it. */
+  status: 'draft' | 'planning' | 'active' | 'reviewing' | 'paused' | 'blocked' | 'done';
+  steps: number;
+  stepsDone: number;
+  /** Who carries it on in its status. */
+  agentId?: string;
+  createdAt: string;
+  /** Why it is blocked. */
+  reason?: string;
+  mark?: ChatMark;
+}
+
 export interface ToolAttachmentRecord {
   mime: string;
   id: string;
@@ -243,6 +261,8 @@ export type HostToView =
   | { type: 'sessionsLoaded'; sessions: SessionSummary[]; folders?: ChatFolder[] }
   /** By session id; the others have none. Web server only. */
   | { type: 'chatMarks'; marks: Record<string, ChatMark>; /** The user wants notifications. */ notify: boolean }
+  /** Those of the chat list, in its order. Web server only. */
+  | { type: 'openTasks'; tasks: OpenTask[] }
   /** The new conversation got its first message, and with it an id. */
   | { type: 'sessionCreated'; agentId: string; sessionId: string }
   /** Agent switch finished server-side (tools resolved, sessions sent). Web server only. */
@@ -335,6 +355,8 @@ export type ViewToHost =
   | { type: 'abort' }
   /** Whether the user has the open conversation before them. */
   | { type: 'looking'; on: boolean }
+  /** The user has a finished task open. Web server only. */
+  | { type: 'readTask'; taskId: string }
   | { type: 'unqueue'; id: string }
   | { type: 'permission_response'; id: string; decision: ConfirmDecision }
   | { type: 'selectAgent'; agentId: string }
