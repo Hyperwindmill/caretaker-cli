@@ -71,6 +71,8 @@ The list shows how the other conversations are doing:
 
 A closed folder or date shows the most pressing mark among its conversations. The number on **Chat** in the navigation, also in the title of the page, counts the conversations that want you: everything but the spinners. A conversation becomes read when you have it in front of you, with the window active; the marks are the same in every window and survive a restart.
 
+To be told while you do something else, turn on **Settings → General → Notify me about conversations**. A system notification comes when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation; a click opens it. Caretaker must be open, but it can be minimized, or in the tray for the desktop app. Browsers ask for your permission first, and allow notifications only over HTTPS or on `localhost`: from a plain `http://` address on your network there is only the number in the page title.
+
 Two windows can have the same conversation open: both follow it live, and a message sent from either joins the same run.
 
 What stops the agent is **Stop**, an error, deleting the conversation, or closing caretaker itself. In the desktop app, closing the window leaves caretaker running in the tray. In the TUI and VSCode a run still belongs to its window.

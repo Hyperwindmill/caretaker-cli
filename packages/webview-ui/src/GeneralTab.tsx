@@ -1,20 +1,34 @@
+import { useState } from 'react';
 import type { CaretakerConfig } from 'caretaker-types';
 import { useTranslation } from 'react-i18next';
+import { askNoticePermission, noticePermission } from './chat_notices.js';
 import { chosenLanguage, LANGUAGES, setLanguage } from './i18n/index.js';
 
 export interface GeneralTabProps {
   config: CaretakerConfig;
+  /** False where nothing sends them (VSCode). */
+  showNotifications: boolean;
   onSave: (config: CaretakerConfig) => void;
 }
 
-/** The language of the GUI. Saved and applied as soon as it is picked. */
-export function GeneralTab({ config, onSave }: GeneralTabProps) {
+/** Everything here is saved and applied as soon as it is picked. */
+export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProps) {
   const { t } = useTranslation();
 
   const pick = (id: string) => {
     const { language: _previous, ...rest } = config;
     onSave(id ? { ...rest, language: id } : rest);
     setLanguage(id || undefined);
+  };
+
+  // Its own copy: the saved one comes back a moment after the click.
+  const [notifications, setNotifications] = useState(config.notifications ?? false);
+  const [permission, setPermission] = useState(noticePermission);
+  const ask = () => void askNoticePermission().then(setPermission);
+  const toggle = (on: boolean) => {
+    setNotifications(on);
+    onSave({ ...config, notifications: on });
+    if (on) ask();
   };
 
   return (
@@ -33,6 +47,27 @@ export function GeneralTab({ config, onSave }: GeneralTabProps) {
           </select>
           <small>{t('general.languageHint')}</small>
         </div>
+        {showNotifications && (
+          <div className="form-group form-group--checkbox">
+            <label htmlFor="general-notifications">
+              <input
+                id="general-notifications"
+                type="checkbox"
+                checked={notifications}
+                onChange={(e) => toggle(e.target.checked)}
+              />
+              {t('general.notifications')}
+            </label>
+            <small>{t('general.notificationsHint')}</small>
+            {notifications && permission === 'unavailable' && <small>{t('general.notificationsUnavailable')}</small>}
+            {notifications && permission === 'denied' && <small>{t('general.notificationsDenied')}</small>}
+            {notifications && permission === 'default' && (
+              <button type="button" className="btn btn--secondary" onClick={ask}>
+                {t('general.notificationsAllow')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

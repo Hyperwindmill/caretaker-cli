@@ -66,6 +66,7 @@ export type {
   PendingConfirm,
 } from './chat_state.js';
 import { waitingChats } from './chat_marks.js';
+import { closeNotices, newNotices, showNotice } from './chat_notices.js';
 import { useWindowFocus } from './use_window_focus.js';
 import { lastOpenChat, rememberOpenChat } from './open_chat.js';
 import { activityOf, chatReducer, initialChatState, localAttachments, type Action, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
@@ -108,6 +109,8 @@ function takeInjectedActivation(): string | null {
   return id;
 }
 
+const NO_MARKS: Record<string, ChatMark> = {};
+
 export function App({ postMessage, layout = 'compact', setup = false }: AppProps) {
   const { t } = useTranslation();
   const [chatState, dispatch] = useReducer(chatReducer, initialChatState);
@@ -134,7 +137,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects' | 'canvas' | `plugin:${string}`>('chat');
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
   const [orchestrationPending, setOrchestrationPending] = useState(0);
-  const [marks, setMarks] = useState<Record<string, ChatMark>>({});
+  const [marks, setMarks] = useState<Record<string, ChatMark> | null>(null);
+  /** Whether the settings ask for notifications, as of the last marks. */
+  const notify = useRef(false);
   const [settingsData, setSettingsData] = useState<{
     config: CaretakerConfig;
     agents: AgentConfig[];
@@ -216,6 +221,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           return;
         case 'chatMarks':
           setMarks(msg.marks);
+          notify.current = msg.notify;
           return;
         case 'sessionCreated':
           setSelectedSessionId((open) => open ?? msg.sessionId);
@@ -818,10 +824,31 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   useEffect(() => {
     if (layout === 'sidebar') postMessage({ type: 'looking', on: looking });
   }, [layout, looking]);
-  const waiting = waitingChats(sessions, marks, looking ? selectedSessionId : null);
+  const waiting = waitingChats(sessions, marks ?? NO_MARKS, looking ? selectedSessionId : null);
   useEffect(() => {
     if (layout === 'sidebar') document.title = waiting > 0 ? `(${waiting}) Caretaker` : 'Caretaker';
   }, [layout, waiting]);
+
+  // What was marked when the page opened is no news.
+  const marksBefore = useRef<Record<string, ChatMark> | null>(null);
+  useEffect(() => {
+    const before = marksBefore.current;
+    marksBefore.current = marks;
+    if (!marks || layout !== 'sidebar') return;
+    closeNotices(marks);
+    if (!before || !notify.current) return;
+    for (const { id, mark } of newNotices(before, marks, looking ? selectedSessionId : null)) {
+      const chat = sessions.find((s) => s.id === id);
+      showNotice(id, chat?.title ?? 'Caretaker', t(`chat.marks.${mark}`), () => openNotice.current(id));
+    }
+    // Only the marks bring news: the rest is read as it is when they come.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marks]);
+  const openNotice = useRef((_id: string) => {});
+  openNotice.current = (id) => {
+    setActiveScreen('chat');
+    if (id !== selectedSessionId) onSelectSession(id, sessions.find((s) => s.id === id)?.agentId);
+  };
 
   // Persistent nav rail for the sidebar layout (web/desktop). Projects is
   // scheduler-driven, so — like the Services settings tab — it never shows in
@@ -983,7 +1010,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           agentFilter={agentFilter}
           collapsed={collapsedGroups}
           pinned={pinnedSessions}
-          marks={marks}
+          marks={marks ?? NO_MARKS}
           view={chatView}
           actions={sidebarActions}
         />

@@ -105,6 +105,7 @@ export function SettingsPanel({
         return (
           <GeneralTab
             config={config}
+            showNotifications={layout === 'sidebar' && !setup}
             onSave={(updatedConfig) => postMessage({ type: 'saveConfig', config: updatedConfig })}
           />
         );

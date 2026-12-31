@@ -62,6 +62,10 @@ async function until(wanted: string) {
   for (let i = 0; i < 200 && state() !== wanted; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(state(), wanted);
 }
+/** The program of the warm-up is there, so it is the first of `children`. */
+async function started() {
+  for (let i = 0; i < 200 && children.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
+}
 const ask = (signal?: AbortSignal) =>
   supervise({ agent: judge, provider, transcript: [], call: { name: 'bash', args: { command: 'ls' } }, workingDir: '/p', signal });
 
@@ -84,6 +88,7 @@ test('a question asked during the warm-up waits for it', async () => {
   let open = () => {};
   gate = new Promise((r) => (open = r));
   warmUp(who, provider);
+  await started();
   const verdict = ask();
   await new Promise((r) => setTimeout(r, 50));
   open();
@@ -95,6 +100,7 @@ test('a stop during the warm-up ends the wait and leaves no program behind', asy
   let open = () => {};
   gate = new Promise((r) => (open = r));
   warmUp(who, provider);
+  await started();
   const stop = new AbortController();
   const verdict = ask(stop.signal);
   setTimeout(() => stop.abort(), 50);

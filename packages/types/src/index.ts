@@ -335,6 +335,8 @@ export type CaretakerConfig = {
   supervisor?: SupervisorConfig;
   /** false disables the release check (no network call). Default on. */
   updateCheck?: boolean;
+  /** System notifications from the web and desktop chat. Default off. */
+  notifications?: boolean;
   /** Language of the GUI, e.g. 'it'. Unset, or one the GUI does not have: English. */
   language?: string;
 };

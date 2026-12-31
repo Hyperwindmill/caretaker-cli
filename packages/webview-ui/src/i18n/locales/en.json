@@ -1045,7 +1045,12 @@
     "title": "General",
     "language": "Language",
     "automatic": "Automatic",
-    "languageHint": "Automatic follows your browser, or VSCode in its sidebar. What agents write does not change, nor do the terminal interface and the logs, which are in English."
+    "languageHint": "Automatic follows your browser, or VSCode in its sidebar. What agents write does not change, nor do the terminal interface and the logs, which are in English.",
+    "notifications": "Notify me about conversations",
+    "notificationsHint": "A system notification when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation. The app must be open, even if minimized.",
+    "notificationsUnavailable": "Not possible in this browser at this address: browsers allow notifications only over HTTPS or on localhost. The number in the page title still tells you.",
+    "notificationsDenied": "This browser blocks notifications from this address. Allow them in its site settings.",
+    "notificationsAllow": "Allow them in this browser"
   },
   "server": {
     "task": {

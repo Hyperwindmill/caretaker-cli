@@ -1489,9 +1489,13 @@ export async function startServer(
         post({ type: 'error', ...codedMessage('error.loadHistory') });
       }
     };
-    const sendMarks = () => post({ type: 'chatMarks', marks: chatMarks() });
+    // The setting is read every time, so that a change reaches every window.
+    const sendMarks = async () => {
+      const notify = await loadConfig().then((config) => config.notifications === true, () => false);
+      post({ type: 'chatMarks', marks: chatMarks(), notify });
+    };
     const stopChatsChange = onChatsChange((list) => {
-      sendMarks();
+      void sendMarks();
       if (list) void sendSessions();
     });
 
@@ -1573,7 +1577,7 @@ export async function startServer(
         switch (msg.type) {
           case 'webviewReady':
             post({ type: 'ready' });
-            sendMarks();
+            void sendMarks();
             await resetPluginChoices();
             void sendPluginPages();
             await loadAgentsAndSend();
