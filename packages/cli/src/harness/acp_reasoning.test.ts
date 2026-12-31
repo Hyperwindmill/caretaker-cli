@@ -10,8 +10,9 @@ import { WebSessionController } from '../cli/web/server.js';
 import { createSession, readSession, updateSessionReasoning } from '../session/store.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 import { __resetConnector, __setConnector, __shutdownAcpPool } from './acp_pool.js';
-import { runAcp } from './acp_runner.js';
-import { onReasoningChange, reasoningMenu } from './reasoning.js';
+import { openAcpJudge, runAcp } from './acp_runner.js';
+import { run } from './loop.js';
+import { modelReasoning, onReasoningChange, reasoningMenu } from './reasoning.js';
 
 const provider: ProviderConfig = { name: 'fake agent', type: 'acp', endpoint: '', command: 'fake' };
 const agentWith = (model: string, id: string): AgentConfig => ({
@@ -174,4 +175,40 @@ test('the chat saves the level with the conversation and uses it at every turn',
   await chat.start('again', cb);
   assert.deepEqual(failed, []);
   assert.deepEqual(set, ['low', 'xhigh']);
+});
+
+test("the agent's default counts where nothing was chosen, automatic included among the choices", async () => {
+  const set = fakeAgent();
+  const agent = { ...agentWith('', 'a9'), reasoning: 'low' };
+  const go = (reasoning?: string) => run({ agent, provider, tools: [], prompt: 'x', sessionId: 'chat', reasoning });
+  await go();
+  await go('xhigh');
+  await go('');
+  assert.deepEqual(set, ['low', 'xhigh', 'high']);
+});
+
+test('a level changed by the agent is saved also in a chat that was on the default', async () => {
+  fakeAgent({ during: (move) => move('high') });
+  const agent = { ...agentWith('', 'a10'), reasoning: 'low' };
+  const { id } = await createSession({ agentId: agent.id, title: 't' });
+  await run({ agent, provider, tools: [], prompt: 'x', sessionId: id });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await readSession(agent.id, id)).meta.reasoning, 'high');
+});
+
+test("the agent's form reads the levels of a model without a message, and new chats have them", async () => {
+  const set = fakeAgent();
+  assert.deepEqual((await modelReasoning(provider, 'pro'))?.levels.map((l) => l.value), ['low', 'high']);
+  assert.deepEqual(set, ['pro']);
+  assert.deepEqual(await values(agentWith('pro', 'never used')), ['high', 'low', 'high']);
+  fakeAgent();
+  assert.equal(await modelReasoning(provider, 'haiku'), null);
+  assert.equal(await modelReasoning(provider, 'not there'), null);
+});
+
+test('an agent that supervises works at its default', async () => {
+  const set = fakeAgent();
+  const handle = await openAcpJudge({ ...agentWith('pro', 'a11'), reasoning: 'low' }, provider, os.tmpdir(), new AbortController().signal);
+  handle.conn.close();
+  assert.deepEqual(set, ['pro', 'low']);
 });

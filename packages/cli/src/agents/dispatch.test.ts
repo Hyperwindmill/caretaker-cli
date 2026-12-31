@@ -241,6 +241,24 @@ describe('dispatchAgent', () => {
     assert.equal(body?.model, 'claude-opus-4-7', "child must hit the API with caller's model");
   });
 
+  it("the caller's reasoning level goes only with the caller's model", async () => {
+    await seedConfig();
+    let body: { reasoning_effort?: string } = {};
+    __setFetch(async (_url, init) => {
+      body = JSON.parse(init.body as string) as typeof body;
+      return sseResponse(SINGLE_TURN('ok'));
+    });
+    const caller = agent({ provider: 'anthropic', model: 'm', reasoning: 'stored' });
+    const level = async (invoked: Partial<AgentConfig>, reasoning?: string) => {
+      await dispatchAgent({ invoked: agent(invoked), task: 'x', ctx: { ...ctx(caller), reasoning } });
+      return body.reasoning_effort;
+    };
+    assert.equal(await level({}, 'live'), 'live');
+    assert.equal(await level({}, ''), undefined);
+    assert.equal(await level({ provider: 'anthropic', model: 'other' }, 'live'), undefined);
+    assert.equal(await level({ model: 'other', reasoning: 'own' }, 'live'), 'own');
+  });
+
   it("child runs in the caller's live ctx.workingDir, not its stored one (set_workspace)", async () => {
     await seedConfig();
     let system = '';

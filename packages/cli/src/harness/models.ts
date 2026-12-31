@@ -16,16 +16,12 @@ export type ModelsResult =
     }
   | { ok: false; error: string };
 
-/** The first start of an npx agent downloads it. */
-const ACP_TIMEOUT_MS = 90_000;
-
 export async function fetchProviderModels(
   provider: Pick<ProviderConfig, 'type' | 'endpoint' | 'apiKey'> & Partial<ProviderConfig>,
   signal?: AbortSignal,
 ): Promise<ModelsResult> {
   if (provider.type === 'acp') {
-    const timeout = AbortSignal.timeout(ACP_TIMEOUT_MS);
-    return listAcpModels({ name: 'acp', ...provider }, signal ? AbortSignal.any([signal, timeout]) : timeout);
+    return listAcpModels({ name: 'acp', ...provider }, signal);
   }
   const wire = wireFor(provider.type);
   const url = apiUrl(provider.endpoint, wire.modelsPath);

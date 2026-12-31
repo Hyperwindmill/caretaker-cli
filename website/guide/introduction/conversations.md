@@ -49,7 +49,15 @@ When the model in use has reasoning levels, the web and desktop app show a **Rea
 
 Other OpenAI-compatible servers do not say which levels a model has, so there is no menu. The same goes for models that take only a number of tokens.
 
-A choice counts from the next message and stays with that conversation; a new one starts from Automatic. If the agent changes level by itself, the menu follows. If you move to a model without the level you chose, the conversation goes on with Automatic and says so next to the menu; the choice counts again when you go back. The same happens if the provider refuses a level: the answer comes anyway, without it, and that level is no longer offered until caretaker restarts. Changing level in the middle of a long conversation can make the next message cost more, because the provider may not reuse what it had cached.
+A choice counts from the next message and stays with that conversation; a new one starts from the [agent's default](#an-agent-s-default-level), or from Automatic if it has none. If the agent changes level by itself, the menu follows. If you move to a model without the level you chose, the conversation goes on with Automatic and says so next to the menu; the choice counts again when you go back. The same happens if the provider refuses a level: the answer comes anyway, without it, and that level is no longer offered until caretaker restarts. Changing level in the middle of a long conversation can make the next message cost more, because the provider may not reuse what it had cached.
+
+### An agent's default level
+
+In **Settings → Agents**, press **Fetch** next to the model: when the model has reasoning levels, **Default reasoning level** appears under it. For Claude Code, whose list is fixed, it is always there. An ACP agent is started to be asked, without using tokens.
+
+The default counts wherever nobody chooses: new chats and those where you never touched the menu, [autonomous tasks](../autonomous/projects-and-tasks) (each role with its own agent), services, Telegram, `caretaker run`, editors, the terminal and VSCode. In a chat the menu always wins, Automatic included. If the agent later moves to a model without that level, it works on Automatic; the form says so and lets you change it.
+
+A sub-agent uses its own default. If it has none and works with the model of the agent that called it, it takes that agent's level too. The [supervisor](./supervisor) follows the default of the agent you chose for it, and stays on Automatic when it uses the chat's own model.
 
 ## Thinking blocks
 

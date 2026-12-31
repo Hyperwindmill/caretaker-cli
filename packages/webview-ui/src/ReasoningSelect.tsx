@@ -1,6 +1,7 @@
 // How much the model reasons, next to the message box. A level chosen before and
 // not offered by the model in use counts as automatic, and says so.
 
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { ReasoningLevel } from './bridge.js';
 
@@ -11,11 +12,43 @@ export interface ReasoningChoice {
   set: (value: string) => void;
 }
 
+// `on` and `off` are of the models that only switch it.
+const nameIn = (levels: ReasoningLevel[], t: TFunction) => (value: string) =>
+  value === 'on' || value === 'off' ? t(`reasoning.${value}`) : levels.find((l) => l.value === value)?.name;
+
+/** An agent's default: only where the levels are known, or one is saved already,
+ *  so that it can be seen and taken away. */
+export function ReasoningDefault({ levels, current, known, reading, chosen, set }: ReasoningChoice & { known: boolean; reading: boolean }) {
+  const { t } = useTranslation();
+  if (reading && !chosen) return <small>{t('agents.reasoningReading')}</small>;
+  if (levels.length === 0 && !chosen) return null;
+  const nameOf = nameIn(levels, t);
+  const offered = levels.some((l) => l.value === chosen);
+  const own = nameOf(current);
+  return (
+    <div className="form-group">
+      <label htmlFor="agent-reasoning">{t('agents.reasoning')}</label>
+      <select id="agent-reasoning" value={chosen} onChange={(e) => set(e.target.value)}>
+        <option value="">{own ? t('reasoning.automaticIs', { level: own }) : t('reasoning.automatic')}</option>
+        {chosen && !offered && <option value={chosen}>{nameOf(chosen) ?? chosen}</option>}
+        {levels.map((l) => (
+          <option key={l.value} value={l.value} title={l.description}>
+            {nameOf(l.value)}
+          </option>
+        ))}
+      </select>
+      <small>
+        {known && chosen && !offered
+          ? t('agents.reasoningUnavailable', { level: nameOf(chosen) ?? chosen })
+          : t('agents.reasoningHint')}
+      </small>
+    </div>
+  );
+}
+
 export function ReasoningSelect({ levels, current, chosen, set }: ReasoningChoice) {
   const { t } = useTranslation();
-  // Of the models that only switch it on and off.
-  const nameOf = (value: string) =>
-    value === 'on' || value === 'off' ? t(`reasoning.${value}`) : levels.find((l) => l.value === value)?.name;
+  const nameOf = nameIn(levels, t);
   const offered = levels.some((l) => l.value === chosen);
   // The one in use is the model's own only while nothing is chosen.
   const own = chosen === '' ? nameOf(current) : undefined;

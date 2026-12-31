@@ -7,6 +7,7 @@ import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { Trans, useTranslation } from 'react-i18next';
 import { fromOwnChoice, judges, ownChoice, type OwnChoice } from './supervisor_utils.js';
+import { ReasoningDefault } from './ReasoningSelect.js';
 import { TAGS } from './i18n/tags.js';
 
 interface AgentsTabProps {
@@ -47,6 +48,8 @@ export function AgentsTab({
   const [permissionMode, setPermissionMode] = useState('');
   const [acpMode, setAcpMode] = useState('');
   const [strictMcp, setStrictMcp] = useState(false);
+  const [reasoning, setReasoning] = useState('');
+  const [levels, setLevels] = useState<Extract<HostToView, { type: 'reasoningFetched' }> | null>(null);
   const [supervisor, setSupervisor] = useState<OwnChoice>(ownChoice(undefined));
 
   // Native agents' tool policy (builtins + MCP server tools), see tool_policy.ts.
@@ -64,7 +67,9 @@ export function AgentsTab({
   useEffect(() => {
     function handle(event: MessageEvent<unknown>): void {
       const msg = event.data as HostToView;
-      if (!msg || typeof msg !== 'object' || msg.type !== 'mcpServerToolsFetched') return;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'reasoningFetched') setLevels(msg);
+      if (msg.type !== 'mcpServerToolsFetched') return;
       setServerTools((prev) => ({
         ...prev,
         [msg.serverId]: msg.error ? { error: msg.error } : { tools: msg.tools },
@@ -98,6 +103,17 @@ export function AgentsTab({
   const isExternalRunner = isClaudeCode || isAcp;
   const enabledServers = mcpServersFile.servers.filter(s => s.enabled);
 
+  // The levels depend on the model: read once the list of models is there, and at
+  // each change of it. Claude Code has a fixed list and no button.
+  const formOpen = isCreating || editingAgent !== null;
+  const levelsOf = isClaudeCode ? '' : model.trim();
+  const askLevels = formOpen && (isClaudeCode || (!!modelsResult?.ok && (isAcp || !!levelsOf)));
+  useEffect(() => {
+    if (askLevels) postMessage({ type: 'fetchReasoning', provider, model: levelsOf });
+    else setLevels(null);
+  }, [askLevels, provider, levelsOf, postMessage]);
+  const known = askLevels && levels?.provider === provider && levels.model === levelsOf ? levels : null;
+
   // When model fetch returns, stop loading
   useEffect(() => {
     if (modelsResult) {
@@ -121,6 +137,7 @@ export function AgentsTab({
     setPermissionMode('');
     setAcpMode('');
     setStrictMcp(false);
+    setReasoning('');
     setSupervisor(ownChoice(undefined));
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
@@ -145,6 +162,7 @@ export function AgentsTab({
     setPermissionMode(agent.permissionMode ?? '');
     setAcpMode(agent.acpMode ?? '');
     setStrictMcp(agent.strictMcp ?? false);
+    setReasoning(agent.reasoning ?? '');
     setSupervisor(ownChoice(agent.supervisor));
 
     setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? []));
@@ -281,6 +299,7 @@ export function AgentsTab({
       ...(isClaudeCode && permissionMode ? { permissionMode } : {}),
       ...(isAcp && acpMode.trim() ? { acpMode: acpMode.trim() } : {}),
       ...(isClaudeCode && strictMcp ? { strictMcp: true } : {}),
+      ...(reasoning ? { reasoning } : {}),
       ...fromOwnChoice(supervisor),
       // Preserve plugin-managed properties
       ...(editingAgent?.pluginId ? { pluginId: editingAgent.pluginId } : {}),
@@ -305,13 +324,11 @@ export function AgentsTab({
     });
   };
 
-  const showForm = isCreating || editingAgent !== null;
-
   return (
     <div className="tab-pane agents-tab">
       <div className="tab-pane__header">
         <h3>{t('agents.title')}</h3>
-        {!showForm && (
+        {!formOpen && (
           <button className="btn btn--primary btn--xs" onClick={startCreate}>
             {t('agents.add')}
           </button>
@@ -320,7 +337,7 @@ export function AgentsTab({
 
       {errorMsg && <div className="validation-error"><WarningIcon size={13} /> {errorMsg}</div>}
 
-      {showForm ? (
+      {formOpen ? (
         <div className="glass-form">
           <h4>{isCreating ? t('agents.createTitle') : t('agents.editTitle', { name: editingAgent?.name })}</h4>
           
@@ -421,6 +438,15 @@ export function AgentsTab({
             </div>
             {isAcp && <small>{t('agents.modelAcpHint')}</small>}
           </div>
+
+          <ReasoningDefault
+            levels={known?.levels ?? []}
+            current={known?.current ?? ''}
+            known={known !== null}
+            reading={askLevels && !known}
+            chosen={reasoning}
+            set={setReasoning}
+          />
 
           <div className="form-group">
             <label htmlFor="agent-dir">{t('agents.dir')}</label>

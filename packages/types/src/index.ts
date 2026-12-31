@@ -625,6 +625,10 @@ export type AgentConfig = {
    *  'bypassPermissions' for claude-agent-acp. Unknown modes are ignored
    *  with a warning. Autonomous task runs ignore this field. */
   acpMode?: string;
+  /** The reasoning level of the runs that were given none, as the provider names
+   *  it: tasks, services, `run`, and the chats where none was chosen. Unset =
+   *  automatic. Kept when the model in use does not have it. */
+  reasoning?: string;
   /** claude-code providers only: when true, the per-run MCP config is passed
    *  with --strict-mcp-config so ONLY caretaker's servers are used. Default
    *  (unset/false) merges the user's native ~/.claude MCP servers with

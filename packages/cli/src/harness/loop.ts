@@ -101,8 +101,8 @@ export interface RunCallbacks {
 }
 
 export interface RunOptions {
-  /** How much the model reasons (reasoning.ts); absent or '' = as it does on its
-   *  own. One the model does not have is not sent. */
+  /** How much the model reasons (reasoning.ts): '' = as it does on its own, absent
+   *  = the agent's default. One the model does not have is not sent. */
   reasoning?: string;
   agent: AgentConfig;
   provider: ProviderConfig;
@@ -172,7 +172,8 @@ export interface RunResult {
   stop: 'done' | 'max_turns' | 'aborted';
 }
 
-export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunResult> {
+export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<RunResult> {
+  const opts = { ...options, reasoning: options.reasoning ?? options.agent.reasoning };
   if (opts.provider.type === 'claude-code') {
     // Single dispatch point: claude-code providers get the whole loop
     // replaced by the Claude Code CLI (see claude_code_runner.ts).
@@ -206,6 +207,7 @@ export async function run(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunR
     readPaths: new Set(),
     activePlugins: agent.plugins ?? [],
     callerAgent: agent,
+    reasoning: opts.reasoning,
     dispatchDepth: opts.dispatchDepth ?? 0,
     subAgents: opts.subAgents,
     confirmTool: cb.confirmTool,

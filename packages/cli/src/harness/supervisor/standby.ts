@@ -40,7 +40,7 @@ export function onReadiness(fn: () => void): () => void {
 const tell = () => listeners.forEach((fn) => fn());
 
 const keyOf = (agent: AgentConfig, provider: ProviderConfig) =>
-  JSON.stringify([provider, agent.model, agent.systemPrompt]);
+  JSON.stringify([provider, agent.model, agent.systemPrompt, agent.reasoning]);
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
