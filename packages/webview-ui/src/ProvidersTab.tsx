@@ -5,6 +5,7 @@ import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { mergedSecret } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
 import { DEFAULT_URLS, kindOf, typeOf, type ProviderKind } from './provider_kind.js';
+import { acpAgentOf, installedVersion } from './acp_preset.js';
 import { useTranslation } from 'react-i18next';
 
 const KIND_LABELS = {
@@ -57,13 +58,18 @@ export function ProvidersTab({
   const [removeApiKey, setRemoveApiKey] = useState(false);
   const [command, setCommand] = useState('');
   const [args, setArgs] = useState('');
-  const [presetId, setPresetId] = useState('custom');
+  // null = not touched: the agent of the provider being edited.
+  const [pickedPreset, setPickedPreset] = useState<string | null>(null);
   const [selfLoaded, setSelfLoaded] = useState<string[]>([]);
   const [presetEnv, setPresetEnv] = useState<Record<string, string> | undefined>(undefined);
   const [installing, setInstalling] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const selectedPreset = acpRegistry?.ok ? acpRegistry.agents.find((a) => a.id === presetId) : null;
+  const acpAgents = acpRegistry?.ok ? acpRegistry.agents : [];
+  const savedPreset = editingProvider ? acpAgentOf(editingProvider, acpAgents) : undefined;
+  const presetId = pickedPreset ?? savedPreset ?? 'custom';
+  const selectedPreset = acpAgents.find((a) => a.id === presetId);
+  const installed = installedVersion(command, presetId);
 
   useEffect(() => {
     if (type === 'acp' && acpRegistry === null) {
@@ -86,14 +92,23 @@ export function ProvidersTab({
   }, [acpInstall, presetId]);
 
   const applyPreset = (id: string) => {
-    setPresetId(id);
+    setPickedPreset(id);
+    // Back to the provider's own agent: what is saved, not the registry's values,
+    // or an installed one would have to be installed again.
+    if (editingProvider && id === savedPreset) {
+      setSelfLoaded(editingProvider.selfLoadedContextFiles ?? []);
+      setPresetEnv(editingProvider.env);
+      setCommand(editingProvider.command ?? '');
+      setArgs((editingProvider.args ?? []).join(' '));
+      return;
+    }
     if (id === 'custom') {
       setSelfLoaded([]);
       setPresetEnv(undefined);
       return;
     }
-    const preset = acpRegistry?.ok ? acpRegistry.agents.find((a) => a.id === id) : null;
-    if (!preset || !preset.dist) return;
+    const preset = acpAgents.find((a) => a.id === id);
+    if (!preset?.dist) return;
     setSelfLoaded(preset.selfLoadedContextFiles);
     setPresetEnv(preset.dist.env);
     // Registry args/env apply to binary presets too (Antigravity on Linux needs
@@ -119,9 +134,11 @@ export function ProvidersTab({
     setRemoveApiKey(false);
     setCommand(provider.command || '');
     setArgs((provider.args ?? []).join(' '));
-    setPresetId('custom');
+    setPickedPreset(null);
     setSelfLoaded(provider.selfLoadedContextFiles ?? []);
     setPresetEnv(provider.env);
+    // The result of an earlier install would be written over the saved command.
+    resetAcpInstall();
     setInstalling(false);
     setErrorMsg(null);
   };
@@ -129,6 +146,7 @@ export function ProvidersTab({
   const startCreate = () => {
     setIsCreating(true);
     setEditingProvider(null);
+    resetAcpInstall();
     setName('');
     setKind('openai');
     setEndpoint('');
@@ -136,7 +154,7 @@ export function ProvidersTab({
     setRemoveApiKey(false);
     setCommand('');
     setArgs('');
-    setPresetId('custom');
+    setPickedPreset(null);
     setSelfLoaded([]);
     setPresetEnv(undefined);
     setInstalling(false);
@@ -146,7 +164,7 @@ export function ProvidersTab({
   const cancelForm = () => {
     setIsCreating(false);
     setEditingProvider(null);
-    setPresetId('custom');
+    setPickedPreset(null);
     setSelfLoaded([]);
     setPresetEnv(undefined);
     setInstalling(false);
@@ -206,9 +224,12 @@ export function ProvidersTab({
       };
       const argList = args.trim() ? args.trim().split(/\s+/) : [];
       if (argList.length) p.args = argList;
-      const envToSave = presetEnv ?? editingProvider?.env;
+      if (presetId !== 'custom') p.acpAgentId = presetId;
+      // Another agent must not inherit what belonged to the one before.
+      const kept = presetId === 'custom' ? editingProvider : null;
+      const envToSave = presetEnv ?? kept?.env;
       if (envToSave) p.env = envToSave;
-      const selfLoadedToSave = selfLoaded.length ? selfLoaded : editingProvider?.selfLoadedContextFiles;
+      const selfLoadedToSave = selfLoaded.length ? selfLoaded : kept?.selfLoadedContextFiles;
       if (selfLoadedToSave && selfLoadedToSave.length) p.selfLoadedContextFiles = selfLoadedToSave;
       newProv = p;
     } else if (isClaudeCode) {
@@ -323,13 +344,14 @@ export function ProvidersTab({
                   onChange={(e) => applyPreset(e.target.value)}
                 >
                   <option value="custom">{t('providers.custom')}</option>
-                  {acpRegistry?.ok &&
-                    acpRegistry.agents.map((a) => (
-                      <option key={a.id} value={a.id} disabled={a.dist === null}>
-                        {a.name}
-                        {a.dist === null ? ` ${t('providers.unavailable')}` : ''}
-                      </option>
-                    ))}
+                  {/* The saved agent, while the registry is loading, unreachable or without it. */}
+                  {presetId !== 'custom' && !selectedPreset && <option value={presetId}>{presetId}</option>}
+                  {acpAgents.map((a) => (
+                    <option key={a.id} value={a.id} disabled={a.dist === null}>
+                      {a.name}
+                      {a.dist === null ? ` ${t('providers.unavailable')}` : ''}
+                    </option>
+                  ))}
                 </select>
                 {acpRegistry && !acpRegistry.ok && (
                   <p className="form-error">{t('providers.registryDown', { error: acpRegistry.error })}</p>
@@ -337,6 +359,11 @@ export function ProvidersTab({
               </div>
               {selectedPreset?.dist?.kind === 'binary' && (
                 <div className="form-group">
+                  {installed && (
+                    <p style={{ fontSize: 'var(--text-sm)', margin: '0 0 6px' }}>
+                      {t('providers.installed', { version: installed })}
+                    </p>
+                  )}
                   <button
                     type="button"
                     className="btn btn--secondary"
@@ -347,7 +374,13 @@ export function ProvidersTab({
                       postMessage({ type: 'installAcpAgent', agentId: presetId });
                     }}
                   >
-                    {installing ? t('providers.installing') : t('providers.install')}
+                    {installing
+                      ? t('providers.installing')
+                      : !installed
+                        ? t('providers.install')
+                        : installed === (selectedPreset.version || 'latest')
+                          ? t('providers.installAgain')
+                          : t('providers.update', { version: selectedPreset.version })}
                   </button>
                   {acpInstall?.agentId === presetId && (
                     <pre className="install-log">{acpInstall.lines.join('\n')}</pre>
