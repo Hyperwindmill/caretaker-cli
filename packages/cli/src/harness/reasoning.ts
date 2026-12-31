@@ -28,6 +28,13 @@ export async function reasoningMenu(agent: AgentConfig, provider: ProviderConfig
   return (await apiReasoning(agent, provider)) ?? null;
 }
 
+/** The levels to offer as an agent's default, for a model it may not be on yet.
+ *  An ACP agent is started and asked. */
+export async function modelReasoning(provider: ProviderConfig, model: string): Promise<ReasoningMenu | null> {
+  if (provider.type === 'acp') return (await import('./acp_runner.js')).readAcpReasoning(provider, model.trim());
+  return reasoningMenu({ model } as AgentConfig, provider);
+}
+
 const listeners = new Set<(agentId: string) => void>();
 
 /** Called with the agent's id when its levels, the one in use or the one chosen

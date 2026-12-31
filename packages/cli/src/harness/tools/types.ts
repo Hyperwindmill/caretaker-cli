@@ -75,6 +75,8 @@ export interface ToolContext {
    *  to the caller). At the top-level run this is the user's chat agent;
    *  inside a dispatched child it is the child's already-effective config. */
   callerAgent?: AgentConfig;
+  /** The reasoning level of this run, for the sub-agents that take its model. */
+  reasoning?: string;
   /** How many `invoke_agent` frames deep this run is. Top-level = 0; a
    *  dispatched child = 1; etc. The dispatch helper rejects calls past a
    *  small cap to prevent runaway recursion. */

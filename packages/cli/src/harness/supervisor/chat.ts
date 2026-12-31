@@ -37,7 +37,7 @@ export const supervisorOn = (
 };
 
 /** Who judges: the chosen agent, or the supervised agent's own model with none
- *  of its instructions. Null when it is gone, or on `claude -p`. */
+ *  of its instructions nor its reasoning level. Null when it is gone, or on `claude -p`. */
 export function supervisorJudge(
   config: CaretakerConfig,
   agents: AgentConfig[],
@@ -45,7 +45,7 @@ export function supervisorJudge(
   provider: ProviderConfig,
 ): Judge | null {
   const id = agent.supervisor?.agentId ?? config.supervisor?.agentId;
-  if (!id) return { agent: { ...agent, systemPrompt: '' }, provider };
+  if (!id) return { agent: { ...agent, systemPrompt: '', reasoning: undefined }, provider };
   const judge = agents.find((a) => a.id === id);
   const judgeProvider = config.providers.find((p) => p.name === judge?.provider);
   return judge && canBeSupervised(judgeProvider) && judgeProvider ? { agent: judge, provider: judgeProvider } : null;

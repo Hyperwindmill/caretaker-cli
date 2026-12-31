@@ -1294,7 +1294,7 @@ export async function startServer(
     let newFolder: string | undefined;
     let currentSessionId: string | null = null;
     // Chosen for the conversation not yet started; a saved one has its own.
-    let newReasoning = '';
+    let newReasoning: string | undefined;
     let agents: AgentConfig[] = [];
     let providers: ProviderConfig[] = [];
     // The plugins' menus: what the open session has chosen, or a new one will.
@@ -1363,7 +1363,7 @@ export async function startServer(
       clearTimeout(slow);
       const session = sessionId && (await readSession(agent.id, sessionId).catch(() => null));
       if (asked !== reasoningAsked) return;
-      const chosen = session ? (session.meta.reasoning ?? '') : newReasoning;
+      const chosen = (session ? session.meta.reasoning : newReasoning) ?? agent.reasoning ?? '';
       post({ type: 'reasoning', levels: menu?.levels ?? [], current: menu?.current ?? '', chosen });
     };
     const stopReasoning = harness.onReasoningChange((agentId) => {
@@ -1465,7 +1465,7 @@ export async function startServer(
       chat.look(follow, looking);
       currentSessionId = sessionId;
       newFolder = folder;
-      newReasoning = '';
+      newReasoning = undefined;
       void sendReasoning();
       post({ type: 'contextUsage', usage: null });
     };
@@ -1930,6 +1930,12 @@ export async function startServer(
               });
             }
             return;
+          case 'fetchReasoning': {
+            const saved = (await loadConfig()).providers.find((p) => p.name === msg.provider);
+            const menu = saved && (await harness.modelReasoning(saved, msg.model).catch(() => null));
+            post({ type: 'reasoningFetched', provider: msg.provider, model: msg.model, levels: menu?.levels ?? [], current: menu?.current ?? '' });
+            return;
+          }
           case 'fetchMcpServerTools':
             try {
               const tools = await listMcpServerTools(msg.serverId);

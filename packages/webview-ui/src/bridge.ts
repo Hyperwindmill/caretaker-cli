@@ -356,6 +356,8 @@ export type HostToView =
    *  may be one the model does not have: then nothing is asked of the model. Web
    *  server only. */
   | { type: 'reasoning'; levels: ReasoningLevel[]; current: string; chosen: string }
+  /** The levels an agent on that provider and model can have as its default. */
+  | { type: 'reasoningFetched'; provider: string; model: string; levels: ReasoningLevel[]; current: string }
   /** What the open session has chosen in the plugins' menus, by menu key. */
   | { type: 'pluginChoices'; choices: Record<string, string> }
   /** The open conversation's canvases; `show` is the one the agent wants seen. */
@@ -405,6 +407,8 @@ export type ViewToHost =
   | { type: 'setPluginChoice'; key: string; value: string }
   /** Of the open conversation, from its next message; '' = automatic. */
   | { type: 'setReasoning'; value: string }
+  /** Of a saved provider; an external agent is started for it. */
+  | { type: 'fetchReasoning'; provider: string; model: string }
   | { type: 'saveMcpServer'; server: any }
   | { type: 'deleteMcpServer'; serverId: string }
   /** `provider`: the name of a saved one, for an external agent. */
@@ -510,6 +514,10 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
         : null;
     case 'setReasoning':
       return typeof value.value === 'string' ? { type, value: value.value } : null;
+    case 'fetchReasoning':
+      return typeof value.provider === 'string' && typeof value.model === 'string'
+        ? { type, provider: value.provider, model: value.model }
+        : null;
     case 'setPluginExtensions': {
       const { pluginId, approved } = value;
       if (typeof pluginId !== 'string') return null;

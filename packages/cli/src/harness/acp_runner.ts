@@ -42,8 +42,8 @@ import {
 } from './acp_policy.js';
 import { isAcpCommand, loadAcpCommands, saveAcpCommands } from './acp_commands.js';
 import { applyModel, modelInUse, modelsOf } from './acp_models.js';
-import { applyReasoning, movedLevel, reasoningOf, saveAcpReasoning } from './acp_reasoning.js';
-import { reasoningChanged } from './reasoning.js';
+import { anyAgentOf, applyReasoning, movedLevel, reasoningOf, saveAcpReasoning } from './acp_reasoning.js';
+import { reasoningChanged, type ReasoningMenu } from './reasoning.js';
 import type { ModelsResult } from './models.js';
 import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
 import { readSession, updateAcpSessionId, updateSessionReasoning, assistantMessage, toolMessage } from '../session/store.js';
@@ -240,8 +240,10 @@ export async function openAcpJudge(
     const session = await newSessionWithAuth(handle, params, provider, { mode: 'deny-all' }, {});
     handle.acpSessionId = session.sessionId;
     handle.models = modelsOf(session);
+    handle.reasoning = reasoningOf(session);
     const kept = await applyModel(handle, agent.model);
     if (kept) console.warn(`[acp] ${kept}`);
+    await applyReasoning(handle, agent.reasoning ?? '');
     handle.modes = session.modes;
     handle.modeId = session.modes?.currentModeId;
     // Without a place of their own, the instructions go with the question.
@@ -254,16 +256,39 @@ export async function openAcpJudge(
   }
 }
 
-/** The models an agent offers, by id, with their names and the one it uses on its
- *  own. Starts the agent in an empty directory and opens a session, to which
- *  nothing is sent. Without a login there is no session, so no list. */
-export async function listAcpModels(provider: RunOptions['provider'], signal: AbortSignal): Promise<ModelsResult> {
+/** The first start of an npx agent downloads it. */
+const ASK_TIMEOUT_MS = 90_000;
+
+/** Ask an agent about itself: it is started in an empty directory and a session
+ *  opened, to which nothing is sent. Without a login there is no session. */
+async function askAgent<T>(
+  provider: RunOptions['provider'],
+  signal: AbortSignal | undefined,
+  ask: (handle: AcpAgentHandle) => T | Promise<T>,
+): Promise<T> {
+  const timeout = AbortSignal.timeout(ASK_TIMEOUT_MS);
+  const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'caretaker-models-'));
   let handle: AcpAgentHandle | undefined;
   try {
-    handle = await acquireAcpAgent(provider, null, undefined, signal);
+    handle = await acquireAcpAgent(provider, null, undefined, stop);
     const session = await newSessionWithAuth(handle, { cwd, mcpServers: [] }, provider, { mode: 'deny-all' }, {});
-    const models = modelsOf(session);
+    handle.acpSessionId = session.sessionId;
+    handle.models = modelsOf(session);
+    handle.reasoning = reasoningOf(session);
+    return await ask(handle);
+  } catch (err) {
+    throw stop.aborted ? new Error(`"${provider.name}" did not answer in time.`) : err;
+  } finally {
+    if (handle) releaseAcpAgent(null, handle);
+    await rm(cwd, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** The models an agent offers, by id, with their names and the one it uses on its own. */
+export async function listAcpModels(provider: RunOptions['provider'], signal?: AbortSignal): Promise<ModelsResult> {
+  try {
+    const models = await askAgent(provider, signal, (handle) => handle.models);
     if (!models?.choices.length) return { ok: false, error: `"${provider.name}" does not say which models it has.` };
     return {
       ok: true,
@@ -272,12 +297,19 @@ export async function listAcpModels(provider: RunOptions['provider'], signal: Ab
       current: modelInUse(models),
     };
   } catch (err) {
-    if (signal.aborted) return { ok: false, error: `"${provider.name}" did not answer in time.` };
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  } finally {
-    if (handle) releaseAcpAgent(null, handle);
-    await rm(cwd, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/** The reasoning levels an agent has with `model` ('' = its own), kept for the
+ *  new chats of every agent on that provider. */
+export function readAcpReasoning(provider: RunOptions['provider'], model: string, signal?: AbortSignal): Promise<ReasoningMenu | null> {
+  return askAgent(provider, signal, async (handle) => {
+    // Not the levels of another model.
+    if (await applyModel(handle, model)) return null;
+    await saveAcpReasoning({ id: anyAgentOf(provider), model }, provider, handle);
+    return handle.reasoning ? { levels: handle.reasoning.levels, current: handle.reasoning.current } : null;
+  });
 }
 
 export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<RunResult> {

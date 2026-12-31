@@ -49,10 +49,13 @@ export function effectiveAgent(invoked: AgentConfig, caller: AgentConfig | undef
     const out = [...builtin, ...s];
     return out.length > 0 ? out : undefined;
   };
+  const sameModel = !invoked.model && (!invoked.provider || invoked.provider === caller.provider);
   return {
     ...invoked,
     provider: invoked.provider || caller.provider,
     model: invoked.model || caller.model,
+    // Levels belong to a model: the caller's goes only with the caller's model.
+    reasoning: invoked.reasoning ?? (sameModel ? caller.reasoning : undefined),
     allowedTools: merge(invoked.allowedTools, caller.allowedTools) ?? [],
     confirmTools: merge(invoked.confirmTools, caller.confirmTools) ?? invoked.confirmTools,
     plugins: inheritArr(invoked.plugins, caller.plugins),
@@ -101,12 +104,12 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
     };
   }
 
-  // Inherit the caller's *live* working dir, not its stored config: a chat
+  // Inherit the caller's *live* working dir and reasoning level, not its stored config: a chat
   // moved by `set_workspace` mutates ctx.workingDir, and a sub-agent must
   // follow the session into that project.
   const effective = effectiveAgent(
     opts.invoked,
-    caller && { ...caller, workingDir: opts.ctx.workingDir },
+    caller && { ...caller, workingDir: opts.ctx.workingDir, reasoning: opts.ctx.reasoning },
   );
 
   if (!effective.provider) {

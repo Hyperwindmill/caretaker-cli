@@ -133,7 +133,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionM
     ...(input.workingDir !== undefined ? { workingDir: input.workingDir } : {}),
     ...(input.taskRole !== undefined ? { taskRole: input.taskRole } : {}),
     ...(input.pluginChoices ? { pluginChoices: input.pluginChoices } : {}),
-    ...(input.reasoning ? { reasoning: input.reasoning } : {}),
+    ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
   };
   await ensureDir(agentDir(input.agentId));
   const path = sessionFile(input.agentId, meta.id);
@@ -319,15 +319,15 @@ export async function updateSessionPluginChoices(
   await appendFile(sessionFile(meta.agentId, meta.id), serialize({ ...current.meta, pluginChoices }), { mode: 0o600 });
 }
 
-/** Persist the reasoning level, same pattern. With `from`, only if that is still
- *  the one chosen. */
+/** Persist the reasoning level, same pattern. With `from`, not over
+ *  another one chosen meanwhile. */
 export async function updateSessionReasoning(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   reasoning: string,
   from?: string,
 ): Promise<void> {
   const current = await readSession(meta.agentId, meta.id);
-  if (from !== undefined && (current.meta.reasoning ?? '') !== from) return;
+  if (from !== undefined && (current.meta.reasoning ?? from) !== from) return;
   await appendFile(sessionFile(meta.agentId, meta.id), serialize({ ...current.meta, reasoning }), { mode: 0o600 });
 }
 

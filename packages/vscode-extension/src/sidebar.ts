@@ -578,6 +578,12 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           });
         }
         return;
+      case 'fetchReasoning': {
+        const saved = (await loadConfig()).providers.find((p) => p.name === msg.provider);
+        const menu = saved && (await harness.modelReasoning(saved, msg.model).catch(() => null));
+        this.post(webview, { type: 'reasoningFetched', provider: msg.provider, model: msg.model, levels: menu?.levels ?? [], current: menu?.current ?? '' });
+        return;
+      }
       case 'fetchMcpServerTools':
         try {
           const tools = await listMcpServerTools(msg.serverId);

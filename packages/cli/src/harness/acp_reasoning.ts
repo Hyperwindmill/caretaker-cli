@@ -94,8 +94,12 @@ async function load(agentId: string, provider: string): Promise<Saved> {
 // One write at a time, so that the last list received is the one that stays.
 let writes: Promise<void> = Promise.resolve();
 
+/** Stands for the agents of a provider that have not said their levels yet: what
+ *  the agent's form has read. */
+export const anyAgentOf = (provider: ProviderConfig): string => `provider:${provider.name}`;
+
 /** Keep what the session says for the model the agent is set to. */
-export function saveAcpReasoning(agent: AgentConfig, provider: ProviderConfig, handle: AcpAgentHandle): Promise<void> {
+export function saveAcpReasoning(agent: Pick<AgentConfig, 'id' | 'model'>, provider: ProviderConfig, handle: AcpAgentHandle): Promise<void> {
   const { reasoning, ownLevel } = handle;
   const menu: ReasoningMenu = { levels: reasoning?.levels ?? [], current: ownLevel ?? reasoning?.current ?? '' };
   writes = writes
@@ -117,5 +121,9 @@ export async function acpReasoning(agent: AgentConfig, provider: ProviderConfig,
   if (handle?.acpSessionId && (handle.wishedModel ?? '') === agent.model.trim()) {
     return handle.reasoning ? { levels: handle.reasoning.levels, current: handle.reasoning.current } : null;
   }
-  return (await load(agent.id, provider.name)).models[agent.model.trim()] ?? null;
+  for (const id of [agent.id, anyAgentOf(provider)]) {
+    const menu = (await load(id, provider.name)).models[agent.model.trim()];
+    if (menu) return menu;
+  }
+  return null;
 }
