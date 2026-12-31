@@ -220,6 +220,19 @@ export interface ToolDraft {
   end: string;
 }
 
+/** A message as it was typed, waiting for the agent's next step. */
+export interface QueuedInput {
+  id: string;
+  prompt: string;
+  attachments?: Array<{ name: string; mime: string; base64: string }>;
+}
+
+/** Something that happened in a run before the conversation was opened. */
+export interface LiveEvent {
+  at: string;
+  msg: HostToView;
+}
+
 export type HostToView =
   | { type: 'ready' }
   | { type: 'agentsLoaded'; agents: AgentSummary[] }
@@ -233,7 +246,11 @@ export type HostToView =
   /** Desktop assistant trigger. Injected into the page by the Electron main
    *  process (`executeJavaScript`), never sent by a server. */
   | { type: 'assistantActivate'; agentId: string }
-  | { type: 'sessionLoaded'; messages: ChatMessage[] }
+  /** `live`: a run is on, and this is what it did since `messages`; the rest follows. */
+  | { type: 'sessionLoaded'; messages: ChatMessage[]; live?: LiveEvent[] }
+  /** Sent from another window on the same conversation, like `queued`. */
+  | ({ type: 'userMessage' } & Omit<QueuedInput, 'id'>)
+  | { type: 'queued'; message: QueuedInput }
   | { type: 'chunk'; text: string }
   | { type: 'thinking'; text: string }
   /** The model is writing a call; sent again as its arguments grow. */
@@ -241,6 +258,8 @@ export type HostToView =
   | { type: 'tool_call'; id: string; name: string; args: unknown }
   | { type: 'tool_result'; id: string; content: string }
   | { type: 'permission_request'; id: string; toolName: string; args: unknown; supervisor?: SupervisorDoubt }
+  /** Answered in some window, or the turn is over. */
+  | { type: 'permission_resolved'; id: string }
   /** Sent whenever it changes; null when the agent has no supervisor. */
   | { type: 'supervisorStatus'; agentId: string; status: SupervisorStatus | null }
   /** The supervisor is judging a call to this tool; null when it has done. */

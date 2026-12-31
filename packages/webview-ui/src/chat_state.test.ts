@@ -118,3 +118,15 @@ test('calls being written are shown until each begins', () => {
   assert.deepEqual(chatReducer(s, { kind: 'done' }).drafts, []);
   assert.equal(activityOf(chatReducer(s, { kind: 'tool-draft', draft: { ...draft(0, 1), name: 'mcp__canvas__canvas_create' } })), 'canvas');
 });
+
+test('a run opened midway: events keep their time, a queued message comes once', () => {
+  const at = '2026-01-02T03:04:05.000Z';
+  let s = chatReducer(initialChatState, { kind: 'queue-add', message: { id: 'q', text: 'more' } });
+  s = chatReducer(s, { kind: 'load-history', messages: [], streaming: true });
+  s = chatReducer(s, { kind: 'send-user', text: 'go', at });
+  s = chatReducer(s, { kind: 'append-chunk', text: 'ok', at });
+  s = chatReducer(s, { kind: 'queue-add', message: { id: 'q', text: 'more' }, at });
+  assert.equal(s.status, 'streaming');
+  assert.deepEqual(s.items.map((i) => i.createdAt), [at, at]);
+  assert.equal(s.queue.length, 1);
+});

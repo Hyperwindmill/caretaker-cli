@@ -65,7 +65,8 @@ export type {
   ChatItem,
   PendingConfirm,
 } from './chat_state.js';
-import { activityOf, chatReducer, initialChatState, localAttachments, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
+import { lastOpenChat, rememberOpenChat } from './open_chat.js';
+import { activityOf, chatReducer, initialChatState, localAttachments, type Action, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
 import { SetupBanner } from './SetupBanner.js';
 import { setupStep } from './setup_step.js';
 import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
@@ -194,6 +195,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     function handle(event: MessageEvent<unknown>): void {
       const msg = event.data as HostToView;
       if (!msg || typeof msg !== 'object' || !('type' in msg)) return;
+      apply(msg);
+    }
+    function apply(msg: HostToView, at?: string): void {
+      const put = (action: Action) => dispatch({ ...action, at });
 
       switch (msg.type) {
         case 'ready':
@@ -210,16 +215,28 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           setSelectedSessionId((open) => open ?? msg.sessionId);
           return;
         case 'sessionLoaded':
-          dispatch({ kind: 'load-history', messages: msg.messages });
+          put({ kind: 'load-history', messages: msg.messages, streaming: !!msg.live });
+          msg.live?.forEach((event) => apply(event.msg, event.at));
+          return;
+        case 'userMessage':
+          put({ kind: 'send-user', text: msg.prompt, attachments: localAttachments(msg.attachments) });
+          return;
+        case 'queued': {
+          const { id, prompt, attachments } = msg.message;
+          put({ kind: 'queue-add', message: { id, text: prompt, attachments } });
+          return;
+        }
+        case 'permission_resolved':
+          put({ kind: 'permission-resolved', id: msg.id });
           return;
         case 'chunk':
-          dispatch({ kind: 'append-chunk', text: msg.text });
+          put({ kind: 'append-chunk', text: msg.text });
           return;
         case 'thinking':
-          dispatch({ kind: 'append-thinking', text: msg.text });
+          put({ kind: 'append-thinking', text: msg.text });
           return;
         case 'tool_draft':
-          dispatch({ kind: 'tool-draft', draft: msg });
+          put({ kind: 'tool-draft', draft: msg });
           return;
         case 'canvasesLoaded':
           setCanvases(msg.canvases);
@@ -229,13 +246,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           }
           return;
         case 'tool_call':
-          dispatch({ kind: 'tool-call', id: msg.id, name: msg.name, args: msg.args });
+          put({ kind: 'tool-call', id: msg.id, name: msg.name, args: msg.args });
           return;
         case 'tool_result':
-          dispatch({ kind: 'tool-result', id: msg.id, content: msg.content });
+          put({ kind: 'tool-result', id: msg.id, content: msg.content });
           return;
         case 'permission_request':
-          dispatch({
+          put({
             kind: 'permission-request',
             id: msg.id,
             toolName: msg.toolName,
@@ -247,31 +264,31 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           setSupervisorStatus({ agentId: msg.agentId, status: msg.status });
           return;
         case 'supervising':
-          dispatch({ kind: 'supervising', tool: msg.tool });
+          put({ kind: 'supervising', tool: msg.tool });
           return;
         case 'supervised':
-          dispatch({ kind: 'supervised', id: msg.id, approval: msg.approval });
+          put({ kind: 'supervised', id: msg.id, approval: msg.approval });
           return;
         case 'done':
-          dispatch({ kind: 'done' });
+          put({ kind: 'done' });
           return;
         case 'error':
-          dispatch({ kind: 'error', text: serverText(msg.message, msg) });
+          put({ kind: 'error', text: serverText(msg.message, msg) });
           // A refused agent switch (e.g. missing provider) never gets its
           // `agentSelected`; drop a waiting assistant activation.
           setActivation(onSelectFailed);
           return;
         case 'queueSent':
-          dispatch({ kind: 'queue-sent', ids: msg.ids });
+          put({ kind: 'queue-sent', ids: msg.ids });
           return;
         case 'queueReturned':
-          dispatch({ kind: 'queue-returned', ids: msg.ids });
+          put({ kind: 'queue-returned', ids: msg.ids });
           return;
         case 'queueRemoved':
-          dispatch({ kind: 'queue-removed', id: msg.id });
+          put({ kind: 'queue-removed', id: msg.id });
           return;
         case 'contextUsage':
-          dispatch({ kind: 'context-usage', usage: msg.usage });
+          put({ kind: 'context-usage', usage: msg.usage });
           return;
         case 'settingsDataLoaded':
           setSettingsData({
@@ -559,9 +576,19 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setComposerFocusToken((t) => t + 1);
   };
 
-  // The web GUI opens on a new conversation where the last one was.
+  // The web GUI opens on the conversation this window had before a reload or a
+  // lost connection, else on a new one where the last one was.
+  const [before] = useState(() => (layout === 'sidebar' ? lastOpenChat() : null));
+  useEffect(() => {
+    if (layout === 'sidebar') rememberOpenChat(selectedSessionId);
+  }, [layout, selectedSessionId]);
   useEffect(() => {
     if (!folders || selectedAgentId || agents.length === 0 || activation || pendingAssistantId) return;
+    const open = before && sessions.find((s) => s.id === before && agents.some((a) => a.id === s.agentId));
+    if (open) {
+      onSelectSession(open.id, open.agentId);
+      return;
+    }
     const last = sessions.find((s) => agents.some((a) => a.id === s.agentId));
     const agentId = last?.agentId ?? agents[0].id;
     const missing = last && folders.find((f) => f.key === last.folder)?.missing;

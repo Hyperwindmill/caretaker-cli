@@ -71,7 +71,7 @@ import { searchMessages } from '../../session/search.js';
 import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
-import { guardTurnCallbacks } from './turn_guard.js';
+import { LiveChat, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
 import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
@@ -142,6 +142,8 @@ function supervisorChoice(config: CaretakerConfig, agent: AgentConfig): { superv
 }
 
 export interface ChatCallbacks {
+  /** The conversation as it is before the message is added to it. */
+  onHistory?: (messages: ChatMessage[]) => void;
   onChunk: (text: string) => void;
   onThinking: (text: string) => void;
   /** The model began writing a call to this tool. */
@@ -200,10 +202,6 @@ export class WebSessionController {
     this.confirmGate = new harness.ConfirmGateState(opts.provider.type, opts.agent.confirmTools);
     this.sessionId = opts.sessionId;
     this.queue = new harness.MessageQueue(opts.provider);
-  }
-
-  get isRunning(): boolean {
-    return this.inflight !== null;
   }
 
   getContextUsage(): any {
@@ -282,6 +280,7 @@ export class WebSessionController {
     }
 
     const meta = this.metaRecord!;
+    cb.onHistory?.(this.history.map(toChatMessage));
     const folder = await sessionDir(meta, this.opts.agent);
     await requireFolder(folder);
     const scope = sessionRunScope(meta, folder || process.cwd());
@@ -1270,11 +1269,13 @@ export async function startServer(
   }
 
   wss.on('connection', async (ws: WebSocket) => {
-    let controller: WebSessionController | null = null;
-    // Set when the agent or its provider changed on disk: the controller holds
-    // the config it was built with, so the next turn rebuilds it (history is
-    // reloaded from disk via currentSessionId). A running turn is never cut.
-    let controllerStale = false;
+    // The open conversation. Its run is not this window's: see live_chat.ts.
+    let chat = new LiveChat();
+    const follow: Watcher = (msg) => {
+      if (msg.type === 'sessionCreated') currentSessionId = msg.sessionId;
+      post(msg);
+    };
+    chat.join(follow);
     let currentAgent: AgentConfig | null = null;
     let currentProvider: ProviderConfig | null = null;
     let currentTools: Promise<harness.Tool[]> | null = null;
@@ -1308,7 +1309,6 @@ export async function startServer(
       post({ type: 'canvasesChanged' });
       if (sessionId && sessionId === currentSessionId) void sendCanvases(show);
     });
-    const pendingConfirms = new Map<string, (d: ConfirmDecision) => void>();
     // Task cycles this socket is following, by session id (see scheduler/cycle_events.ts).
     const cycleWatchers = new Map<string, () => void>();
     const unwatchCycle = (sessionId: string) => {
@@ -1320,11 +1320,6 @@ export async function startServer(
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(msg));
       }
-    };
-
-    const resolveAllPending = (decision: ConfirmDecision) => {
-      for (const resolve of pendingConfirms.values()) resolve(decision);
-      pendingConfirms.clear();
     };
 
     const sendSlashEntries = async () => {
@@ -1391,10 +1386,9 @@ export async function startServer(
             currentAgent = r.agent;
             currentProvider = r.provider;
             await sendSlashEntries();
-            if (r.changed) controllerStale = true;
             if (r.toolsChanged || !currentTools) {
               currentTools = resolveTools(currentAgent);
-              post({ type: 'contextUsage', usage: controller?.getContextUsage() ?? null });
+              post({ type: 'contextUsage', usage: chat.contextUsage() });
             }
           }
         }
@@ -1423,18 +1417,17 @@ export async function startServer(
       currentAgent = agent;
       currentProvider = providers.find((p) => p.name === agent.provider) ?? null;
       currentTools = currentProvider ? resolveTools(agent) : null;
-      controllerStale = false;
       return true;
     };
 
-    /** Leave the open conversation for a saved one, or for a new one in `folder`. */
+    /** Leave the open conversation, whose run goes on, for a saved one or for a
+     *  new one in `folder`. */
     const leaveConversation = (sessionId: string | null, folder?: string) => {
-      // A confirm card of the superseded turn can no longer be answered
-      // (the view was cleared); reject it so that run can wind down.
-      resolveAllPending('reject');
+      chat.leave(follow);
+      chat = sessionId ? liveChat(sessionId) : new LiveChat();
+      chat.join(follow);
       currentSessionId = sessionId;
       newFolder = folder;
-      controller = null;
       post({ type: 'contextUsage', usage: null });
     };
 
@@ -1478,20 +1471,23 @@ export async function startServer(
     };
 
     const loadSessionMessagesAndSend = async (agentId: string, sessionId: string) => {
+      const opening = chat;
       try {
-        const sessionData = await readSession(agentId, sessionId);
-        if (currentSessionId !== sessionId) return; // another was opened meanwhile
-        const messages = sessionData.messages.map(toChatMessage);
-        setPluginChoices(sessionData.meta.pluginChoices ?? {});
-        post({ type: 'sessionLoaded', messages });
-
-        const usage = computeContextUsage(sessionData.messages, currentAgent?.model ?? null);
-        post({ type: 'contextUsage', usage });
+        await opening.open(follow, async () => {
+          const { meta, messages } = await readSession(agentId, sessionId);
+          if (chat === opening) {
+            setPluginChoices(meta.pluginChoices ?? {});
+            post({ type: 'contextUsage', usage: computeContextUsage(messages, currentAgent?.model ?? null) });
+          }
+          return messages.map(toChatMessage);
+        });
       } catch (err) {
+        if (chat !== opening) return;
         console.warn('[web] failed to load session messages:', err);
         post({ type: 'error', ...codedMessage('error.loadHistory') });
       }
     };
+    const stopChatsChange = onChatsChange(() => void sendSessions());
 
     const sendSettingsData = async () => {
       try {
@@ -1555,8 +1551,8 @@ export async function startServer(
     });
 
     ws.on('close', () => {
-      resolveAllPending('reject');
-      controller?.abort();
+      chat.leave(follow);
+      stopChatsChange();
       watcher.close();
       stopPluginToolCalls();
       stopCanvasChanges();
@@ -1591,81 +1587,46 @@ export async function startServer(
               return;
             }
 
-            if (controllerStale && !controller?.isRunning) {
-              controller = null;
-              controllerStale = false;
-            }
-            if (!controller) {
-              controller = new WebSessionController({
-                agent: currentAgent,
-                provider: currentProvider,
-                tools: currentTools,
-                workingDir: newFolder ?? currentAgent.workingDir?.trim() ?? '',
-                sessionId: currentSessionId ?? undefined,
-              });
+            // The controller holds the config it was built with: another one is
+            // needed when that changed on disk. A running turn is never cut.
+            const builtFor = chat.runtime;
+            const fresh = builtFor && harness.refreshAgentRuntime(builtFor, currentAgent, [currentProvider]);
+            if (!chat.running && !(fresh?.ok && !fresh.changed)) {
+              chat.use(
+                new WebSessionController({
+                  agent: currentAgent,
+                  provider: currentProvider,
+                  tools: currentTools,
+                  workingDir: newFolder ?? currentAgent.workingDir?.trim() ?? '',
+                  sessionId: currentSessionId ?? undefined,
+                }),
+                currentAgent,
+                currentProvider,
+              );
             }
 
             void sendSupervisorStatus(true);
-            const turnController = controller;
-            await controller.start(
-              msg.prompt,
-              guardTurnCallbacks({
-                onChunk: (text) => post({ type: 'chunk', text }),
-                onThinking: (text) => post({ type: 'thinking', text }),
-                onToolDraft: (draft) => post({ type: 'tool_draft', ...draft }),
-                onToolCall: (id, name, args) => post({ type: 'tool_call', id, name, args }),
-                onToolResult: (id, content) => post({ type: 'tool_result', id, content }),
-                onSupervising: (tool) => post({ type: 'supervising', tool }),
-                onSupervised: (id, approval) => post({ type: 'supervised', id, approval }),
-                askConfirm: (id, toolName, args, supervisor) =>
-                  new Promise<ConfirmDecision>((resolve) => {
-                    pendingConfirms.set(id, resolve);
-                    post({ type: 'permission_request', id, toolName, args, supervisor });
-                  }),
-                onError: (message, by) => {
-                  resolveAllPending('reject');
-                  post({ type: 'error', message, ...by });
-                },
-                onDone: () => {
-                  resolveAllPending('reject');
-                  post({ type: 'done' });
-                  if (controller) {
-                    const usage = controller.getContextUsage();
-                    post({ type: 'contextUsage', usage });
-                  }
-                  // The conversation just became the most recent one.
-                  void sendSessions();
-                },
-                onQueueSent: (ids) => post({ type: 'queueSent', ids }),
-                onQueueReturned: (ids) => post({ type: 'queueReturned', ids }),
-                onSessionCreated: (sessionId: string) => {
-                  currentSessionId = sessionId;
-                  post({ type: 'sessionCreated', agentId: currentAgent!.id, sessionId });
-                  void sendSessions();
-                },
-              }, () => controller === turnController),
-              msg.attachments,
-              msg.voice,
-              { choices: pluginChoices, instructions: msg.pluginInstructions },
-              msg.queueId,
+            await chat.start(
+              {
+                prompt: msg.prompt,
+                attachments: msg.attachments,
+                voice: msg.voice,
+                plugins: { choices: pluginChoices, instructions: msg.pluginInstructions },
+                queueId: msg.queueId,
+              },
+              follow,
             );
             return;
           }
           case 'abort':
-            resolveAllPending('reject');
-            post({ type: 'queueReturned', ids: controller?.abort() ?? [] });
+            chat.abort();
             return;
           case 'unqueue':
-            if (controller?.unqueue(msg.id)) post({ type: 'queueRemoved', id: msg.id });
+            chat.unqueue(msg.id);
             return;
-          case 'permission_response': {
-            const resolve = pendingConfirms.get(msg.id);
-            if (resolve) {
-              pendingConfirms.delete(msg.id);
-              resolve(msg.decision);
-            }
+          case 'permission_response':
+            chat.answer(msg.id, msg.decision);
             return;
-          }
           case 'selectAgent': {
             const agent = agents.find((a) => a.id === msg.agentId);
             if (agent) await startConversation(agent);
@@ -1696,10 +1657,8 @@ export async function startServer(
               const agentId = msg.agentId ?? currentAgent?.id;
               if (agentId) {
                 // Before anything is awaited: the view opens another one at once.
-                if (currentSessionId === msg.sessionId) {
-                  controller?.abort();
-                  leaveConversation(null);
-                }
+                if (currentSessionId === msg.sessionId) leaveConversation(null);
+                await endChat(msg.sessionId);
                 await deleteSession(agentId, msg.sessionId);
                 await setSessionPinned(agentId, msg.sessionId, false);
                 await sendSessions();
@@ -2021,6 +1980,7 @@ export async function startServer(
   return {
     connections: () => wss.clients.size,
     close: () => {
+      stopAllChats();
       for (const ws of wss.clients) ws.terminate();
       nodeServer.close();
     },
