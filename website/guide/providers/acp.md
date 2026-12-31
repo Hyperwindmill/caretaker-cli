@@ -12,6 +12,8 @@ The [Agent Client Protocol](https://agentclientprotocol.com) (ACP) lets caretake
 - **Binary agents** (Google Antigravity, Cursor, goose, …) get an **Install** button that downloads the release, checks its checksum and installs it under `~/.caretaker/acp/`. On Linux, `.zip` releases need `unzip`.
 - **Custom (manual command)** runs any ACP agent that is not in the registry, including a local development build.
 
+When you edit a saved provider, the form shows the agent it runs, with the saved command. For a binary agent it also says which version is installed, and the button becomes **Update** when the registry has another one.
+
 On an agent that uses an ACP provider you can set a **session mode** to pin one of the modes the agent offers, for example `acceptEdits`.
 
 ## The model
