@@ -20,7 +20,7 @@ import type {
   AgentSummary,
   CanvasSummary, 
   ChatFolder,
-  ChatMark, ChatMatch, OpenTask,
+  ChatMark, ChatMatch, FinishedTask, OpenTask,
   ChatMessage, 
   ConfirmDecision, 
   HostToView, 
@@ -142,7 +142,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [orchestrationPending, setOrchestrationPending] = useState(0);
   const [marks, setMarks] = useState<Record<string, ChatMark> | null>(null);
   const [openTasks, setOpenTasks] = useState<OpenTask[] | null>(null);
-  const [finishedTasks, setFinishedTasks] = useState<Pick<OpenTask, 'id' | 'projectId'>[]>([]);
+  const [finishedTasks, setFinishedTasks] = useState<FinishedTask[]>([]);
   /** The one the Projects screen opens on, and the one it shows. */
   const [taskToOpen, setTaskToOpen] = useState<Pick<OpenTask, 'id' | 'projectId'> | null>(null);
   /** Changes at each task opened: the screen may be there already, on another. */
@@ -822,7 +822,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     if (!coordinates || !openTasks) return undefined;
     return {
       tasks: openTasks,
-      finished: finishedTasks.map((task) => task.id),
+      finished: finishedTasks,
       open: (id) => {
         const task = [...openTasks, ...finishedTasks].find((one) => one.id === id);
         if (task) sidebar.current.openTask(task);

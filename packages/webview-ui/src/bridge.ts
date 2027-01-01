@@ -103,6 +103,12 @@ export interface OpenTask {
   fromChat?: true;
 }
 
+/** A done task that a chat started. */
+export type FinishedTask = Pick<OpenTask, 'id' | 'projectId'> & {
+  /** The branch its work was merged into, once it was. */
+  merged?: string;
+};
+
 export interface ToolAttachmentRecord {
   mime: string;
   id: string;
@@ -288,7 +294,7 @@ export type HostToView =
   | { type: 'chatMarks'; marks: Record<string, ChatMark>; /** The user wants notifications. */ notify: boolean }
   /** Those of the chat list, in its order. Web server only. */
   /** `finished`: the done tasks that chats started. */
-  | { type: 'openTasks'; tasks: OpenTask[]; finished?: Pick<OpenTask, 'id' | 'projectId'>[] }
+  | { type: 'openTasks'; tasks: OpenTask[]; finished?: FinishedTask[] }
   /** The new conversation got its first message, and with it an id. */
   | { type: 'sessionCreated'; agentId: string; sessionId: string }
   /** Agent switch finished server-side (tools resolved, sessions sent). Web server only. */

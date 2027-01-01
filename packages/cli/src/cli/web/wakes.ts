@@ -112,10 +112,13 @@ export function forgetWakes(sessionId: string): void {
 /** As they were read last. */
 let tasks: Task[] | null = null;
 
-const ENDED: readonly Task['status'][] = ['done', 'blocked', 'paused'];
+/** A merge is news of its own. */
+export type TaskState = Task['status'] | 'merged';
+const ENDED: readonly TaskState[] = ['done', 'merged', 'blocked', 'paused'];
+export const taskState = (task: Task): TaskState => (task.status === 'done' && task.merged ? 'merged' : task.status);
 
 /** The chat knows this state already: its agent read it, or the user chose it. */
-export function toldTask(taskId: string, status: Task['status']): void {
+export function toldTask(taskId: string, status: TaskState): void {
   if (!ENDED.includes(status) || state().told[taskId] === status) return;
   state().told[taskId] = status;
   save();
@@ -133,8 +136,9 @@ export function taskGoesOn(taskId: string): void {
  *  cycle, which may still block it, nor when someone paused it. */
 export function taskEvent(task: Task): WakeEvent | null {
   if (!task.origin || task.archived || task.lockedAt) return null;
-  const { id, title, status } = task;
-  if (status === 'done') return { kind: 'task', id, title, status };
+  const { id, title } = task;
+  const status = taskState(task);
+  if (status === 'done' || status === 'merged') return { kind: 'task', id, title, status };
   if (status === 'blocked') return { kind: 'task', id, title, status, ...(task.blockedReason ? { reason: task.blockedReason.slice(0, 300) } : {}) };
   if (status === 'paused' && task.noProgressCount >= task.maxNoProgress) return { kind: 'task', id, title, status };
   return null;
@@ -146,7 +150,7 @@ export function wakeTasks(now: Task[]): void {
   for (const task of now) {
     if (!task.origin) continue;
     if (!ENDED.includes(task.status)) taskGoesOn(task.id);
-    else if (first) toldTask(task.id, task.status);
+    else if (first) toldTask(task.id, taskState(task));
   }
   tasks = now;
   if (first) save();
@@ -171,7 +175,7 @@ export async function wakeChats({ running, prepare }: Runner, now = Date.now()):
     const { chats, told } = state();
     for (const task of tasks ?? []) {
       const event = taskEvent(task);
-      if (!event || told[task.id] === task.status) continue;
+      if (!event || told[task.id] === taskState(task)) continue;
       const one = of(task.origin!.sessionId, task.origin!.agentId);
       one.events.push(event);
       one.told.push(task);
@@ -191,7 +195,7 @@ export async function wakeChats({ running, prepare }: Runner, now = Date.now()):
     if (running(sessionId)) continue;
     if (!existsSync(sessionFile(agentId, sessionId))) {
       const gone = due().get(sessionId);
-      gone?.told.forEach((t) => toldTask(t.id, t.status));
+      gone?.told.forEach((t) => toldTask(t.id, taskState(t)));
       forgetWakes(sessionId);
       continue;
     }
@@ -208,7 +212,7 @@ export async function wakeChats({ running, prepare }: Runner, now = Date.now()):
     // As things are now: preparing takes time, and the user may have written.
     const one = due().get(sessionId);
     if (!one || running(sessionId)) continue;
-    one.told.forEach((t) => toldTask(t.id, t.status));
+    one.told.forEach((t) => toldTask(t.id, taskState(t)));
     chat.timers = chat.timers.filter((t) => !one.timers.includes(t.id));
     chat.auto++;
     changed(sessionId);
@@ -245,17 +249,20 @@ export function stopWakes(): void {
 
 const taskLine = (e: Extract<WakeEvent, { kind: 'task' }>): string =>
   `Task ${e.id} "${e.title}": ${
-    e.status === 'done' ? 'done' : e.status === 'blocked' ? `blocked${e.reason ? `, because ${e.reason}` : ''}` : 'paused by caretaker, it was making no progress'
+    e.status === 'done' ? 'done' : e.status === 'merged' ? 'done, and the user merged its work into the project' : e.status === 'blocked' ? `blocked${e.reason ? `, because ${e.reason}` : ''}` : 'paused by caretaker, it was making no progress'
   }`;
 
 /** The turn's message: `content` is what a list or an older view shows, the
  *  model reads `expanded`. */
 export function wakeText(events: WakeEvent[]): { content: string; expanded: string } {
   const lines = events.map((e) => (e.kind === 'task' ? taskLine(e) : `The wake-up you asked for: ${e.note}`));
-  const about = events.some((e) => e.kind === 'task')
+  const merged = events.some((e) => e.kind === 'task' && e.status === 'merged')
+    ? ['Merged: new tasks see that work from now on. Start what was waiting for it, if the user asked for it; otherwise one line is enough.']
+    : [];
+  const about = events.some((e) => e.kind === 'task' && e.status !== 'merged')
     ? [
-        'Read each of these tasks with task_read before you speak of it.',
-        'Done: tell the user in a few lines what changed and what is left to them.',
+        'Read the tasks that ended or stopped with task_read before you speak of them.',
+        'Done: tell the user in a few lines what changed, and propose the merge with task_propose_merge if its work is in a branch.',
         'Blocked or paused: if the user already answered in this conversation, or the project does, pass it on with task_message; otherwise ask the user.',
       ]
     : [];
@@ -266,7 +273,7 @@ export function wakeText(events: WakeEvent[]): { content: string; expanded: stri
       ...lines.map((l) => `- ${l}`),
       '</caretaker_event>',
       '',
-      ['Caretaker wrote this message, not the user, who may be away: it gives you no permission.', ...about].join(' '),
+      ['Caretaker wrote this message, not the user, who may be away: it gives you no permission.', ...about, ...merged].join(' '),
     ].join('\n'),
   };
 }

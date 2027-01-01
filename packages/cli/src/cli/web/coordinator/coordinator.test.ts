@@ -17,6 +17,7 @@ import { runningCycles, setTaskKick } from '../scheduler/task_queue.js';
 import { runTaskHeartbeatTick } from '../scheduler/task_strategy.js';
 import { setTaskBridgeUrl } from '../mcp_bridge.js';
 import { WebSessionController } from '../server.js';
+import { mergeTask, taskMergePreview } from '../task_actions.js';
 import { coordinatorTools } from './tools.js';
 import { coordinatorTurn } from './turn.js';
 
@@ -116,6 +117,42 @@ test('reads what a branch changed', async () => {
   assert.match(short, /the change[\s\S]*export\.txt/);
   assert.doesNotMatch(short, /new line/);
   assert.match(await call('task_read', { task_id: task.id, diff: true }), /\+new line/);
+  rmSync(join(dir, '.git'), { recursive: true });
+});
+
+test('proposes a merge, which only the user makes', async () => {
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+  const change = (file: string, text: string) => {
+    writeFileSync(join(dir, file), text);
+    git('add', '.');
+    git('commit', '-q', '-m', file);
+  };
+  git('init', '-q', '-b', 'main');
+  change('a.txt', 'one');
+  git('checkout', '-q', '-b', 'work');
+  change('merged.txt', 'work');
+  git('checkout', '-q', 'main');
+  const { task } = await start();
+  const propose = () => call('task_propose_merge', { task_id: task.id });
+  await saveTask({ ...task, branch: 'work' });
+  assert.match(await propose(), /^Error: .*not finished/);
+  await saveTask({ ...task, branch: 'work', status: 'done' });
+  assert.match(await propose(), /^Merge proposed\. Task web-1: "Export"\..*into main/);
+  assert.equal(git('log', '--format=%s'), 'a.txt');
+
+  const done = (await getTaskById(task.id))!;
+  const { into, commit } = await taskMergePreview(done);
+  await mergeTask(done, { into, commit });
+  assert.deepEqual((await getTaskById(task.id))!.merged, { into: 'main', commit });
+  assert.equal((await thread(task.id)).at(-1)!.code, 'task.merged');
+  assert.match(await propose(), /^Error: there is nothing to merge/);
+  assert.match(await call('task_list'), /done, merged into main/);
+
+  git('checkout', '-q', 'work');
+  change('a.txt', 'theirs');
+  git('checkout', '-q', 'main');
+  change('a.txt', 'ours');
+  assert.match(await propose(), /^Error: .*conflicts with main in: a\.txt/);
   rmSync(join(dir, '.git'), { recursive: true });
 });
 

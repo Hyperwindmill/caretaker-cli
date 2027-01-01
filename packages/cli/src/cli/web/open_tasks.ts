@@ -5,7 +5,7 @@ import { mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { loadAgents, loadConfig } from '../../store/json.js';
 import { dbStoreDir, runQuery, type Task } from '../../store/db.js';
 import type { AgentConfig, ProjectConfig } from '../../types.js';
-import type { OpenTask } from 'webview-ui/bridge';
+import type { FinishedTask, OpenTask } from 'webview-ui/bridge';
 import { resolveRoleAgent } from './scheduler/task_roles.js';
 import { setUnread, unreadTasks } from './unread_chats.js';
 import { existsSync } from 'node:fs';
@@ -56,7 +56,7 @@ export function openTasks(
 /** The last status seen of each. A task is rewritten by deleting it first, so
  *  one that is missing for a moment keeps its own. */
 const statuses = new Map<string, Task['status']>();
-type Finished = Pick<OpenTask, 'id' | 'projectId'>[];
+type Finished = FinishedTask[];
 type Listener = (tasks: OpenTask[], finished: Finished) => void;
 const listeners = new Set<Listener>();
 /** Null until they are read: an empty list would make the old ones look new. */
@@ -76,7 +76,7 @@ export async function refreshOpenTasks(): Promise<void> {
     tasks: openTasks(tasks, config.projects ?? [], agents, unreadTasks()),
     finished: tasks
       .filter((t) => t.origin && !t.archived && t.status === 'done')
-      .map(({ id, projectId }) => ({ id, projectId }))
+      .map(({ id, projectId, merged }) => ({ id, projectId, ...(merged ? { merged: merged.into } : {}) }))
       .sort((a, b) => a.id.localeCompare(b.id)),
   };
   if (JSON.stringify(next) === JSON.stringify(current)) return;

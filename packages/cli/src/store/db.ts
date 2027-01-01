@@ -62,6 +62,8 @@ export interface Task {
   /** The chat that started it: its title and objective are that agent's words,
    *  the user's are in the thread (`TaskMessage.ownText`). */
   origin?: { agentId: string; sessionId: string } | null;
+  /** Its work was merged from the GUI, into this branch. Cleared when it goes on. */
+  merged?: { into: string; commit: string } | null;
   createdAt: string;
   updatedAt: string;
 }

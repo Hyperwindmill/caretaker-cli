@@ -5125,6 +5125,33 @@ body.vscode-light .composer__attachment {
   white-space: nowrap;
 }
 
+.task-merge {
+  align-self: flex-start;
+  width: min(100%, 520px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-merge__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-left: 2px;
+  font-size: var(--text-sm);
+}
+
+.task-merge__size {
+  color: var(--vscode-descriptionForeground);
+}
+
+.task-merge__error {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  color: var(--vscode-inputValidation-errorForeground, #ff6b6b);
+}
+
 .canvas-screen {
   display: flex;
   height: 100%;

@@ -10,7 +10,7 @@ import { decrypt, isEncrypted } from './encryption.js';
 const exec = promisify(execFile);
 const execShell = promisify(execCb);
 
-async function git(
+export async function git(
   cwd: string,
   args: string[],
   extraEnv?: Record<string, string>,
@@ -306,7 +306,7 @@ export class BranchDivergedError extends Error {
   }
 }
 
-async function isAncestor(cwd: string, a: string, b: string): Promise<boolean> {
+export async function isAncestor(cwd: string, a: string, b: string): Promise<boolean> {
   try {
     await git(cwd, ['merge-base', '--is-ancestor', a, b]);
     return true;
@@ -509,7 +509,7 @@ export async function runTeardown(
   return failures;
 }
 
-async function hasGitIdentity(cwd: string): Promise<boolean> {
+export async function hasGitIdentity(cwd: string): Promise<boolean> {
   try {
     const [name, email] = await Promise.all([
       git(cwd, ['config', 'user.name']),

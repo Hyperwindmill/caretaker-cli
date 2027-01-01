@@ -4,13 +4,14 @@
 
 import type { Tool, ToolResult } from '../../../harness/tools/index.js';
 import { branchChanges, projectWorkingDir } from '../../../lib/task_git.js';
+import { mergeConflicts } from '../../../lib/task_merge.js';
 import { addTaskMessage, buildChecklist, createTask, getTaskById, runQuery, type Task, type TaskMessage } from '../../../store/db.js';
 import { loadConfig } from '../../../store/json.js';
 import type { ProjectConfig } from '../../../types.js';
 import { chatCycles, kickTasks, runningCycles } from '../scheduler/task_queue.js';
 import { resolvePlanningEnabled } from '../scheduler/task_roles.js';
-import { stopTask, wakeTask } from '../task_actions.js';
-import { taskEvent, toldTask } from '../wakes.js';
+import { stopTask, taskMergePreview, wakeTask } from '../task_actions.js';
+import { taskEvent, taskState, toldTask } from '../wakes.js';
 
 export const COORDINATOR_PREFIX = 'mcp__coordinator__';
 
@@ -58,6 +59,7 @@ export function taskLine(t: Task): string {
   const done = t.checklist.filter((i) => i.status === 'done' || i.status === 'skipped').length;
   return [
     `${t.id} "${oneLine(t.title)}": ${t.status}`,
+    t.status === 'done' && t.merged && `merged into ${t.merged.into}`,
     t.checklist.length > 0 && `${done} of ${t.checklist.length} steps`,
     t.status === 'blocked' && t.blockedReason && `because ${clip(oneLine(t.blockedReason), 300)}`,
   ]
@@ -211,7 +213,7 @@ export function coordinatorTools(scope: CoordinatorScope): Tool[] {
             ? await branchChanges(projectWorkingDir(config), task.branch, args.diff === true).catch((err) => `Not readable: ${err instanceof Error ? err.message : err}`)
             : null;
         // Read in full, so there is nothing left to wake the chat for.
-        if (task.origin?.sessionId === sessionId && taskEvent(task)) toldTask(task.id, task.status);
+        if (task.origin?.sessionId === sessionId && taskEvent(task)) toldTask(task.id, taskState(task));
         const steps = task.checklist.map((i) => `- [${i.status}] ${i.text}`).join('\n');
         return {
           content: [
@@ -248,6 +250,27 @@ export function coordinatorTools(scope: CoordinatorScope): Tool[] {
         if (!ON_ITS_OWN.includes(task.status)) return error(`task ${task.id} is not running: it is "${task.status}".`);
         await stopTask(task, 'paused');
         return { content: about(task, 'Stopped.') };
+      }),
+    },
+    {
+      name: `${COORDINATOR_PREFIX}task_propose_merge`,
+      description:
+        "Propose to merge the branch of a finished task into the project's own checkout. It merges nothing: the user gets a card with a button, and only their click does it. You are told when they did. Call it after you have read what the task did, once for each time it finishes.",
+      parameters: { type: 'object', properties: { task_id: TASK_ID }, required: ['task_id'] },
+      execute: withTask(async (task) => {
+        try {
+          const { project: config, into, commit, commits } = await taskMergePreview(task);
+          if (commits === 0) return error(`there is nothing to merge: ${into} has all the work of task ${task.id} already.`);
+          const conflicts = await mergeConflicts(config, commit);
+          if (conflicts.length > 0) {
+            return error(
+              `the branch of task ${task.id} conflicts with ${into} in: ${conflicts.join(', ')}. Ask the task with task_message to merge ${into} into its branch, solve the conflicts and check the result; propose the merge again when it has finished.`,
+            );
+          }
+          return { content: `${about(task, 'Merge proposed.')} The user sees a button to merge it into ${into}. Nothing is merged until they press it: do not say it is.` };
+        } catch (err) {
+          return error(err instanceof Error ? err.message : String(err));
+        }
       }),
     },
   ];
