@@ -31,9 +31,10 @@ export type Platform = 'apple' | 'android' | 'other';
 
 /** It may be waiting for the user to allow the microphone. */
 const START_MS = 12_000;
-/** This long without a new word ends a phrase. Apple's recognition never does it by itself
- *  (WebKit lets a session last an hour), and noise can keep Chrome's open. */
-const TURN_MS = 1800;
+/** This long without a new word ends a phrase, when the browser has not ended it: Apple's may
+ *  never do it (WebKit lets a session last an hour), and noise can keep Chrome's open. Apple's
+ *  has more time, because ending it ourselves may leave the next session deaf. */
+const TURN_MS = { apple: 2500, android: 1800, other: 1800 };
 const DICTATION_MS = 3000;
 /** How long the last word on a stopped session is waited for: with some text, and without. */
 const LAST_WORD_MS = 1000;
@@ -150,7 +151,7 @@ export function listenOnDevice(opts: {
       piece = now;
       heard = true;
       opts.onText?.(soFar());
-      if (onePhrase && !stopping) after('settled', handsFree ? TURN_MS : DICTATION_MS, stop);
+      if (onePhrase && !stopping) after('settled', handsFree ? TURN_MS[platform] : DICTATION_MS, stop);
     };
     r.onerror = (e) => {
       if (e.error !== 'no-speech' && e.error !== 'aborted') failed = e.error;

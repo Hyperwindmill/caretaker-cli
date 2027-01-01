@@ -69,7 +69,7 @@ test('on an iPhone a phrase never marked as final is taken after a while, even w
   s.made[0].onstart!();
   s.say('ciao');
   // The same text again and again, as an iPhone does while nobody speaks.
-  for (let i = 0; i < 17; i++) {
+  for (let i = 0; i < 24; i++) {
     s.tick(100);
     s.say('ciao');
   }
