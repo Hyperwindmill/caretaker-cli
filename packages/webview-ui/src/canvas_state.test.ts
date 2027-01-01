@@ -17,6 +17,14 @@ test('a call about a canvas is recognised however the agent names the tool', () 
   assert.equal(call('canvas_read', done), null);
 });
 
+test('a call Antigravity made through call_mcp_tool gives its card, as saved before or after the fix', () => {
+  const input = { ServerName: 'caretaker-canvas', ToolName: 'canvas_create', Arguments: { name: 'Plan' }, toolSummary: 'Create a canvas' };
+  assert.deepEqual(call('call_mcp_tool', null, input), { action: 'create', id: null, name: 'Plan' });
+  assert.deepEqual(call('Create a canvas', null, input), { action: 'create', id: null, name: 'Plan' });
+  const done = 'Created and shown. Canvas c-0123456789ab: "Plan "B" (v2)".';
+  assert.deepEqual(call('call_mcp_tool', done, input), { action: 'create', id: 'c-0123456789ab', name: 'Plan "B" (v2)' });
+});
+
 test('a plan or a checklist, and the step whose status was set', () => {
   const made = 'Created and shown. Ids: 1 "a". Canvas c-0123456789ab: "Work".';
   assert.equal(call('mcp__caretaker-canvas__checklist_create', made)?.action, 'create');

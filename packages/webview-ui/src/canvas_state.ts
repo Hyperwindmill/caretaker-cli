@@ -2,6 +2,7 @@
 
 import type { CanvasSummary, StepStatus } from './bridge.js';
 import type { ChatItem } from './chat_state.js';
+import { unwrappedTool } from './mcp_wrapper.js';
 
 export type CanvasAction = 'create' | 'update' | 'open' | 'rename' | 'discard' | 'step';
 
@@ -21,6 +22,7 @@ export interface CanvasCall {
 
 /** What a tool call did to a canvas, or null: another tool, or a refused call. */
 export function canvasCall(item: Extract<ChatItem, { kind: 'tool' }>): CanvasCall | null {
+  item = unwrappedTool(item);
   const [, family, verb] = TOOL.exec(item.name) ?? [];
   if (!family || !verb) return null;
   const action = (verb.startsWith('set_') ? 'step' : verb) as CanvasAction;

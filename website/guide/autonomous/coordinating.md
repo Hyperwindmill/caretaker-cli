@@ -50,6 +50,8 @@ In this mode the agent cannot change files nor run commands, and neither can the
 
 With a [Claude Code or ACP agent](../providers/acp) the same limits are asked of the agent itself: it is put in a session mode where it asks before acting, and writing or running commands is refused. An ACP agent without such a mode may still do what it does not ask about.
 
+Reading, and the tools this mode is made of (starting a task, writing to it, proposing a merge), never ask for a confirmation. With an ACP agent everything else that is not refused does, such as the tools of your own MCP servers: the question goes to you, or to the [supervisor](../introduction/supervisor) when it is on.
+
 ## Limits
 
 - **Two cycles at a time**, among the tasks started by chats; the others wait their turn. Change it in **Settings → General → Tasks started by chats: how many at once**. Tasks you start yourself are not counted.

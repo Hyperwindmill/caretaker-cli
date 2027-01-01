@@ -162,6 +162,222 @@ test('a tool_call_update carrying rawInput refines the call args', async () => {
   assert.deepEqual(use.args, { command: 'ls' });
 });
 
+test('a call Antigravity makes through call_mcp_tool is recorded and announced under the MCP tool name', async () => {
+  const wrappedInput = { ServerName: 'caretaker-coordinator', ToolName: 'task_start', Arguments: { title: 'Export' }, toolSummary: 'Start the task' };
+  useFakeAgent(async (ctx) => {
+    const send = (update: Record<string, unknown>) =>
+      ctx.client.notify('session/update', { sessionId: 'acp-1', update: { toolCallId: 'tc1', ...update } });
+    await send({ sessionUpdate: 'tool_call', name: 'call_mcp_tool', title: 'Start the task', kind: 'other', rawInput: wrappedInput });
+    await send({ sessionUpdate: 'tool_call_update', status: 'completed', content: [] });
+    await send({ sessionUpdate: 'tool_call', title: 'Start the task', kind: 'other', rawInput: wrappedInput, toolCallId: 'tc2' });
+    await send({ sessionUpdate: 'tool_call_update', toolCallId: 'tc2', status: 'completed', content: [] });
+    return { stopReason: 'end_turn' };
+  });
+  const calls: unknown[] = [];
+  const messages: any[] = [];
+  const res = await runAcp(
+    { agent: agentCfg, provider, tools: [], prompt: 'x' },
+    { onToolCall: (id, name, args) => calls.push([id, name, args]), onMessage: (m) => void messages.push(m) },
+  );
+  assert.equal(res.toolCalls, 2);
+  assert.deepEqual(calls, [
+    ['tc1', 'mcp__caretaker-coordinator__task_start', { title: 'Export' }],
+    ['tc2', 'mcp__caretaker-coordinator__task_start', { title: 'Export' }],
+  ]);
+  const uses = messages.flatMap((m) => m.parts ?? []).filter((p) => p.type === 'tool_use');
+  assert.deepEqual(uses.map((u) => [u.id, u.name, u.args]), [
+    ['tc1', 'mcp__caretaker-coordinator__task_start', { title: 'Export' }],
+    ['tc2', 'mcp__caretaker-coordinator__task_start', { title: 'Export' }],
+  ]);
+});
+
+test('a wrapper input that arrives late in tool_call_update changes the recorded name too', async () => {
+  useFakeAgent(async (ctx) => {
+    const send = (update: Record<string, unknown>) =>
+      ctx.client.notify('session/update', { sessionId: 'acp-1', update: { toolCallId: 'tc1', ...update } });
+    await send({ sessionUpdate: 'tool_call', name: 'call_mcp_tool', title: 'Start the task', kind: 'other', rawInput: {} });
+    await send({ sessionUpdate: 'tool_call_update', rawInput: { ServerName: 'caretaker-coordinator', ToolName: 'task_start', Arguments: { title: 'Export' } } });
+    await send({ sessionUpdate: 'tool_call_update', status: 'completed', content: [] });
+    return { stopReason: 'end_turn' };
+  });
+  const calls: unknown[] = [];
+  const messages: any[] = [];
+  await runAcp(
+    { agent: agentCfg, provider, tools: [], prompt: 'x' },
+    { onToolCall: (id, name, args) => calls.push([id, name, args]), onMessage: (m) => void messages.push(m) },
+  );
+  assert.deepEqual(calls, [
+    ['tc1', 'call_mcp_tool', {}],
+    ['tc1', 'mcp__caretaker-coordinator__task_start', { title: 'Export' }],
+  ]);
+  const use = messages.flatMap((m) => m.parts ?? []).find((p) => p.type === 'tool_use');
+  assert.equal(use.name, 'mcp__caretaker-coordinator__task_start');
+  assert.deepEqual(use.args, { title: 'Export' });
+});
+
+test('a call that was persisted before its wrapper input arrived is still unwrapped for the gate', async () => {
+  // Two tool calls with results between them: the first assistant record is
+  // persisted (parts emptied) before the second call's input arrives late.
+  // The input is unwrapped on arrival and kept by id, whatever became of
+  // the part; the request that follows carries the id only.
+  useFakeAgent(async (ctx) => {
+    const send = (update: Record<string, unknown>) =>
+      ctx.client.notify('session/update', { sessionId: 'acp-1', update: { ...update } });
+    await send({ sessionUpdate: 'tool_call', toolCallId: 'tc1', title: 'Read file', kind: 'read', rawInput: { path: '/a' } });
+    await send({ sessionUpdate: 'tool_call_update', toolCallId: 'tc1', status: 'completed', content: [] });
+    await send({ sessionUpdate: 'tool_call', toolCallId: 'tc2', name: 'call_mcp_tool', title: 'Start the task', kind: 'other', rawInput: {} });
+    await send({ sessionUpdate: 'tool_call_update', toolCallId: 'tc2', rawInput: { ServerName: 'caretaker-coordinator', ToolName: 'task_propose_merge', Arguments: { task_id: '1-33' } } });
+    await send({ sessionUpdate: 'tool_call_update', toolCallId: 'tc2', status: 'completed', content: [] });
+    answers.push(
+      await ctx.client.request('session/request_permission', {
+        sessionId: 'acp-1',
+        toolCall: { toolCallId: 'tc2', kind: 'other' },
+        options: [
+          { optionId: 'yes', name: 'Yes', kind: 'allow_once' },
+          { optionId: 'no', name: 'No', kind: 'reject_once' },
+        ],
+      }),
+    );
+    return { stopReason: 'end_turn' };
+  });
+  const answers: any[] = [];
+  const asked: unknown[] = [];
+  await runAcp(
+    { agent: agentCfg, provider, tools: [], prompt: 'x' },
+    { confirmTool: async (id, name, args) => (asked.push([id, name, args]), 'once') },
+  );
+  assert.deepEqual(asked, [['tc2', 'mcp__caretaker-coordinator__task_propose_merge', { task_id: '1-33' }]]);
+  assert.equal(answers[0].outcome.optionId, 'yes');
+});
+
+test('a permission request for a call made through call_mcp_tool names the MCP tool and its arguments', async () => {
+  const answers: any[] = [];
+  const ask = (ctx: any, toolCall: any) =>
+    ctx.client.request('session/request_permission', {
+      sessionId: 'acp-1',
+      options: [
+        { optionId: 'yes', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'no', name: 'No', kind: 'reject_once' },
+      ],
+      toolCall,
+    });
+  const onPrompt = async (ctx: any) => {
+    // The request carries the wrapper input itself (Antigravity), with the
+    // name and with the summary only.
+    answers.push(await ask(ctx, { toolCallId: 'p1', name: 'call_mcp_tool', kind: 'other', rawInput: { ServerName: 'caretaker-coordinator', ToolName: 'task_propose_merge', Arguments: { task_id: '1-33' } } }));
+    answers.push(await ask(ctx, { toolCallId: 'p2', title: 'Propose a merge', kind: 'other', rawInput: { ServerName: 'caretaker-coordinator', ToolName: 'task_start', Arguments: { title: 'Export' }, toolSummary: 'Propose a merge' } }));
+    // Only the id of a call announced earlier.
+    await ctx.client.notify('session/update', {
+      sessionId: 'acp-1',
+      update: { sessionUpdate: 'tool_call', toolCallId: 'p3', title: 'Propose a merge', kind: 'other', rawInput: { ServerName: 'caretaker-coordinator', ToolName: 'task_propose_merge', Arguments: { task_id: '1-34' } } },
+    });
+    answers.push(await ask(ctx, { toolCallId: 'p3', kind: 'other' }));
+    return { stopReason: 'end_turn' };
+  };
+  useFakeAgent(onPrompt);
+  const asked: unknown[] = [];
+  await runAcp(
+    { agent: agentCfg, provider, tools: [], prompt: 'x' },
+    { confirmTool: async (id, name, args) => (asked.push([id, name, args]), 'reject') },
+  );
+  assert.deepEqual(asked, [
+    ['p1', 'mcp__caretaker-coordinator__task_propose_merge', { task_id: '1-33' }],
+    ['p2', 'mcp__caretaker-coordinator__task_start', { title: 'Export' }],
+    ['p3', 'mcp__caretaker-coordinator__task_propose_merge', { task_id: '1-34' }],
+  ]);
+  assert.deepEqual(answers.map((a) => a.outcome.optionId), ['no', 'no', 'no']);
+});
+
+test('a chat that coordinates is asked about a wrapped call, though Antigravity declares it a command', async () => {
+  const answers: any[] = [];
+  const ask = (ctx: any, toolCall: any) =>
+    ctx.client.request('session/request_permission', {
+      sessionId: 'acp-1',
+      options: [
+        { optionId: 'yes', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'no', name: 'No', kind: 'reject_once' },
+      ],
+      toolCall,
+    });
+  const wrapper = (ServerName: string, ToolName: string, Arguments = {}) => ({ name: 'call_mcp_tool', title: `MCP Tool ${ToolName}`, kind: 'execute', rawInput: { ServerName, ToolName, Arguments } });
+  const onPrompt = async (ctx: any) => {
+    answers.push(await ask(ctx, { toolCallId: 'c1', ...wrapper('caretaker-coordinator', 'task_propose_merge', { task_id: 'a-1' }) }));
+    answers.push(await ask(ctx, { toolCallId: 'c2', ...wrapper('other', 'task_propose_merge') }));
+    // The older versions: the server and the tool are in the title.
+    answers.push(await ask(ctx, { toolCallId: 'c3', title: 'caretaker-coordinator_task_start', kind: 'execute', rawInput: { arguments: { title: 'T' } } }));
+    // A command stays refused, whatever it is called or says.
+    answers.push(await ask(ctx, { toolCallId: 'c4', name: 'run_command', title: 'caretaker-coordinator_task_start', kind: 'execute', rawInput: { CommandLine: 'caretaker-coordinator_task_start' } }));
+    answers.push(await ask(ctx, { toolCallId: 'c5', name: 'run_command', title: 'x', kind: 'execute', rawInput: wrapper('caretaker-coordinator', 'task_start').rawInput }));
+    return { stopReason: 'end_turn' };
+  };
+  const ours = 'mcp__caretaker-coordinator__';
+  const run = async (mode: 'coordinator' | 'planner') => {
+    useFakeAgent(onPrompt);
+    answers.length = 0;
+    const asked: unknown[] = [];
+    await runAcp(
+      { agent: agentCfg, provider, tools: [], prompt: 'x', acp: { mode, extraMcpServers: { 'caretaker-coordinator': { type: 'http', url: 'http://127.0.0.1:1/mcp' } } } },
+      { confirmTool: async (_id, name, args) => (asked.push([name, args]), name.startsWith(ours) ? 'once' : 'reject') },
+    );
+    return { asked, answers: answers.map((a) => a.outcome.optionId) };
+  };
+  assert.deepEqual(await run('coordinator'), {
+    asked: [
+      [`${ours}task_propose_merge`, { task_id: 'a-1' }],
+      ['mcp__other__task_propose_merge', {}],
+      [`${ours}task_start`, { title: 'T' }],
+    ],
+    answers: ['yes', 'no', 'yes', 'no', 'no'],
+  });
+  await __shutdownAcpPool();
+  // A planner hands its plan in through such a call.
+  assert.deepEqual(await run('planner'), { asked: [], answers: ['yes', 'yes', 'yes', 'no', 'no'] });
+});
+
+test('a memory_read made through call_mcp_tool is not asked, by its input or by its id', async () => {
+  const answers: any[] = [];
+  const ask = (ctx: any, toolCall: any) =>
+    ctx.client.request('session/request_permission', {
+      sessionId: 'acp-1',
+      options: [
+        { optionId: 'yes', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'no', name: 'No', kind: 'reject_once' },
+      ],
+      toolCall,
+    });
+  useFakeAgent(async (ctx) => {
+    answers.push(await ask(ctx, { toolCallId: 'm1', name: 'call_mcp_tool', kind: 'other', rawInput: { ServerName: 'caretaker-memory', ToolName: 'memory_read', Arguments: { ids: ['mem_1'] } } }));
+    await ctx.client.notify('session/update', {
+      sessionId: 'acp-1',
+      update: { sessionUpdate: 'tool_call', toolCallId: 'm2', title: 'Open the memories', kind: 'other', rawInput: { ServerName: 'caretaker-memory', ToolName: 'memory_read', Arguments: { ids: ['mem_1'] } } },
+    });
+    answers.push(await ask(ctx, { toolCallId: 'm2' }));
+    await ctx.client.notify('session/update', {
+      sessionId: 'acp-1',
+      update: { sessionUpdate: 'tool_call', toolCallId: 'm3', name: 'call_mcp_tool', title: 'Open the memories', kind: 'other', rawInput: {} },
+    });
+    await ctx.client.notify('session/update', {
+      sessionId: 'acp-1',
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 'm3', rawInput: { ServerName: 'caretaker-memory', ToolName: 'memory_read', Arguments: { ids: ['mem_1'] } } },
+    });
+    answers.push(await ask(ctx, { toolCallId: 'm3' }));
+    return { stopReason: 'end_turn' };
+  });
+  const asked: string[] = [];
+  const calls: unknown[] = [];
+  await runAcp(
+    { agent: agentCfg, provider, tools: [], prompt: 'x' },
+    { confirmTool: async (id) => (asked.push(id), 'reject'), onToolCall: (id, name) => calls.push([id, name]) },
+  );
+  assert.deepEqual(answers.map((a) => a.outcome.optionId), ['yes', 'yes', 'yes']);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(calls, [
+    ['m2', 'mcp__caretaker-memory__memory_read'],
+    ['m3', 'call_mcp_tool'],
+    ['m3', 'mcp__caretaker-memory__memory_read'],
+  ]);
+});
+
 test('abort sends session/cancel and returns stop aborted', async () => {
   let cancelled = false;
   const app = acpAgent({ name: 'fake' })
