@@ -9,7 +9,7 @@
 // schema (role + content + optional parts/toolCallId/usage), so the server's
 // `mapRowsToChatMessages` logic can be ported here with minimal adaptation.
 
-import type { SupervisedCall, WakeEvent } from '../types.js';
+import type { ForgeKind, SupervisedCall, WakeEvent } from '../types.js';
 
 export type AssistantPart =
   | { type: 'text'; text: string }
@@ -33,6 +33,17 @@ export interface SessionWorktree {
   branch: string;
   /** The folder it was made from, where the conversation belongs. */
   from: string;
+}
+
+/** The pull request (GitLab: merge request) of a conversation's branch, and the
+ *  commit it was last given. */
+export interface SessionRequest {
+  service: ForgeKind;
+  number: number;
+  url: string;
+  branch: string;
+  base: string;
+  commit: string;
 }
 
 export interface LeftWorktree extends SessionWorktree {
@@ -69,6 +80,7 @@ export interface SessionMetaRecord {
   leftWorktree?: LeftWorktree;
   /** The branch of the worktree it had, after that was closed. */
   closedBranch?: string;
+  request?: SessionRequest;
   /** What was chosen in the plugins' menus above the message box, by
    *  `<plugin id>/<menu id>`. Written by the web server only. */
   pluginChoices?: Record<string, string>;

@@ -271,8 +271,8 @@ function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
   return (
     <div className="task-merge">
       {card}
-      <TaskMerge taskId={call.id} />
-      <TaskRequest taskId={call.id} request={task.request} />
+      <TaskMerge of={`/api/tasks/${encodeURIComponent(call.id)}`} />
+      <TaskRequest of={`/api/tasks/${encodeURIComponent(call.id)}`} request={task.request} />
     </div>
   );
 }

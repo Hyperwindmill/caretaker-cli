@@ -5623,6 +5623,13 @@ button.app__sidebar-task {
   color: var(--vscode-inputValidation-errorForeground, #ff6b6b);
 }
 
+.chat-work:not([hidden]) {
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .task-request {
   flex-basis: 100%;
   display: flex;

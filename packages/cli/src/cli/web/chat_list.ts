@@ -32,7 +32,7 @@ export async function listChats(
         const projectId = resolveProjectIdForDir(dir, projects);
         const folder = projectId ? projectKey(projectId) : dir;
         if (!folders.has(folder)) folders.set(folder, { key: folder, name: path.basename(dir) || dir, path: dir });
-        out.push({ id: meta.id, title: meta.title, updatedAt: updatedAt.toISOString(), agentId: agent.id, dir, folder, ...(meta.coordinator !== undefined ? { coordinator: meta.coordinator } : {}), ...(meta.worktree ? { worktree: { branch: meta.worktree.branch, dir: meta.workingDir ?? meta.worktree.path } } : {}), ...(meta.leftWorktree ? { leftWorktree: { branch: meta.leftWorktree.branch } } : {}), ...(archived ? { archived } : {}) });
+        out.push({ id: meta.id, title: meta.title, updatedAt: updatedAt.toISOString(), agentId: agent.id, dir, folder, ...(meta.coordinator !== undefined ? { coordinator: meta.coordinator } : {}), ...(meta.worktree ? { worktree: { branch: meta.worktree.branch, dir: meta.workingDir ?? meta.worktree.path } } : {}), ...(meta.leftWorktree ? { leftWorktree: { branch: meta.leftWorktree.branch } } : {}), ...(meta.closedBranch ? { closedBranch: meta.closedBranch } : {}), ...(archived ? { archived } : {}) });
       }
       return out;
     }),
