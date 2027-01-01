@@ -35,6 +35,7 @@ import type {
   MessageRecord,
   Session,
   SessionMetaRecord,
+  SessionRequest,
   SessionWorktree,
   ToolAttachmentRecord,
 } from './types.js';
@@ -352,6 +353,11 @@ export async function enterSessionWorktree(
   to: { workingDir: string; worktree: SessionWorktree; projectId?: string },
 ): Promise<void> {
   await patchMeta(meta, ({ leftWorktree: _l, ...m }) => ({ ...elsewhere(m), ...to }), true);
+}
+
+/** The pull request opened for its branch. */
+export async function setSessionRequest(meta: Pick<SessionMetaRecord, 'agentId' | 'id'>, request: SessionRequest): Promise<void> {
+  await patchMeta(meta, (m) => ({ ...m, request }), true);
 }
 
 /** Back to the folder its worktree was made from. The worktree stays where it is,

@@ -79,6 +79,7 @@ import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import type { TaskCards } from './task_card.js';
 import { ChatBranch } from './ChatBranch.js';
+import { ChatWorkButton } from './ChatWork.js';
 import { WorktreeControls } from './WorktreeControls.js';
 import { DockerMark, ModeSelect, NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
@@ -1223,6 +1224,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                               }
                             />
                           )}
+                          {openSession && <ChatWorkButton key={`work-${openSession.id}`} chat={openSession} busy={chatState.status === 'streaming'} />}
                           <span className="app__chat-header-place">
                             <AgentIcon size={13} />
                             {selectedAgentName}
