@@ -2,6 +2,7 @@
 // parameter — this module knows nothing about tasks/projects, so a future
 // agent-level isolation can reuse it with a different naming scheme + mount.
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { commandEnv } from '../harness/tools/builtin/shell-env.js';
 
@@ -54,6 +55,7 @@ export function containerRunArgs(
   uid?: number,
   gid?: number,
   extraMounts: string[] = [],
+  privateDirs: string[] = [],
 ): string[] {
   const args = ['run', '-d', '--entrypoint', 'sleep'];
   if (typeof uid === 'number' && typeof gid === 'number') {
@@ -63,12 +65,43 @@ export function containerRunArgs(
   // Extra identical-path mounts (e.g. the git common dir, so a linked
   // worktree's gitdir resolves and in-container git works).
   for (const m of extraMounts) args.push('-v', `${m}:${containerPath(m)}`);
+  // The container writes in a copy of its own (filled by `ensureContainer`), so
+  // that nothing it leaves there is ever run on the host.
+  privateDirs.forEach((d, i) => {
+    args.push('-v', `${d}:${privateSource(i)}:ro`, '--tmpfs', `${containerPath(d)}:exec,mode=1777`);
+  });
   args.push('-w', containerPath(workdir), '--name', name, image, 'infinity');
   return args;
 }
 
-export function containerExecArgs(name: string, cwd: string, cmd: string): string[] {
-  return ['exec', '-w', containerPath(cwd), name, 'sh', '-lc', cmd];
+const privateSource = (i: number) => `/run/caretaker/private-${i}`;
+
+const TAG = 'CARETAKER_EXEC';
+
+/** `tag` marks the command and all it starts, for `killInContainer`. */
+export function containerExecArgs(name: string, cwd: string, cmd: string, tag?: string): string[] {
+  return ['exec', '-w', containerPath(cwd), ...(tag ? ['-e', `${TAG}=${tag}`] : []), name, 'sh', '-lc', cmd];
+}
+
+// Found by their environment, which every child inherits: ending the `docker
+// exec` client leaves what it started running, and a process group would miss
+// what moved to another one. SIGKILL for what is still there after two
+// seconds, more than once: a shell may start its next command meanwhile.
+const KILL_SCRIPT = `each() {
+  for p in /proc/[0-9]*; do
+    if tr '\\0' '\\n' < "$p/environ" 2>/dev/null | grep -qx "${TAG}=$1"; then kill -"$2" "\${p#/proc/}" 2>/dev/null; found=1; fi
+  done
+}
+found=; each "$1" TERM
+[ -n "$found" ] || exit 0
+sleep 2
+for i in 1 2 3 4 5; do found=; each "$1" KILL; [ -n "$found" ] || exit 0; done`;
+
+/** End the commands started with this tag. Never throws. */
+export async function killInContainer(name: string, tag: string): Promise<void> {
+  await exec('docker', ['exec', name, 'sh', '-c', KILL_SCRIPT, 'sh', tag], { env: commandEnv(), timeout: 15_000 }).catch((err) =>
+    console.warn(`[docker] could not end a stopped command in ${name}:`, err instanceof Error ? err.message : err),
+  );
 }
 
 /** Returns 'running' | 'stopped' | 'absent' for a container name. */
@@ -90,16 +123,21 @@ export async function ensureContainer(
   mountRoot: string,
   workdir: string,
   extraMounts: string[] = [],
+  privateDirs: string[] = [],
 ): Promise<void> {
   const state = await containerState(name);
   if (state === 'running') return;
   if (state === 'stopped') await removeContainer(name);
   const uid = process.getuid?.();
   const gid = process.getgid?.();
-  await exec('docker', containerRunArgs(name, image, mountRoot, workdir, uid, gid, extraMounts), {
+  await exec('docker', containerRunArgs(name, image, mountRoot, workdir, uid, gid, extraMounts, privateDirs), {
     env: commandEnv(),
     maxBuffer: 8 * 1024 * 1024,
   });
+  for (const [i, dir] of privateDirs.entries()) {
+    const { exitCode, output } = await execInContainer(name, '/', `cp -R ${privateSource(i)}/. "${containerPath(dir)}/"`, 30_000);
+    if (exitCode !== 0) console.warn(`[docker] ${dir} is empty in ${name}:`, output);
+  }
 }
 
 /** True if `git` is on PATH inside the container. In-container git is
@@ -123,8 +161,9 @@ export async function execInContainer(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<{ exitCode: number | null; output: string }> {
+  const tag = randomUUID();
   try {
-    const { stdout, stderr } = await exec('docker', containerExecArgs(name, cwd, cmd), {
+    const { stdout, stderr } = await exec('docker', containerExecArgs(name, cwd, cmd, tag), {
       env: commandEnv(),
       timeout: timeoutMs,
       maxBuffer: 32 * 1024 * 1024,
@@ -146,6 +185,7 @@ export async function execInContainer(
     // Distinguish by the message so a timeout is never misreported and a
     // chatty command is never called a timeout.
     const timedOut = (e.killed || Boolean(e.signal)) && !String(e.message ?? '').includes('maxBuffer');
+    if (e.killed || e.signal || signal?.aborted) void killInContainer(name, tag);
     const code = timedOut ? null : typeof e.code === 'number' ? e.code : 1;
     return { exitCode: code, output: (e.stdout ?? '') + (e.stderr ?? '') + (e.message ?? '') };
   }
@@ -198,19 +238,19 @@ export async function buildImage(
 
 // PreToolUse hook: rewrite every Bash command so it runs inside the container.
 // Mechanical (not a prompt instruction) — the agent cannot forget. argv:
-// [container, workdir]. base64 dodges nested-quote hell in the wrapped command.
+// [container, workdir, tag]. base64 dodges nested-quote hell in the wrapped command.
 // The workdir is quoted (a path may hold spaces). On Windows the Bash tool is
 // Git Bash, which would rewrite `/c/...` arguments into `C:/...` before docker
 // sees them: MSYS_NO_PATHCONV turns that off for this one command.
 export const DOCKER_BASH_HOOK_SCRIPT = `let raw = '';
 process.stdin.on('data', (c) => { raw += c; });
 process.stdin.on('end', () => {
-  const [container, workdir] = process.argv.slice(2);
+  const [container, workdir, tag] = process.argv.slice(2);
   let cmd = '';
   try { cmd = JSON.parse(raw)?.tool_input?.command ?? ''; } catch { cmd = ''; }
   const b64 = Buffer.from(cmd, 'utf8').toString('base64');
   const pre = process.platform === 'win32' ? 'MSYS_NO_PATHCONV=1 ' : '';
-  const wrapped = \`\${pre}docker exec -w "\${workdir}" \${container} sh -lc "echo \${b64} | base64 -d | sh"\`;
+  const wrapped = \`\${pre}docker exec -w "\${workdir}" \${tag ? '-e CARETAKER_EXEC=' + tag + ' ' : ''}\${container} sh -lc "echo \${b64} | base64 -d | sh"\`;
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { command: wrapped } },
   }));
@@ -221,6 +261,7 @@ export function dockerClaudeSettings(
   container: string,
   workdir: string,
   hookScriptPath: string,
+  tag?: string,
 ): Record<string, unknown> {
   return {
     hooks: {
@@ -228,7 +269,7 @@ export function dockerClaudeSettings(
         {
           matcher: 'Bash',
           // Double quotes hold in sh and in cmd.exe alike.
-          hooks: [{ type: 'command', command: `node "${hookScriptPath}" ${container} "${containerPath(workdir)}"` }],
+          hooks: [{ type: 'command', command: `node "${hookScriptPath}" ${container} "${containerPath(workdir)}"${tag ? ` ${tag}` : ''}` }],
         },
       ],
     },

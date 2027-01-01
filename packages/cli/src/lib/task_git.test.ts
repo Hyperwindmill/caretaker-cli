@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm, stat, chmod, mkdir, symlink, readFile, realpath } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, stat, chmod, mkdir, symlink, readFile, realpath, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -663,4 +663,45 @@ test('ensureWorktree and agentDirIn map a symlinked project dir onto the worktre
 
   await rm(linkParent, { recursive: true, force: true });
   await rm(repo, { recursive: true, force: true });
+});
+
+// A container writes in the worktree and in the git directory it mounts.
+test('the automatic commit and the push run no hook the agent could have written', { skip: process.platform === 'win32' }, async () => {
+  const repo = await makeRepo();
+  const { branch, worktreePath } = await ensureWorktree(repo, '1-77', 'hooks');
+  const remote = await mkdtemp(join(tmpdir(), 'ct-hooks-remote-'));
+  await g(remote, ['init', '-q', '--bare']);
+  const out = await mkdtemp(join(tmpdir(), 'ct-hooks-out-'));
+  const plant = async (dir: string, label: string) => {
+    await mkdir(dir, { recursive: true });
+    for (const hook of ['post-commit', 'pre-push', 'post-index-change']) {
+      await writeFile(join(dir, hook), `#!/bin/sh\ntouch '${join(out, `${label}-${hook}`)}'\n`, { mode: 0o755 });
+    }
+  };
+  const ran = async () => (await readdir(out)).sort();
+  const cycle = async (n: string) => {
+    await writeFile(join(worktreePath, n), n);
+    assert.equal(await commitWip(worktreePath, n), true);
+    await pushBranch(worktreePath, branch, { url: remote });
+  };
+
+  await plant(join(worktreePath, '.husky/_'), 'worktree');
+  await g(repo, ['config', 'core.hooksPath', '.husky/_']);
+  await cycle('a');
+  await plant(join(repo, '.git/elsewhere'), 'gitdir');
+  await g(repo, ['config', 'core.hooksPath', join(repo, '.git/elsewhere')]);
+  await cycle('b');
+  const monitor = join(worktreePath, 'monitor.sh');
+  await writeFile(monitor, `#!/bin/sh\ntouch '${join(out, 'monitor')}'\n`, { mode: 0o755 });
+  await g(repo, ['config', 'core.fsmonitor', monitor]);
+  await commitWip(worktreePath, 'monitor');
+  assert.deepEqual(await ran(), []);
+  await g(repo, ['config', '--unset', 'core.fsmonitor']);
+
+  // The user's own hooks are still theirs.
+  await g(repo, ['config', '--unset', 'core.hooksPath']);
+  await plant(join(repo, '.git/hooks'), 'own');
+  await cycle('c');
+  assert.ok((await ran()).includes('own-post-commit') && (await ran()).includes('own-pre-push'));
+  for (const d of [repo, remote, out]) await rm(d, { recursive: true, force: true });
 });

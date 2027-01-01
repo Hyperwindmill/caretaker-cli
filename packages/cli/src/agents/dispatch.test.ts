@@ -228,6 +228,23 @@ describe('dispatchAgent', () => {
     assert.ok(names.includes('write') && names.includes('bash'));
   });
 
+  it("a sub-agent's shell is in its caller's container", async () => {
+    await seedConfig();
+    const call = { index: 0, id: 'c1', type: 'function', function: { name: 'bash', arguments: '{"command":"echo on-the-host"}' } };
+    let result = '';
+    let turn = 0;
+    __setFetch(async (_url, init) => {
+      if (turn++ === 0) return sseResponse([`data: ${JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [call] }, finish_reason: 'tool_calls' }] })}\n\n`, 'data: [DONE]\n\n']);
+      result = JSON.parse(String((init as RequestInit).body)).messages.at(-1).content;
+      return sseResponse(SINGLE_TURN('ok'));
+    });
+    const caller = agent({ provider: 'anthropic', model: 'm' });
+    const target = agent({ provider: 'anthropic', model: 'm', allowedTools: ['bash'] });
+    await dispatchAgent({ invoked: target, task: 'go', ctx: { ...ctx(caller), dockerContainer: '__caretaker_no_such_container__' } });
+    assert.ok(result);
+    assert.doesNotMatch(result, /on-the-host/);
+  });
+
   it('inherits provider+model from caller in the actual run', async () => {
     await seedConfig();
     let body: { model?: string } | undefined;

@@ -6,6 +6,7 @@
 // returned to the caller as a Tool result string.
 
 import { run as runLoop } from '../harness/loop.js';
+import { claudeCodeDockerExtras } from '../harness/claude_code_runner.js';
 import { resolveAgentTools } from '../harness/tools/index.js';
 import { tools as registry } from '../harness/tools/instance.js';
 import { loadConfig } from '../store/json.js';
@@ -153,6 +154,10 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
     };
   }
 
+  // A caller in a container has its sub-agents there too, whatever runs them.
+  const container = opts.ctx.dockerContainer;
+  const docker = container ? { container, workdir: opts.ctx.workingDir } : undefined;
+
   const gate = opts.ctx.confirmTool;
   const rules = { providerType: provider.type, confirmTools: effective.confirmTools };
   const result = await runLoop(
@@ -169,8 +174,9 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
       guardedDir: opts.ctx.guardedDir,
       dispatchDepth: depth,
       subAgents: limits,
-      claudeCode: limits?.claudeCode,
-      acp: limits?.acp,
+      dockerContainer: container,
+      claudeCode: limits?.claudeCode ?? (docker && claudeCodeDockerExtras(docker)),
+      acp: docker ? { ...limits?.acp, docker } : limits?.acp,
     },
     {
       // Pass the parent's confirm gate down so the user still gates child

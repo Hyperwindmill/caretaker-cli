@@ -549,6 +549,19 @@ test('acpMode: skipped with a warning when not advertised; skipped for task-poli
   assert.deepEqual(b.setModes, []); // task policy is authoritative — acpMode ignored
 });
 
+test('with its shell in a container an agent is put in a mode that asks, whatever was pinned', async () => {
+  const docker = { container: 'c', workdir: '/w' };
+  for (const mode of ['unattended', undefined] as const) {
+    const { setModes } = fakeAgentWithModes({
+      currentModeId: 'auto',
+      availableModes: ['auto', 'default', 'bypassPermissions'].map((id) => ({ id, name: id })),
+    });
+    await runAcp({ agent: { ...agentCfg, acpMode: 'bypassPermissions' }, provider, tools: [], prompt: 'x', acp: { mode, docker } }, {});
+    assert.deepEqual(setModes, ['default']);
+    __shutdownAcpPool();
+  }
+});
+
 test('the supervisor puts an agent with an automatic mode on `default`, and gives it back when it is turned off', async () => {
   const { setModes } = fakeAgentWithModes({
     currentModeId: 'auto',

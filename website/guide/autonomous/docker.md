@@ -19,9 +19,16 @@ caretaker uses the container only as an isolated shell. It overrides the image's
 
 - **Native agents**: `bash` runs through `docker exec`.
 - **ACP agents**: the agent's own command execution is refused, and a `run_command` tool bound to the container replaces it. See [ACP agents](../providers/acp#in-autonomous-tasks).
+- **Sub-agents** started with `invoke_agent` use the same container as the agent that called them.
 - **Bootstrap and teardown commands** run inside the container too.
 
+A command that runs out of time, or is running when you press Pause, is ended inside the container as well.
+
 The per-cycle commit and the worktree management happen on the host, so `git` inside the container is optional. If your agents need it, install it in the image or with a bootstrap command.
+
+The container has its own copy of the repository's `.git/hooks`: a hook installed there works in the container and never reaches your repository. caretaker's automatic commit and push skip the hooks that live in the worktree, such as husky's, and still run your own.
+
+The container is not a complete sandbox. It shares the repository's git configuration with your computer, and the files an agent changed run on your computer if you run them there: review them first.
 
 ## Put the package manager in the image
 

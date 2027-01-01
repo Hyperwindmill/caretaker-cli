@@ -10,7 +10,8 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
+import path from 'node:path'
+import { randomUUID } from 'node:crypto';
 import type { RunOptions, RunCallbacks, RunResult } from './loop.js';
 import type { AssistantUsage } from './provider.js';
 import { parseClaudeStreamLine } from './claude_code_stream.js';
@@ -26,7 +27,7 @@ import {
 import type { AssistantPart, MessageRecord } from '../session/types.js';
 import { loadMcpServers } from '../store/json.js';
 import { resolvedServerRuntime } from '../mcp/client.js';
-import { DOCKER_BASH_HOOK_SCRIPT, dockerClaudeSettings } from '../lib/docker.js';
+import { DOCKER_BASH_HOOK_SCRIPT, dockerClaudeSettings, dockerDevAllowlist, killInContainer } from '../lib/docker.js';
 import { mergeShellEnv } from './tools/builtin/shell-env.js';
 import { CLAUDE_CODE_EFFORTS } from './reasoning.js';
 
@@ -37,6 +38,12 @@ export type ClaudeCodeRunExtras = {
   extraMcpServers?: Record<string, { type: 'http'; url: string; headers?: Record<string, string> }>;
   docker?: { container: string; workdir: string };
 };
+
+/** A run whose shell is in a container: the Bash-rewrite hook, and no tool that
+ *  reaches past the working directory. */
+export function claudeCodeDockerExtras(docker: { container: string; workdir: string }): ClaudeCodeRunExtras {
+  return { permissionMode: 'dontAsk', allowedTools: dockerDevAllowlist(docker.workdir), docker };
+}
 
 // ─── test hooks (same pattern as loop.ts __setFetch) ────────────────────
 // `child_process.spawn` is a heavily overloaded function keyed off the
@@ -382,12 +389,13 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
   // Per-run --settings temp file: registers the PreToolUse Bash-rewrite hook
   // so claude-code shell commands run inside the task's docker container.
   let settings: { settingsPath: string; cleanup: () => Promise<void> } | null = null;
+  const execTag = randomUUID();
   if (opts.claudeCode?.docker) {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'caretaker-cc-settings-'));
     const hookPath = path.join(dir, 'docker-hook.mjs');
     await writeFile(hookPath, DOCKER_BASH_HOOK_SCRIPT, { mode: 0o700 });
     const settingsPath = path.join(dir, 'settings.json');
-    const obj = dockerClaudeSettings(opts.claudeCode.docker.container, opts.claudeCode.docker.workdir, hookPath);
+    const obj = dockerClaudeSettings(opts.claudeCode.docker.container, opts.claudeCode.docker.workdir, hookPath, execTag);
     await writeFile(settingsPath, JSON.stringify(obj), { mode: 0o600 });
     settings = { settingsPath, cleanup: () => rm(dir, { recursive: true, force: true }) };
   }
@@ -446,6 +454,7 @@ export async function runClaudeCode(opts: RunOptions, cb: RunCallbacks = {}): Pr
       stderrTail,
     } = attempt;
 
+    if (aborted && opts.claudeCode?.docker) void killInContainer(opts.claudeCode.docker.container, execTag);
     if (aborted) return { text, toolCalls, usage: cumulative, stop: 'aborted' };
     if (exitCode !== 0) {
       throw new Error(

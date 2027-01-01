@@ -17,7 +17,8 @@ test('run_command execs docker with containerExecArgs and returns output', async
   assert.equal(tool.name, 'mcp__task__run_command');
   const res = await tool.execute({ command: 'ls -la' }, ctx);
   assert.match(res.content, /ok/);
-  assert.deepEqual(seen!.args, ['exec', '-w', '/w', 'caretaker-task-t1', 'sh', '-lc', 'ls -la']);
+  assert.match(seen!.args[4]!, /^CARETAKER_EXEC=/);
+  assert.deepEqual([...seen!.args.slice(0, 3), ...seen!.args.slice(5)], ['exec', '-w', '/w', 'caretaker-task-t1', 'sh', '-lc', 'ls -la']);
 });
 
 test('missing command arg errors without exec', async () => {
@@ -41,4 +42,16 @@ test('non-zero exit reports code and output', async () => {
   const res = await tool.execute({ command: 'false' }, ctx);
   assert.match(res.content, /exit code 2/);
   assert.match(res.content, /boom/);
+});
+
+test('a command is in `running` only while it runs', async () => {
+  const running = new Set<string>();
+  let during = 0;
+  __setExec(async (_cmd, args) => {
+    during = running.size;
+    assert.ok(args.includes(`CARETAKER_EXEC=${[...running][0]}`));
+    return { stdout: '', stderr: '' };
+  });
+  await makeRunCommandTool({ container: 'c', workdir: '/w', running }).execute({ command: 'x' }, ctx);
+  assert.deepEqual([during, running.size], [1, 0]);
 });

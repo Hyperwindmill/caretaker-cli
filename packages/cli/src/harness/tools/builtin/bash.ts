@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import type { Tool } from '../types.js';
 import { commandEnv } from './shell-env.js';
-import { containerExecArgs } from '../../../lib/docker.js';
+import { containerExecArgs, killInContainer } from '../../../lib/docker.js';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 /** Cap on stdout+stderr we echo back to the model. The harness applies a
@@ -83,8 +84,9 @@ export const bashTool: Tool = {
       // container instead of the host. Precedes the platform branch — when a
       // container is set we always use `docker exec`.
       const isWindows = process.platform === 'win32';
+      const tag = randomUUID();
       const child = ctx.dockerContainer
-        ? spawn('docker', containerExecArgs(ctx.dockerContainer, ctx.workingDir, a.command as string), {
+        ? spawn('docker', containerExecArgs(ctx.dockerContainer, ctx.workingDir, a.command as string, tag), {
             stdio: ['ignore', 'pipe', 'pipe'],
             env: bashEnv(),
           })
@@ -104,8 +106,7 @@ export const bashTool: Tool = {
               // the call open long after the shell died.
               detached: true,
             });
-      // ponytail: Windows and `docker exec` keep the single-process kill; the
-      // in-container process dies with the task container.
+      // ponytail: Windows keeps the single-process kill.
       const groupPid = !ctx.dockerContainer && !isWindows ? child.pid : undefined;
       if (groupPid) trackGroup(groupPid);
 
@@ -141,6 +142,7 @@ export const bashTool: Tool = {
         // The shell already exited and something else holds the pipes (a
         // background job, or a process that left our group): 'exit' is past.
         if (child.exitCode !== null || child.signalCode !== null) releasePipes();
+        if (ctx.dockerContainer) void killInContainer(ctx.dockerContainer, tag);
         if (!groupPid) {
           child.kill('SIGTERM');
           return;

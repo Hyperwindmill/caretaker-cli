@@ -4,7 +4,7 @@ import * as harness from '../../../harness/index.js';
 import { loadAgents, loadConfig } from '../../../store/json.js';
 import { getDb, Task, Project, TaskMessage, getTaskById, saveTask, addTaskMessage, runQuery } from '../../../store/db.js';
 import { runningTasks, runningTaskControllers, syncingProjects } from './locks.js';
-import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, mainCheckout, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
+import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, gitPrivateDirs, mainCheckout, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
 import { reachableAgentDir } from '../../../harness/agent_dir.js';
 import { runDoneReview, lastFeedback, ownerNotes, ownerWords, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
 import { chatCycles, kickTasks, pickTask, runningCycles, sharedDirs } from './task_queue.js';
@@ -17,7 +17,7 @@ import type { Tool } from '../../../harness/tools/types.js';
 import type { RunCallbacks, RunOptions } from '../../../harness/index.js';
 import { claudeCodeTaskExtras } from '../../../harness/claude_code_runner.js';
 import { acpTaskExtras } from '../../../harness/acp_policy.js';
-import { issueBridgeToken, revokeBridgeToken, getTaskBridgeUrl } from '../mcp_bridge.js';
+import { issueBridgeToken, revokeBridgeToken, getTaskBridgeUrl, subAgentExec } from '../mcp_bridge.js';
 import {
   resolveRoleAgent,
   resolveReviewEnabled,
@@ -275,9 +275,13 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
       // Also mount the git common dir so a linked worktree's gitdir resolves
       // inside the container (identical-path). Only for git-worktree tasks.
       const extraMounts: string[] = [];
+      let privateDirs: string[] = [];
       if (task.worktreePath) {
         const commonDir = await gitCommonDir(workingDir);
-        if (commonDir) extraMounts.push(commonDir);
+        if (commonDir) {
+          extraMounts.push(commonDir);
+          privateDirs = await gitPrivateDirs(commonDir);
+        }
       }
       try {
         // dockerImage may be a Dockerfile path (starts with . / \) → build a
@@ -292,7 +296,7 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
             await buildImage(dockerfile, dirname(dockerfile), imageRef);
           }
         }
-        await ensureContainer(name, imageRef, mountRoot, workingDir, extraMounts);
+        await ensureContainer(name, imageRef, mountRoot, workingDir, extraMounts, privateDirs);
         dockerContainer = name;
         if (task.dockerContainer !== name) {
           task.dockerContainer = name;
@@ -503,7 +507,9 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
       prompt: effectivePrompt,
     });
 
-    const limits = planning ? plannerSubAgentLimits(sdd) : undefined;
+    // An ACP sub-agent has its shell through the bridge, whatever its caller is.
+    const subExec = dockerContainer && !planning ? subAgentExec({ container: dockerContainer, workdir: workingDir }) : undefined;
+    const limits = planning ? plannerSubAgentLimits(sdd) : subExec?.limits;
     const callbacks: RunCallbacks = { ...cycle.callbacks, confirmTool: async () => 'once' }; // Autonomous execution auto-approves tools
     let runFailed = false;
     try {
@@ -534,6 +540,7 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
       if (!supervisor?.stoppedAfter()) throw runErr;
     } finally {
       if (bridgeToken) revokeBridgeToken(bridgeToken);
+      subExec?.close();
       budget.clear();
       const stoppedAfter = supervisor?.stoppedAfter() ?? 0;
       const after = await getTaskById(task.id);
