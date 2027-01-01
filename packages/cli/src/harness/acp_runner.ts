@@ -41,6 +41,7 @@ import {
   type AcpRunExtras,
   isChatMode,
 } from './acp_policy.js';
+import { attachmentBlocks, withAttachmentPaths } from './acp_attachments.js';
 import { isAcpCommand, loadAcpCommands, saveAcpCommands } from './acp_commands.js';
 import { applyModel, modelInUse, modelsOf } from './acp_models.js';
 import { anyAgentOf, applyReasoning, movedLevel, reasoningOf, saveAcpReasoning } from './acp_reasoning.js';
@@ -427,6 +428,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   // Queued messages. `steered` waits to be persisted, `unsent` to be the next
   // prompt, because the agent had already finished when it was offered.
   let steered: MessageRecord[] = [];
+  let steeredNote = '';
   const unsent: MessageRecord[] = [];
   let steering: Promise<void> | null = null;
   const canSteer =
@@ -434,10 +436,12 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     (handle.init._meta as { steering?: { supported?: unknown } } | null | undefined)?.steering?.supported === true;
   const persistSteered = async () => {
     if (steered.length === 0 || openTools.size > 0) return;
-    const records = steered;
+    const [records, note] = [steered, steeredNote];
     steered = [];
+    steeredNote = '';
     await persistSoFar();
     for (const r of records) await safeEmit(() => cb.onMessage?.(r));
+    await tellUser(note);
   };
   /** Offer the queue at a tool boundary: the agent reads it with the results. */
   const steer = () => {
@@ -445,10 +449,11 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     steering = (async () => {
       const queued = await opts.takeQueued!();
       if (!queued) return;
+      const { prompt, note } = await promptOf(queued.expanded ?? queued.content, queued.attachments);
       try {
         const res = (await (handle.conn.agent.request as (m: string, p: unknown) => Promise<unknown>)(STEER_METHOD, {
           sessionId: handle.acpSessionId,
-          prompt: [{ type: 'text', text: queued.expanded ?? queued.content }],
+          prompt,
           _meta: { steering: { idleBehavior: 'promptRequired' } },
         })) as { outcome?: string };
         if (res?.outcome !== 'injected') unsent.push(queued);
@@ -458,6 +463,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       }
       if (unsent.length > 0) return;
       steered.push(queued);
+      steeredNote = note;
       await persistSteered();
     })().finally(() => {
       steering = null;
@@ -470,6 +476,20 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     const last = parts[parts.length - 1];
     if (last && last.type === 'text') last.text += t;
     else parts.push({ type: 'text', text: t });
+  };
+  /** A line of caretaker's own in the answer, where it stays with the chat. */
+  const tellUser = async (note: string) => {
+    if (!note) return;
+    pushText(`${note}\n\n`);
+    await safeEmit(() => cb.onChunk?.(`${note}\n\n`));
+  };
+  /** The text first: agents look for their commands at the start. A message may
+   *  be files alone, and some models refuse an empty text. */
+  const promptOf = async (message: string, attachments: MessageRecord['attachments']) => {
+    const takesImages = handle.init.agentCapabilities?.promptCapabilities?.image === true;
+    const { blocks, note } = await attachmentBlocks(attachments, opts.sessionId, takesImages);
+    const prompt: ContentBlock[] = message || blocks.length === 0 ? [{ type: 'text', text: message }, ...blocks] : blocks;
+    return { prompt, note };
   };
 
   const onUpdate = async (n: SessionNotification) => {
@@ -708,11 +728,14 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
 
     // 6. Prompt blocks: stable context on the session's first turn; volatile
     //    every turn; history folded only into a brand-new session. A command of
-    //    the agent goes alone, because agents look for it at the start of the
+    //    the agent goes without them, because agents look for it at the start of the
     //    prompt: what the session was owed waits for the next ordinary turn.
     const blocks: ContentBlock[] = [];
+    let note: string;
     if (isAcpCommand(opts.prompt, await loadAcpCommands(agent.id, provider.name, workingDir))) {
-      blocks.push({ type: 'text', text: opts.prompt });
+      const message = await promptOf(opts.prompt, opts.promptAttachments);
+      blocks.push(...message.prompt);
+      note = message.note;
     } else {
       const owed = handle.contextOwed;
       handle.contextOwed = undefined;
@@ -726,10 +749,10 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         const chat = isChatMode(extras.mode);
         blocks.push({ type: 'text', text: chat ? `${missingServers} Tell the user so in your answer.` : missingServers });
       }
-      blocks.push({
-        type: 'text',
-        text: owed === undefined ? opts.prompt : foldHistory(opts.history?.slice(0, owed), opts.prompt),
-      });
+      const past = owed ? withAttachmentPaths(opts.history?.slice(0, owed) ?? [], opts.sessionId) : undefined;
+      const message = await promptOf(foldHistory(past, opts.prompt), opts.promptAttachments);
+      blocks.push(...message.prompt);
+      note = message.note;
       // Saved only now: a session that never got its context must not be
       // resumed as if it had, should the child go away in the meantime.
       if (owed !== undefined && opts.sessionId) {
@@ -760,6 +783,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       }
       let prompt = blocks;
       for (;;) {
+        await tellUser(note);
         const res = await handle.conn.agent.request('session/prompt', {
           sessionId: acpSessionId,
           prompt,
@@ -776,7 +800,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         await persistSoFar(usage);
         await safeEmit(() => cb.onMessage?.(next));
         if (aborted || stopReason === 'cancelled') break;
-        prompt = [{ type: 'text', text: next.expanded ?? next.content }];
+        ({ prompt, note } = await promptOf(next.expanded ?? next.content, next.attachments));
       }
     } finally {
       opts.signal?.removeEventListener('abort', onAbort);
