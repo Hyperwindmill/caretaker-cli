@@ -24,6 +24,7 @@
     "settings": "Settings"
   },
   "chat": {
+    "enlargeImage": "Enlarge the image",
     "inDocker": "In Docker",
     "dockerHint": "The agent's commands run in a container of this chat, made from {{image}}.",
     "dockerNoImage": "The agent's commands run in Docker, but no image is set: give one to the agent or to the project.",
