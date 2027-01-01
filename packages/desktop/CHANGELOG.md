@@ -1,5 +1,20 @@
 # caretaker-desktop
 
+## 0.63.0
+
+### Minor Changes
+
+- 5425321: The desktop app opens with the window as you left it: size, position and maximized state. On Linux with Wayland the desktop still chooses the position.
+- c55a4a4: The web and desktop apps have a light theme. Settings → General chooses between light, dark and automatic, which follows your system and is the default. Canvases and plugin pages follow it too, and the logo there is the round one; messages stand out in white on a light grey background. In VSCode, light editor themes are easier to read.
+
+### Patch Changes
+
+- Updated dependencies [c206b06]
+- Updated dependencies [c55a4a4]
+- Updated dependencies [f9bc034]
+  - @hyperwindmill/caretaker-cli@0.63.0
+  - webview-ui@0.63.0
+
 ## 0.62.0
 
 ### Patch Changes
