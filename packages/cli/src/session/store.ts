@@ -35,6 +35,7 @@ import type {
   MessageRecord,
   Session,
   SessionMetaRecord,
+  SessionWorktree,
   ToolAttachmentRecord,
 } from './types.js';
 
@@ -341,13 +342,30 @@ export async function updateSessionWorkspace(
   await patchMeta(meta, ({ projectId: _p, ...rest }) => ({ ...rest, ...ws }));
 }
 
-/** Back to the folder its worktree was made from. An external agent's own session
- *  belongs to the directory it was opened in, so the next turn opens another. */
-export async function leaveSessionWorktree(meta: Pick<SessionMetaRecord, 'agentId' | 'id'>, closedBranch: string): Promise<void> {
+/** An external agent's own session belongs to the directory it was opened in, so
+ *  the next turn elsewhere opens another. */
+const elsewhere = ({ claudeSessionId: _c, acpSessionId: _a, ...meta }: SessionMetaRecord): SessionMetaRecord => meta;
+
+/** Into a worktree: a new one, or the one it had left. */
+export async function enterSessionWorktree(
+  meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
+  to: { workingDir: string; worktree: SessionWorktree; projectId?: string },
+): Promise<void> {
+  await patchMeta(meta, ({ leftWorktree: _l, ...m }) => ({ ...elsewhere(m), ...to }), true);
+}
+
+/** Back to the folder its worktree was made from. The worktree stays where it is,
+ *  or is gone when its work is on `closedBranch`. */
+export async function leaveSessionWorktree(meta: Pick<SessionMetaRecord, 'agentId' | 'id'>, closedBranch?: string): Promise<void> {
   await patchMeta(
     meta,
-    ({ worktree, claudeSessionId: _c, acpSessionId: _a, ...rest }) =>
-      worktree ? { ...rest, workingDir: worktree.from, closedBranch } : rest,
+    ({ worktree, leftWorktree, ...rest }) => {
+      const left = leftWorktree ?? (worktree && { ...worktree, workingDir: rest.workingDir ?? worktree.path });
+      return {
+        ...(worktree ? { ...elsewhere(rest), workingDir: worktree.from } : rest),
+        ...(closedBranch ? { closedBranch } : left ? { leftWorktree: left } : {}),
+      };
+    },
     true,
   );
 }

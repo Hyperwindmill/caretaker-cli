@@ -39,6 +39,8 @@ When the folder is in a git repository, the title bar shows the branch checked o
 
 - Files you have not committed are not in the copy; the choice says how many they are.
 - In a [project](../autonomous/projects-and-tasks#git-worktrees), its bootstrap commands run before the agent starts. If one fails, the worktree is removed, the message is not sent, and sending it again tries again. With [Chats in Docker](../autonomous/docker#chats-in-docker) on, they run in the conversation's container.
+- A conversation that has already begun can move too, unless its agent is a Claude Code or ACP one. Choose **In a new worktree** in the title bar: it starts with your next message. There you also go back to the folder; the worktree stays as it is, and you can return to it.
+- The agent can do the same when you ask for it, or by itself, with the tools `mcp__worktree__*`. They are off until you turn them on in its settings, as **Allow** or **Ask**. It cannot close the worktree.
 - **Close the worktree**, in the title bar, commits what is left, runs the project's teardown commands and removes the copy. The branch stays, for you to merge, and the conversation goes back to its folder. Archiving or deleting the conversation closes it too. If that commit fails nothing is removed.
 
 ## Archive and old conversations

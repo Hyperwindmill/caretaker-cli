@@ -24,6 +24,8 @@ export interface AgentSummary {
   supervisor?: boolean;
   /** Its commands run in Docker: its own image, '' when it has none. */
   docker?: string;
+  /** It runs on Claude Code or is an ACP agent, bound to the directory it starts in. */
+  external?: true;
   /** The agent's own folder. Web server only, like the chats' folders below. */
   workingDir?: string;
 }
@@ -62,6 +64,8 @@ export interface SessionSummary {
   coordinator?: boolean;
   /** The git worktree it works in; `dir` is then where that was made from. */
   worktree?: { branch: string; dir: string };
+  /** One it has gone back to its folder from, still there. */
+  leftWorktree?: { branch: string };
   /** In the archive, until something is written in it. */
   archived?: true;
 }
@@ -471,8 +475,9 @@ export type HostToView =
 
 
 export type ViewToHost =
-  /** `queueId`: sent while a turn is running; it waits, unless that turn is over. */
-  | { type: 'start'; queueId?: string; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[] }
+  /** `queueId`: sent while a turn is running; it waits, unless that turn is over.
+   *  `worktree`: from this message on a saved conversation works in a worktree. */
+  | { type: 'start'; queueId?: string; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[]; worktree?: true }
   | { type: 'abort' }
   /** Compact the open conversation now. Web server only. */
   | { type: 'compact'; focus?: string }
@@ -563,6 +568,7 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
         res.voice = true;
       }
       if (typeof value.queueId === 'string') res.queueId = value.queueId;
+      if (value.worktree === true) res.worktree = true;
       if ('pluginInstructions' in value) {
         const given = value.pluginInstructions;
         if (!Array.isArray(given) || !given.every((g) => isRecord(g) && typeof g.page === 'string' && typeof g.text === 'string')) return null;

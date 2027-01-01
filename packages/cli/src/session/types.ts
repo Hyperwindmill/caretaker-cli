@@ -35,6 +35,11 @@ export interface SessionWorktree {
   from: string;
 }
 
+export interface LeftWorktree extends SessionWorktree {
+  /** Where in it the conversation worked. */
+  workingDir: string;
+}
+
 export interface SessionMetaRecord {
   v: 1;
   type: 'session_meta';
@@ -59,6 +64,9 @@ export interface SessionMetaRecord {
   workingDir?: string;
   /** Web server only (`cli/web/chat_worktree.ts`). */
   worktree?: SessionWorktree;
+  /** The worktree it has gone back to its folder from, still there: closing it, or
+   *  going back to it, is for the user or the agent to say. Never with `worktree`. */
+  leftWorktree?: LeftWorktree;
   /** The branch of the worktree it had, after that was closed. */
   closedBranch?: string;
   /** What was chosen in the plugins' menus above the message box, by

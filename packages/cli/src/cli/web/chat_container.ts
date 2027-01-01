@@ -236,13 +236,15 @@ export async function chatContainer(
   agent: AgentConfig,
   sessionId: string,
   workingDir: string,
-  worktree?: SessionWorktree,
+  /** A function where it may change during the turn. */
+  where?: SessionWorktree | (() => SessionWorktree | undefined),
 ): Promise<{ name: string; setup: ContainerSetup; release: () => void } | null> {
   if (!agent.chatDocker?.enabled) return null;
   const name = chatContainerName(sessionId);
+  const worktree = () => (typeof where === 'function' ? where() : where);
   let image = '';
   try {
-    image = chooseImage(agent, worktree?.from ?? resolve(workingDir), (await loadConfig()).projects ?? [])?.image ?? '';
+    image = chooseImage(agent, worktree()?.from ?? resolve(workingDir), (await loadConfig()).projects ?? [])?.image ?? '';
   } catch {
     // Said by the first command.
   }
@@ -252,7 +254,7 @@ export async function chatContainer(
     setup: {
       prepare: (dir) => {
         watching = true;
-        return inTurn(name, () => makeReady(name, sessionId, agent, dir, worktree));
+        return inTurn(name, () => makeReady(name, sessionId, agent, dir, worktree()));
       },
       note: [
         `your commands run in a Docker container of this conversation${image ? ` (image ${image})` : ''}, not on the user's computer.`,

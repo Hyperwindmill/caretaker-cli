@@ -79,6 +79,7 @@ import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import type { TaskCards } from './task_card.js';
 import { ChatBranch } from './ChatBranch.js';
+import { WorktreeControls } from './WorktreeControls.js';
 import { DockerMark, ModeSelect, NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
@@ -133,6 +134,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [newDir, setNewDir] = useState('');
   const [newCoordinator, setNewCoordinator] = useState(false);
   const [newWorktree, setNewWorktree] = useState(false);
+  /** The saved conversation that gets a worktree with its next message. */
+  const [worktreeNext, setWorktreeNext] = useState<string | null>(null);
   const [agentFilter, setAgentFilter] = useState('');
   const [newProjectDir, setNewProjectDir] = useState<string | undefined>();
   const [showSessions, setShowSessions] = useState(false);
@@ -482,6 +485,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       dispatch({ kind: 'send-user', text: trimmed, attachments: localAttachments(attachments) });
     }
     if (voice) msg.voice = true;
+    if (wantsWorktree) msg.worktree = true;
     const instructions = pluginPages
       .filter((page) => pluginInstructions[page.key]?.trim())
       .map((page) => ({ page: page.key, text: pluginInstructions[page.key] }));
@@ -686,6 +690,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     : undefined;
   /** Where the conversation on screen works, or will. */
   const openDir = openSession?.dir ?? newDir;
+  const wantsWorktree = worktreeNext !== null && worktreeNext === selectedSessionId && !openSession?.worktree;
+  // Once it has one, going back to the folder must not ask for another.
+  const nextDone = sessions.some((s) => s.id === worktreeNext && s.worktree);
+  useEffect(() => {
+    if (nextDone) setWorktreeNext(null);
+  }, [nextDone]);
   const coordinates = openSession ? !!openSession.coordinator : newCoordinator;
   /** Also when it no longer coordinates: its tasks go on. */
   const hasTaskCards = coordinates || openSession?.coordinator !== undefined;
@@ -1131,7 +1141,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     );
   }
 
-  const deletedBranch = sessions.find((s) => s.id === pendingDelete?.sessionId)?.worktree?.branch;
+  const deleted = sessions.find((s) => s.id === pendingDelete?.sessionId);
+  const deletedBranch = (deleted?.worktree ?? deleted?.leftWorktree)?.branch;
   const deleteOverlay = pendingDelete && (
     <div className="app__confirm-overlay" onClick={cancelDeleteSession}>
       <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>
@@ -1192,15 +1203,26 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                             {openDir ? dirLabel(openDir, folders ?? NO_FOLDERS) : t('chat.noFolder')}
                           </span>
                           <ChatBranch
-                            // One dialog for each conversation.
-                            key={selectedSessionId}
                             // Not in the folder's own branch, while its worktree is being made.
                             dir={chatState.preparing === null ? openSession?.worktree?.dir ?? openDir : ''}
                             refresh={`${chatState.items.length} ${chatState.status}`}
                             worktree={openSession?.worktree}
-                            chat={openSession}
-                            busy={chatState.status === 'streaming'}
                           />
+                          {openSession && (
+                            <WorktreeControls
+                              // One dialog for each conversation.
+                              key={openSession.id}
+                              chat={openSession}
+                              dir={openSession.worktree?.dir ?? openDir}
+                              busy={chatState.status === 'streaming'}
+                              next={wantsWorktree}
+                              onNext={
+                                coordinates || agents.find((a) => a.id === selectedAgentId)?.external
+                                  ? undefined
+                                  : (on) => setWorktreeNext(on ? openSession.id : null)
+                              }
+                            />
+                          )}
                           <span className="app__chat-header-place">
                             <AgentIcon size={13} />
                             {selectedAgentName}

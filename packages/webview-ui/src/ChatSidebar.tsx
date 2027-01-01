@@ -136,6 +136,7 @@ export const ChatSidebar = memo(function ChatSidebar({
   const item = (session: SessionSummary, withFolder: boolean, match?: ChatMatch) => {
     const folder = withFolder ? folderBySession(session) : undefined;
     const agent = agentFilter ? undefined : agents.find((a) => a.id === session.agentId)?.name;
+    const worktree = session.worktree ?? session.leftWorktree;
     return (
       <div
         key={`${session.agentId}/${session.id}`}
@@ -189,7 +190,7 @@ export const ChatSidebar = memo(function ChatSidebar({
         {!isPinned(session) && !['working', 'confirm'].includes(marks[session.id]) && (
           <button
             className="app__sidebar-session-pin"
-            title={[isArchived(session) ? t('chat.restore') : t('chat.archive'), session.worktree && t('chat.worktreeGoesToo', { branch: session.worktree.branch })].filter(Boolean).join('. ')}
+            title={[isArchived(session) ? t('chat.restore') : t('chat.archive'), worktree && t('chat.worktreeGoesToo', { branch: worktree.branch })].filter(Boolean).join('. ')}
             onClick={(e) => {
               e.stopPropagation();
               actions.archive(session, !isArchived(session));

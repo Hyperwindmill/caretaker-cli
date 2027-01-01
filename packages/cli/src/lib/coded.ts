@@ -114,7 +114,7 @@ export const TEXTS = {
   'error.worktreeNoRepo': 'The folder of this conversation is not in a git repository, so it cannot have a worktree.',
   'error.worktreeNoCommit': 'The folder of this conversation is not in any commit yet: commit it first, then try again.',
   'error.worktreeBootstrap':
-    "The project's bootstrap failed, so the worktree was removed and the message was not sent. Send it again to retry, or start a conversation without a worktree:",
+    "The project's bootstrap failed, so the worktree was removed and the message was not sent. Send it again to retry, or go on without a worktree:",
   'error.worktreeBusy': 'The agent is at work in this worktree. Wait for it to finish, or stop it.',
   'error.worktreeCommit': 'What is not committed in the worktree could not be committed, so nothing was removed:',
   'error.worktreeNone': 'This conversation has no worktree.',

@@ -30,7 +30,9 @@ export const serverPrefix = (serverId: string): string => `mcp__${serverId}__`;
 export const CANVAS_POLICY = 'mcp__canvas__*';
 /** The wake-ups' (packages/cli/src/cli/web/wakes.ts). */
 export const WAKE_POLICY = 'mcp__wake__*';
-/** Tools of ours that only web chats have, whoever runs the agent. */
+/** Tools of ours that only web chats have, whoever runs the agent. *//** Native agents only: the form of an external one leaves it alone. */
+const WORKTREE_POLICY = 'mcp__worktree__*';
+
 const CHAT_POLICIES = [CANVAS_POLICY, WAKE_POLICY];
 const under = (entry: string, policy: string): boolean => entry.startsWith(policy.slice(0, -1));
 
@@ -96,7 +98,7 @@ export function toAgentFields(
     // A plugin's tool, where it cannot be offered (VSCode) or while it is off.
     if (e.startsWith('ext__')) return !builtinTools.includes(e);
     // Those of web chats, in VSCode.
-    const ofChats = CHAT_POLICIES.find((policy) => under(e, policy));
+    const ofChats = [...CHAT_POLICIES, WORKTREE_POLICY].find((policy) => under(e, policy));
     if (ofChats) return !builtinTools.includes(ofChats);
     const id = serverOf(e);
     return id !== null && !shown.has(id);
