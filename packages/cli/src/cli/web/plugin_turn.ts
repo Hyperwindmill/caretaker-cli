@@ -40,7 +40,7 @@ export async function pluginTurnExtras(
     [PLUGIN_TOOLS_SERVER]: {
       type: 'http' as const,
       url,
-      headers: { Authorization: `Bearer ${pluginToolsToken(agent.id, sessionId)}` },
+      headers: { Authorization: `Bearer ${pluginToolsToken(PLUGIN_TOOLS_SERVER, agent.id, sessionId)}` },
     },
   };
   return {

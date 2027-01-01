@@ -102,6 +102,7 @@ import { registerCanvases } from './canvas_page.js';
 import { canvasGroup, ownToolsTurn, wakeGroup, type OwnTools } from './own_tools.js';
 import { WAKE_POLICY, cancelWake, forgetWakes, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
 import { externalExtras, pluginTurnExtras } from './plugin_turn.js';
+import { servedAnswers } from './served_answers.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { rememberPluginChoice, startingPluginChoices } from './plugin_choices.js';
 import { registerUpdate } from './update_routes.js';
@@ -390,14 +391,16 @@ export class WebSessionController {
     const external = externalExtras(servers);
     const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...wakes.approved, ...(coordinator?.approved ?? [])]);
     const tools = [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
+    const confined = coordinator?.run(servers);
+    const answers = servedAnswers(meta.id);
     await harness.run(
       {
         agent: this.opts.agent,
         provider: this.opts.provider,
         tools: coordinator ? coordinator.tools(tools) : tools,
         ...external,
-        acp: { ...external.acp, supervised },
-        ...coordinator?.run(servers),
+        ...confined,
+        acp: { ...(confined?.acp ?? { ...external.acp, supervised }), ownAnswer: answers.take },
         pluginInstructions: [coordinator?.instructions, await pluginInstructionsBlock(plugins.instructions ?? [])]
           .filter(Boolean)
           .join('\n\n'),
@@ -438,7 +441,7 @@ export class WebSessionController {
           this.history.push(msg);
         },
       },
-    );
+    ).finally(answers.close);
   }
 
   /** Take a queued message back. False when it has already been sent. */

@@ -71,3 +71,9 @@ in a chat that coordinates before the gate was asked. The policy now gets
 `other` for a wrapped call. The rule moved to `harness/acp_calls.ts`
 (`wrappedMcpCall`) and no longer looks at the input alone: the arguments of
 another tool could have passed for a call of ours, which needs no confirmation.
+
+Antigravity 1.3.0 (a saved conversation) also puts its own summary of the call
+in the result, never the tool's answer, so no card was drawn: they are read from
+the answer (`Task <id>: "<title>".`). Caretaker served the call, so the answer is
+now taken from the bridge (`served_answers.ts`, `AcpRunExtras.ownAnswer`) by the
+call's name and arguments. Calls saved before keep the summary and have no card.

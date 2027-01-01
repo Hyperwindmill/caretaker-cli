@@ -21,6 +21,7 @@ import { makeRunCommandTool } from '../../mcp/run_command_tool.js';
 import { pluginTools } from '../../plugins/extension_tools.js';
 import type { Tool } from '../../harness/tools/index.js';
 import { loadAgents } from '../../store/json.js';
+import { noteAnswer } from './served_answers.js';
 
 type TokenInfo = {
   agentId: string;
@@ -31,7 +32,7 @@ type TokenInfo = {
   /** Serve ONLY these builtin tools (full mcp__… names). Overrides exec. */
   only?: string[];
   /** Serve ONLY the plugins' tools, bound to this chat session. */
-  pluginTools?: { sessionId: string };
+  pluginTools?: { server: string; sessionId: string };
   /** Serve ONLY these tools, bound to a chat session, as its last turn set them. */
   sessionTools?: { server: string; sessionId: string; tools: Tool[] };
 };
@@ -58,12 +59,12 @@ export function issueBridgeToken(
 
 /** The token of a chat session for the plugins' tools. One for each session and
  *  kept: an ACP agent is given its servers once and lives across turns. */
-export function pluginToolsToken(agentId: string, sessionId: string): string {
+export function pluginToolsToken(server: string, agentId: string, sessionId: string): string {
   for (const [token, info] of activeTokens) {
     if (info.pluginTools?.sessionId === sessionId && info.agentId === agentId) return token;
   }
   const token = randomBytes(24).toString('hex');
-  activeTokens.set(token, { agentId, pluginTools: { sessionId } });
+  activeTokens.set(token, { agentId, pluginTools: { server, sessionId } });
   return token;
 }
 
@@ -117,7 +118,14 @@ export function registerTaskBridge(app: Hono): void {
       : tokenInfo.execOnly
         ? extraTools
         : [...builtinMcpTools(), ...extraTools];
-    const server = buildBuiltinMcpServer(undefined, { callerAgent, tools });
+    const server = buildBuiltinMcpServer(undefined, {
+      callerAgent,
+      tools,
+      onAnswer: (name, args, text) => {
+        const chat = tokenInfo.sessionTools ?? tokenInfo.pluginTools;
+        if (chat) noteAnswer(chat.sessionId, `mcp__${chat.server}__${name}`, args, text);
+      },
+    });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless
       enableJsonResponse: true, // plain JSON responses, no SSE needed
