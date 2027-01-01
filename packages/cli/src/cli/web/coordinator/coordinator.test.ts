@@ -56,9 +56,8 @@ const start = async (args: object = {}) => {
 
 test("a started task runs at once, with the user's words and its chat", async () => {
   const kicked: string[] = [];
-  const starting!: Task;
+  const starting = { id: 'web-1' } as Task;
   setTaskKick((only) => void (only(starting) && kicked.push('it')));
-  starting = { id: 'web-1' } as Task;
   const { answer, task } = await start({ steps: ['look', 'fix'], user_messages: 2 });
   setTaskKick(null);
   assert.match(answer, /^Started\. Task web-1: "Export"\./);
