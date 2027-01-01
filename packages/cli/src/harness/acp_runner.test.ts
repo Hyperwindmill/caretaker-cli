@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 process.env.CARETAKER_HOME = mkdtempSync(path.join(os.tmpdir(), 'ct-acprun-'));
 
 import { test, afterEach } from 'node:test';
@@ -16,7 +17,7 @@ import { loadConfig, loadMcpServers, saveConfig, saveMcpServers } from '../store
 import { listMemories, saveMemory, type Memory } from '../store/db.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createSession, readSession, userMessage } from '../session/store.js';
+import { createSession, readSession, saveAttachment, userMessage } from '../session/store.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 
 const provider: ProviderConfig = { name: 'acp', type: 'acp', endpoint: '', command: 'fake' };
@@ -904,5 +905,106 @@ test('with memory on, the agent can open the memories it is shown, and nobody is
     assert.deepEqual(plain.opened[0].mcpServers, [], 'an agent without HTTP servers is not sent one');
   } finally {
     await saveConfig(config);
+  }
+});
+
+const attach = async (sessionId: string, name: string, mime: string, body = name) => ({
+  mime,
+  name,
+  id: await saveAttachment(sessionId, Buffer.from(body), path.extname(name)),
+});
+
+test('images reach an agent that takes them; other files go as links to their path', async () => {
+  const { prompts } = useFakeAgent(() => ({ stopReason: 'end_turn' }), { promptCapabilities: { image: true } });
+  const s = await createSession({ agentId: 'ag1', title: 't' });
+  const base = { agent: agentCfg, provider, tools: [], sessionId: s.id };
+  const png = await attach(s.id, 'shot.png', 'image/png');
+  const pdf = await attach(s.id, 'doc.pdf', 'application/pdf');
+  const first = await runAcp({ ...base, prompt: 'look', promptAttachments: [png, pdf] }, {});
+  const [text, image, link] = prompts[0].prompt.slice(-3) as any[];
+  assert.equal(text.text, 'look');
+  assert.deepEqual(image, { type: 'image', mimeType: 'image/png', data: Buffer.from('shot.png').toString('base64') });
+  assert.equal(link.type, 'resource_link');
+  assert.equal(link.name, 'doc.pdf');
+  assert.equal(path.basename(fileURLToPath(link.uri)), pdf.id);
+  assert.equal(first.text, ''); // nothing to say
+
+  // A message may be a picture alone: no empty text goes with it.
+  await runAcp({ ...base, prompt: '', promptAttachments: [png] }, {});
+  assert.deepEqual(prompts[1].prompt.map((b) => b.type), ['image']);
+
+  // A format the models refuse would spoil the session.
+  const svg = await attach(s.id, 'logo.svg', 'image/svg+xml');
+  const third = await runAcp({ ...base, prompt: 'and this', promptAttachments: [svg] }, {});
+  assert.deepEqual(prompts[2].prompt.map((b) => b.type), ['text', 'resource_link']);
+  assert.match(third.text, /logo\.svg.*this image format/);
+});
+
+test('an agent that takes no images gets the path, and the answer says so', async () => {
+  const { prompts } = useFakeAgent(async (ctx) => {
+    await ctx.client.notify('session/update', textUpdate('hello'));
+    return { stopReason: 'end_turn' };
+  });
+  const s = await createSession({ agentId: 'ag1', title: 't' });
+  const png = await attach(s.id, 'shot.png', 'image/png');
+  const gone = { mime: 'image/png', name: 'gone.png', id: 'gone.png' };
+  const messages: any[] = [];
+  let shown = '';
+  await runAcp(
+    { agent: agentCfg, provider, tools: [], sessionId: s.id, prompt: 'look', promptAttachments: [png, gone] },
+    { onMessage: (m) => void messages.push(m), onChunk: (t) => void (shown += t) },
+  );
+  assert.deepEqual(prompts[0].prompt.slice(-2).map((b) => b.type), ['text', 'resource_link']);
+  assert.match(shown, /^\[Not sent as an image: shot\.png\. .*\]\n\n\[Not sent, .*gone\.png\.\]\n\nhello$/);
+  assert.equal(messages[0].parts[0].text, shown); // it stays with the chat
+});
+
+test('a session that starts again is told where the files of the past messages are', async () => {
+  const { prompts } = useFakeAgent(() => ({ stopReason: 'end_turn' }), { promptCapabilities: { image: true } });
+  const s = await createSession({ agentId: 'ag1', title: 't' });
+  const png = await attach(s.id, 'shot.png', 'image/png');
+  await runAcp(
+    { agent: agentCfg, provider, tools: [], sessionId: s.id, history: [userMessage('look', { attachments: [png] })], prompt: 'again' },
+    {},
+  );
+  const text = (prompts[0].prompt.at(-1) as any).text;
+  assert.ok(text.includes(`[user] look\n[Attached file: `) && text.includes(png.id) && text.endsWith('again'));
+});
+
+test('the image of a queued message goes with it, steered or as the next prompt', async () => {
+  for (const outcome of ['injected', 'promptRequired'] as const) {
+    const seen: any[] = [];
+    const s = await createSession({ agentId: 'ag1', title: 't' });
+    const png = await attach(s.id, 'shot.png', 'image/png');
+    let prompts = 0;
+    const app = acpAgent({ name: 'fake' })
+      .onRequest('initialize', () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: { promptCapabilities: { image: true } },
+        _meta: { steering: { supported: true } },
+      }))
+      .onRequest('session/new', () => ({ sessionId: 'acp-1' }))
+      .onRequest('_session/steering', (p: unknown) => p as any, (ctx: any) => {
+        seen.push(ctx.params.prompt);
+        return { outcome };
+      })
+      .onRequest('session/prompt', async (ctx: any) => {
+        if (prompts++ > 0) seen.push(ctx.params.prompt);
+        else
+          await ctx.client.notify('session/update', {
+            sessionId: 'acp-1',
+            update: { sessionUpdate: 'tool_call', toolCallId: 'tc1', title: 'Read', kind: 'read', rawInput: {} },
+          });
+        return { stopReason: 'end_turn' };
+      });
+    __setConnector((_p, clientApp) => {
+      const conn = clientApp.connect(app);
+      return { conn, kill: () => conn.close() };
+    });
+    const queue = [userMessage('and this', { attachments: [png] })];
+    await runAcp({ agent: agentCfg, provider, tools: [], sessionId: s.id, prompt: 'x', takeQueued: async () => queue.pop() ?? null }, {});
+    assert.equal(seen.length, outcome === 'injected' ? 1 : 2);
+    for (const prompt of seen) assert.deepEqual(prompt.map((b: any) => b.type), ['text', 'image']);
+    __shutdownAcpPool();
   }
 });

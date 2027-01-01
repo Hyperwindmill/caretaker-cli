@@ -34,6 +34,10 @@ Credentials belong to the agent, never to caretaker. When the agent says it need
 
 An ACP agent asks before it does something it considers sensitive. In a chat, every such request becomes a confirmation card (**Run once**, **Always (this chat)**, **Reject**), or goes to the [supervisor](../introduction/supervisor#with-acp-agents-and-claude) when you turned it on. caretaker's own tool picker does not apply, because the agent's tools are its own. Unattended runs (scheduler, autonomous tasks) answer the requests automatically, unless the supervisor is on [for tasks](../introduction/supervisor#in-autonomous-tasks), and the planning phase of a task automatically refuses anything that would modify files or run commands (with [SDD mode](../autonomous/projects-and-tasks#three-roles), edits to markdown files are allowed).
 
+## Images and files
+
+Images you attach (PNG, JPEG, GIF or WebP) are sent to the agents that accept them. For an agent that does not, or for another image format, the answer starts with a line that says so, and the agent gets the path of the file instead. Other files, such as a PDF, always go as a path, which the agent opens with its own tools; it may ask your permission first, because the file is outside the project.
+
 ## Canvas
 
 With the agent's **Canvas** setting on, it can show plans, reports and pages in a panel beside the chat. The setting has the same Off, Allow and Ask as caretaker's own tools, and it is off by default. See [Canvas](../introduction/canvas).

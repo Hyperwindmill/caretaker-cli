@@ -19,5 +19,5 @@ Tools set to **Ask** run on their own here, unless you turn on the [supervisor](
 The bot token is stored encrypted. The service runs only while the web server or the desktop app is up.
 
 ::: info External agents
-[ACP](../providers/acp) and Claude Code agents receive the text of your messages but not the images.
+[ACP](../providers/acp#images-and-files) agents receive the images if they accept them, and the answer says so when they do not. Claude Code agents receive the text of your messages but not the images.
 :::
