@@ -19,6 +19,8 @@ function pointText(page: PluginExtensions['pages'][number]): string {
       return i18n.t('plugins.ext.backdrop');
     case 'ui.view':
       return i18n.t('plugins.ext.view', { label: page.label });
+    case 'ui.panel':
+      return i18n.t('plugins.ext.panel', { label: page.label });
     default:
       return page.point;
   }

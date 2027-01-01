@@ -21,7 +21,7 @@ export const EXTENSIONS_REL = '.caretaker-plugin/extensions.json';
 /** Libraries a plugin may ask for. Closed list: caretaker serves each of them
  *  (webview-ui's plugin-runtime), so adding one is our decision. */
 const PROVIDED: Record<string, string[]> = { react: ['19'] };
-const PAGE_POINTS: PluginPagePoint[] = ['ui.backdrop', 'ui.view'];
+const PAGE_POINTS: PluginPagePoint[] = ['ui.backdrop', 'ui.view', 'ui.panel'];
 const POINTS: string[] = [...PAGE_POINTS, 'ui.composer', 'agent.tool'];
 const PERMISSIONS: ExtensionPermission[] = ['session:state', 'session:instructions'];
 
@@ -49,6 +49,8 @@ function readRequirements(raw: unknown): { requirements: Record<string, string>;
 const MAX_LABEL = 60;
 /** The menu entries sit under their icons, in a narrow column. */
 const MAX_MENU_LABEL = 12;
+/** Of a section of the chat's panel, in pixels. */
+const PANEL_HEIGHT = { min: 40, max: 800, unset: 220 };
 const ID = /^[a-z0-9][a-z0-9-]{0,30}$/;
 
 const isFilePermission = (p: string): boolean => /^(read|write):/.test(p) && isHomePath(p.slice(p.indexOf(':') + 1));
@@ -65,7 +67,7 @@ function blockedExtensions(blocked: string): PluginExtensions {
 type Entry = Record<string, unknown> & { id: string };
 
 function readPage(point: PluginPagePoint, entry: Entry): PluginPageSpec | string {
-  const { id, entry: file, permissions = [], label } = entry;
+  const { id, entry: file, permissions = [], label, height = PANEL_HEIGHT.unset } = entry;
   if (typeof file !== 'string' || !/^\.\/.+\.m?js$/.test(file) || file.split(/[\\/]/).slice(1).some((s) => s.startsWith('.'))) {
     return 'needs an "entry": a .js file of the plugin, starting with "./".';
   }
@@ -73,7 +75,14 @@ function readPage(point: PluginPagePoint, entry: Entry): PluginPageSpec | string
   const unknown = permissions.find((p) => !isPermission(p));
   if (unknown !== undefined) return `asks for the permission ${JSON.stringify(unknown)}, which this caretaker does not have.`;
   const page = { point, id, entry: file, permissions: [...new Set(permissions as ExtensionPermission[])] };
-  if (point !== 'ui.view') return page;
+  if (point === 'ui.backdrop') return page;
+  if (point === 'ui.panel') {
+    if (!isLabel(label, MAX_LABEL)) return `needs a "label" for its title, of up to ${MAX_LABEL} characters.`;
+    if (!(typeof height === 'number' && height >= PANEL_HEIGHT.min && height <= PANEL_HEIGHT.max)) {
+      return `has a "height" that is not a number of pixels from ${PANEL_HEIGHT.min} to ${PANEL_HEIGHT.max}.`;
+    }
+    return { ...page, label: label.trim(), height };
+  }
   if (!isLabel(label, MAX_MENU_LABEL)) return `needs a "label" for the menu, of up to ${MAX_MENU_LABEL} characters.`;
   return { ...page, label: label.trim() };
 }

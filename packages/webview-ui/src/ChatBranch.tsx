@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GitIcon } from './icons.js';
 
-interface GitHead {
+export interface GitHead {
   branch?: string;
   commit?: string;
   /** Files not committed, when asked. */
@@ -33,7 +33,7 @@ export function useGitHead(dir: string, refresh: unknown, changes = false): GitH
   return found?.dir === dir ? found.head : null;
 }
 
-const nameOf = (head: GitHead) => head.branch ?? head.commit ?? '';
+export const nameOf = (head: GitHead) => head.branch ?? head.commit ?? '';
 
 /** The branch checked out where a conversation works. */
 export function ChatBranch({ dir, refresh, worktree }: {

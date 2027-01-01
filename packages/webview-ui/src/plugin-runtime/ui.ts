@@ -16,7 +16,7 @@ export function useSession(): { state: SessionState } {
   return useContext().session ?? IDLE;
 }
 
-/** What is chosen in one of the page's menus; undefined until it has options. */
+/** What is chosen in one of the plugin's menus; undefined until it has options. */
 export function useChoice(select: string): string | undefined {
   return useContext().choices[select];
 }
@@ -35,6 +35,12 @@ export function useLanguage(): string {
 /** `light` or `dark`. The `--caretaker-*` colours follow it by themselves. */
 export function useTheme(): 'light' | 'dark' {
   return useContext().theme;
+}
+
+/** Whether the chat's panel, with the plugin's `ui.panel` pages, is on screen:
+ *  a backdrop that draws the same thing there can leave it to the panel. */
+export function usePanelOpen(): boolean {
+  return useContext().panel;
 }
 
 /** Hear the agent's calls to one of the plugin's tools. */

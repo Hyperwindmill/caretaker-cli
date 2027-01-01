@@ -409,7 +409,7 @@ export type ExtensionPermission =
   | `write:~/${string}`;
 
 /** The places of the UI a plugin page can fill. */
-export type PluginPagePoint = 'ui.backdrop' | 'ui.view';
+export type PluginPagePoint = 'ui.backdrop' | 'ui.view' | 'ui.panel';
 
 /** A page of a plugin, shown in an isolated iframe. */
 export type PluginPageSpec = {
@@ -419,11 +419,13 @@ export type PluginPageSpec = {
   /** JavaScript module, relative to the plugin root. */
   entry: string;
   permissions: ExtensionPermission[];
-  /** Its entry in caretaker's menu (`ui.view`). */
+  /** Its entry in caretaker's menu (`ui.view`), or the title of its section (`ui.panel`). */
   label?: string;
+  /** Of a `ui.panel`, in pixels. */
+  height?: number;
 };
 
-/** A menu above the message box (`ui.composer`): caretaker draws it, the page
+/** A menu in the chat's panel (`ui.composer`): caretaker draws it, the page
  *  gives its options and hears what is chosen. */
 export type PluginSelectSpec = {
   id: string;

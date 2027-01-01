@@ -1,6 +1,6 @@
 # Extensions
 
-An extension is something a [plugin](./plugins) adds to caretaker's own interface: a scene behind the chat, a page with its entry in the menu, a choice above the message box, a tool that lets the agent move what is on screen.
+An extension is something a [plugin](./plugins) adds to caretaker's own interface: a scene behind the chat, a section in the panel beside it, a page with its entry in the menu, a choice for the conversation, a tool that lets the agent move what is on screen.
 
 Extensions work in the web GUI and in the desktop app. The TUI and the VSCode sidebar ignore them.
 
@@ -42,26 +42,54 @@ The extension points:
 | Point | What it adds |
 | --- | --- |
 | [`ui.backdrop`](#pages) | A page behind the messages of the chat. |
+| [`ui.panel`](#in-the-chat-s-panel) | A section in the panel on the right of the chat. |
 | [`ui.view`](#pages) | A full page, with its entry in caretaker's menu. |
-| [`ui.composer`](#a-choice-above-the-message-box) | A menu above the message box. |
+| [`ui.composer`](#a-choice-for-the-conversation) | A menu in the panel on the right of the chat. |
 | [`agent.tool`](#a-tool-for-the-agent) | A tool the agent can call. |
 
-Every entry has an `id`: up to 31 lowercase letters, digits and dashes, unique within its point. The ids of the pages are unique across the two page points.
+Every entry has an `id`: up to 31 lowercase letters, digits and dashes, unique within its point. The ids of the pages are unique across the three page points.
 
 A wrong `version` or an unknown requirement stops all the extensions of the plugin. An entry with a mistake, or an extension point this caretaker does not have, is skipped. Settings → Plugins says why.
 
 ## Pages
 
-`ui.backdrop` and `ui.view` are pages: code of yours that runs in an isolated frame. Menus and tools belong to a page, which does the work.
+`ui.backdrop`, `ui.panel` and `ui.view` are pages: code of yours that runs in an isolated frame. Menus and tools belong to a page, which does the work.
 
 | Field | Meaning |
 | --- | --- |
 | `id` | See above. |
 | `entry` | A `.js` or `.mjs` module of the plugin, starting with `./`. |
 | `permissions` | What the page may do. Optional; see [Permissions](#permissions). |
-| `label` | `ui.view` only, required: the name in the menu, up to 12 characters. |
+| `label` | Required by `ui.view`: the name in the menu, up to 12 characters. Required by `ui.panel`: the title of the section, up to 60. |
+| `height` | `ui.panel` only: the height in pixels, from 40 to 800. Optional; 220 if you leave it out. |
 
 A backdrop is transparent, covers the area of the messages and gets no clicks or keys. On a wide window it is wider than the conversation, which is a centred column of at most 864 pixels: what you place against the left or right edge stands beside the messages, and ends up behind them when the window is narrow. It is loaded while the chat is on screen, a view while it is open.
+
+### In the chat's panel
+
+A `ui.panel` page is a section of **Details**, the first tab of the [panel on the right of the chat](../introduction/conversations#the-panel-on-the-right). It can be clicked and typed in, scrolls when its content is taller than `height`, and is as wide as the user makes the panel, up to 528 pixels.
+
+```json
+"ui.panel": [
+  {
+    "id": "card",
+    "entry": "./caretaker/card.js",
+    "label": "Companion",
+    "height": 260,
+    "permissions": ["session:state"]
+  }
+]
+```
+
+The page is loaded while the chat is on screen, and stays loaded when the user closes the panel or looks at a canvas.
+
+A plugin can have a backdrop and a panel page together. The user can close the panel, so the backdrop can stand in for it, and leave the drawing to the panel when that is on screen:
+
+```js
+const inPanel = caretaker.getContext().panel;
+```
+
+`panel` is true while the sections of Details can be seen. In a React page `usePanelOpen()` says the same and follows the changes. A caretaker older than this point skips `ui.panel` with a warning and keeps the rest of the plugin; there `panel` is undefined, so the backdrop goes on drawing. Importing `usePanelOpen` fails there and takes the page with it: if your plugin must work on older versions too, use `getContext().panel` with `subscribe`.
 
 ### A page with React
 
@@ -97,7 +125,8 @@ Commit the compiled file: caretaker does not build plugins.
 | Name | What it is |
 | --- | --- |
 | `useSession()` | `{ state }` of the open chat. |
-| `useChoice(menu)` | The value chosen in one of the page's menus. |
+| `useChoice(menu)` | The value chosen in one of the plugin's menus. |
+| `usePanelOpen()` | Whether the [panel's sections](#in-the-chat-s-panel) are on screen. |
 | `useToolCall(tool, handler)` | Calls `handler(args)` when the agent uses one of the plugin's tools. |
 | `useFilesVersion()` | A number that changes when the files may have changed. |
 | `useLanguage()` | The language of the interface, such as `en` or `it`. |
@@ -120,7 +149,7 @@ export function mount(element, caretaker) {
 
 | `caretaker` | What it does |
 | --- | --- |
-| `getContext()` | What the page knows now: `session` (`{ state }`), `choices` (by menu id), `files` (the number of `useFilesVersion`), `language` (such as `en` or `it`), `theme` (`light` or `dark`). |
+| `getContext()` | What the page knows now: `session` (`{ state }`), `choices` (of all the plugin's menus, by menu id), `files` (the number of `useFilesVersion`), `language` (such as `en` or `it`), `theme` (`light` or `dark`), `panel` ([whether the panel's sections are on screen](#in-the-chat-s-panel)). |
 | `subscribe(listener)` | Calls back when any of that changes. Returns the way to stop. |
 | `setOptions(menu, options)` | The options of a menu: a list of `{ value, label }`. |
 | `setInstructions(text)` | [Instructions for the agent](#instructions-for-the-agent). |
@@ -142,9 +171,9 @@ Pages start with caretaker's font and text colour on a transparent background. T
 
 Without `session:state`, `useSession()` always answers `idle` and `getContext().session` is undefined. A plugin with an `agent.tool` also asks the user for that, with nothing to declare.
 
-## A choice above the message box
+## A choice for the conversation
 
-caretaker draws the menu; the page gives the options and hears what is chosen.
+caretaker draws the menu, in the panel on the right of the chat, in the same section as the plugin's `ui.panel` page if it has one; the page gives the options and hears what is chosen.
 
 ```json
 "ui.composer": [
@@ -178,7 +207,7 @@ The menu appears once it has options. The first one is chosen until the user pic
 
 A new conversation starts with the last choice made with its agent; an agent never used with the menu starts with the first option. If the choice should follow the user from one agent to the next, add `"remember": "all"` to the menu.
 
-Give the menu to a backdrop: a view is loaded only while it is open.
+Give the menu to a backdrop or a panel page: a view is loaded only while it is open.
 
 ## Instructions for the agent
 
@@ -188,7 +217,7 @@ A page with `session:instructions` can give the agent a personality, a role or a
 caretaker.setInstructions('You are Hoot, a calm owl. Answer in short sentences.');
 ```
 
-From then on caretaker adds the text to the system prompt of each message sent from this window, up to 20,000 characters. Call it again to replace the text, or with `''` to stop. While there is some, a line above the message box names the plugin. It works with every kind of agent.
+From then on caretaker adds the text to the system prompt of each message sent from this window, up to 20,000 characters. Call it again to replace the text, or with `''` to stop. While there is some, the plugin's section in the panel says so. It works with every kind of agent.
 
 ## A tool for the agent
 

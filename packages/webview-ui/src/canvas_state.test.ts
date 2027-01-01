@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CanvasSummary } from './bridge.js';
-import { activeTab, canvasCall, canvasToShow, clampWidth, linkToOpen, scrollOf, stepsOver, writesCanvas } from './canvas_state.js';
+import { activeTab, canvasCall, clampWidth, linkToOpen, scrollOf, stepsOver, writesCanvas } from './canvas_state.js';
 
 const call = (name: string, result: string | null, args: unknown = {}) => canvasCall({ kind: 'tool', id: 't', name, args, result });
-const canvas = (id: string, open: boolean, updatedAt = '2026-01-01') => ({ id, open, updatedAt }) as CanvasSummary;
+const canvas = (id: string, open: boolean) => ({ id, open }) as CanvasSummary;
 
 test('a call about a canvas is recognised however the agent names the tool', () => {
   const done = 'Created and shown. Canvas c-0123456789ab: "Plan "B" (v2)".';
@@ -55,8 +55,6 @@ test('the tab on screen, and what the button shows', () => {
   assert.equal(activeTab([a, b], 'a'), a);
   assert.equal(activeTab([a, b], 'gone'), b);
   assert.equal(activeTab([], 'a'), undefined);
-  assert.equal(canvasToShow([a, canvas('c', false, '2027-01-01')]), a);
-  assert.equal(canvasToShow([canvas('x', false, '2026-01-02'), canvas('y', false)])?.id, 'x');
 });
 
 test('the panel leaves room for the chat, and the other way round', () => {

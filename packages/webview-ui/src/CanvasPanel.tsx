@@ -1,12 +1,12 @@
 // The canvases on screen: a tab each, the page of the active one, and what the
 // user can do with it. Used beside the chat and in the Canvas section.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanvasSummary } from './bridge.js';
 import { CanvasSteps, type PlanAnswer } from './CanvasSteps.js';
 import { activeTab, linkToOpen, scrollOf } from './canvas_state.js';
-import { CloseIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
+import { CloseIcon, DetailsIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
 import { listenToFrame } from './plugin_frames.js';
 import { useTheme } from './theme.js';
 
@@ -75,11 +75,15 @@ export interface CanvasPanelProps {
   onAnswer?: (plan: CanvasSummary, answer: PlanAnswer, notes: string) => Promise<boolean>;
   /** Absent where the panel cannot be hidden. */
   onHide?: () => void;
+  /** Out of sight, with its pages as they are. */
+  hidden?: boolean;
+  /** The tab before them all, that is always there. */
+  details?: { active: boolean; onActivate: () => void; content: ReactNode };
 }
 
-export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onHide }: CanvasPanelProps) {
+export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onHide, hidden = false, details }: CanvasPanelProps) {
   const { t } = useTranslation();
-  const active = activeTab(tabs, activeId);
+  const active = details?.active ? undefined : activeTab(tabs, activeId);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<CanvasSummary | null>(null);
@@ -89,8 +93,8 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
   // A page is loaded when it is first looked at, then kept with its state.
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (active && !seen.has(active.id)) setSeen(new Set([...seen, active.id]));
-  }, [active, seen]);
+    if (active && !hidden && !seen.has(active.id)) setSeen(new Set([...seen, active.id]));
+  }, [active, hidden, seen]);
 
   useEffect(() => {
     if (!note) return;
@@ -120,7 +124,7 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
     };
   }, [menuOpen, deleting]);
 
-  if (!active) return null;
+  if (!active && !details) return null;
 
   const request = async (method: 'PATCH' | 'DELETE' | 'POST', id: string, body?: unknown, done?: string) => {
     const ok = await canvasRequest(id, method, body);
@@ -145,17 +149,25 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
       {label}
     </button>
   );
-  const download = (as: 'page' | 'source') => {
+  const download = (id: string, as: 'page' | 'source') => {
     const link = document.createElement('a');
-    link.href = `/canvas/${active.id}/export?as=${as}`;
+    link.href = `/canvas/${id}/export?as=${as}`;
     link.download = '';
     link.click();
   };
 
   return (
-    <section className="canvas-panel" aria-label={t('canvas.title')}>
+    <section className="canvas-panel" aria-label={t(details ? 'details.panel' : 'canvas.title')}>
       <header className="canvas-panel__bar">
         <div className="canvas-panel__tabs" role="tablist">
+          {details && (
+            <div className={`canvas-panel__tab canvas-panel__tab--details${active ? '' : ' canvas-panel__tab--active'}`}>
+              <button role="tab" aria-selected={!active} onClick={details.onActivate}>
+                <DetailsIcon size={14} />
+                {t('details.tab')}
+              </button>
+            </div>
+          )}
           {tabs.map((c) =>
             renaming?.id === c.id ? (
               <input
@@ -174,10 +186,10 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
                 }}
               />
             ) : (
-              <div key={c.id} className={`canvas-panel__tab${c.id === active.id ? ' canvas-panel__tab--active' : ''}`}>
+              <div key={c.id} className={`canvas-panel__tab${c.id === active?.id ? ' canvas-panel__tab--active' : ''}`}>
                 <button
                   role="tab"
-                  aria-selected={c.id === active.id}
+                  aria-selected={c.id === active?.id}
                   title={c.name}
                   onClick={() => onActivate(c.id)}
                   onDoubleClick={() => setRenaming({ id: c.id, name: c.name })}
@@ -192,7 +204,7 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
           )}
         </div>
         {note && <span className="canvas-panel__note" role="status">{note}</span>}
-        {active.sessionId !== null && active.kind !== 'checklist' && (
+        {active && active.sessionId !== null && active.kind !== 'checklist' && (
           <button
             className={`canvas-panel__btn${active.saved ? ' canvas-panel__btn--on' : ''}`}
             title={active.saved ? t('canvas.unsave') : t('canvas.save')}
@@ -204,7 +216,7 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
             {active.saved ? <UnpinIcon size={15} /> : <PinIcon size={15} />}
           </button>
         )}
-        <div className="canvas-panel__more" ref={menuRef}>
+        {active && <div className="canvas-panel__more" ref={menuRef}>
           <button
             className="canvas-panel__btn"
             title={t('canvas.more')}
@@ -224,14 +236,14 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
                     void request('POST', active.id, { name: t('canvas.copyName', { name: active.name }) }, t('canvas.copiedNote')),
                   )}
                   {item(t('canvas.pdf'), () => setPrinting({ id: active.id, n: (printing?.n ?? 0) + 1 }))}
-                  {item(t('canvas.html'), () => download('page'))}
-                  {active.format === 'markdown' && item(t('canvas.markdown'), () => download('source'))}
+                  {item(t('canvas.html'), () => download(active.id, 'page'))}
+                  {active.format === 'markdown' && item(t('canvas.markdown'), () => download(active.id, 'source'))}
                 </>
               )}
               {item(t('canvas.delete'), () => setDeleting(active), true)}
             </div>
           )}
-        </div>
+        </div>}
         {onHide && (
           <button className="canvas-panel__btn" title={t('canvas.hide')} onClick={onHide}>
             <HidePanelIcon size={15} />
@@ -239,14 +251,19 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
         )}
       </header>
       <div className="canvas-panel__pages">
+        {details && (
+          <div className="chat-details" hidden={!!active}>
+            {details.content}
+          </div>
+        )}
         {tabs
-          .filter((c) => c.id === active.id || seen.has(c.id))
+          .filter((c) => (c.id === active?.id && !hidden) || seen.has(c.id))
           .map((c) =>
             c.kind ? (
               <CanvasSteps
                 key={c.id}
                 canvas={c}
-                hidden={c.id !== active.id}
+                hidden={c.id !== active?.id}
                 onAnswer={
                   onAnswer &&
                   (async (answer, notes) => {
@@ -257,7 +274,7 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
                 }
               />
             ) : (
-              <CanvasFrame key={c.id} canvas={c} hidden={c.id !== active.id} />
+              <CanvasFrame key={c.id} canvas={c} hidden={c.id !== active?.id} />
             ),
           )}
       </div>

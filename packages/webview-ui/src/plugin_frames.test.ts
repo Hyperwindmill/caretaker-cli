@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deliverToolCall, gateFrameMessage, listenToFrame, pageContext, readPageMessage, sessionStateOf, takeToolCalls } from './plugin_frames.js';
+import { deliverToolCall, gateFrameMessage, listenToFrame, pageContext, pluginSections, readPageMessage, sessionStateOf, takeToolCalls } from './plugin_frames.js';
 import { extensionsView } from './plugin_extensions.js';
+import type { PluginPage } from './bridge.js';
 import { parseViewToHost } from './bridge.js';
 import type { PluginRecord } from 'caretaker-types';
 
@@ -29,20 +30,35 @@ test('the session state a page sees, and only with the permission', () => {
   assert.equal(chat('streaming'), 'working');
   assert.equal(chat('streaming', [{}]), 'waiting');
   assert.equal(chat('error'), 'error');
-  const now = { state: 'working' as const, options: {}, choices: {}, files: 0, language: 'it', theme: 'light' as const };
-  assert.deepEqual(pageContext({ permissions: ['session:state'], selects: [] }, now).session, { state: 'working' });
-  assert.equal(pageContext({ permissions: [], selects: [] }, now).session, undefined);
-  assert.equal(pageContext({ permissions: [], selects: [] }, now).theme, 'light');
+  const now = { state: 'working' as const, options: {}, choices: {}, files: 0, language: 'it', theme: 'light' as const, panel: false };
+  assert.deepEqual(pageContext({ permissions: ['session:state'], key: 'p/a' }, now).session, { state: 'working' });
+  assert.equal(pageContext({ permissions: [], key: 'p/a' }, now).session, undefined);
+  assert.equal(pageContext({ permissions: [], key: 'p/a' }, now).theme, 'light');
 });
 
-test('a page hears the choices of its own menus; one that is gone falls back to the first option', () => {
-  const page = { permissions: [], selects: [{ id: 'who', label: 'Who', key: 'p/who' }] };
-  const options = { 'p/who': [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] };
+test('a page hears the choices of its plugin\'s menus; one that is gone falls back to the first option', () => {
+  const page = { permissions: [], key: 'p/scene' };
+  const options = { 'p/who': [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], 'q/other': [{ value: 'z', label: 'Z' }] };
   const choices = (chosen: Record<string, string>, given: typeof options | {} = options) =>
-    pageContext(page, { state: 'idle', options: given, choices: chosen, files: 0, language: 'en', theme: 'dark' }).choices;
+    pageContext(page, { state: 'idle', options: given, choices: chosen, files: 0, language: 'en', theme: 'dark', panel: false }).choices;
   assert.deepEqual(choices({ 'p/who': 'b', 'q/who': 'x' }), { who: 'b' });
   assert.deepEqual(choices({ 'p/who': 'gone' }), { who: 'a' });
   assert.deepEqual(choices({ 'p/who': 'b' }, {}), {});
+});
+
+test('the panel has a section for each plugin with something to show, and one for each further page', () => {
+  const page = (key: string, more: Partial<PluginPage> = {}): PluginPage => ({ point: 'ui.backdrop', key, plugin: key.split('/')[0]!, src: '', permissions: [], selects: [], ...more });
+  const who = { id: 'who', label: 'Companion', key: 'p/who' };
+  const pages = [page('p/scene', { selects: [who] }), page('q/edit', { point: 'ui.view', label: 'Edit' })];
+  const options = { 'p/who': [{ value: 'a', label: 'A' }] };
+  const seen = (...args: Parameters<typeof pluginSections>) => pluginSections(...args).map((s) => [s.id, s.title, s.selects.length, s.speaks, s.panel?.key]);
+  assert.deepEqual(seen(pages, {}, {}), []);
+  assert.deepEqual(seen(pages, options, { 'p/scene': 'Be calm.' }), [['p', 'Companion', 1, true, undefined]]);
+  assert.deepEqual(seen([...pages, page('p/box', { point: 'ui.panel', label: 'Owl' }), page('p/two', { point: 'ui.panel', label: 'Two' })], options, {}), [
+    ['p', 'Owl', 1, false, 'p/box'],
+    ['p/two', 'Two', 0, false, 'p/two'],
+  ]);
+  assert.deepEqual(seen(pages, {}, { 'q/edit': 'x' }), [['q', 'q', 0, true, undefined]]);
 });
 
 test('what a page says is checked', () => {
@@ -79,7 +95,7 @@ test('the settings row says in words what is approved', () => {
       warnings: [],
     },
   } as unknown as PluginRecord);
-  assert.deepEqual(view?.adds, ['the page "Companions" in the menu', 'the menu "Companion" above the message box']);
+  assert.deepEqual(view?.adds, ['the page "Companions" in the menu', 'the menu "Companion" in the chat\'s panel']);
   assert.deepEqual(view?.can, ['Read ~/a and what is in it', 'Read, change and delete ~/b and what is in it', 'Give agents these tools: pose']);
 });
 

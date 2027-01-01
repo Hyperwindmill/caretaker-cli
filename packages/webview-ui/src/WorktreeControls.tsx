@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SessionSummary } from './bridge.js';
-import { useGitHead } from './ChatBranch.js';
+import type { GitHead } from './ChatBranch.js';
+import { WarningIcon } from './icons.js';
 import { errorOf } from './server_text.js';
 
 /** `error`: why it did not go. */
@@ -15,13 +16,13 @@ async function ask(chat: SessionSummary, what: 'close' | 'leave' | 'enter'): Pro
   }
 }
 
-/** Where a saved conversation works, its folder or a worktree, and the way to
- *  close the worktree it has. A new one is made by the next message; the one that
- *  is there is a step away. */
-export function WorktreeControls({ chat, dir, busy, next, onNext }: {
+/** In the chat's panel: how a saved conversation moves between its folder and a
+ *  worktree, and the way to close the worktree it has. A new one is made by the
+ *  next message; the one that is there is a step away. */
+export function WorktreeControls({ chat, head, busy, next, onNext }: {
   chat: SessionSummary;
-  /** Where it works now. */
-  dir: string;
+  /** What is checked out where it works, null when that is not in a repository. */
+  head: GitHead | null;
   /** The agent is at work. */
   busy: boolean;
   /** It gets a new worktree with the next message. */
@@ -31,46 +32,60 @@ export function WorktreeControls({ chat, dir, busy, next, onNext }: {
 }) {
   const { t } = useTranslation();
   const { worktree, leftWorktree: left } = chat;
-  const head = useGitHead(dir, next, next);
+  const [asking, setAsking] = useState(false);
   const [closing, setClosing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState('');
+  const stuck = busy || moving;
 
-  const choose = async (place: string) => {
-    setError('');
-    if (!worktree && !left) return onNext!(place === 'worktree');
+  const move = async (where: 'leave' | 'enter') => {
     setMoving(true);
-    setError((await ask(chat, worktree ? 'leave' : 'enter')).error ?? '');
+    setError((await ask(chat, where)).error ?? '');
     setMoving(false);
   };
+  const button = (text: string, act: () => void, kind = 'secondary', disabled = false) => (
+    <button type="button" className={`btn btn--${kind}`} disabled={disabled} onClick={act}>
+      {text}
+    </button>
+  );
+  const lost = !!head?.changes && (
+    <p className="compaction-warning">
+      <WarningIcon size={13} />
+      <span>{t('chat.worktreeChanges', { count: head.changes })}</span>
+    </p>
+  );
 
   return (
     <>
-      {onNext && (worktree || left || head?.commit) && (
-        <label className={`app__chat-header-place app__chat-header-mode ${worktree || next ? 'app__chat-header-place--on' : ''}`}>
-          <select
-            aria-label={t('chat.worktreePlace')}
-            title={worktree || left ? undefined : t('chat.worktreeChoiceHint')}
-            value={worktree || next ? 'worktree' : 'here'}
-            disabled={busy || moving}
-            onChange={(e) => void choose(e.target.value)}
-          >
-            <option value="here">{t('chat.placeFolder')}</option>
-            <option value="worktree">{t(worktree || left ? 'chat.placeWorktree' : 'chat.branchWorktree')}</option>
-          </select>
-        </label>
+      {!worktree && !left && onNext && (next || head?.commit) && (
+        next ? (
+          <>
+            <p>{t('details.moveNext')}</p>
+            {!busy && lost}
+            <div className="chat-details__buttons">{button(t('details.moveUndo'), () => onNext(false))}</div>
+          </>
+        ) : asking ? (
+          <>
+            <p>{t('chat.worktreeChoiceHint')}</p>
+            {lost}
+            <p>{t('details.moveWhen')}</p>
+            <div className="chat-details__buttons">
+              {button(t('common.cancel'), () => setAsking(false))}
+              {button(t('details.moveDo'), () => { setAsking(false); onNext(true); }, 'primary')}
+            </div>
+          </>
+        ) : (
+          <div className="chat-details__buttons">{button(t('details.move'), () => setAsking(true))}</div>
+        )
       )}
-      {next && !busy && (
-        <span className="app__chat-header-place">
-          {[t('chat.worktreeNext'), head?.changes ? t('chat.worktreeChanges', { count: head.changes }) : ''].filter(Boolean).join(' · ')}
-        </span>
-      )}
-      {error && <span className="app__chat-header-place app__chat-header-place--failed">{error}</span>}
+      {left && <p>{t('details.left', { branch: left.branch })}</p>}
       {(worktree || left) && (
-        <button type="button" className="app__chat-header-place app__chat-header-link" disabled={busy || moving} onClick={() => setClosing(true)}>
-          {t('chat.worktreeClose')}
-        </button>
+        <div className="chat-details__buttons">
+          {onNext && button(t(worktree ? 'details.goBack' : 'details.goIn'), () => void move(worktree ? 'leave' : 'enter'), 'secondary', stuck)}
+          {button(t('chat.worktreeClose'), () => setClosing(true), 'secondary', stuck)}
+        </div>
       )}
+      {error && <p className="chat-details__error">{error}</p>}
       {/* It outlives the worktree: it says how it went. */}
       {closing && <CloseWorktree chat={chat} branch={(worktree ?? left)?.branch ?? ''} onEnd={() => setClosing(false)} />}
     </>

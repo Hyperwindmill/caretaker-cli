@@ -51,13 +51,6 @@ export function activeTab(tabs: readonly CanvasSummary[], chosen: string | null)
   return tabs.find((c) => c.id === chosen) ?? tabs[tabs.length - 1];
 }
 
-/** Where the panel's button leads when it is not on screen. */
-export function canvasToShow(canvases: readonly CanvasSummary[]): CanvasSummary | undefined {
-  const open = canvases.filter((c) => c.open);
-  if (open.length > 0) return open[open.length - 1];
-  return [...canvases].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-}
-
 /** Width of the panel in percent of the chat area, leaving room for both. */
 export function clampWidth(percent: number, area: number, minimum = 320): number {
   const least = Math.min(50, (minimum / Math.max(area, 1)) * 100);

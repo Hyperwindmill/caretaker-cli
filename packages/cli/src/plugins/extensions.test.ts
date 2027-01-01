@@ -84,6 +84,16 @@ test('menus, tools and views, each tied to a page of the plugin', () => {
   assert.equal(found.warnings.length, 7);
 });
 
+test('a section of the panel has a title and a height', () => {
+  const box = { id: 'box', entry: './ui/box.js', label: 'Owl' };
+  const found = parseExtensions({ version: 1, extensions: { 'ui.panel': [box, { ...box, id: 'b', height: 100 }, { ...box, id: 'c', height: 5000 }, { ...box, id: 'd', label: '' }] } });
+  assert.deepEqual(found.pages.map((p) => [p.point, p.id, p.label, p.height]), [
+    ['ui.panel', 'box', 'Owl', 220],
+    ['ui.panel', 'b', 'Owl', 100],
+  ]);
+  assert.equal(found.warnings.length, 2);
+});
+
 test('file permissions name a plain path of the home', () => {
   const asks = (permission: string) => parseExtensions(file([{ ...avatar, permissions: [permission] }])).pages.length === 1;
   for (const good of ['read:~/.claude/companions', 'write:~/notes/a b.json']) assert.ok(asks(good), good);

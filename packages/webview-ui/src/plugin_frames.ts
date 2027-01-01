@@ -13,13 +13,15 @@ export interface PageContext {
   type: 'context';
   /** Absent without the `session:state` permission. */
   session?: { state: SessionState };
-  /** What is chosen in each of the page's menus, by menu id. */
+  /** What is chosen in each of the plugin's menus, by menu id. */
   choices: Record<string, string>;
   /** Changes when the files the page reads may have changed. */
   files: number;
   /** The language of the GUI, such as `en` or `it`. */
   language: string;
   theme: Theme;
+  /** Whether the chat's panel, with the plugin's `ui.panel` pages, is on screen. */
+  panel: boolean;
 }
 
 /** A call of the agent to one of the plugin's tools. */
@@ -90,13 +92,15 @@ export function sessionStateOf(chat: Pick<State, 'status' | 'pendingConfirms'>):
 }
 
 export function pageContext(
-  page: Pick<PluginPage, 'permissions' | 'selects'>,
-  now: { state: SessionState; options: Record<string, SelectOption[]>; choices: Record<string, string>; files: number; language: string; theme: Theme },
+  page: Pick<PluginPage, 'key' | 'permissions'>,
+  now: { state: SessionState; options: Record<string, SelectOption[]>; choices: Record<string, string>; files: number; language: string; theme: Theme; panel: boolean },
 ): PageContext {
   const choices: Record<string, string> = {};
-  for (const { id, key } of page.selects) {
+  // The menus of all its pages: what one is given, another may draw.
+  const plugin = pluginOf(page);
+  for (const key of Object.keys(now.options)) {
     const value = chosenOption(now.options[key], now.choices[key]);
-    if (value !== undefined) choices[id] = value;
+    if (value !== undefined && pluginOf({ key }) === plugin) choices[key.slice(plugin.length + 1)] = value;
   }
   return {
     caretaker: 1,
@@ -106,7 +110,41 @@ export function pageContext(
     files: now.files,
     language: now.language,
     theme: now.theme,
+    panel: now.panel,
   };
+}
+
+/** Whose page or menu it is, by its key `<plugin id>/<id>`. */
+const pluginOf = ({ key }: { key: string }): string => key.slice(0, key.lastIndexOf('/'));
+
+export interface PluginSection {
+  id: string;
+  title: string;
+  selects: PluginPage['selects'];
+  /** It gives the agent instructions. */
+  speaks: boolean;
+  panel?: PluginPage;
+}
+
+/** What the plugins have in the chat's panel: a section for each, and one for
+ *  each further `ui.panel` page. */
+export function pluginSections(
+  pages: PluginPage[],
+  options: Record<string, SelectOption[]>,
+  instructions: Record<string, string>,
+): PluginSection[] {
+  return [...new Set(pages.map(pluginOf))].flatMap((id) => {
+    const own = pages.filter((page) => pluginOf(page) === id);
+    const selects = own.flatMap((page) => page.selects).filter((select) => options[select.key]?.length);
+    const speaks = own.some((page) => instructions[page.key]?.trim());
+    const [panel, ...others] = own.filter((page) => page.point === 'ui.panel');
+    const title = panel?.label ?? (selects.length === 1 ? selects[0]!.label : own[0]!.plugin);
+    return [
+      // The key of a page holds it in place when the menus come and go.
+      ...(panel || selects.length > 0 || speaks ? [{ id, title, selects, speaks, panel }] : []),
+      ...others.map((page) => ({ id: page.key, title: page.label!, selects: [], speaks: false, panel: page })),
+    ];
+  });
 }
 
 const frames = new Map<unknown, (data: unknown) => void>();

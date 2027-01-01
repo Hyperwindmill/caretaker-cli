@@ -19,6 +19,8 @@ export interface PluginFrameProps {
   options: Record<string, SelectOption[]>;
   choices: Record<string, string>;
   filesVersion: number;
+  /** The chat's panel is on screen. */
+  panelOpen: boolean;
   onOptions: (key: string, options: SelectOption[]) => void;
   onInstructions: (page: string, text: string) => void;
   onFilesChanged: () => void;
@@ -49,6 +51,7 @@ export const PluginFrame = memo(function PluginFrame({
   options,
   choices,
   filesVersion,
+  panelOpen,
   onOptions,
   onInstructions,
   onFilesChanged,
@@ -58,8 +61,8 @@ export const PluginFrame = memo(function PluginFrame({
   const theme = useTheme();
   const isScene = page.point === 'ui.backdrop';
   const context = useMemo(
-    () => pageContext(page, { state: sessionState, options, choices, files: filesVersion, language, theme }),
-    [language, theme, page, sessionState, options, choices, filesVersion],
+    () => pageContext(page, { state: sessionState, options, choices, files: filesVersion, language, theme, panel: panelOpen }),
+    [language, theme, panelOpen, page, sessionState, options, choices, filesVersion],
   );
   const latest = useRef(context);
 

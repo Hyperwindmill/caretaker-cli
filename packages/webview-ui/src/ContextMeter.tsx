@@ -11,7 +11,7 @@ import { WarningIcon } from './icons.js';
 import { MarkdownText } from './MarkdownText.js';
 import { useDismiss } from './use_dismiss.js';
 
-const num = (n: number) => n.toLocaleString(dateLocale());
+export const num = (n: number) => n.toLocaleString(dateLocale());
 const thousands = (n: number) => num(Math.round(n / 1_000));
 
 export interface ContextActions {
@@ -23,13 +23,27 @@ export interface ContextActions {
   change: (of: 'agent' | 'general') => void;
 }
 
+/** How much of the context is in use, and where it is compacted. */
+export function MeterBar({ usage }: { usage: ContextUsage }) {
+  const { fill, tick, tone } = meterOf(usage);
+  if (fill === null) return null;
+  return (
+    <span className="context-meter__bar">
+      <span className="composer__usage-bar">
+        <span className={`composer__usage-progress${tone ? ` composer__usage-progress--${tone}` : ''}`} style={{ width: `${fill}%` }} />
+      </span>
+      {tick !== null && <span className="context-meter__tick" style={{ left: `${tick}%` }} />}
+    </span>
+  );
+}
+
 export function ContextMeter({ usage, actions }: { usage: ContextUsage; actions?: ContextActions }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(root, open, () => setOpen(false));
   const { lastTokens, contextWindow, percent, compaction } = usage;
-  const { fill, tick, tone, dead } = meterOf(usage);
+  const { dead } = meterOf(usage);
 
   const rule =
     compaction?.mode === 'percent'
@@ -66,14 +80,7 @@ export function ContextMeter({ usage, actions }: { usage: ContextUsage; actions?
             )}
           </span>
         </span>
-        {fill !== null && (
-          <span className="context-meter__bar">
-            <span className="composer__usage-bar">
-              <span className={`composer__usage-progress${tone ? ` composer__usage-progress--${tone}` : ''}`} style={{ width: `${fill}%` }} />
-            </span>
-            {tick !== null && <span className="context-meter__tick" style={{ left: `${tick}%` }} />}
-          </span>
-        )}
+        <MeterBar usage={usage} />
       </button>
       {open && (
         <div className="context-meter__popover" role="dialog" aria-label={t('compaction.title')}>
