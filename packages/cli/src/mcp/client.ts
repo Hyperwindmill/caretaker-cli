@@ -210,6 +210,33 @@ export async function resolvedServerRuntime(
   return null;
 }
 
+const PROBE_TIMEOUT_MS = 30_000;
+
+/**
+ * Throws when an MCP server does not start or answer, seen as the external
+ * agent that is about to get this runtime would see it. Always a connection of
+ * its own, closed at once: a pooled one may be alive in name only, for example
+ * after the network under it went away.
+ */
+export async function probeServerRuntime(r: ResolvedServerRuntime): Promise<void> {
+  const client = new Client({ name: 'caretaker-cli', version: '1.0.0' }, { capabilities: {} });
+  const transport =
+    r.type === 'stdio'
+      ? new StdioClientTransport({
+          command: r.command,
+          args: r.args ?? [],
+          // The agent's child inherits the environment too.
+          env: { ...(process.env as Record<string, string>), ...r.env },
+          stderr: 'ignore',
+        })
+      : new StreamableHTTPClientTransport(new URL(r.url), { requestInit: { headers: r.headers ?? {} } });
+  try {
+    await client.connect(transport, { timeout: PROBE_TIMEOUT_MS });
+  } finally {
+    await client.close().catch(() => {});
+  }
+}
+
 /**
  * Resolve a connected MCP Client for the given server id. Reuses a pooled
  * connection when available; otherwise resolves the McpServerConfig from

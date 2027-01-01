@@ -9,6 +9,7 @@ caretaker is an MCP client. Configure servers in **Settings → MCP**, or get th
 - **Mounting follows the choice**: an agent connects to a server only when at least one of its tools is on. Turn them all off and the server is no longer used by that agent.
 - **Agents from earlier versions**: an agent that already had a server ticked keeps all its tools. The picker shows that server as *All tools: Allow*, and saving the agent records it.
 - **Connections** are pooled and reused across runs. Credentials are stored encrypted.
+- **Servers that do not answer**: an agent goes on without them. An [external agent](../providers/acp) says so in the chat; once the server answers again, start a new chat to have its tools.
 
 [Claude Code](../providers/claude-code) and [ACP agents](../providers/acp) are different: they run their own tools, so their form keeps a plain list of servers to tick, and the agent's own permission model decides about each tool. ACP agents receive the ticked servers directly when their session starts.
 

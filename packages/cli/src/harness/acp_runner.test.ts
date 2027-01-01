@@ -12,6 +12,7 @@ import { runAcp } from './acp_runner.js';
 import { __setConnector, __resetConnector, __shutdownAcpPool } from './acp_pool.js';
 import { chatModeId } from './acp_policy.js';
 import { isAcpCommand, loadAcpCommands, onAcpCommands } from './acp_commands.js';
+import { loadMcpServers, saveMcpServers } from '../store/json.js';
 import { createSession, readSession, userMessage } from '../session/store.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 
@@ -544,4 +545,44 @@ test("the agent's own folder is sent only to an agent that takes more than one d
     assert.match(text, /I am precise\./);
   }
   await rm(home, { recursive: true, force: true });
+});
+
+test('an MCP server that does not answer is left out, and both the chat and the agent are told', async () => {
+  const { prompts, opened } = useFakeAgent(async () => ({ stopReason: 'end_turn' }), { mcpCapabilities: { http: true } });
+  // Answers `initialize` and nothing else, which is all a probe asks.
+  const good =
+    `process.stdin.on('data', (d) => { const m = JSON.parse(String(d).split('\\n')[0]); if (m.id !== undefined) ` +
+    `console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, ` +
+    `capabilities: {}, serverInfo: { name: 'good', version: '1' } } })); });`;
+  const row = { enabled: true, createdAt: '', updatedAt: '' };
+  await saveMcpServers({
+    ...(await loadMcpServers()),
+    servers: [
+      { ...row, id: 'dead-http', name: 'issues', transport: 'http', url: 'http://127.0.0.1:1/mcp' },
+      { ...row, id: 'good', name: 'good', transport: 'stdio', command: process.execPath, args: ['-e', good] },
+      { ...row, id: 'dead-stdio', name: 'code', transport: 'stdio', command: process.execPath, args: ['-e', 'process.exit(1)'] },
+    ] as any,
+  });
+  const meta = await createSession({ agentId: agentCfg.id, title: 'chat' });
+  const thoughts: string[] = [];
+  const opts = {
+    agent: { ...agentCfg, mcpServers: ['dead-http', 'good', 'dead-stdio'] },
+    provider,
+    tools: [],
+    sessionId: meta.id,
+    acp: { extraMcpServers: { task: { type: 'http' as const, url: 'http://127.0.0.1:1/task' } } },
+  };
+  const res = await runAcp({ ...opts, prompt: 'hi' }, { onThinking: (t) => thoughts.push(t) });
+
+  assert.equal(res.stop, 'done');
+  assert.deepEqual(opened[0].mcpServers.map((s: any) => s.name), ['good', 'task']);
+  assert.match(thoughts.join(''), /issues/);
+  assert.match(thoughts.join(''), /code/);
+  const sent = (i: number) => prompts[i].prompt.map((b: any) => b.text).join('\n');
+  assert.match(sent(0), /do not answer.*issues/);
+
+  // The open session is not tried again, nor told again.
+  await runAcp({ ...opts, prompt: 'again' }, { onThinking: (t) => thoughts.push(t) });
+  assert.equal(thoughts.length, 1);
+  assert.doesNotMatch(sent(1), /do not answer/);
 });
