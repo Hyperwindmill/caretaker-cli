@@ -8,6 +8,9 @@
 // model is stopped when the last stretch is old almost everywhere. So the loop
 // may be of any length, and in any order, and a row with a name or a number of
 // its own is enough to tell a table from a loop.
+//
+// A short piece written again and again, letter for letter, is certain much
+// sooner: no text that is not a loop does it for long.
 
 import { CodedError } from '../lib/coded.js';
 
@@ -23,14 +26,24 @@ const LEAVING = Array.from({ length: SPAN }).reduce<number>((n) => Math.imul(n, 
 
 /** How much of nothing new it takes, in characters: about 2000 tokens. */
 export const LOOP_CHARS = 8_000;
-/** What to cut from the end of a text in a loop: a few rounds of it are left. */
-export const LOOP_TAIL = LOOP_CHARS * OLD_SHARE;
+/** A piece this short or shorter, repeated exactly, takes a part of that. */
+const SHORT = 200;
+const SHORT_PART = 1 / 8;
 /** In the arguments of a call, where a file full of zeros may be what was asked. */
 export const LOOP_ARG_CHARS = 32_000;
 
-/** Reads a text as it is written; `push` answers true once it is a loop. */
+/** Reads a text as it is written; `push` answers true once it is a loop, and
+ *  `tail` is then what to cut from its end: a few rounds are left. */
 export class RepetitionDetector {
+  tail = 0;
   private readonly counts = new Map<number, number>();
+  /** Where each span was last. */
+  private readonly lastAt = new Map<number, number>();
+  /** The hashes of the last places. */
+  private readonly recent = new Int32Array(SHORT + 1);
+  /** How long the piece being repeated is, and for how many places it has been. */
+  private period = 0;
+  private steady = 0;
   /** The last SPAN characters. */
   private readonly span = new Uint16Array(SPAN);
   /** Which of the last places are old. */
@@ -57,10 +70,23 @@ export class RepetitionDetector {
         const seen = this.counts.get(this.hash) ?? 0;
         if (seen >= SEEN) isOld = 1;
         else this.counts.set(this.hash, seen + 1);
+        const at = (n: number) => n % this.recent.length;
+        if (this.period && this.recent[at(this.length - this.period)] === this.hash) this.steady++;
+        else {
+          // The piece can hold repetitions of its own: the period found first may be theirs.
+          const gap = this.length - (this.lastAt.get(this.hash) ?? -Infinity);
+          this.period = gap <= SHORT ? gap : 0;
+          this.steady = this.period ? 1 : 0;
+        }
+        this.lastAt.set(this.hash, this.length);
+        this.recent[at(this.length)] = this.hash;
       }
       this.oldCount += isOld - this.old[place];
       this.old[place] = isOld;
-      loop ||= this.oldCount >= this.stretch * OLD_SHARE;
+      if (this.steady >= this.stretch * SHORT_PART) this.tail = this.steady;
+      else if (this.oldCount >= this.stretch * OLD_SHARE) this.tail = this.stretch * OLD_SHARE;
+      else continue;
+      loop = true;
     }
     return loop;
   }
