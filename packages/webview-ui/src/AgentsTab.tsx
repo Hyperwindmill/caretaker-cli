@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { CaretakerConfig, AgentConfig, PluginsFile, McpServerConfig } from 'caretaker-types';
+import type { CaretakerConfig, AgentConfig, PluginsFile, McpServerConfig , CompactionSetting } from 'caretaker-types';
 import type { ViewToHost, HostToView, ModelsResult } from './bridge.js';
 import { ModeControl, ToolPolicyPicker, type ServerToolsState } from './ToolPolicyPicker.js';
 import { CANVAS_POLICY, WAKE_POLICY, chatToolModes, externalRunnerFields, stateFromAgent, toAgentFields, withChatTools, type ChatToolModes, type PolicyState } from './tool_policy.js';
@@ -7,6 +7,8 @@ import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { Trans, useTranslation } from 'react-i18next';
 import { fromOwnChoice, judges, ownChoice, type OwnChoice } from './supervisor_utils.js';
+import { CompactionField, useWindows } from './CompactionField.js';
+import { DEFAULT_COMPACTION, isDead } from './compaction_state.js';
 import { ReasoningDefault } from './ReasoningSelect.js';
 import { TAGS } from './i18n/tags.js';
 
@@ -21,6 +23,8 @@ interface AgentsTabProps {
   postMessage: (msg: ViewToHost) => void;
   /** Where chats have a supervisor (not in VSCode). */
   showSupervisor?: boolean;
+  /** Opens the form of this agent. */
+  editAgentId?: string;
 }
 
 export function AgentsTab({
@@ -33,6 +37,7 @@ export function AgentsTab({
   setModelsResult,
   postMessage,
   showSupervisor = false,
+  editAgentId,
 }: AgentsTabProps) {
   const { t } = useTranslation();
   const [editingAgent, setEditingAgent] = useState<AgentConfig | null>(null);
@@ -49,6 +54,7 @@ export function AgentsTab({
   const [acpMode, setAcpMode] = useState('');
   const [strictMcp, setStrictMcp] = useState(false);
   const [reasoning, setReasoning] = useState('');
+  const [compaction, setCompaction] = useState<CompactionSetting | undefined>();
   const [levels, setLevels] = useState<Extract<HostToView, { type: 'reasoningFetched' }> | null>(null);
   const [supervisor, setSupervisor] = useState<OwnChoice>(ownChoice(undefined));
 
@@ -113,6 +119,16 @@ export function AgentsTab({
     if (askLevels) postMessage({ type: 'fetchReasoning', provider, model: levelsOf });
     else setLevels(null);
   }, [askLevels, provider, levelsOf, postMessage]);
+  const windows = useWindows(postMessage, agents);
+  const edited = editingAgent && agents.find((a) => a.id === editingAgent.id);
+  // Undefined: not asked yet for the model in the form.
+  const modelWindow = isExternalRunner
+    ? undefined
+    : levels?.provider === provider && levels.model === model.trim()
+      ? levels.window
+      : edited?.provider === provider && edited.model === model.trim()
+        ? windows[edited.id]
+        : undefined;
   const known = askLevels && levels?.provider === provider && levels.model === levelsOf ? levels : null;
 
   // When model fetch returns, stop loading
@@ -139,6 +155,7 @@ export function AgentsTab({
     setAcpMode('');
     setStrictMcp(false);
     setReasoning('');
+    setCompaction(undefined);
     setSupervisor(ownChoice(undefined));
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
@@ -164,6 +181,7 @@ export function AgentsTab({
     setAcpMode(agent.acpMode ?? '');
     setStrictMcp(agent.strictMcp ?? false);
     setReasoning(agent.reasoning ?? '');
+    setCompaction(agent.compaction);
     setSupervisor(ownChoice(agent.supervisor));
 
     setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? []));
@@ -184,6 +202,12 @@ export function AgentsTab({
     setModelsResult(null);
     setErrorMsg(null);
   };
+
+  useEffect(() => {
+    const agent = agents.find((a) => a.id === editAgentId);
+    if (agent) startEdit(agent);
+    // Only when the tab opens.
+  }, []);
 
   const cancelForm = () => {
     setIsCreating(false);
@@ -301,6 +325,8 @@ export function AgentsTab({
       ...(isAcp && acpMode.trim() ? { acpMode: acpMode.trim() } : {}),
       ...(isClaudeCode && strictMcp ? { strictMcp: true } : {}),
       ...(reasoning ? { reasoning } : {}),
+      // Kept for an external agent too: its provider may change again.
+      ...(compaction ? { compaction } : {}),
       ...fromOwnChoice(supervisor),
       // Preserve plugin-managed properties
       ...(editingAgent?.pluginId ? { pluginId: editingAgent.pluginId } : {}),
@@ -448,6 +474,22 @@ export function AgentsTab({
             chosen={reasoning}
             set={setReasoning}
           />
+
+          {!isExternalRunner && (
+            <CompactionField
+              id="agent-compaction"
+              label={t('compaction.name')}
+              value={compaction}
+              general={config.compaction ?? DEFAULT_COMPACTION}
+              onChange={setCompaction}
+              hint={t('compaction.agentHint')}
+              warning={
+                isDead(compaction ?? config.compaction ?? DEFAULT_COMPACTION, modelWindow)
+                  ? t('compaction.agentDead', { model: model.trim() })
+                  : null
+              }
+            />
+          )}
 
           <div className="form-group">
             <label htmlFor="agent-dir">{t('agents.dir')}</label>

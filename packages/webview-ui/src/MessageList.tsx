@@ -1,3 +1,4 @@
+import { CompactionLine } from './ContextMeter.js';
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ChatItem, CycleItem } from './chat_state.js';
@@ -606,6 +607,8 @@ const Item = memo(function Item({
       if (ofTask) return <TaskCard call={ofTask} cards={taskCards!} />;
       return compact ? <ToolBubble item={item} /> : <ToolBlock item={item} />;
     }
+    case 'compaction':
+      return <CompactionLine item={item} />;
     case 'notice':
       return (
         <div className={`notice${item.variant === 'block' ? ' notice--block' : ''}`} title={fullDateTime(item.createdAt) || undefined}>

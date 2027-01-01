@@ -303,6 +303,11 @@ export type MemoryConfig = {
   minNewMessages?: number;
 };
 
+/** When a long conversation is compacted: `value` is a percentage of the model's
+ *  context window, or a number of tokens. A percentage of a window that is not
+ *  known does nothing. */
+export type CompactionSetting = { mode: 'percent' | 'tokens'; value: number } | { mode: 'off' };
+
 /** Supervisor: a second model that answers the "Ask" confirmations of chats,
  *  autonomous tasks and scheduled services in the user's place. Unset ⇒ off for every agent that does not turn it on. */
 export type SupervisorConfig = {
@@ -373,6 +378,8 @@ export type CaretakerConfig = {
   memory?: MemoryConfig;
   desktopAssistant?: DesktopAssistantConfig;
   supervisor?: SupervisorConfig;
+  /** When long conversations are compacted. Unset: at 40% of the model's window. */
+  compaction?: CompactionSetting;
   /** Chats that start tasks: how many cycles of those tasks run together. Default 2. */
   coordinator?: { maxCycles?: number };
   /** false disables the release check (no network call). Default on. */
@@ -682,6 +689,9 @@ export type AgentConfig = {
   /** This agent's own choices about its supervisor; each one unset ⇒ the general
    *  one (`CaretakerConfig.supervisor`). `agentId: ''` ⇒ its own model. */
   supervisor?: { enabled?: boolean; tasks?: boolean; services?: boolean; agentId?: string };
+  /** When this agent's conversations are compacted. Unset: the general setting.
+   *  Native agents only: the external ones do it by themselves. */
+  compaction?: CompactionSetting;
   // ─── plugin-managed origin ──────────────────────────────────────────
   /** PluginRecord.id this agent was derived from. Set on rows synthesized
    *  from a plugin manifest's `agents/*.md` files. Re-sync rewrites

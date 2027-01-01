@@ -12,6 +12,7 @@ import * as session from '@hyperwindmill/caretaker-cli/session';
 import type { ConfirmDecision } from '@hyperwindmill/caretaker-cli/harness';
 import type { MessageRecord, SessionMetaRecord } from '@hyperwindmill/caretaker-cli/session';
 import type { AgentConfig, ProviderConfig } from '@hyperwindmill/caretaker-cli/types';
+import type { CompactionEvent } from 'webview-ui/bridge';
 
 /** Called by the controller when a tool that requires confirmation
  * (i.e. is in `agent.confirmTools`) is about to be invoked. The
@@ -19,6 +20,17 @@ import type { AgentConfig, ProviderConfig } from '@hyperwindmill/caretaker-cli/t
  * tells the controller to skip future asks for the same tool name
  * within this controller's lifetime — same semantics as the TUI. */
 export type AskConfirm = (id: string, toolName: string, args: unknown) => Promise<ConfirmDecision>;
+
+/** How full the context is, with when it is compacted. */
+export type MeteredUsage = session.ContextUsage & { compaction?: harness.CompactionStatus };
+
+export async function metered(
+  usage: session.ContextUsage | null,
+  agent: AgentConfig,
+  provider: ProviderConfig | null,
+): Promise<MeteredUsage | null> {
+  return usage && { ...usage, compaction: await harness.compactionStatus(agent, provider, usage.contextWindow) };
+}
 
 export interface ChatCallbacks {
   onModel?: (model: string) => void;
@@ -31,7 +43,9 @@ export interface ChatCallbacks {
   onError: (message: string) => void;
   onDone: () => void;
   /** How full the context is now. */
-  onContext?: (usage: session.ContextUsage | null) => void;
+  onContext?: (usage: MeteredUsage | null) => void;
+  /** The conversation is being compacted, or was. */
+  onCompaction?: (event: CompactionEvent) => void;
   onSessionCreated?: (sessionId: string) => void;
   /** Queued messages went to the model, merged into one user turn. */
   onQueueSent?: (ids: string[]) => void;
@@ -102,8 +116,9 @@ export class ChatSessionController {
     return this.inflight !== null;
   }
 
-  getContextUsage(): Promise<session.ContextUsage | null> {
-    return session.computeContextUsage(this.history, this.opts.agent.model, this.opts.provider);
+  async getContextUsage(): Promise<MeteredUsage | null> {
+    const { agent, provider } = this.opts;
+    return metered(await session.computeContextUsage(this.history, agent.model, provider), agent, provider);
   }
 
   /** Run a turn. While one is running, a message with a `queueId` waits for
@@ -204,7 +219,9 @@ export class ChatSessionController {
       },
       {
         onModel: cb.onModel,
-        onContext: ({ used, size }) => cb.onContext?.(session.contextUsage(used, size || null)),
+        onContext: ({ used, size }) =>
+          void metered(session.contextUsage(used, size || null), this.opts.agent, this.opts.provider).then(cb.onContext),
+        onCompaction: cb.onCompaction,
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
         onToolDraft: cb.onToolDraft,
@@ -219,7 +236,8 @@ export class ChatSessionController {
         onMessage: async (msg) => {
           await deps.appendMessage(meta, msg);
           this.history.push(msg);
-          if (msg.usage) void this.getContextUsage().then(cb.onContext);
+          if (msg.compaction) cb.onCompaction?.({ state: 'done', info: msg.compaction, note: msg.content });
+          if (msg.usage || msg.compaction) void this.getContextUsage().then(cb.onContext);
         },
       },
     );

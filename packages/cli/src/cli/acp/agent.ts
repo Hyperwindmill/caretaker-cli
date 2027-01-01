@@ -429,7 +429,7 @@ export function createAcpAgent(
         },
         onMessage: async (msg) => {
           await appendMessage(meta, approvals.mark(msg));
-          const usage = msg.role === 'assistant' && (await computeContextUsage([msg], agent.model, provider));
+          const usage = msg.role !== 'tool' && (await computeContextUsage([msg], agent.model, provider));
           if (usage && usage.contextWindow) {
             send({
               sessionUpdate: 'usage_update',

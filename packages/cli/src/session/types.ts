@@ -66,7 +66,24 @@ export interface SessionMetaRecord {
   restoredAt?: string;
 }
 
-export type Role = 'user' | 'assistant' | 'tool';
+export type Role = 'user' | 'assistant' | 'tool' | 'compaction';
+
+/** Where a conversation was compacted. What the model is sent from there on is
+ *  worked out from it (`harness/compaction.ts`); the messages stay as they are. */
+export interface CompactionInfo {
+  /** `light`: the results of old tool calls left out. `summary`: a note in place
+   *  of the older part. */
+  kind: 'light' | 'summary';
+  /** Tokens before and, estimated, after. */
+  before: number;
+  after: number;
+  /** How many of the messages right before this record are kept. */
+  keep: number;
+  /** A kept result longer than this many characters is shortened. */
+  cut: number;
+  /** Summary only: how many characters of the user's own messages go with it. */
+  words?: number;
+}
 
 export interface ToolAttachmentRecord {
   mime: string;
@@ -76,7 +93,8 @@ export interface ToolAttachmentRecord {
 
 export interface MessageRecord {
   v: 1;
-  type: 'message';
+  /** `compaction` has a type of its own so that older versions skip it. */
+  type: 'message' | 'compaction';
   id: string;
   role: Role;
   /** Canonical text content. For assistant rows: textConcat(parts) — the same
@@ -104,6 +122,8 @@ export interface MessageRecord {
   /** Assistant only, ACP agents that report it. */
   context?: ReportedContext;
   attachments?: ToolAttachmentRecord[];
+  /** Compaction only; `content` is then the note, or empty. */
+  compaction?: CompactionInfo;
   /** Task cycle closing notice (handoff recap). Feeds the memory sweep for
    *  task sessions; rendered as a notice in the cycle viewer. */
   recap?: true;

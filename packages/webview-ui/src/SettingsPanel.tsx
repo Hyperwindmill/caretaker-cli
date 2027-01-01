@@ -50,6 +50,8 @@ interface SettingsPanelProps {
   initialTab?: TabId;
   /** Opens the form of a new project in this directory. */
   newProjectDir?: string;
+  /** Opens the form of this agent. */
+  editAgentId?: string;
   orchestrationPending?: number;
   /** Must be reference-stable (a state setter): the tab's refresh effect depends on it. */
   onOrchestrationPendingChange?: (count: number) => void;
@@ -76,6 +78,7 @@ export function SettingsPanel({
   onClose,
   initialTab = 'providers',
   newProjectDir,
+  editAgentId,
   orchestrationPending = 0,
   onOrchestrationPendingChange,
 }: SettingsPanelProps) {
@@ -105,6 +108,8 @@ export function SettingsPanel({
         return (
           <GeneralTab
             config={config}
+            agents={agents}
+            postMessage={postMessage}
             showNotifications={layout === 'sidebar' && !setup}
             onSave={(updatedConfig) => postMessage({ type: 'saveConfig', config: updatedConfig })}
           />
@@ -141,6 +146,7 @@ export function SettingsPanel({
             setModelsResult={setModelsResult}
             postMessage={postMessage}
             showSupervisor={layout === 'sidebar' && !setup}
+            editAgentId={editAgentId}
           />
         );
       case 'supervisor':

@@ -108,7 +108,8 @@ export function chunkMessages(
   let curTexts: string[] = [];
   let curLen = 0;
   for (const m of messages) {
-    let t = formatMessage(m);
+    // What a compaction says was already said.
+    let t = m.role === 'compaction' ? '' : formatMessage(m);
     if (t.length > MAX_CHUNK_CHARS) t = t.slice(0, MAX_CHUNK_CHARS) + '…';
     if (curLen + t.length > MAX_CHUNK_CHARS && cur.length > 0) {
       chunks.push({ messages: cur, text: curTexts.join('\n') });

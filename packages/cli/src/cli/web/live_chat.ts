@@ -23,7 +23,7 @@ export interface ChatStart extends Omit<QueuedInput, 'id'> {
   coordinator?: boolean;
 }
 
-type Controller = Pick<WebSessionController, 'start' | 'wake' | 'abort' | 'unqueue' | 'holdQueue' | 'getContextUsage'>;
+type Controller = Pick<WebSessionController, 'start' | 'wake' | 'compact' | 'abort' | 'unqueue' | 'holdQueue' | 'getContextUsage'>;
 
 interface Run {
   /** The conversation as it was before the run; null when it failed before reading it. */
@@ -185,6 +185,12 @@ export class LiveChat {
     await this.controller!.wake(events, this.callbacks());
   }
 
+  /** Never while a run is on: what is written meanwhile waits for its end. */
+  async compact(focus?: string): Promise<void> {
+    this.begin();
+    await this.controller!.compact(focus, this.callbacks());
+  }
+
   /** See the controller. */
   holdQueue(): void {
     this.controller?.holdQueue();
@@ -273,6 +279,7 @@ export class LiveChat {
         void this.contextUsage().then((usage) => this.emit({ type: 'contextUsage', usage }));
       },
       onContext: (usage) => this.emit({ type: 'contextUsage', usage }),
+      onCompaction: (event) => this.emit({ type: 'compaction', event }),
       onQueueSent: (ids) => {
         for (const id of ids) this.queued.delete(id);
         this.emit({ type: 'queueSent', ids });

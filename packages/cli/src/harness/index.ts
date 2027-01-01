@@ -11,7 +11,9 @@ export { MessageQueue, chatInputRecord, queuedTaker } from './message_queue.js';
 export type { ChatInput } from './message_queue.js';
 export { refreshAgentRuntime } from './agent_refresh.js';
 export type { AgentRefresh } from './agent_refresh.js';
-export type { RunOptions, RunCallbacks, RunResult, ConfirmDecision, ToolDraft } from './loop.js';
+export type { RunOptions, RunCallbacks, RunResult, ConfirmDecision, ToolDraft, CompactionState } from './loop.js';
+export { contextWindow } from './context_window.js';
+export { agentWindows, compactionStatus, type CompactionStatus } from './compaction.js';
 
 export {
   resolveAgentTools,

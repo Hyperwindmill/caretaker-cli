@@ -125,7 +125,9 @@ test('a conversation left while its agent works goes on, and is live again when 
   await over;
   const text = [...live.map((e) => e.msg), ...back.got].map((m) => (m.type === 'chunk' ? m.text : '')).join('');
   assert.equal(text, one + two + three);
-  assert.deepEqual(back.got.slice(-2).map((m) => m.type), ['done', 'contextUsage']);
+  // The usage comes on its own, a little later.
+  await until(() => back.got.at(-1)?.type === 'contextUsage');
+  assert.ok(back.has('done'));
   assert.deepEqual((await saved(id)).map((m) => m.content), ['hello', one + two + three]);
 
   const idle = window();

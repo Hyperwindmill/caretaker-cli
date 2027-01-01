@@ -519,6 +519,10 @@ function MessageView({ msg }: { msg: MessageRecord }) {
       </Box>
     );
   }
+  if (msg.compaction) {
+    const { before, after } = msg.compaction;
+    return <Text dimColor>{`  ── conversation compacted: ${formatTokens(before)} → ${formatTokens(after)} tokens ──`}</Text>;
+  }
   // role === "tool"
   return (
     <Box flexDirection="column">
