@@ -379,6 +379,9 @@ export type CaretakerConfig = {
   updateCheck?: boolean;
   /** System notifications from the web and desktop chat. Default off. */
   notifications?: boolean;
+  /** What happens to conversations without a message for `days`, the pinned ones
+   *  apart. Unset: nothing. Applied by the web server (`cli/web/chat_retention.ts`). */
+  chatRetention?: { days: number; action: 'archive' | 'delete' };
   /** Language of the GUI, e.g. 'it'. Unset, or one the GUI does not have: English. */
   language?: string;
 };

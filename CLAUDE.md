@@ -331,6 +331,16 @@ purpose. What keeps that affordable on a 200k-token session:
   folder at once; a folder as `folder:<key>`) are saved in `ui-state.json`, not localStorage (the desktop app's origin changes per launch), and
   so are the pins (`pinnedSessions`, `<agentId>/<sessionId>`), set one at a time through
   `POST /api/ui-state/pin`: a pin in the session file would change its mtime, so its date.
+- **The archive** is `SessionMetaRecord.archivedAt`, and holds only while the file's mtime is
+  not later (`SessionListEntry.archived`): whatever writes in a session, on any surface, takes it
+  out, and whatever must not uses `patchMeta`'s `keepDate`. `listForAgent` leaves archived ones
+  out unless asked `withArchived` (the web list and the search ask). In the view they are one
+  group at the bottom, closed at every start; a pinned one counts as not archived.
+  `chatRetention` (`{days, action: 'archive' | 'delete'}`, unset = off) is applied by
+  `cli/web/chat_retention.ts`: a minute after the web server starts, every hour, and when the
+  setting changes. It skips what is pinned, open or running (`chatInUse`), unread, or may still be
+  woken (`awaitsWake`), and never deletes from the archive; `restoredAt` restarts the count. With
+  an unreadable `ui-state.json` it does nothing, or it would delete the pinned ones.
 - **The GUI's texts live in `src/i18n/locales/<language>.json`** (i18next, react-i18next),
   keys grouped by screen, never in the components. English is the reference; Italian must have
   the same keys or `typecheck` fails. A sentence with a `<code>` or a link in it is one text,

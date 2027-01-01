@@ -26,13 +26,13 @@ export async function listChats(
   const lists = await Promise.all(
     agents.map(async (agent) => {
       const out: SessionSummary[] = [];
-      for (const { meta, updatedAt } of await listForAgent(agent.id)) {
+      for (const { meta, updatedAt, archived } of await listForAgent(agent.id, { withArchived: true })) {
         const set = await sessionDir(meta, agent);
         const dir = set && path.resolve(set);
         const projectId = resolveProjectIdForDir(dir, projects);
         const folder = projectId ? projectKey(projectId) : dir;
         if (!folders.has(folder)) folders.set(folder, { key: folder, name: path.basename(dir) || dir, path: dir });
-        out.push({ id: meta.id, title: meta.title, updatedAt: updatedAt.toISOString(), agentId: agent.id, dir, folder, ...(meta.coordinator !== undefined ? { coordinator: meta.coordinator } : {}) });
+        out.push({ id: meta.id, title: meta.title, updatedAt: updatedAt.toISOString(), agentId: agent.id, dir, folder, ...(meta.coordinator !== undefined ? { coordinator: meta.coordinator } : {}), ...(archived ? { archived } : {}) });
       }
       return out;
     }),

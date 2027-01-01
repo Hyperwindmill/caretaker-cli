@@ -4,6 +4,7 @@ import type { AgentSummary, ChatFolder, ChatMark, ChatMatch, OpenTask, SessionSu
 import {
   AddIcon,
   AgentIcon,
+  ArchiveIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DeleteIcon,
@@ -12,6 +13,7 @@ import {
   PinIcon,
   ProjectsIcon,
   RegisterFolderIcon,
+  RestoreIcon,
   SearchIcon,
   SpinnerIcon,
   TaskIcon,
@@ -59,6 +61,7 @@ export interface SidebarActions {
   create: (dir?: string) => void;
   remove: (session: SessionSummary) => void;
   pin: (session: SessionSummary) => void;
+  archive: (session: SessionSummary, archived: boolean) => void;
   toggle: (group: string) => void;
   filter: (agentId: string) => void;
   arrange: (view: ChatView) => void;
@@ -115,12 +118,18 @@ export const ChatSidebar = memo(function ChatSidebar({
     return session && !shown.includes(session) ? [{ session, match }] : [];
   });
   // A search looks inside the closed groups too, and leaves them as they were.
-  const isClosed = (group: string) => !searching && collapsed.includes(group);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const isClosed = (group: string) => !searching && (group === 'archived' ? !archiveOpen : collapsed.includes(group));
   const toggle = (group: string) => {
-    if (!searching) actions.toggle(group);
+    if (searching) return;
+    // Always closed at the start, so there is nothing to remember.
+    if (group === 'archived') setArchiveOpen(!archiveOpen);
+    else actions.toggle(group);
   };
   const isPinned = (s: SessionSummary) => pinned.includes(`${s.agentId}/${s.id}`);
   const pinnedOnes = shown.filter(isPinned);
+  const isArchived = (s: SessionSummary) => !!s.archived && !isPinned(s);
+  const archivedOnes = shown.filter(isArchived);
 
   const items = (list: SessionSummary[], withFolder: boolean) => list.map((session) => item(session, withFolder));
   const item = (session: SessionSummary, withFolder: boolean, match?: ChatMatch) => {
@@ -157,16 +166,31 @@ export const ChatSidebar = memo(function ChatSidebar({
         </span>
         {agent && <span className="app__sidebar-session-agent" title={agent}>{agent}</span>}
         <Mark mark={marks[session.id]} />
-        <button
-          className="app__sidebar-session-pin"
-          title={isPinned(session) ? t('chat.unpin') : t('chat.pin')}
-          onClick={(e) => {
-            e.stopPropagation();
-            actions.pin(session);
-          }}
-        >
-          {isPinned(session) ? <UnpinIcon size={12} /> : <PinIcon size={12} />}
-        </button>
+        {!isArchived(session) && (
+          <button
+            className="app__sidebar-session-pin"
+            title={isPinned(session) ? t('chat.unpin') : t('chat.pin')}
+            onClick={(e) => {
+              e.stopPropagation();
+              actions.pin(session);
+            }}
+          >
+            {isPinned(session) ? <UnpinIcon size={12} /> : <PinIcon size={12} />}
+          </button>
+        )}
+        {/* What a working agent writes would take it out again. */}
+        {!isPinned(session) && !['working', 'confirm'].includes(marks[session.id]) && (
+          <button
+            className="app__sidebar-session-pin"
+            title={isArchived(session) ? t('chat.restore') : t('chat.archive')}
+            onClick={(e) => {
+              e.stopPropagation();
+              actions.archive(session, !isArchived(session));
+            }}
+          >
+            {isArchived(session) ? <RestoreIcon size={12} /> : <ArchiveIcon size={12} />}
+          </button>
+        )}
         <button
           className="app__sidebar-session-delete"
           title={t('chat.deleteConversation')}
@@ -270,7 +294,7 @@ export const ChatSidebar = memo(function ChatSidebar({
     );
   };
 
-  const rest = shown.filter((s) => !isPinned(s));
+  const rest = shown.filter((s) => !isPinned(s) && !isArchived(s));
   return (
     <aside className="app__sidebar">
       <div className="app__sidebar-content">
@@ -360,6 +384,7 @@ export const ChatSidebar = memo(function ChatSidebar({
                 </section>
               );
             })}
+            {archivedOnes.length > 0 && flat('archived', archivedOnes)}
             {searching && (inMessages.length > 0 || said.waiting) && (
               <section>
                 <div className="app__sidebar-in-messages">

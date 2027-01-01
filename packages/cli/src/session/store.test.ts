@@ -256,3 +256,28 @@ test('a change of the meta made while messages are added loses none, and keeps t
   assert.equal(saved.messages.length, 30);
   assert.deepEqual([saved.meta.coordinator, saved.meta.projectId, saved.meta.reasoning], [false, 'web', 'r29']);
 });
+
+test('an archived session leaves the list, keeps its date, and comes back when something is written in it', async () => {
+  const { mod } = await freshStore();
+  const meta = await mod.createSession({ agentId: 'agent-a', title: 't' });
+  const path = mod.__forTesting.sessionPath(meta.agentId, meta.id);
+  const long = new Date(2026, 0, 1);
+  await utimes(path, long, long);
+  const all = () => mod.listForAgent('agent-a', { withArchived: true });
+
+  await mod.setSessionArchived(meta, true);
+  assert.deepEqual(await mod.listForAgent('agent-a'), []);
+  assert.equal((await all())[0]!.archived, true);
+  assert.equal((await all())[0]!.updatedAt.getTime(), long.getTime());
+
+  await new Promise((r) => setTimeout(r, 15));
+  await mod.appendMessage(meta, mod.userMessage('again'));
+  assert.equal((await mod.listForAgent('agent-a')).length, 1);
+
+  await new Promise((r) => setTimeout(r, 15));
+  await mod.setSessionArchived(meta, true);
+  await mod.setSessionArchived(meta, false);
+  const [back] = await mod.listForAgent('agent-a');
+  assert.equal(back!.archived, undefined);
+  assert.ok(back!.meta.restoredAt);
+});

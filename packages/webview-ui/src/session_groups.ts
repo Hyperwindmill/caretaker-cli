@@ -15,7 +15,7 @@ const GROUPS = [
 ] as const;
 
 export interface SessionGroup {
-  id: 'pinned' | (typeof GROUPS)[number]['id'];
+  id: 'pinned' | 'archived' | (typeof GROUPS)[number]['id'];
   sessions: SessionSummary[];
 }
 

@@ -28,6 +28,7 @@ export {
   Trash2 as DeleteIcon,
   Pin as PinIcon,
   PinOff as UnpinIcon,
+  ArchiveRestore as RestoreIcon,
   Pencil as EditIcon,
   X as CloseIcon,
   Lock as LockIcon,

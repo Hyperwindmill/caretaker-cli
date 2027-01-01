@@ -56,6 +56,11 @@ export interface SessionMetaRecord {
    *  `projectId` (`cli/web/coordinator/`). The user turns it on and off: false =
    *  it did before, absent = it never has. */
   coordinator?: boolean;
+  /** Put in the archive at this time. Whatever is written in the file later takes
+   *  it out again: read `SessionListEntry.archived`, not this. */
+  archivedAt?: string;
+  /** Taken out of it by the user: its age for the automatic archive starts here. */
+  restoredAt?: string;
 }
 
 export type Role = 'user' | 'assistant' | 'tool';

@@ -33,6 +33,20 @@ The button with a small **+** on a plain folder registers it as a project: it op
 
 To keep a conversation at hand, point at it and click the pin: it moves to a **Pinned** group at the top, whatever its date, until you unpin it.
 
+## Archive and old conversations
+
+Point at a conversation and click the box to archive it: it leaves the list and goes to **Archived**, a closed group at the bottom. There you can still open it and take it out again; the search looks there too. Writing in an archived conversation takes it out by itself. The terminal, VSCode and the editors do not list archived conversations.
+
+To have it done for you, choose in **Settings → General → Old conversations** what happens to those without a message for a number of days: nothing (the default), archive them, or delete them for good. It acts as soon as you save, then every hour while the web or desktop app is running. It leaves alone:
+
+- pinned conversations;
+- those open in a window, or with the agent at work;
+- those with an answer or an error you have not read yet;
+- those waiting for a [wake-up](#wake-ups), or for a [task they started](../autonomous/coordinating) that is not over;
+- those already in the archive: automatic deletion never empties it. Delete them yourself.
+
+A conversation you take out of the archive counts its days from that moment. Deleting one also deletes its attachments and the canvases you did not save.
+
 ## Who answered
 
 Above each answer are the agent's name and, smaller, the model that wrote it: the one set on the agent or, with an [ACP agent](../providers/acp#the-model), the one the agent says it is using. When you change model, earlier answers keep the name of theirs. Answers from before this was recorded, and those of agents that do not say their model, show the agent's name only.

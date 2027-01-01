@@ -208,9 +208,12 @@ export async function readSession(agentId: string, sessionId: string): Promise<S
 export interface SessionListEntry {
   meta: SessionMetaRecord;
   updatedAt: Date;
+  /** Nothing was written in it since it was archived. */
+  archived?: true;
 }
 
-export async function listForAgent(agentId: string): Promise<SessionListEntry[]> {
+/** Without those in the archive, unless asked `withArchived`. */
+export async function listForAgent(agentId: string, { withArchived = false } = {}): Promise<SessionListEntry[]> {
   const dir = agentDir(agentId);
   if (!existsSync(dir)) return [];
 
@@ -225,7 +228,9 @@ export async function listForAgent(agentId: string): Promise<SessionListEntry[]>
       // Task cycle sessions are reached through their task, never the chat list.
       if (meta.taskId) continue;
       const st = await stat(path);
-      entries.push({ meta, updatedAt: st.mtime });
+      const archived = !!meta.archivedAt && st.mtime.getTime() <= Date.parse(meta.archivedAt);
+      if (archived && !withArchived) continue;
+      entries.push({ meta, updatedAt: st.mtime, ...(archived ? { archived } : {}) });
     } catch (err) {
       console.warn(`[session/store] failed to read ${path}:`, err);
     }
@@ -350,6 +355,15 @@ export async function updateSessionCoordinator(
   projectId: string | null,
 ): Promise<void> {
   await patchMeta(meta, (m) => ({ ...m, coordinator: projectId !== null, ...(projectId !== null ? { projectId } : {}) }), true);
+}
+
+/** Put a session in the archive, or take it out. It keeps its date. */
+export async function setSessionArchived(
+  meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
+  archived: boolean,
+): Promise<void> {
+  const now = nowIso();
+  await patchMeta(meta, ({ archivedAt: _a, ...m }) => (archived ? { ...m, archivedAt: now } : { ...m, restoredAt: now }), true);
 }
 
 /** Persist the choices made in the plugins' menus, same pattern. */
