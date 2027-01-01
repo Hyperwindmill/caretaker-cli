@@ -74,14 +74,21 @@ test('what a page says is checked', () => {
   assert.deepEqual(say({ type: 'files', id: 1, request: { op: 'list' } }), { type: 'files', id: 1, request: { op: 'list' } });
 });
 
-test('a tool call reaches its own page, while it is on screen', () => {
+test("a tool call reaches the plugin's pages that are loaded, and no other plugin's", () => {
   const heard: unknown[] = [];
-  const stop = takeToolCalls('p/a', (call) => heard.push(call));
-  deliverToolCall('p/a', 'pose', { pose: 'plan' });
-  deliverToolCall('p/b', 'pose', {});
-  stop();
-  deliverToolCall('p/a', 'pose', {});
-  assert.deepEqual(heard, [{ caretaker: 1, type: 'tool', tool: 'pose', args: { pose: 'plan' } }]);
+  const take = (key: string) => takeToolCalls(key, ({ tool, args }) => heard.push([key, tool, args]));
+  const stops = [take('p/avatar'), take('p/card'), take('q/avatar')];
+  deliverToolCall('p/avatar', 'pose', { pose: 'plan' });
+  assert.deepEqual(heard.splice(0), [
+    ['p/avatar', 'pose', { pose: 'plan' }],
+    ['p/card', 'pose', { pose: 'plan' }],
+  ]);
+  stops[0]!();
+  deliverToolCall('p/avatar', 'pose', {});
+  assert.deepEqual(heard.splice(0), [['p/card', 'pose', {}]]);
+  stops.forEach((stop) => stop());
+  deliverToolCall('p/avatar', 'pose', {});
+  assert.deepEqual(heard, []);
 });
 
 test('the settings row says in words what is approved', () => {

@@ -239,13 +239,17 @@ From then on caretaker adds the text to the system prompt of each message sent f
 ]
 ```
 
-`parameters` is a JSON Schema of type `object`. A call goes to the page, and only does what the page does with it:
+`parameters` is a JSON Schema of type `object`, and `page` is the `id` of a page of the plugin. A call only does what your pages do with it:
 
 ```js
 useToolCall('pose', ({ pose, line }) => show(pose, line));
 ```
 
-The agent is always told `Done.`, so the page cannot answer it. caretaker does not check the arguments against the schema: check them in the page. If the page is not on screen, the call is lost.
+The agent is always told `Done.`, so a page cannot answer it. caretaker does not check the arguments against the schema: check them in the page.
+
+Every page of the plugin that is loaded gets the call, not only the one in `page`. So a backdrop and a [panel page](#in-the-chat-s-panel) can both listen, and the one that is drawing shows it: the panel page gets the call also while the panel is closed. If none of the pages is loaded, the call is lost.
+
+Up to caretaker 0.64.0 only the page in `page` gets it: name there the one that must have it on those versions too, such as the backdrop.
 
 Who can use it:
 
