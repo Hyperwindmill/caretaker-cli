@@ -6326,16 +6326,76 @@ button.compaction__label:focus-visible {
 }
 
 /* Rows made for a wide window go on a second line instead of out of the screen. */
-.app-shell--phone :is(.composer__controls, .task-view__header, .task-view__sub-header, .task-view__sub-header > *) {
+.app-shell--phone :is(.task-view__header, .task-view__sub-header, .task-view__sub-header > *) {
   flex-wrap: wrap;
+}
+
+/* Under the message box, in two lines where one is not enough: the choices, which
+   share the width, then the buttons. On its side a phone has room for one. */
+.app-shell--phone .composer {
+  container-type: inline-size;
 }
 
 .app-shell--phone .composer__controls {
   gap: 8px;
 }
 
-.app-shell--phone .composer__send {
-  margin-left: auto;
+@container (max-width: 600px) {
+  .app-shell--phone .composer__controls {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    row-gap: 4px;
+  }
+
+  .app-shell--phone .composer__controls:has(select)::after {
+    content: '';
+    flex: 0 0 100%;
+    order: 1;
+  }
+
+  .app-shell--phone :is(.composer__voice, .composer__reasoning) {
+    display: contents;
+  }
+
+  .app-shell--phone .composer__controls :is(.composer__action-btn, .composer__voice-status, .composer__spacer, .composer__usage, .composer__send) {
+    order: 2;
+  }
+
+  .app-shell--phone .composer__voice-mode {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 50%;
+    height: 34px;
+    text-overflow: ellipsis;
+  }
+
+  .app-shell--phone .composer__reasoning > svg {
+    flex: none;
+  }
+
+  .app-shell--phone .composer__reasoning-note {
+    flex: 0 0 100%;
+    order: 1;
+    font-size: var(--text-sm);
+  }
+
+  .app-shell--phone .composer__voice-status {
+    min-width: 0;
+  }
+
+  .app-shell--phone .composer__action-btn {
+    min-width: 40px;
+    height: 36px;
+  }
+
+  /* The icon, not its button, lines up with the message box. */
+  .app-shell--phone .composer__controls > .composer__action-btn:first-child {
+    margin-left: -12px;
+  }
+
+  .app-shell--phone .composer__send {
+    min-height: 36px;
+  }
 }
 
 .app-shell--phone :is(.task-view__header, .task-view__sub-header) {
