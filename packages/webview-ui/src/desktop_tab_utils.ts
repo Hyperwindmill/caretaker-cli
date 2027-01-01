@@ -21,3 +21,12 @@ export function desktopAssistantSignature(c: Record<string, unknown> | undefined
   if (!c) return '';
   return JSON.stringify([c.agentId ?? '', c.shortcut ?? '']);
 }
+
+/** What the port field holds: a port, `undefined` when empty (a free one at
+ *  every start), null when it is not a port an ordinary program can take. */
+export function parseDesktopPort(text: string): number | undefined | null {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  const port = /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
+  return port >= 1024 && port <= 65535 ? port : null;
+}

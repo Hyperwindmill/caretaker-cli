@@ -2312,11 +2312,13 @@ body {
    their natural height, which squeezed the form down to nothing. This card
    grows with its content instead, and the settings content scrolls as one
    page. Two classes each, so these win over the shared rules defined later. */
+.glass-form.desktop-tab,
 .glass-form.orchestration-tab {
   flex: none;
   max-height: none;
 }
 
+.desktop-tab .glass-form__body,
 .glass-form__body.orchestration-tab__body {
   flex: none;
   overflow: visible;

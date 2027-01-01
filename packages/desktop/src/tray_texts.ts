@@ -8,7 +8,7 @@ const en = { show: "Show", hide: "Hide", quit: "Quit" };
 const it: typeof en = { show: "Mostra", hide: "Nascondi", quit: "Esci" };
 
 /** One setting of `<dataDir>/caretaker.json`. Never throws. */
-export function readSetting(dataDir: string, key: "language" | "theme"): unknown {
+export function readSetting(dataDir: string, key: "language" | "theme" | "desktopPort"): unknown {
   try {
     return JSON.parse(fs.readFileSync(path.join(dataDir, "caretaker.json"), "utf-8"))?.[key];
   } catch {

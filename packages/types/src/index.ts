@@ -377,6 +377,10 @@ export type CaretakerConfig = {
   voice?: VoiceConfig;
   memory?: MemoryConfig;
   desktopAssistant?: DesktopAssistantConfig;
+  /** The port the desktop app's web server takes at its next start, so that
+   *  something in front of it (`tailscale serve`, a proxy) can name it.
+   *  Unset: a free one at every start. */
+  desktopPort?: number;
   supervisor?: SupervisorConfig;
   /** When long conversations are compacted. Unset: at 40% of the model's window. */
   compaction?: CompactionSetting;

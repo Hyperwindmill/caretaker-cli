@@ -1230,7 +1230,14 @@
     "enableHint": "Desktop app only. Press the shortcut from any app to open caretaker on a new conversation with this agent — in voice conversation mode when voice is configured.",
     "agent": "Assistant agent",
     "agentHint": "To let it move the conversation into one of your projects, enable the set_workspace tool on the agent. That needs a native agent: Claude Code and ACP agents have no caretaker tools.",
-    "shortcut": "Global shortcut"
+    "shortcut": "Global shortcut",
+    "phoneTitle": "From your phone",
+    "port": "Port of the desktop app",
+    "portPlaceholder": "A free one at every start",
+    "portHint": "Desktop app only. With a port that stays the same, your phone can open this same Caretaker through Tailscale or a proxy of yours. The app still answers only on this computer, and it has no password: whoever can open that address can use it. The change holds from the next start of the app (Quit in the tray menu, then open it again).",
+    "portInvalid": "A number between 1024 and 65535, or nothing.",
+    "portOther": "The app is now on port {{current}}. Restart it to move to {{saved}}. If it has been restarted already, {{saved}} is taken by another program or is a port browsers refuse: choose another one.",
+    "portServe": "With Tailscale on this computer and on the phone, run this once: <code>tailscale serve --bg {{port}}</code>. It shows the https address to open on the phone."
   },
   "apiAccess": {
     "portHint": "A second port that serves the REST API to scripts and other programs. Every request to it must carry <code>Authorization: Bearer &lt;token&gt;</code>. Leave empty to keep it off. The address you are using now is not affected: it stays without authentication, so keep it on this machine or behind an authenticating proxy.",
