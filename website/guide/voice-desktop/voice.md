@@ -26,7 +26,7 @@ When you open Caretaker in a browser, or from your phone's Home Screen, **Voices
 - **Use this device's speech recognition** writes down what you say. The browser may send the audio to its maker: Google with Chrome, Apple on an iPhone.
 - **Read answers with this device's voices** reads them aloud. Pick a voice and try it with **Listen to this voice**; the tab says when the chosen one is made online. An iPhone gives web pages only some of its voices, not Siri's.
 
-Both are off until you turn them on, each device is turned on by itself, and a change counts at once. Next to the microphone you read who is listening or speaking, **this device** or **caretaker**. **Enable voice mode** must be on and saved, but no engine is needed. If you have set one, it takes over when the device's does not start, and a line above the message box says so: on some iPhones recognition is refused, or hears nothing after the first time. There, dictation takes one phrase for each tap on the mic.
+Both are off until you turn them on, each device is turned on by itself, and a change counts at once. Above the message box you read who is listening or speaking, **this device** or **caretaker**. **Enable voice mode** must be on and saved, but no engine is needed. If you have set one, it takes over when the device's does not start, and a line above the message box says so: on some iPhones recognition is refused, or hears nothing after the first time. There, dictation takes one phrase for each tap on the mic.
 
 The options appear only where the browser has these functions, so never in the desktop app. The pronunciation dictionary, speaking rate and playback buffer do not apply.
 
