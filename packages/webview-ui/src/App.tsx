@@ -490,6 +490,19 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     void canvasRequest(id, 'PATCH', { open: true });
   }, []);
 
+  // The plan is marked first, for the version on screen: the message follows
+  // only if that is still the one. It names the plan by its id, because the
+  // name is the agent's and this is the user's word.
+  const onApprovePlan = async (plan: CanvasSummary): Promise<boolean> => {
+    const res = await fetch(`/api/canvases/${plan.id}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: plan.revision }),
+    }).catch(() => null);
+    if (res?.ok) onSend(t('canvas.approveMessage', { id: plan.id }));
+    return res?.ok ?? false;
+  };
+
   const saveCanvasWidth = (width: number): void => {
     void fetch('/api/ui-state', {
       method: 'PUT',
@@ -1244,6 +1257,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                 activeId={activeCanvas}
                 onActivate={setActiveCanvas}
                 onClose={(id) => void canvasRequest(id, 'PATCH', { open: false })}
+                onApprove={onApprovePlan}
                 onHide={() => setCanvasHidden(true)}
               />
             </div>

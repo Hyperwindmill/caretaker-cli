@@ -8,14 +8,22 @@ import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWriteFile } from '../cli/web/scheduler/telegram_window.js';
 import { dataDir } from '../store/json.js';
+import { wordsOf, type Step } from './steps.js';
 
 export type CanvasFormat = 'markdown' | 'html';
+/** The special ones, made of steps (steps.ts). */
+export type CanvasKind = 'plan' | 'checklist';
 
 export interface Canvas {
   id: string;
   name: string;
   format: CanvasFormat;
   content: string;
+  /** Absent for a plain canvas. `content` is then the text above the steps. */
+  kind?: CanvasKind;
+  steps?: Step[];
+  /** Of a plan. Absent once the work goes on without the button. */
+  approval?: 'waiting' | 'given';
   /** Conversation it belongs to; null for a copy, or once that is deleted. */
   sessionId: string | null;
   /** Listed in the Canvas section, and kept when the conversation is deleted. */
@@ -28,7 +36,9 @@ export interface Canvas {
   updatedAt: string;
 }
 
-export type CanvasSummary = Omit<Canvas, 'content'>;
+/** Without the content, which the view loads as a page; the text of a plan is
+ *  there, because the view draws plans and checklists itself. */
+export type CanvasSummary = Omit<Canvas, 'content'> & { content?: string };
 
 export interface CanvasChange {
   /** Conversations whose list changed. */
@@ -38,6 +48,8 @@ export interface CanvasChange {
 }
 
 export const MAX_CANVAS_CHARS = 1_000_000;
+/** Less than a canvas: it travels with the list, at every change. */
+export const MAX_PLAN_CHARS = 100_000;
 const MAX_NAME_CHARS = 120;
 const ID = /^c-[0-9a-f]{12}$/;
 
@@ -67,7 +79,8 @@ function exclusive<T>(work: () => Promise<T>): Promise<T> {
 export const cleanName = (name: string): string =>
   name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_CHARS);
 
-export const summaryOf = ({ content: _content, ...summary }: Canvas): CanvasSummary => summary;
+export const summaryOf = ({ content, ...summary }: Canvas): CanvasSummary =>
+  summary.kind ? { ...summary, content } : summary;
 
 export async function readCanvas(id: string): Promise<Canvas | null> {
   if (!ID.test(id)) return null;
@@ -105,7 +118,8 @@ export async function savedCanvases(): Promise<CanvasSummary[]> {
   return found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(summaryOf);
 }
 
-type NewCanvas = Pick<Canvas, 'name' | 'format' | 'content' | 'sessionId' | 'saved' | 'open'>;
+type Made = Pick<Canvas, 'name' | 'format' | 'content' | 'kind' | 'steps' | 'approval'>;
+type NewCanvas = Made & Pick<Canvas, 'sessionId' | 'saved' | 'open'>;
 
 function fresh(from: NewCanvas): Canvas {
   const now = new Date().toISOString();
@@ -118,9 +132,7 @@ function fresh(from: NewCanvas): Canvas {
   };
 }
 
-export async function createCanvas(
-  from: Pick<Canvas, 'name' | 'format' | 'content'> & { sessionId: string },
-): Promise<Canvas> {
+export async function createCanvas(from: Made & { sessionId: string }): Promise<Canvas> {
   const canvas = fresh({ ...from, saved: false, open: true });
   await write(canvas);
   announce({ sessionId: canvas.sessionId, show: canvas.id });
@@ -131,31 +143,57 @@ export async function createCanvas(
  *  throws; null when the canvas does not exist. */
 export function changeCanvas(
   id: string,
-  edit: (canvas: Canvas) => Partial<Pick<Canvas, 'name' | 'format' | 'content' | 'saved' | 'open'>>,
-  options: { show?: boolean } = {},
+  edit: (canvas: Canvas) => Partial<Made & Pick<Canvas, 'saved' | 'open'>>,
+  options: { show?: boolean | ((after: Canvas) => boolean) } = {},
 ): Promise<Canvas | null> {
   return exclusive(async () => {
     const before = await readCanvas(id);
     if (!before) return null;
     const next = { ...before, ...edit(before) };
-    if (next.content !== before.content || next.format !== before.format)
+    if (
+      next.content !== before.content ||
+      next.format !== before.format ||
+      wordsOf(next.steps) !== wordsOf(before.steps)
+    )
       next.revision = before.revision + 1;
     // Opening and closing a tab does not make a canvas more recent.
-    if (next.revision !== before.revision || next.name !== before.name)
+    if (
+      next.revision !== before.revision ||
+      next.name !== before.name ||
+      next.steps !== before.steps
+    )
       next.updatedAt = new Date().toISOString();
+    const show = typeof options.show === 'function' ? options.show(next) : options.show;
+    // On screen means with a tab.
+    if (show) next.open = true;
     await write(next);
-    announce({ sessionId: next.sessionId, ...(options.show ? { show: id } : {}) });
+    announce({ sessionId: next.sessionId, ...(show ? { show: id } : {}) });
     return next;
   });
+}
+
+/** The user's yes to a plan, for the version they read: null when it is not that
+ *  any more, or waits for no answer. */
+export async function approvePlan(id: string, revision: number): Promise<Canvas | null> {
+  let good = false;
+  const canvas = await changeCanvas(id, (plan) => {
+    good = plan.approval === 'waiting' && plan.sessionId !== null && plan.revision === revision;
+    return good ? { approval: 'given' } : {};
+  });
+  return good ? canvas : null;
 }
 
 export async function copyCanvas(id: string, name?: string): Promise<Canvas | null> {
   const source = await readCanvas(id);
   if (!source) return null;
+  const { kind, steps, approval } = source;
   const copy = fresh({
     name: cleanName(name ?? '') || source.name,
     format: source.format,
     content: source.content,
+    ...(kind ? { kind, steps } : {}),
+    // Nobody waits for an answer on a copy.
+    ...(approval === 'given' ? { approval } : {}),
     sessionId: null,
     saved: true,
     open: false,

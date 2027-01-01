@@ -133,11 +133,27 @@
     "failed": "Non ha funzionato. Riprova.",
     "gone": "eliminato",
     "writing": "{{agent}} sta scrivendo un canvas",
+    "approve": "Approva e procedi",
+    "approveMessage": "Approvo il piano {{id}}. Procedi.",
+    "approved": "Approvato",
+    "waiting": "Aspetta la tua approvazione",
+    "waitingHint": "Per cambiare qualcosa, scrivilo in chat.",
+    "planChanged": "Il piano è appena cambiato: rileggilo.",
+    "progress": "Avanzamento",
+    "stepsOver_one": "{{done}} di {{count}}",
+    "stepsOver_other": "{{done}} di {{count}}",
+    "step": {
+      "pending": "Da fare",
+      "in_progress": "In corso",
+      "done": "Fatta",
+      "skipped": "Saltata"
+    },
     "did": {
       "create": "creato",
       "update": "aggiornato",
       "open": "aperto",
-      "rename": "rinominato"
+      "rename": "rinominato",
+      "step": "aggiornato"
     }
   },
   "sessionGroups": {

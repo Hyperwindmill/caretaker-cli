@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanvasSummary } from './bridge.js';
+import { CanvasSteps } from './CanvasSteps.js';
 import { activeTab, linkToOpen, scrollOf } from './canvas_state.js';
 import { CloseIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
 import { listenToFrame } from './plugin_frames.js';
@@ -68,11 +69,13 @@ export interface CanvasPanelProps {
   activeId: string | null;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
+  /** The user's yes to a plan. Absent where no conversation is open. */
+  onApprove?: (plan: CanvasSummary) => Promise<boolean>;
   /** Absent where the panel cannot be hidden. */
   onHide?: () => void;
 }
 
-export function CanvasPanel({ tabs, activeId, onActivate, onClose, onHide }: CanvasPanelProps) {
+export function CanvasPanel({ tabs, activeId, onActivate, onClose, onApprove, onHide }: CanvasPanelProps) {
   const { t } = useTranslation();
   const active = activeTab(tabs, activeId);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -187,7 +190,7 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onHide }: Can
           )}
         </div>
         {note && <span className="canvas-panel__note" role="status">{note}</span>}
-        {active.sessionId !== null && (
+        {active.sessionId !== null && active.kind !== 'checklist' && (
           <button
             className={`canvas-panel__btn${active.saved ? ' canvas-panel__btn--on' : ''}`}
             title={active.saved ? t('canvas.unsave') : t('canvas.save')}
@@ -212,12 +215,17 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onHide }: Can
           {menuOpen && (
             <div className="canvas-panel__menu" role="menu">
               {item(t('canvas.rename'), () => setRenaming({ id: active.id, name: active.name }))}
-              {item(t('canvas.copy'), () =>
-                void request('POST', active.id, { name: t('canvas.copyName', { name: active.name }) }, t('canvas.copiedNote')),
+              {/* A checklist is the state of a work, not a document. */}
+              {active.kind !== 'checklist' && (
+                <>
+                  {item(t('canvas.copy'), () =>
+                    void request('POST', active.id, { name: t('canvas.copyName', { name: active.name }) }, t('canvas.copiedNote')),
+                  )}
+                  {item(t('canvas.pdf'), () => setPrinting({ id: active.id, n: (printing?.n ?? 0) + 1 }))}
+                  {item(t('canvas.html'), () => download('page'))}
+                  {active.format === 'markdown' && item(t('canvas.markdown'), () => download('source'))}
+                </>
               )}
-              {item(t('canvas.pdf'), () => setPrinting({ id: active.id, n: (printing?.n ?? 0) + 1 }))}
-              {item(t('canvas.html'), () => download('page'))}
-              {active.format === 'markdown' && item(t('canvas.markdown'), () => download('source'))}
               {item(t('canvas.delete'), () => setDeleting(active), true)}
             </div>
           )}
@@ -231,9 +239,18 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onHide }: Can
       <div className="canvas-panel__pages">
         {tabs
           .filter((c) => c.id === active.id || seen.has(c.id))
-          .map((c) => (
-            <CanvasFrame key={c.id} canvas={c} hidden={c.id !== active.id} />
-          ))}
+          .map((c) =>
+            c.kind ? (
+              <CanvasSteps
+                key={c.id}
+                canvas={c}
+                hidden={c.id !== active.id}
+                onApprove={onApprove && (() => void onApprove(c).then((ok) => !ok && setNote(t('canvas.planChanged'))))}
+              />
+            ) : (
+              <CanvasFrame key={c.id} canvas={c} hidden={c.id !== active.id} />
+            ),
+          )}
       </div>
       {printing && <PrintFrame key={printing.n} id={printing.id} />}
       {deleting && (

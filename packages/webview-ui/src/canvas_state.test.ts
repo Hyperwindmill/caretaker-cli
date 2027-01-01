@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CanvasSummary } from './bridge.js';
-import { activeTab, canvasCall, canvasToShow, clampWidth, linkToOpen, scrollOf, writesCanvas } from './canvas_state.js';
+import { activeTab, canvasCall, canvasToShow, clampWidth, linkToOpen, scrollOf, stepsOver, writesCanvas } from './canvas_state.js';
 
 const call = (name: string, result: string | null, args: unknown = {}) => canvasCall({ kind: 'tool', id: 't', name, args, result });
 const canvas = (id: string, open: boolean, updatedAt = '2026-01-01') => ({ id, open, updatedAt }) as CanvasSummary;
@@ -15,6 +15,25 @@ test('a call about a canvas is recognised however the agent names the tool', () 
   assert.equal(call('canvas_update', 'Error: old_text was not found.'), null);
   assert.equal(call('read_file', done), null);
   assert.equal(call('canvas_read', done), null);
+});
+
+test('a plan or a checklist, and the step whose status was set', () => {
+  const made = 'Created and shown. Ids: 1 "a". Canvas c-0123456789ab: "Work".';
+  assert.equal(call('mcp__caretaker-canvas__checklist_create', made)?.action, 'create');
+  const set = 'phase 2 is done; 2 of 3 over. Canvas c-0123456789ab: "Work".';
+  assert.deepEqual(call('plan_set_phase', set), {
+    action: 'step',
+    id: 'c-0123456789ab',
+    name: 'Work',
+    step: { id: '2', status: 'done' },
+  });
+  // Another server's tool of the same name.
+  assert.equal(call('mcp__other__plan_create', null), null);
+  assert.equal(call('mcp__other__plan_create', 'ok'), null);
+  assert.equal(writesCanvas('mcp__other__plan_create'), false);
+  assert.equal(writesCanvas('mcp__canvas__plan_create'), true);
+  const steps = (['done', 'skipped', 'in_progress', 'pending'] as const).map((status, i) => ({ id: String(i), title: 's', status }));
+  assert.equal(stepsOver({ ...canvas('a', true), steps }), 2);
 });
 
 test('only a call that writes content announces a canvas', () => {

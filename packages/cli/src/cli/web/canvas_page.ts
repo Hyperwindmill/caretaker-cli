@@ -6,7 +6,9 @@
 
 import type { Hono } from 'hono';
 import { marked } from 'marked';
+import { canvasSource } from '../../canvas/steps.js';
 import {
+  approvePlan,
   changeCanvas,
   cleanName,
   copyCanvas,
@@ -81,12 +83,12 @@ const escapeHtml = (s: string): string =>
 /** A whole HTML document. Exported, it is a file of its own: light, and with
  *  the same policy, so that it stays offline there too. */
 export function canvasDocument(
-  canvas: Pick<Canvas, 'name' | 'format' | 'content'>,
+  canvas: Pick<Canvas, 'name' | 'format' | 'content' | 'kind' | 'steps'>,
   mode: 'app' | 'file',
 ): string {
   const body =
     canvas.format === 'markdown'
-      ? marked.parse(canvas.content, { async: false, gfm: true })
+      ? marked.parse(canvasSource(canvas), { async: false, gfm: true })
       : canvas.content;
   const policy =
     mode === 'file' ? `<meta http-equiv="Content-Security-Policy" content="${CSP}">\n` : '';
@@ -127,6 +129,7 @@ export function attachmentHeader(name: string, extension: string): string {
 
 export function registerCanvases(app: Hono): void {
   const notFound = { error: 'Canvas not found.' };
+  const ofTheChat = { error: 'A checklist stays with its conversation.' };
 
   app.get(`${CANVAS_BASE}/:id`, async (c) => {
     const canvas = await readCanvas(c.req.param('id'));
@@ -148,7 +151,7 @@ export function registerCanvases(app: Hono): void {
     c.header('Content-Disposition', attachmentHeader(canvas.name, source ? 'md' : 'html'));
     c.header('Content-Security-Policy', 'sandbox');
     c.header('X-Content-Type-Options', 'nosniff');
-    return c.body(source ? canvas.content : canvasDocument(canvas, 'file'));
+    return c.body(source ? canvasSource(canvas) : canvasDocument(canvas, 'file'));
   });
 
   // GUI internals, deliberately not in the OpenAPI document. The canvases of a
@@ -168,6 +171,7 @@ export function registerCanvases(app: Hono): void {
     }
     const canvas = await readCanvas(c.req.param('id'));
     if (!canvas) return c.json(notFound, 404);
+    if (saved && canvas.kind === 'checklist') return c.json(ofTheChat, 409);
     // Nothing would list it any more.
     if (saved === false && canvas.sessionId === null)
       return c.json({ error: 'Only deleting it is possible: it belongs to no conversation.' }, 409);
@@ -181,11 +185,21 @@ export function registerCanvases(app: Hono): void {
 
   app.post('/api/canvases/:id/copy', async (c) => {
     const body = await c.req.json().catch(() => null);
+    if ((await readCanvas(c.req.param('id')))?.kind === 'checklist') return c.json(ofTheChat, 409);
     const copy = await copyCanvas(
       c.req.param('id'),
       typeof body?.name === 'string' ? body.name : undefined,
     );
     return copy ? c.json(summaryOf(copy)) : c.json(notFound, 404);
+  });
+
+  // Only the mark: the view then sends the message that tells the agent.
+  app.post('/api/canvases/:id/approve', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const plan = await approvePlan(c.req.param('id'), body?.revision);
+    return plan
+      ? c.json(summaryOf(plan))
+      : c.json({ error: 'The plan changed, or is not waiting for an answer.' }, 409);
   });
 
   app.delete('/api/canvases/:id', async (c) =>

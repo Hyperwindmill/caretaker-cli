@@ -130,6 +130,28 @@ test('what the user does with a canvas', async () => {
   assert.equal((await send(`/api/canvases/${copy.id}`, 'DELETE')).status, 404);
 });
 
+const steps = [{ id: '1', title: 'One', status: 'done' as const }];
+
+test('the user approves a plan once, for the version on screen; the page has its phases', async () => {
+  const { id } = await make({ kind: 'plan', steps, approval: 'waiting' });
+  const approve = (body: unknown) => send(`/api/canvases/${id}/approve`, 'POST', body);
+  for (const body of [{}, { revision: 2 }]) assert.equal((await approve(body)).status, 409);
+  const plan = (await (await approve({ revision: 1 })).json()) as CanvasSummary;
+  assert.equal(plan.approval, 'given');
+  assert.equal((await approve({ revision: 1 })).status, 409);
+  assert.match(
+    await (await app.request(`/canvas/${id}?print`)).text(),
+    /<h1>T<\/h1>[^]*<strong>One<\/strong>/,
+  );
+});
+
+test('a checklist is neither saved nor copied', async () => {
+  const { id } = await make({ kind: 'checklist', content: '', steps });
+  assert.equal((await send(`/api/canvases/${id}`, 'PATCH', { saved: true })).status, 409);
+  assert.equal((await send(`/api/canvases/${id}/copy`, 'POST')).status, 409);
+  assert.equal((await send(`/api/canvases/${id}`, 'PATCH', { name: 'Mine' })).status, 200);
+});
+
 const agent = (allowedTools: string[], confirmTools: string[] = []) =>
   ({ id: 'a1', allowedTools, confirmTools }) as unknown as AgentConfig;
 const never = () => Promise.reject(new Error('asked'));
@@ -154,7 +176,7 @@ test('off means no tools, for any kind of agent', () => {
     new ConfirmGateState('openai', []),
     never,
   );
-  assert.equal(native.tools.length, 6);
+  assert.equal(native.tools.length, 12);
   assert.deepEqual(native.servers, {});
 });
 
@@ -185,6 +207,12 @@ test('an ACP agent makes a canvas through the bridge, and "ask" is asked here', 
       'canvas_open',
       'canvas_close',
       'canvas_rename',
+      'plan_create',
+      'plan_update',
+      'plan_set_phase',
+      'checklist_create',
+      'checklist_update',
+      'checklist_set_item',
     ],
   );
   const create = async () => {

@@ -5058,6 +5058,185 @@ body.vscode-light .composer__attachment {
   visibility: hidden;
 }
 
+/* A plan or a checklist, drawn by the app. */
+.canvas-steps {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.canvas-steps[hidden] {
+  display: none;
+}
+
+.canvas-steps__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.canvas-steps__page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px 28px 32px;
+  font-size: var(--text-chat);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.canvas-steps__progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 8px;
+  font-size: var(--text-sm);
+  color: var(--vscode-descriptionForeground);
+}
+
+.canvas-steps__progress:first-child {
+  margin-top: 0;
+}
+
+.canvas-steps__progress progress {
+  appearance: none;
+  flex: 1;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: oklch(1 0 0 / 0.1);
+}
+
+.canvas-steps__progress progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.canvas-steps__progress progress::-webkit-progress-value {
+  background: var(--accent-cyan);
+  transition: inline-size 0.3s;
+}
+
+.canvas-steps__progress progress::-moz-progress-bar {
+  background: var(--accent-cyan);
+}
+
+.canvas-steps__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.canvas-steps__step {
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+}
+
+.canvas-steps--plan .canvas-steps__step {
+  padding: 12px;
+}
+
+.canvas-steps__step--in_progress {
+  background: oklch(0.78 0.16 200 / 0.08);
+}
+
+.canvas-steps__step > .step-mark {
+  height: 1.6em;
+}
+
+.canvas-steps__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.canvas-steps--plan .canvas-steps__title {
+  font-weight: 600;
+}
+
+.canvas-steps__step--done .canvas-steps__title,
+.canvas-steps__step--skipped .canvas-steps__title {
+  color: var(--vscode-descriptionForeground);
+}
+
+.canvas-steps__step--skipped .canvas-steps__title {
+  text-decoration: line-through;
+}
+
+.canvas-steps__answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 28px;
+  border-top: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  font-size: var(--text-sm);
+  color: var(--vscode-descriptionForeground);
+}
+
+.canvas-steps__approved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-cyan);
+}
+
+.canvas-steps__approve {
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: #0b1418;
+  background: var(--accent-cyan);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.canvas-steps__approve:hover {
+  filter: brightness(1.1);
+}
+
+.step-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--vscode-descriptionForeground);
+}
+
+.step-mark--in_progress,
+.step-mark--done {
+  color: var(--accent-cyan);
+}
+
+/* One status changed, in the conversation. */
+.canvas-step {
+  align-self: flex-start;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--vscode-descriptionForeground);
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.canvas-step:hover {
+  color: var(--vscode-foreground);
+}
+
+.canvas-step__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A canvas in the conversation: what opens it again. */
 .canvas-card {
   align-self: flex-start;

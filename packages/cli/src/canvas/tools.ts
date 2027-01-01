@@ -5,6 +5,8 @@
 // only surface with a panel to show them in.
 
 import type { Tool, ToolResult } from '../harness/tools/index.js';
+import { stepTools } from './step_tools.js';
+import { stepsForAgent } from './steps.js';
 import {
   changeCanvas,
   cleanName,
@@ -16,13 +18,14 @@ import {
   type Canvas,
   type CanvasFormat,
 } from './store.js';
+import { about, CANVAS_PREFIX, error, text, withArgs } from './tool_kit.js';
 
-export const CANVAS_PREFIX = 'mcp__canvas__';
+export { CANVAS_PREFIX };
 /** The one entry of the tool pickers for all of them. */
 export const CANVAS_POLICY = `${CANVAS_PREFIX}*`;
 
 const CONTENT_HELP = [
-  'Markdown is right for plans, checklists, notes and reports: write plain elements and nothing about looks, a style matching the app is applied. Task lists (`- [ ]`, `- [x]`) become checkboxes that only you can change, by updating the canvas.',
+  'Markdown is right for notes, documents and reports: write plain elements and nothing about looks, a style matching the app is applied. Task lists (`- [ ]`, `- [x]`) become checkboxes that only you can change, by updating the canvas.',
   'Use HTML for layouts, charts and interactive pages. Send only the body content; the same style applies to plain elements, and your own <style> and <script> work. CSS variables: --text, --muted, --bg, --panel, --line, --accent, --ok, --warn, --bad. Use them for colours instead of fixed ones: they follow the theme, and turn light on paper, where the user may print the canvas.',
   'The page is isolated: no network at all, so no CDN scripts, web fonts, remote images or fetch. Write vanilla JavaScript inline, draw with SVG or <canvas>, embed images as data: URLs. It has no storage, and what the user types in it is not saved and you do not see it.',
 ].join('\n');
@@ -31,19 +34,6 @@ const ID = {
   type: 'string',
   description: 'Id of the canvas, as returned by canvas_create or canvas_read.',
 };
-
-const withArgs =
-  (run: (args: Record<string, unknown>) => Promise<ToolResult>): Tool['execute'] =>
-  (args) =>
-    run((args ?? {}) as Record<string, unknown>);
-const text = (args: Record<string, unknown>, key: string): string =>
-  typeof args[key] === 'string' ? (args[key] as string) : '';
-const error = (message: string): ToolResult => ({ content: `Error: ${message}` });
-
-// The view finds the canvas of a call by this id (webview-ui canvas_state.ts).
-const about = (canvas: Canvas, done: string): ToolResult => ({
-  content: `${done} Canvas ${canvas.id}: "${canvas.name}".`,
-});
 
 export function canvasTools(sessionId: string): Tool[] {
   const own = async (id: string): Promise<Canvas | null> => {
@@ -65,7 +55,7 @@ export function canvasTools(sessionId: string): Tool[] {
   return [
     {
       name: `${CANVAS_PREFIX}canvas_create`,
-      description: `Show content to the user in a canvas: a named tab in a panel beside the chat. Use it for what is worth reading or keeping on its own (a plan, a checklist, a report, a comparison, a chart, a small interactive page), not for short answers. Do not repeat the content in the chat. When the user names a saved canvas as the style or the model to follow, read it with canvas_read first.\n\n${CONTENT_HELP}`,
+      description: `Show content to the user in a canvas: a named tab in a panel beside the chat. Use it for what is worth reading or keeping on its own (a report, a comparison, a chart, a small interactive page), not for short answers. For a plan the user should approve use plan_create, and for the steps of your own work checklist_create. Do not repeat the content in the chat. When the user names a saved canvas as the style or the model to follow, read it with canvas_read first.\n\n${CONTENT_HELP}`,
       parameters: {
         type: 'object',
         properties: {
@@ -111,7 +101,10 @@ export function canvasTools(sessionId: string): Tool[] {
       },
       execute: withArgs(async (args) => {
         const id = text(args, 'id');
-        if (!(await own(id))) return missing(id);
+        const target = await own(id);
+        if (!target) return missing(id);
+        if (target.kind)
+          return error(`canvas "${id}" is a ${target.kind}: change it with ${target.kind}_update.`);
         const oldText = text(args, 'old_text');
         const whole = text(args, 'content');
         if (!oldText === !whole.trim())
@@ -147,23 +140,26 @@ export function canvasTools(sessionId: string): Tool[] {
     {
       name: `${CANVAS_PREFIX}canvas_read`,
       description:
-        'Read the source of a canvas. Without an id, list the canvases of this conversation (the user may have renamed or closed some) and those the user saved from any other, which can only be read: templates, styles, references.',
+        'Read the source of a canvas; of a plan or a checklist, its steps with their ids and how far they are, and whether the plan is approved. Without an id, list the canvases of this conversation (the user may have renamed or closed some) and those the user saved from any other, which can only be read: templates, styles, references.',
       parameters: { type: 'object', properties: { id: ID } },
       execute: withArgs(async (args) => {
         const id = text(args, 'id');
         if (id) {
           const canvas = (await own(id)) ?? (await kept(id));
-          return canvas ? { content: canvas.content } : missing(id);
+          return canvas
+            ? { content: canvas.kind ? stepsForAgent(canvas) : canvas.content }
+            : missing(id);
         }
         const all = await sessionCanvases(sessionId);
         const others = (await savedCanvases()).filter((c) => c.sessionId !== sessionId);
         const lines = all.map(
-          (c) => `- ${c.id}: "${c.name}" (${c.format}, tab ${c.open ? 'open' : 'closed'})`,
+          (c) =>
+            `- ${c.id}: "${c.name}" (${c.kind ?? c.format}, tab ${c.open ? 'open' : 'closed'})`,
         );
         if (all.length === 0) lines.push('This conversation has no canvas.');
         if (others.length > 0) {
           lines.push('', 'Saved by the user, read-only here:');
-          lines.push(...others.map((c) => `- ${c.id}: "${c.name}" (${c.format})`));
+          lines.push(...others.map((c) => `- ${c.id}: "${c.name}" (${c.kind ?? c.format})`));
         }
         return { content: lines.join('\n') };
       }),
@@ -206,5 +202,6 @@ export function canvasTools(sessionId: string): Tool[] {
         return canvas ? about(canvas, 'Renamed.') : missing(id);
       }),
     },
+    ...stepTools({ sessionId, own, missing }),
   ];
 }

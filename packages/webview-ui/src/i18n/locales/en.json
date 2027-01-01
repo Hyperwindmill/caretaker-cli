@@ -133,11 +133,27 @@
     "failed": "That did not work. Try again.",
     "gone": "deleted",
     "writing": "{{agent}} is writing a canvas",
+    "approve": "Approve and go ahead",
+    "approveMessage": "I approve the plan {{id}}. Go ahead.",
+    "approved": "Approved",
+    "waiting": "Waiting for your approval",
+    "waitingHint": "To change something, write it in the chat.",
+    "planChanged": "The plan has just changed: read it again.",
+    "progress": "Progress",
+    "stepsOver_one": "{{done}} of {{count}}",
+    "stepsOver_other": "{{done}} of {{count}}",
+    "step": {
+      "pending": "To do",
+      "in_progress": "In progress",
+      "done": "Done",
+      "skipped": "Skipped"
+    },
     "did": {
       "create": "created",
       "update": "updated",
       "open": "opened",
-      "rename": "renamed"
+      "rename": "renamed",
+      "step": "updated"
     }
   },
   "sessionGroups": {

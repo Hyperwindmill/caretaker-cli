@@ -35,6 +35,9 @@ function sanitize(html: string): string {
   return noEvents.replace(jsUrls, 'href="#"');
 }
 
+/** One line of markdown: "1. Setup" stays a text, and is no list. */
+export const renderInline = (content: string): string => sanitize(marked.parseInline(content, { gfm: true }) as string);
+
 // ponytail: entries keyed by the full content string; hash the key if the
 // duplicated text ever costs more than the parse it saves. The limit has to
 // exceed the item count of a realistic conversation, otherwise a single render
