@@ -606,8 +606,11 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  /* A select is taller than a text: the height is said here for both. */
+  height: 34px;
+  box-sizing: border-box;
   max-width: 100%;
-  padding: 6px 10px;
+  padding: 0 10px;
   background: transparent;
   border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-md);
@@ -637,6 +640,7 @@ body {
 }
 
 .new-chat-bar__btn select {
+  align-self: stretch;
   max-width: 220px;
   background: transparent;
   border: none;
