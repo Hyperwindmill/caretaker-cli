@@ -36,6 +36,8 @@ const savedHome = process.env.CARETAKER_HOME;
 
 before(async () => {
   server = createServer((req, res) => {
+    // It does not say how large the window of its models is.
+    if (req.method === 'GET') return void res.writeHead(404).end();
     let body = '';
     req.on('data', (d) => (body += d));
     req.on('end', () => {
@@ -528,4 +530,43 @@ test('caretaker acp speaks ACP over stdio', async () => {
   );
   child.stdin.end();
   assert.equal(await exited, 0, 'leaves with its client');
+});
+
+test('/compact shortens the conversation, drawn as the client can', async () => {
+  await saveAgents([agentConfig('one', { compaction: { mode: 'off' } })]);
+  for (const draws of [true, false]) {
+    const e = editor();
+    requests = [];
+    replies = [{ text: 'a'.repeat(200_000) }, { text: 'THE NOTE' }, { text: 'after' }];
+    await e.app.connectWith(createAcpAgent(), async (agent) => {
+      await agent.request('initialize', {
+        protocolVersion: PROTOCOL_VERSION,
+        clientCapabilities: draws ? { session: { compaction: {} } } : {},
+      });
+      const { sessionId } = await open(agent);
+      await ask(agent, sessionId, '/compact');
+      assert.match(e.said(), /Nothing to compact/);
+      await ask(agent, sessionId, 'hi');
+      await ask(agent, sessionId, 'and again, '.repeat(10));
+      const before = e.said();
+      await ask(agent, sessionId, '/compact the port');
+      const done = e.updates.filter((u) => u.sessionUpdate === 'compaction_update');
+      assert.equal(requests.length, 3);
+      assert.match(JSON.stringify(requests[2].messages.at(-1)), /in particular: the port/);
+      const { messages } = await readSession('one', sessionId);
+      assert.equal(messages.at(-1)!.role, 'compaction');
+      if (draws) {
+        assert.deepEqual(done.map((u) => 'status' in u && u.status), ['in_progress', 'completed']);
+        assert.equal(new Set(done.map((u) => 'compactionId' in u && u.compactionId)).size, 1);
+        assert.match(JSON.stringify(done[1]), /after/);
+        assert.equal(e.said(), before);
+        const from = e.updates.length;
+        await agent.request('session/load', { sessionId, cwd, mcpServers: [] });
+        assert.equal(e.updates.slice(from).filter((u) => u.sessionUpdate === 'compaction_update').length, 1);
+      } else {
+        assert.deepEqual(done, []);
+        assert.match(e.said().slice(before.length), /^Conversation compacted: from \d+/);
+      }
+    });
+  }
 });

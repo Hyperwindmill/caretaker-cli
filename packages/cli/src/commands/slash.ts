@@ -81,6 +81,28 @@ export function expandSkill(name: string, body: string, args: string): string {
   return args && placed === body ? `${text}\n\nThe user's request: ${args}` : text;
 }
 
+const COMPACT: SlashEntry = {
+  kind: 'command',
+  name: 'compact',
+  description: 'Shorten the conversation for the model. You keep all of it.',
+  argumentHint: '[what to keep]',
+  source: 'caretaker',
+};
+
+/** `entries` with caretaker's own `/compact`, for the surfaces that do it. External
+ *  agents have theirs, and a plugin's command or skill of that name wins. */
+export const withCompact = (entries: SlashEntry[], provider: Pick<ProviderConfig, 'type'>): SlashEntry[] =>
+  provider.type === 'claude-code' || provider.type === 'acp' || entries.some((e) => e.name === COMPACT.name)
+    ? entries
+    : [COMPACT, ...entries];
+
+/** What to keep, when `input` is caretaker's own `/compact` ('' = nothing in
+ *  particular); null for anything else. `entries` come from `withCompact`. */
+export function compactRequest(input: string, entries: SlashEntry[]): string | null {
+  const slash = parseSlashInvocation(input.trim());
+  return slash?.name === COMPACT.name && entries.includes(COMPACT) ? slash.raw.trim() : null;
+}
+
 /** Entries matching what follows the `/`, best first: names that start with it,
  *  then names that contain it. (`webview-ui/src/slash_menu.ts` has the same rule:
  *  the view cannot import the CLI.) */

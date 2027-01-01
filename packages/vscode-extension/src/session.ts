@@ -29,7 +29,9 @@ export async function metered(
   agent: AgentConfig,
   provider: ProviderConfig | null,
 ): Promise<MeteredUsage | null> {
-  return usage && { ...usage, compaction: await harness.compactionStatus(agent, provider, usage.contextWindow) };
+  if (!usage) return null;
+  const status = await harness.compactionStatus(agent, provider, usage.contextWindow);
+  return { ...usage, compaction: status.mode === 'agent' ? status : { ...status, now: true } };
 }
 
 export interface ChatCallbacks {
@@ -52,6 +54,9 @@ export interface ChatCallbacks {
   /** Queued messages that will not be sent: the turn failed. */
   onQueueReturned?: (ids: string[]) => void;
 }
+
+/** `compact`: no message, only the compaction. Always alone. */
+type TurnInput = harness.ChatInput & { compact?: { focus?: string } };
 
 const idsOf = (batch: harness.ChatInput[]): string[] => batch.flatMap((i) => i.id ?? []);
 
@@ -131,7 +136,17 @@ export class ChatSessionController {
       return;
     }
 
-    let batch = [input];
+    await this.runFrom(input, cb);
+  }
+
+  /** Compact a saved conversation, because the user asks for it. Never while a turn runs. */
+  async compact(focus: string | undefined, cb: ChatCallbacks): Promise<void> {
+    if (this.inflight || !(this.metaRecord || this.sessionId)) return;
+    await this.runFrom({ text: '', compact: { focus } }, cb);
+  }
+
+  private async runFrom(input: TurnInput, cb: ChatCallbacks): Promise<void> {
+    let batch: TurnInput[] = [input];
     let ac = new AbortController();
     try {
       while (batch.length > 0) {
@@ -158,7 +173,7 @@ export class ChatSessionController {
     }
   }
 
-  private async runTurn(batch: harness.ChatInput[], signal: AbortSignal, cb: ChatCallbacks): Promise<void> {
+  private async runTurn(batch: TurnInput[], signal: AbortSignal, cb: ChatCallbacks): Promise<void> {
     const deps = this.opts.deps ?? productionDeps;
     if (!this.metaRecord) {
       if (this.sessionId) {
@@ -198,9 +213,12 @@ export class ChatSessionController {
     const userMsg = await prepare(batch);
     const sent = idsOf(batch);
     if (sent.length > 0) cb.onQueueSent?.(sent);
-    await deps.appendMessage(meta, userMsg);
+    const { compact } = batch[0];
     const priorHistory = [...this.history];
-    this.history.push(userMsg);
+    if (!compact) {
+      await deps.appendMessage(meta, userMsg);
+      this.history.push(userMsg);
+    }
 
     await deps.run(
       {
@@ -215,6 +233,7 @@ export class ChatSessionController {
         sessionId: meta.id,
         promptAttachments: userMsg.attachments,
         reasoning: meta.reasoning,
+        compact,
         takeQueued: harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b))),
       },
       {

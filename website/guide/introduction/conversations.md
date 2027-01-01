@@ -84,9 +84,9 @@ Then caretaker makes the conversation shorter for the model, and the agent goes 
 1. If leaving out the results of old tool calls is enough, it does only that. The agent can run them again.
 2. Otherwise the agent writes a note of what was done, decided and left to do. The note takes the place of the older part, together with the files it changed and your own messages, word for word as far as they fit. The last steps stay as they are.
 
-You lose nothing: every message stays on screen and in the search. A line in the conversation shows where it happened, and **What the agent remembers** opens the note.
+You lose nothing: every message stays on screen and in the search. A line in the conversation shows where it happened, and **What the agent remembers** opens the note. The agent can go back to the original too: in a compacted conversation it has a tool, `read_conversation`, that searches and reads the earlier messages and results when the note lacks a detail. It reads only that conversation, so it is not in the agent's tool list and does not ask.
 
-To do it yourself, click the bar and press **Compact now**, or write `/compact`, in the web and desktop app, when the agent has finished. `/compact the port numbers` asks the note to keep something in particular.
+To do it yourself, click the bar and press **Compact now**, or write `/compact`, when the agent has finished. In the terminal and in editors that use caretaker as their agent, such as [Zed](../integrations/zed), write `/compact`. `/compact the port numbers` asks the note to keep something in particular.
 
 ### The threshold
 
