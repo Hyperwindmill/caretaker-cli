@@ -4975,10 +4975,33 @@ button.app__sidebar-task {
   }
 }
 
-.composer__voice-status {
-  font-size: var(--text-sm);
-  opacity: 0.7;
-  min-width: 74px;
+/* Empty it stays in the page, for screen readers, and takes no room. */
+.composer__voice-line:not(.composer__queued) {
+  position: absolute;
+}
+
+.composer__voice-line.composer__queued {
+  min-height: 29px;
+  box-sizing: border-box;
+}
+
+.composer__voice-state {
+  flex-shrink: 0;
+}
+
+/* One line that keeps its end in view: the last words are the ones that change. */
+.composer__voice-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.composer__voice-words > span {
+  flex-shrink: 0;
+  margin-right: auto;
 }
 
 .composer__action-btn--recording {
@@ -6451,7 +6474,7 @@ button.compaction__label:focus-visible {
     display: contents;
   }
 
-  .app-shell--phone .composer__controls :is(.composer__action-btn, .composer__voice-status, .composer__spacer, .composer__usage, .composer__send) {
+  .app-shell--phone .composer__controls :is(.composer__action-btn, .composer__spacer, .composer__usage, .composer__send) {
     order: 2;
   }
 
@@ -6471,10 +6494,6 @@ button.compaction__label:focus-visible {
     flex: 0 0 100%;
     order: 1;
     font-size: var(--text-sm);
-  }
-
-  .app-shell--phone .composer__voice-status {
-    min-width: 0;
   }
 
   .app-shell--phone .composer__action-btn {

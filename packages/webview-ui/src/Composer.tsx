@@ -239,6 +239,18 @@ export function Composer({
     }
   };
 
+  const voiceState = !voice
+    ? ''
+    : voice.phase === 'recording'
+      ? t(voice.engine ? `composer.listeningWith.${voice.engine}` : 'composer.listening')
+      : voice.phase === 'transcribing'
+        ? t('composer.transcribing')
+        : voice.phase === 'awaiting'
+          ? t('composer.awaitingAnswer')
+          : voice.phase === 'speaking'
+            ? t(voice.engine ? `composer.speakingWith.${voice.engine}` : 'composer.speaking')
+            : '';
+
   return (
     <div 
       className={`composer ${isDragging ? 'composer--dragging' : ''}`}
@@ -353,6 +365,19 @@ export function Composer({
           ))}
         </div>
       )}
+      {/* On a line of its own, so that the buttons below never move. */}
+      {voice && (
+        <div className={`composer__voice-line${voiceState ? ' composer__queued' : ''}`}>
+          <span role="status" aria-live="polite" className="composer__queued-tag composer__voice-state">
+            {voiceState}
+          </span>
+          {voice.phase === 'recording' && voice.hearing && (
+            <span className="composer__voice-words">
+              <span>{voice.hearing}</span>
+            </span>
+          )}
+        </div>
+      )}
       <textarea
         ref={inputRef}
         className="composer__input"
@@ -419,16 +444,6 @@ export function Composer({
                 <option value="conversation">{t('composer.conversation')}</option>
               </select>
             )}
-            <span role="status" aria-live="polite" className="composer__voice-status">
-              {voice.phase === 'recording'
-                ? // Its end, which is what changes.
-                  voice.hearing.length > 40 ? `…${voice.hearing.slice(-40)}` : voice.hearing || t(voice.engine ? `composer.listeningWith.${voice.engine}` : 'composer.listening')
-                : voice.phase === 'transcribing'
-                  ? t('composer.transcribing')
-                  : voice.phase === 'speaking'
-                    ? t(voice.engine ? `composer.speakingWith.${voice.engine}` : 'composer.speaking')
-                    : ''}
-            </span>
           </div>
         )}
         {contextUsage === undefined && <span className="composer__spacer" />}

@@ -384,6 +384,7 @@
     "conversation": "Conversation",
     "listening": "Listening…",
     "transcribing": "Transcribing…",
+    "awaitingAnswer": "Waiting for the answer…",
     "speaking": "Speaking…",
     "usage": "Context: {{used}} / {{window}}",
     "usageTokens": "Context: {{used}} tokens",
