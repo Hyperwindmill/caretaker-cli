@@ -44,6 +44,13 @@ export interface GitClient {
   }): Promise<unknown>;
   checkout(args: { fs: unknown; dir: string; ref: string; force: boolean }): Promise<void>;
   resolveRef(args: { fs: unknown; dir: string; ref: string }): Promise<string>;
+  writeRef(args: {
+    fs: unknown;
+    dir: string;
+    ref: string;
+    value: string;
+    force: boolean;
+  }): Promise<void>;
   currentBranch(args: { fs: unknown; dir: string }): Promise<string | undefined | void>;
 }
 
@@ -52,6 +59,7 @@ const realIsomorphicGitClient: GitClient = {
   fetch: (args) => git.fetch(args as Parameters<typeof git.fetch>[0]),
   checkout: (args) => git.checkout(args as Parameters<typeof git.checkout>[0]),
   resolveRef: (args) => git.resolveRef(args as Parameters<typeof git.resolveRef>[0]),
+  writeRef: (args) => git.writeRef(args as Parameters<typeof git.writeRef>[0]),
   currentBranch: (args) => git.currentBranch(args as Parameters<typeof git.currentBranch>[0]),
 };
 
@@ -184,6 +192,24 @@ async function dirExists(p: string): Promise<boolean> {
   }
 }
 
+/**
+ * A fetch moves only `refs/remotes/origin/<branch>`: bring the local branch to
+ * the same commit, or the checkout after it would keep the files of the first
+ * clone. Does nothing for a tag or a commit, which have no remote branch.
+ */
+async function moveBranchToFetched(dir: string, target: string): Promise<void> {
+  if (target === 'HEAD') return;
+  const branch = target.replace(/^refs\/heads\//, '');
+  let value: string;
+  try {
+    value = await gitImpl.resolveRef({ fs: gitFs, dir, ref: `refs/remotes/origin/${branch}` });
+  } catch (err) {
+    if ((err as { code?: string }).code === 'NotFoundError') return;
+    throw err;
+  }
+  await gitImpl.writeRef({ fs: gitFs, dir, ref: `refs/heads/${branch}`, value, force: true });
+}
+
 export async function fetchGit(input: GitFetchInput, cacheDir: string): Promise<FetchResult> {
   const onAuth = buildOnAuth(input.authToken);
   // One transport per fetch: the remembered redirect must not leak across sources.
@@ -221,6 +247,7 @@ export async function fetchGit(input: GitFetchInput, cacheDir: string): Promise<
         input.ref ??
         ((await gitImpl.currentBranch({ fs: gitFs, dir: cacheDir })) as string | undefined) ??
         'HEAD';
+      await moveBranchToFetched(cacheDir, target);
       await gitImpl.checkout({ fs: gitFs, dir: cacheDir, ref: target, force: true });
     } catch {
       // ponytail: iso-git's in-place update is unreliable on Windows — it reports
