@@ -86,9 +86,9 @@ The filesystem tools (`harness/tools/sandbox.ts`) reject paths outside the
 working directory and the agent's own folder, and `write` enforces
 read-before-write. This is a **convenience guardrail** that stops the boring,
 common accidents — an agent wandering into your home directory or clobbering an
-unrelated file. It is **not** an adversarial security boundary. The check is on
-the path as written: a symbolic link inside the working directory that points
-elsewhere **is followed**. It does not constrain the `bash` tool, which can reach
+unrelated file. Symbolic links that lead outside are refused as well. It is
+**not** an adversarial security boundary: a link changed between the check and
+the use gets through. It does not constrain the `bash` tool, which can reach
 anywhere your user account can, and it should not be relied on to contain
 untrusted or actively hostile input.
 
