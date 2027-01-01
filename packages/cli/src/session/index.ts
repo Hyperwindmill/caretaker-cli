@@ -8,6 +8,7 @@ export {
   listForAgent,
   updateTitle,
   updateSessionReasoning,
+  updateSessionCoordinator,
   updateSessionWorkspace,
   deleteSession,
   userMessage,

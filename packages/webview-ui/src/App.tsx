@@ -51,7 +51,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, AgentIcon, TaskIcon } from './icons.js';
+import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, AgentIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -76,7 +76,7 @@ import { setupStep } from './setup_step.js';
 import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import type { TaskCards } from './task_card.js';
-import { NewChatBar } from './NewChatBar.js';
+import { ModeSelect, NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
 import { loadThinkingFromBrowser, loadThinkingFromServer } from './thinking_default.js';
@@ -469,6 +469,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     postMessage({ type: 'setReasoning', value });
   };
 
+  /** The same. */
+  const onSetCoordinator = (on: boolean): void => {
+    setSessions((prev) => prev.map((s) => (s.id === selectedSessionId ? { ...s, coordinator: on } : s)));
+    postMessage({ type: 'setCoordinator', on });
+    setComposerFocusToken((t) => t + 1);
+  };
+
   const onUnqueue = (id: string): void => postMessage({ type: 'unqueue', id });
 
   // Messages that were not sent go back in front of what is being written.
@@ -633,6 +640,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   /** Where the conversation on screen works, or will. */
   const openDir = openSession?.dir ?? newDir;
   const coordinates = openSession ? !!openSession.coordinator : newCoordinator;
+  /** Also when it no longer coordinates: its tasks go on. */
+  const hasTaskCards = coordinates || openSession?.coordinator !== undefined;
 
   /** Proposes the folder in use and the agent that last wrote there. */
   const onNewChat = (dir = openDir): void => {
@@ -836,7 +845,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   );
 
   const taskCards = useMemo<TaskCards | undefined>(() => {
-    if (!coordinates || !openTasks) return undefined;
+    if (!hasTaskCards || !openTasks) return undefined;
     return {
       tasks: openTasks,
       finished: finishedTasks,
@@ -845,7 +854,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         if (task) sidebar.current.openTask(task);
       },
     };
-  }, [coordinates, openTasks, finishedTasks]);
+  }, [hasTaskCards, openTasks, finishedTasks]);
 
   const openScreen = (screen: typeof activeScreen, tab?: TabId) => {
     setNewProjectDir(undefined);
@@ -1129,11 +1138,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                             <AgentIcon size={13} />
                             {selectedAgentName}
                           </span>
-                          {coordinates && (
-                            <span className="app__chat-header-place app__chat-header-place--on" title={t('chat.modeHint')}>
-                              <TaskIcon size={13} />
-                              {t('chat.modeCoordinate')}
-                            </span>
+                          {(coordinates || openFolder.project) && openSession && (
+                            <ModeSelect
+                              className={`app__chat-header-place app__chat-header-mode ${coordinates ? 'app__chat-header-place--on' : ''}`}
+                              iconSize={13}
+                              coordinator={coordinates}
+                              onCoordinator={onSetCoordinator}
+                            />
                           )}
                         </>
                       )}

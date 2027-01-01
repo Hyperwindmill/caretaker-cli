@@ -23,7 +23,7 @@ export interface ChatStart extends Omit<QueuedInput, 'id'> {
   coordinator?: boolean;
 }
 
-type Controller = Pick<WebSessionController, 'start' | 'wake' | 'abort' | 'unqueue' | 'getContextUsage'>;
+type Controller = Pick<WebSessionController, 'start' | 'wake' | 'abort' | 'unqueue' | 'holdQueue' | 'getContextUsage'>;
 
 interface Run {
   /** The conversation as it was before the run; null when it failed before reading it. */
@@ -180,6 +180,11 @@ export class LiveChat {
     this.begin();
     this.emit({ type: 'wake', events });
     await this.controller!.wake(events, this.callbacks());
+  }
+
+  /** See the controller. */
+  holdQueue(): void {
+    this.controller?.holdQueue();
   }
 
   unqueue(id: string): void {
