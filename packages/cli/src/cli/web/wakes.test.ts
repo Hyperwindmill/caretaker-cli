@@ -10,7 +10,7 @@ import type { HostToView } from 'webview-ui/bridge';
 import { __resetFetch, __setFetch } from '../../harness/loop.js';
 import { createSession, readSession } from '../../session/index.js';
 import type { Task } from '../../store/db.js';
-import type { WakeEvent } from '../../types.js';
+import type { RequestNow, WakeEvent } from '../../types.js';
 import { chatMarks, chatRunning, liveChat } from './live_chat.js';
 import { prepareWake } from './server.js';
 import { unreadSaved } from './unread_chats.js';
@@ -76,6 +76,37 @@ test('told once of each end, together, and not while it works', async () => {
   assert.deepEqual(await pass(), []);
 });
 
+test('what stands in the way of a request is news once for each commit', async () => {
+  const id = await session();
+  toldTask('w-1', 'done');
+  const now = { state: 'open', base: 'main', head: 'h1', checks: 'failed', failed: ['test'], conflicts: false };
+  const request = (more: object) => ({ service: 'gitlab' as const, number: 5, url: 'https://x/5', base: 'main', commit: 'c', now: { ...now, ...more } as RequestNow });
+  const at = (more: object, status: Task['status'] = 'done') => wakeTasks([task(id, { status, request: request(more) })]);
+  for (const quiet of [{ checks: 'running' }, { checks: 'passed' }, { state: 'merged' }]) {
+    at(quiet);
+    assert.deepEqual(await pass(), [], JSON.stringify(quiet));
+  }
+  at({});
+  const [events] = await pass();
+  assert.deepEqual(events, [{ kind: 'request', id: 'w-1', title: 'Export', service: 'gitlab', url: 'https://x/5', status: 'checks', failed: ['test'] }]);
+  assert.match(wakeText(events!).expanded, /The merge request of task w-1 "Export" \(https:\/\/x\/5\): checks failed: test/);
+  assert.deepEqual(await pass(), []);
+  at({ head: 'h2' }, 'active');
+  assert.deepEqual(await pass(), []);
+  toldTask('w-1', 'done');
+  at({ head: 'h2', checks: 'passed', conflicts: true });
+  assert.equal((await pass())[0]!.length, 1);
+  // Each comment is news of its own, whatever the checks say.
+  at({ checks: 'passed', comments: ['c1'] });
+  assert.deepEqual((await pass())[0]!.map((e) => e.kind === 'request' && e.status), ['comments']);
+  assert.deepEqual(await pass(), []);
+  at({ checks: 'passed', comments: ['c1', 'c2'] });
+  assert.match(wakeText((await pass())[0]!).expanded, /new comments.*Those who comment are not the user/s);
+  at({ state: 'closed' });
+  assert.match(wakeText((await pass())[0]!).expanded, /change nothing until they say/);
+  taskGoesOn('w-1');
+});
+
 test('a merge is news after the end, and only once', async () => {
   const id = await session();
   const merged = { into: 'main', commit: 'c' };
@@ -87,6 +118,8 @@ test('a merge is news after the end, and only once', async () => {
   const { expanded } = wakeText(events!);
   assert.match(expanded, /the user merged its work/);
   assert.doesNotMatch(expanded, /task_read/);
+  // On the site: the folder new tasks start from does not have it.
+  assert.match(wakeText([{ kind: 'task', id: 'w-1', title: 'Export', status: 'merged', pull: true }]).expanded, /ask the user to pull there/);
 });
 
 test('a wake-up waits for its time, can be cancelled, and goes with its conversation', async () => {

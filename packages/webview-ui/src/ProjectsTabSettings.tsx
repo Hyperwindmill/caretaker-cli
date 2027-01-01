@@ -1,6 +1,6 @@
 import { errorOf } from './server_text.js';
 import { useEffect, useRef, useState } from 'react';
-import type { CaretakerConfig, AgentConfig, ProjectConfig, ProjectInspect } from 'caretaker-types';
+import type { CaretakerConfig, AgentConfig, ForgeKind, ProjectConfig, ProjectInspect } from 'caretaker-types';
 import type { ViewToHost } from './bridge.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, FolderIcon, EditIcon, DeleteIcon } from './icons.js';
@@ -52,6 +52,8 @@ export function ProjectsTabSettings({ newDir, config, agents, postMessage }: Pro
   const [repositoryUrl, setRepositoryUrl] = useState('');
   const [repositoryToken, setRepositoryToken] = useState('');
   const [removeRepoToken, setRemoveRepoToken] = useState(false);
+  const [forge, setForge] = useState<ForgeKind | ''>('');
+  const [forgeUrl, setForgeUrl] = useState('');
   const [syncProjectFile, setSyncProjectFile] = useState(false);
   const [inspect, setInspect] = useState<ProjectInspect | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
@@ -98,6 +100,8 @@ export function ProjectsTabSettings({ newDir, config, agents, postMessage }: Pro
     setRepositoryUrl(proj.repositoryUrl || '');
     setRepositoryToken('');
     setRemoveRepoToken(false);
+    setForge(proj.forge || '');
+    setForgeUrl(proj.forgeUrl || '');
     setSyncProjectFile(proj.syncProjectFile === true);
     resetFileState();
     setErrorMsg(null);
@@ -123,6 +127,8 @@ export function ProjectsTabSettings({ newDir, config, agents, postMessage }: Pro
     setRepositoryUrl('');
     setRepositoryToken('');
     setRemoveRepoToken(false);
+    setForge('');
+    setForgeUrl('');
     setSyncProjectFile(false);
     resetFileState();
     setErrorMsg(null);
@@ -195,7 +201,8 @@ export function ProjectsTabSettings({ newDir, config, agents, postMessage }: Pro
       return;
     }
     const trimmedRepoUrl = repositoryUrl.trim();
-    const repoUrlError = validateRepositoryUrl(trimmedRepoUrl);
+    const webUrl = forge ? forgeUrl.trim() : '';
+    const repoUrlError = validateRepositoryUrl(trimmedRepoUrl) || validateRepositoryUrl(webUrl);
     if (repoUrlError) {
       setErrorMsg(repoUrlError);
       return;
@@ -251,6 +258,8 @@ export function ProjectsTabSettings({ newDir, config, agents, postMessage }: Pro
         dockerImage: trimmedDocker || null,
         repositoryUrl: trimmedRepoUrl || null,
         repositoryToken: trimmedRepoUrl && repositoryToken.trim() ? repositoryToken.trim() : null,
+        forge: forge || null,
+        forgeUrl: webUrl || null,
         syncProjectFile: !!trimmedDir && syncProjectFile,
       };
       updatedProjects.push(newProj);
@@ -277,6 +286,8 @@ export function ProjectsTabSettings({ newDir, config, agents, postMessage }: Pro
           repositoryToken: trimmedRepoUrl
             ? (mergedSecret(editingProject.repositoryToken, repositoryToken, removeRepoToken) ?? null)
             : null,
+          forge: forge || null,
+          forgeUrl: webUrl || null,
           syncProjectFile: !!trimmedDir && syncProjectFile,
         };
       }
@@ -474,6 +485,28 @@ export function ProjectsTabSettings({ newDir, config, agents, postMessage }: Pro
               </p>
             </div>
           )}
+
+          <div className="form-group">
+            <label htmlFor="project-forge">{t('projects.forge')}</label>
+            <select id="project-forge" value={forge} onChange={(e) => setForge(e.target.value as ForgeKind | '')}>
+              <option value="">{t('projects.forgeAuto')}</option>
+              <option value="github">GitHub</option>
+              <option value="gitlab">GitLab</option>
+            </select>
+            {forge && (
+              <input
+                type="text"
+                aria-label={t('projects.forgeUrl')}
+                placeholder={t('projects.forgeUrl')}
+                value={forgeUrl}
+                onChange={(e) => setForgeUrl(e.target.value)}
+                style={{ marginTop: '8px' }}
+              />
+            )}
+            <p style={{ fontSize: 'var(--text-sm)', opacity: 0.65, margin: '6px 0 0 0', lineHeight: 1.5 }}>
+              <Trans t={t} i18nKey="projects.forgeHint" components={TAGS} />
+            </p>
+          </div>
 
           <div className="form-group">
             <label htmlFor="project-agent">{t('projects.assignedAgent')}</label>

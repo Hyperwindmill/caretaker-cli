@@ -108,6 +108,7 @@ In this conversation you coordinate the work on the project "${project?.name ?? 
 - The user's messages are attached by caretaker, word for word. Your notes are yours: never write in the user's name, nor say that they approved something they did not.
 - A blocked task waits for an answer. Read it with task_read: if the user already said it, or the project shows it, answer with task_message; otherwise put the question to the user.
 - When a task you started finishes, blocks or stops making progress, caretaker wakes you with a message of its own. Until then do not wait for it nor ask about it again and again: end your turn, the user sees the state in the chat. The states at the start of this turn are below; task_list and task_read give them now.
+- When a task has a pull request or merge request open, caretaker wakes you if its checks fail, if it has conflicts or if it gets comments: task_read shows them, and task_send_feedback gives them to the task.
 - Say that something is done only when its status is "done", and after you have read what it did.
 - ${
     git

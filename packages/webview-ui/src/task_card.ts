@@ -8,7 +8,7 @@ export type TaskAction = 'start' | 'message' | 'stop' | 'merge';
 
 /** As native agents name it (`mcp__coordinator__task_start`), external ones
  *  (`mcp__caretaker-coordinator__task_start`), or an agent's own way. */
-const TOOL = /coordinator.*?task_(start|message|stop|propose_merge)\b/;
+const TOOL = /coordinator.*?task_(start|message|stop|propose_merge|send_feedback)\b/;
 
 export interface TaskCall {
   action: TaskAction;
@@ -23,7 +23,7 @@ export function taskCall(item: Extract<ChatItem, { kind: 'tool' }>): TaskCall | 
   item = unwrappedTool(item);
   const name = TOOL.exec(item.name)?.[1];
   if (!name) return null;
-  const action = (name === 'propose_merge' ? 'merge' : name) as TaskAction;
+  const action = (name === 'propose_merge' ? 'merge' : name === 'send_feedback' ? 'message' : name) as TaskAction;
   if (item.result === null) {
     const title = (item.args as { title?: unknown } | null)?.title;
     return { action, id: null, title: typeof title === 'string' ? title : '' };
@@ -40,12 +40,12 @@ export interface TaskCards {
   open: (taskId: string) => void;
 }
 
-export type TaskNow = Pick<OpenTask, 'title' | 'status' | 'mark' | 'reason' | 'steps' | 'stepsDone'> & Pick<FinishedTask, 'merged'>;
+export type TaskNow = Pick<OpenTask, 'title' | 'status' | 'mark' | 'reason' | 'steps' | 'stepsDone'> & Pick<FinishedTask, 'merged' | 'pull' | 'request'>;
 
 /** How the task of a call is going; null when it was archived or deleted. */
 export function taskNow(call: TaskCall, { tasks, finished }: Pick<TaskCards, 'tasks' | 'finished'>): TaskNow | null {
   const open = tasks.find((t) => t.id === call.id);
   if (open) return open;
   const done = finished.find((t) => t.id === call.id);
-  return done ? { title: call.title, status: 'done', steps: 0, stepsDone: 0, ...(done.merged ? { merged: done.merged } : {}) } : null;
+  return done ? { title: call.title, status: 'done', steps: 0, stepsDone: 0, ...(done.merged ? { merged: done.merged } : {}), ...(done.pull ? { pull: done.pull } : {}), ...(done.request ? { request: done.request } : {}) } : null;
 }

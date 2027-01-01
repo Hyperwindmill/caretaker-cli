@@ -71,6 +71,7 @@ import { searchMessages } from '../../session/search.js';
 import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
+import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
 import { LiveChat, chatMarks, chatRunning, chatsChanged, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
@@ -82,7 +83,8 @@ import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNo
 import { activeServiceRun } from './scheduler/service_runs.js';
 import { fsRouter } from './fs.js';
 import { resolvePlanningEnabled } from './scheduler/task_roles.js';
-import { mergeTask, stopTask, taskMergePreview, wakeTask } from './task_actions.js';
+import { kickTasks } from './scheduler/task_queue.js';
+import { mergeTask, openTaskRequest, sendFeedback, stopTask, taskMergePreview, taskRequestPreview, wakeTask } from './task_actions.js';
 import { coordinatorTurn } from './coordinator/turn.js';
 import { resolveProjectIdForDir } from '../../lib/project_resolve.js';
 import {
@@ -1012,6 +1014,41 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     }
   });
 
+  // The same for a pull or merge request on the project's remote; null when it has none.
+  app.get('/api/tasks/:id/request', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    try {
+      return c.json({ preview: await taskRequestPreview(task) });
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
+  });
+  app.post('/api/tasks/:id/request', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    const { base, commit, title, body } = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    if (typeof base !== 'string' || typeof commit !== 'string' || typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
+      return c.json({ error: 'base, commit, title and body are required' }, 400);
+    }
+    try {
+      return c.json(await openTaskRequest(task, { base, commit }, { title: title.trim(), body }));
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
+  });
+
+  app.post('/api/tasks/:id/request/feedback', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    try {
+      kickTasks((await sendFeedback(task)).id);
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
+  });
+
   app.post('/api/tasks/:id/discard-worktree', async (c) => {
     const taskId = c.req.param('id');
     const task = await getTaskById(taskId);
@@ -1363,6 +1400,7 @@ export async function startServer(
     // Start the background scheduler trigger daemon
     startBackgroundScheduler();
     startOpenTasks();
+    startFollowingRequests();
     startWakes({ running: chatRunning, prepare: prepareWake }, chatsChanged);
     startOrchestrator(app);
 

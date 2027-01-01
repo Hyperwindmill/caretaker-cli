@@ -6,7 +6,7 @@ import { getDb, Task, Project, TaskMessage, getTaskById, saveTask, addTaskMessag
 import { runningTasks, runningTaskControllers, syncingProjects } from './locks.js';
 import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, mainCheckout, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
 import { reachableAgentDir } from '../../../harness/agent_dir.js';
-import { runDoneReview, ownerNotes, ownerWords, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
+import { runDoneReview, lastFeedback, ownerNotes, ownerWords, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
 import { chatCycles, kickTasks, pickTask, runningCycles, sharedDirs } from './task_queue.js';
 import { runBudget } from './run_budget.js';
 import { taskSupervisor } from './task_supervisor.js';
@@ -161,6 +161,7 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
   // Update lockedAt in DB
   task.lockedAt = new Date().toISOString();
   task.merged = null; // what it does now is not merged
+  task.proposal = null;
   task.updatedAt = new Date().toISOString();
   await saveTask(task);
 
@@ -724,6 +725,7 @@ async function runReviewCycle(opts: {
       tools,
       objective: task.objective,
       notes: ownerNotes(taskMessages),
+      feedback: lastFeedback(taskMessages),
       branch: task.branch || '(unknown)',
       workingDir,
       guardedDir,

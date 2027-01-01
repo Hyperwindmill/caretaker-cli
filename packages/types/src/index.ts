@@ -127,6 +127,9 @@ export type ServiceConfig = {
  *  re-exported from the published CLI's `./types` entry point. */
 export type ScheduledTaskConfig = ServiceConfig;
 
+/** The services caretaker can open a pull request or a merge request on. */
+export type ForgeKind = 'github' | 'gitlab';
+
 export type ProjectConfig = {
   /** Opaque slug (see lib/project_slug.ts). Immutable after creation; embedded in container/image names, git refs, and paths under ~/.caretaker/. */
   id: string;
@@ -188,6 +191,10 @@ export type ProjectConfig = {
    * Encrypted at rest by saveConfig (encrypt() blob, see lib/encryption.ts).
    */
   repositoryToken?: string | null;
+  /** Which service the repository is on. Unset = found by its host. */
+  forge?: ForgeKind | null;
+  /** Address of the service's web pages, when the repository's own does not give it. */
+  forgeUrl?: string | null;
   /** Rewrite `<workingDir>/.caretaker/project.json` when this project is saved from the GUI. */
   syncProjectFile?: boolean | null;
 };
@@ -325,9 +332,31 @@ export type DesktopAssistantConfig = {
   shortcut: string;
 };
 
+/** A pull request (GitLab: merge request) as its site last showed it. */
+export interface RequestNow {
+  state: 'open' | 'merged' | 'closed';
+  /** Where it goes now: on the site it can be changed. */
+  base: string;
+  /** Its last commit, '' when the site does not say. */
+  head: string;
+  /** null: there are none. `unknown`: this sign-in may not read them. Failed
+   *  only when all have ended. */
+  checks: 'running' | 'passed' | 'failed' | 'unknown' | null;
+  /** The failed ones by name. */
+  failed: string[];
+  conflicts: boolean;
+  /** Ids of the comments its task has not been sent, the oldest first. Only of
+   *  people who may write to the repository. */
+  comments?: string[];
+}
+
 /** Why a conversation took the floor without a message of the user. */
 export type WakeEvent =
-  | { kind: 'task'; id: string; title: string; status: 'done' | 'merged' | 'blocked' | 'paused'; reason?: string }
+  /** `pull`: merged on the site, so the project's own checkout does not have it yet.
+   *  `request`: it has one open, which gets the new commits by itself. */
+  | { kind: 'task'; id: string; title: string; status: 'done' | 'merged' | 'blocked' | 'paused'; reason?: string; pull?: true; request?: true }
+  /** Of a task, its pull request: what stands in its way. `failed`: the checks by name. */
+  | { kind: 'request'; id: string; title: string; service: ForgeKind; url: string; status: 'checks' | 'conflicts' | 'closed' | 'comments'; failed?: string[] }
   | { kind: 'timer'; note: string };
 
 /** A wake-up its agent asked for. */

@@ -7,6 +7,7 @@ import { StepMark } from './CanvasSteps.js';
 import { canvasCall, stepsOver, writesCanvas, type CanvasCall } from './canvas_state.js';
 import { taskCall, taskNow, type TaskCall, type TaskCards } from './task_card.js';
 import { TaskMerge } from './TaskMerge.js';
+import { TaskRequest } from './TaskRequest.js';
 import { Mark } from './ChatSidebar.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
@@ -247,7 +248,7 @@ function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
   const running = call.id === null;
   const task = taskNow(call, cards);
   const steps = task?.mark === 'working' && task.steps > 0 && t('chat.taskSteps', { done: task.stepsDone, count: task.steps });
-  const state = task ? [t(`tasks.status.${task.status}`), steps || task.reason, task.merged && t('taskCard.merged', { into: task.merged })].filter(Boolean).join(' · ') : t('taskCard.gone');
+  const state = task ? [t(`tasks.status.${task.status}`), steps || task.reason, task.merged && t('taskCard.merged', { into: task.merged }), task.pull && t('taskCard.pull')].filter(Boolean).join(' · ') : t('taskCard.gone');
   const card = (
     <button className="canvas-card task-card" disabled={!task} title={task ? t('taskCard.open') : undefined} onClick={() => cards.open(call.id!)}>
       {running ? <SpinnerIcon className="tool__spinner" size={15} /> : task?.mark ? <Mark mark={task.mark} /> : <TaskIcon size={15} />}
@@ -263,6 +264,7 @@ function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
     <div className="task-merge">
       {card}
       <TaskMerge taskId={call.id} />
+      <TaskRequest taskId={call.id} request={task.request} />
     </div>
   );
 }

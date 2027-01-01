@@ -113,7 +113,35 @@
       "files_other": "{{count}} files",
       "pushes": "then pushed to the remote",
       "already": "Already in {{into}}."
-    }
+    },
+    "request": {
+      "button": "Open a pull request…",
+      "button_gitlab": "Open a merge request…",
+      "where": "on {{host}}, into {{base}}",
+      "title": "Title",
+      "body": "Description",
+      "send": "Open the pull request into {{base}}",
+      "send_gitlab": "Open the merge request into {{base}}",
+      "running": "Opening…",
+      "pushes": "The branch is pushed to {{host}} first.",
+      "link": "Pull request #{{number}}",
+      "link_gitlab": "Merge request !{{number}}",
+      "update": "Send the new commits",
+      "merged": "merged on the site",
+      "closed": "closed without merging",
+      "conflicts": "conflicts with {{base}}",
+      "checks": {
+        "running": "checks running",
+        "passed": "checks passed",
+        "failed": "checks failed: {{names}}",
+        "unknown": "checks not readable with this access"
+      },
+      "comments_one": "{{count}} new comment",
+      "comments_other": "{{count}} new comments",
+      "tell": "Send to the task",
+      "feedback": "From the request"
+    },
+    "pull": "to be pulled into the project's folder"
   },
   "wake": {
     "done": "Task “{{title}}” finished",
@@ -124,7 +152,17 @@
     "pending": "When the agent goes on by itself",
     "at": "Wake-up: {{time}}",
     "cancel": "Cancel this wake-up",
-    "held": "The agent went on by itself 10 times in a row and has stopped. Write something to let it continue."
+    "held": "The agent went on by itself 10 times in a row and has stopped. Write something to let it continue.",
+    "request": {
+      "checks": "Checks failed on the pull request of task “{{title}}”",
+      "checks_gitlab": "Checks failed on the merge request of task “{{title}}”",
+      "conflicts": "The pull request of task “{{title}}” has conflicts",
+      "conflicts_gitlab": "The merge request of task “{{title}}” has conflicts",
+      "closed": "The pull request of task “{{title}}” was closed without merging",
+      "closed_gitlab": "The merge request of task “{{title}}” was closed without merging",
+      "comments": "New comments on the pull request of task “{{title}}”",
+      "comments_gitlab": "New comments on the merge request of task “{{title}}”"
+    }
   },
   "canvas": {
     "title": "Canvas",
@@ -515,7 +553,11 @@
       "https": "Repository URL must start with https://",
       "invalid": "Repository URL is not a valid URL.",
       "credentials": "Do not put credentials in the repository URL — they would be stored in .git/config and visible in the process list. Use the access token field instead."
-    }
+    },
+    "forge": "GitHub or GitLab",
+    "forgeAuto": "Found by itself",
+    "forgeUrl": "https://git.example.com (only if the pages are not at the repository's address)",
+    "forgeHint": "Where a finished task can open a pull request or a merge request. github.com, gitlab.com and the servers <code>gh</code> or <code>glab</code> are signed in to are found by themselves; choose it for any other. The project's access token is used when there is one, otherwise <code>gh</code> or <code>glab</code>."
   },
   "repoSync": {
     "clonedAt": "cloned: {{branch}} @ {{commit}}",
@@ -1174,7 +1216,9 @@
       "teardownSkipped": "Teardown skipped:",
       "merged": "Merged into {{into}}.",
       "supervisorRefused": "Calls the supervisor refused in the last cycle. To allow one, the owner says so in a message here:",
-      "supervisorStopped": "The supervisor refused {{count}} calls in one cycle, so the task is blocked. They are listed in the thread: allow what is needed in a message, then unblock the task."
+      "supervisorStopped": "The supervisor refused {{count}} calls in one cycle, so the task is blocked. They are listed in the thread: allow what is needed in a message, then unblock the task.",
+      "requestOpened": "Pull request opened: {{url}}",
+      "requestMergedPull": "Merged into {{into}} on the site. The project's folder does not have it yet: pull there before you start a task that needs it."
     },
     "error": {
       "taskRunning": "Task is currently running. Wait for it to finish or pause it first.",
@@ -1235,7 +1279,14 @@
       "saveMcpServer": "Failed to save MCP server:",
       "deleteMcpServer": "Failed to delete MCP server:",
       "serviceNotRunnable": "Service \"{{id}}\" cannot be run manually",
-      "loadTaskRuns": "Failed to load task runs:"
+      "loadTaskRuns": "Failed to load task runs:",
+      "requestNoRemote": "The project's repository has no remote where a request could be opened.",
+      "requestNoService": "To open a request on {{host}}, choose in the project's settings whether it is GitHub or GitLab.",
+      "requestNoAccess": "To open a request on {{host}}, run {{command}} where caretaker runs, or give the project an access token.",
+      "requestNotHttps": "The project's access token is only sent over https. Correct the service's address in the project's settings.",
+      "requestPush": "The branch {{branch}} could not be pushed, so no request was opened:",
+      "requestFailed": "{{service}} refused:",
+      "requestNothing": "The request has nothing new for the task: no failed checks, conflicts or comments it has not been sent."
     }
   }
 }

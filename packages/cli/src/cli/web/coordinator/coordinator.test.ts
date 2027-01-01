@@ -17,7 +17,7 @@ import { runningCycles, setTaskKick } from '../scheduler/task_queue.js';
 import { runTaskHeartbeatTick } from '../scheduler/task_strategy.js';
 import { setTaskBridgeUrl } from '../mcp_bridge.js';
 import { WebSessionController } from '../server.js';
-import { mergeTask, taskMergePreview } from '../task_actions.js';
+import { mergeTask, taskMergePreview, taskRequestPreview } from '../task_actions.js';
 import { coordinatorTools } from './tools.js';
 import { coordinatorTurn } from './turn.js';
 
@@ -133,12 +133,15 @@ test('proposes a merge, which only the user makes', async () => {
   change('merged.txt', 'work');
   git('checkout', '-q', 'main');
   const { task } = await start();
-  const propose = () => call('task_propose_merge', { task_id: task.id });
+  const propose = () => call('task_propose_merge', { task_id: task.id, title: 'Export\n to CSV', description: 'Why' });
   await saveTask({ ...task, branch: 'work' });
   assert.match(await propose(), /^Error: .*not finished/);
   await saveTask({ ...task, branch: 'work', status: 'done' });
   assert.match(await propose(), /^Merge proposed\. Task web-1: "Export"\..*into main/);
   assert.equal(git('log', '--format=%s'), 'a.txt');
+  // Its words wait for the user, who has nowhere to open a request here.
+  assert.deepEqual((await getTaskById(task.id))!.proposal, { title: 'Export to CSV', body: 'Why' });
+  assert.equal(await taskRequestPreview((await getTaskById(task.id))!), null);
 
   const done = (await getTaskById(task.id))!;
   const { into, commit } = await taskMergePreview(done);
