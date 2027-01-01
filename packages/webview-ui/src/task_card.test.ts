@@ -11,6 +11,7 @@ test('finds the task of a call, however the agent names the tool', () => {
   for (const name of ['mcp__coordinator__task_start', 'mcp__caretaker-coordinator__task_start']) {
     assert.deepEqual(taskCall(tool(name, said)), { action: 'start', id: 'web-3', title: 'Fix the "Export" button' });
   }
+  assert.equal(taskCall(tool('mcp__caretaker-coordinator__task_propose_merge', 'Merge proposed. Task web-3: "Export". The user'))?.action, 'merge');
   // What follows is not part of the title.
   assert.equal(taskCall(tool('mcp__coordinator__task_message', 'Message sent. Task web-3: "Export". It was "paused".'))?.title, 'Export');
 });
@@ -26,6 +27,6 @@ test('a card shows the task as it is now', () => {
   const call = { action: 'start' as const, id: 'web-3', title: 'Export' };
   const open = { id: 'web-3', title: 'Renamed', status: 'active' } as OpenTask;
   assert.equal(taskNow(call, { tasks: [open], finished: [] })?.title, 'Renamed');
-  assert.equal(taskNow(call, { tasks: [], finished: ['web-3'] })?.status, 'done');
+  assert.equal(taskNow(call, { tasks: [], finished: [{ id: 'web-3', projectId: 'web', merged: 'main' }] })?.merged, 'main');
   assert.equal(taskNow(call, { tasks: [], finished: [] }), null);
 });

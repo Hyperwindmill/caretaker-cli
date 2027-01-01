@@ -57,7 +57,7 @@ Nobody is there to confirm, so tools set to **Ask** run on their own in a task. 
 
 ## Git worktrees
 
-When the project is a git repository, each task gets its own **worktree on its own branch** (`caretaker/task-<id>-<slug>`). The agent never touches your working copy: every cycle's progress is committed on the task branch, and when the task is done the worktree is removed while the branch stays. Nothing an autonomous agent does reaches your main branch unless you merge it.
+When the project is a git repository, each task gets its own **worktree on its own branch** (`caretaker/task-<id>-<slug>`). The agent never touches your working copy: every cycle's progress is committed on the task branch, and when the task is done the worktree is removed while the branch stays. Nothing an autonomous agent does reaches your main branch unless you merge it, by hand or with the button of [a chat that coordinates](./coordinating#merging-the-work).
 
 **Bootstrap commands** run once, right after the worktree is created and before the first cycle, for example `pnpm install`. Each line is a separate shell started in the worktree, so a `cd` on one line does not carry to the next; chain dependent steps with `&&` on one line. A failing command blocks the task with its output.
 

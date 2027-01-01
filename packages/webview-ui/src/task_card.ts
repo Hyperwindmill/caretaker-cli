@@ -1,13 +1,13 @@
 // The tasks of a chat that coordinates, in the view. Pure, no React.
 
-import type { OpenTask } from './bridge.js';
+import type { FinishedTask, OpenTask } from './bridge.js';
 import type { ChatItem } from './chat_state.js';
 
-export type TaskAction = 'start' | 'message' | 'stop';
+export type TaskAction = 'start' | 'message' | 'stop' | 'merge';
 
 /** As native agents name it (`mcp__coordinator__task_start`), external ones
  *  (`mcp__caretaker-coordinator__task_start`), or an agent's own way. */
-const TOOL = /coordinator.*?task_(start|message|stop)\b/;
+const TOOL = /coordinator.*?task_(start|message|stop|propose_merge)\b/;
 
 export interface TaskCall {
   action: TaskAction;
@@ -19,8 +19,9 @@ export interface TaskCall {
 
 /** What a tool call did to a task, or null: another tool, or a refused call. */
 export function taskCall(item: Extract<ChatItem, { kind: 'tool' }>): TaskCall | null {
-  const action = TOOL.exec(item.name)?.[1] as TaskAction | undefined;
-  if (!action) return null;
+  const name = TOOL.exec(item.name)?.[1];
+  if (!name) return null;
+  const action = (name === 'propose_merge' ? 'merge' : name) as TaskAction;
   if (item.result === null) {
     const title = (item.args as { title?: unknown } | null)?.title;
     return { action, id: null, title: typeof title === 'string' ? title : '' };
@@ -32,16 +33,17 @@ export function taskCall(item: Extract<ChatItem, { kind: 'tool' }>): TaskCall | 
 /** What the cards know of the tasks now. */
 export interface TaskCards {
   tasks: readonly OpenTask[];
-  /** Ids of those that are done. */
-  finished: readonly string[];
+  /** Those that are done. */
+  finished: readonly FinishedTask[];
   open: (taskId: string) => void;
 }
 
-export type TaskNow = Pick<OpenTask, 'title' | 'status' | 'mark' | 'reason' | 'steps' | 'stepsDone'>;
+export type TaskNow = Pick<OpenTask, 'title' | 'status' | 'mark' | 'reason' | 'steps' | 'stepsDone'> & Pick<FinishedTask, 'merged'>;
 
 /** How the task of a call is going; null when it was archived or deleted. */
 export function taskNow(call: TaskCall, { tasks, finished }: Pick<TaskCards, 'tasks' | 'finished'>): TaskNow | null {
   const open = tasks.find((t) => t.id === call.id);
   if (open) return open;
-  return call.id && finished.includes(call.id) ? { title: call.title, status: 'done', steps: 0, stepsDone: 0 } : null;
+  const done = finished.find((t) => t.id === call.id);
+  return done ? { title: call.title, status: 'done', steps: 0, stepsDone: 0, ...(done.merged ? { merged: done.merged } : {}) } : null;
 }

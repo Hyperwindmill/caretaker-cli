@@ -100,11 +100,24 @@
     "coordinates": "coordina",
     "did": {
       "message": "messaggio inviato",
-      "stop": "fermato"
+      "stop": "fermato",
+      "merge": "unione proposta"
+    },
+    "merged": "unito in {{into}}",
+    "merge": {
+      "button": "Unisci in {{into}}",
+      "running": "Unione in corso…",
+      "commits_one": "{{count}} commit",
+      "commits_other": "{{count}} commit",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} file",
+      "pushes": "poi push sul repository remoto",
+      "already": "Già in {{into}}."
     }
   },
   "wake": {
     "done": "Task «{{title}}» finito",
+    "merged": "Lavoro del task «{{title}}» unito nel progetto",
     "blocked": "Task «{{title}}» bloccato",
     "paused": "Task «{{title}}» in pausa: non faceva progressi",
     "timer": "Risveglio programmato: {{note}}",
@@ -1155,6 +1168,7 @@
       "reviewExhausted": "Review esaurite ({{rounds}}) con problemi ancora aperti.",
       "teardownFailed": "Teardown: {{failed}} comandi su {{total}} non riusciti; il worktree viene rimosso comunque.",
       "teardownSkipped": "Teardown saltato:",
+      "merged": "Unito in {{into}}.",
       "supervisorRefused": "Chiamate rifiutate dal supervisore nell'ultimo ciclo. Per consentirne una, scrivilo qui in un messaggio:",
       "supervisorStopped": "Il supervisore ha rifiutato {{count}} chiamate in un ciclo, quindi il task è bloccato. L'elenco è nel task: scrivi in un messaggio che cosa consenti, poi sbloccalo."
     },
@@ -1163,6 +1177,18 @@
       "agentNotFound": "Agente «{{id}}» non trovato.",
       "emptyTitle": "Il titolo non può essere vuoto.",
       "discardAborted": "Operazione annullata, il worktree è rimasto.",
+      "mergeNoRepo": "La cartella del progetto non è un repository git.",
+      "mergeNoBranch": "La cartella del progetto non è su un branch: concludi quello che è in corso lì e riprova.",
+      "mergeBranchGone": "Il branch {{branch}} non esiste più.",
+      "mergeNotDone": "Il task non è finito, quindi il suo lavoro non si può unire.",
+      "mergeBusy": "Il repository del progetto si sta aggiornando. Riprova tra un momento.",
+      "mergeChanged": "Qualcosa è cambiato da quando hai guardato. Ricontrolla che cosa verrebbe unito, poi conferma.",
+      "mergeDirty": "Nella cartella del progetto ci sono modifiche senza commit. Fai il commit o mettile da parte, poi riprova:",
+      "mergeConflicts": "È in conflitto con {{into}}, quindi non è stato unito nulla. Chiedi in chat di farlo risolvere al task:",
+      "mergeFailed": "Git non è riuscito a unire, e tutto è rimasto com'era:",
+      "mergeSync": "Non è stato possibile aggiornare il repository del progetto, quindi non è stato unito nulla:",
+      "mergeRemoteAhead": "Qualcuno ha aggiunto commit a {{branch}} dopo la fine del task. Chiedi in chat di farli prendere al task, poi unisci.",
+      "mergePush": "Il repository remoto non ha accettato il push su {{into}}, quindi l'unione è stata annullata:",
       "dirNotAbsolute": "la cartella deve essere un percorso assoluto",
       "dirMissing": "la cartella non esiste",
       "dirNotRepo": "la cartella non è un repository git: il file del progetto va aggiunto al repository",

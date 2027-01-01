@@ -6,6 +6,7 @@ import type { CanvasSummary, ChatMatch, ToolDraft } from './bridge.js';
 import { StepMark } from './CanvasSteps.js';
 import { canvasCall, stepsOver, writesCanvas, type CanvasCall } from './canvas_state.js';
 import { taskCall, taskNow, type TaskCall, type TaskCards } from './task_card.js';
+import { TaskMerge } from './TaskMerge.js';
 import { Mark } from './ChatSidebar.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
@@ -246,16 +247,23 @@ function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
   const running = call.id === null;
   const task = taskNow(call, cards);
   const steps = task?.mark === 'working' && task.steps > 0 && t('chat.taskSteps', { done: task.stepsDone, count: task.steps });
-  const state = task ? [t(`tasks.status.${task.status}`), steps || task.reason].filter(Boolean).join(' · ') : t('taskCard.gone');
-  return (
+  const state = task ? [t(`tasks.status.${task.status}`), steps || task.reason, task.merged && t('taskCard.merged', { into: task.merged })].filter(Boolean).join(' · ') : t('taskCard.gone');
+  const card = (
     <button className="canvas-card task-card" disabled={!task} title={task ? t('taskCard.open') : undefined} onClick={() => cards.open(call.id!)}>
       {running ? <SpinnerIcon className="tool__spinner" size={15} /> : task?.mark ? <Mark mark={task.mark} /> : <TaskIcon size={15} />}
       <span className="task-card__text">
         <span className="canvas-card__name">{task?.title ?? (call.title || t('taskCard.task'))}</span>
         {!running && <span className="canvas-card__state task-card__state" title={task?.reason}>{state}</span>}
       </span>
-      {!running && call.action !== 'start' && <span className="canvas-card__state">{t(`taskCard.did.${call.action}`)}</span>}
+      {!running && call.action !== 'start' && !(call.action === 'merge' && task?.merged) && <span className="canvas-card__state">{t(`taskCard.did.${call.action}`)}</span>}
     </button>
+  );
+  if (call.action !== 'merge' || !call.id || task?.status !== 'done' || task.merged) return card;
+  return (
+    <div className="task-merge">
+      {card}
+      <TaskMerge taskId={call.id} />
+    </div>
   );
 }
 

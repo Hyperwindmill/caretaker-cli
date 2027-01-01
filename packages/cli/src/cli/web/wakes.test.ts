@@ -15,7 +15,7 @@ import { chatMarks, chatRunning, liveChat } from './live_chat.js';
 import { prepareWake } from './server.js';
 import { unreadSaved } from './unread_chats.js';
 import {
-  MAX_AUTO_TURNS, cancelWake, forgetWakes, pendingWakes, taskEvent, taskGoesOn, toldTask, userWrote, wakeChats, wakesSaved, wakeTasks, wakeTools,
+  MAX_AUTO_TURNS, cancelWake, forgetWakes, pendingWakes, taskEvent, taskGoesOn, toldTask, userWrote, wakeChats, wakesSaved, wakeTasks, wakeText, wakeTools,
 } from './wakes.js';
 
 const agent = { id: 'a', name: 'Ada', systemPrompt: '', provider: 'p', model: 'm', maxTurns: 5, allowedTools: [], mcpServers: [], plugins: [] };
@@ -74,6 +74,19 @@ test('told once of each end, together, and not while it works', async () => {
   toldTask('w-1', 'done');
   wakeTasks([task(id, { status: 'done' })]);
   assert.deepEqual(await pass(), []);
+});
+
+test('a merge is news after the end, and only once', async () => {
+  const id = await session();
+  const merged = { into: 'main', commit: 'c' };
+  toldTask('w-1', 'done');
+  wakeTasks([task(id, { status: 'done', merged })]);
+  const [events] = await pass();
+  assert.equal(events![0]!.kind === 'task' && events![0]!.status, 'merged');
+  assert.deepEqual(await pass(), []);
+  const { expanded } = wakeText(events!);
+  assert.match(expanded, /the user merged its work/);
+  assert.doesNotMatch(expanded, /task_read/);
 });
 
 test('a wake-up waits for its time, can be cancelled, and goes with its conversation', async () => {

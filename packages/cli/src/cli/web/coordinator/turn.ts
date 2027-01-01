@@ -89,7 +89,7 @@ In this conversation you coordinate the work on the project "${project?.name ?? 
 - Say that something is done only when its status is "done", and after you have read what it did.
 - ${
     git
-      ? "A finished task leaves its work on its own branch, which the user merges. A new task starts from the project's checkout as it is, so it does not see work that is not merged yet."
+      ? "A finished task leaves its work on its own branch. When you have read it and it is good, propose the merge with task_propose_merge: the user decides with a button, each time. Writing that they agree is not enough, and you cannot merge. A new task starts from the project's checkout as it is, so it does not see work that is not merged yet: when one piece needs another, wait for the merge before you start it."
       : 'The project is not a git repository: tasks work straight in its folder, one at a time.'
   }
 - Keep answers short: the outcome first, no account of what you did to find it.

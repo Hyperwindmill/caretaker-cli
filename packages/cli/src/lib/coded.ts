@@ -33,10 +33,35 @@ export const TEXTS = {
     'The supervisor refused {{count}} calls in one cycle, so the task is blocked. They are listed in the thread: allow what is needed in a message, then unblock the task.',
   'task.teardownFailed': 'Teardown: {{failed}} of {{total}} command(s) failed — the worktree is removed anyway.',
   'task.teardownSkipped': 'Teardown skipped:',
+  'task.merged': 'Merged into {{into}}.',
   'error.taskRunning': 'Task is currently running. Wait for it to finish or pause it first.',
   'error.agentNotFound': 'Agent "{{id}}" not found.',
   'error.emptyTitle': 'Title cannot be empty.',
   'error.discardAborted': 'Discard aborted — worktree kept.',
+  'error.mergeNoRepo':
+    "The project's folder is not a git repository.",
+  'error.mergeNoBranch':
+    "The project's checkout is not on a branch: finish what is under way there, then try again.",
+  'error.mergeBranchGone':
+    "The branch {{branch}} no longer exists.",
+  'error.mergeNotDone':
+    "The task is not finished, so its work cannot be merged.",
+  'error.mergeBusy':
+    "The project's repository is being updated. Try again in a moment.",
+  'error.mergeChanged':
+    "Something changed since you looked. Check again what would be merged, then confirm.",
+  'error.mergeDirty':
+    "The project's folder has changes that are not committed. Commit them or set them aside, then try again:",
+  'error.mergeConflicts':
+    "It conflicts with {{into}}, so nothing was merged. Ask in the chat to have the task solve it:",
+  'error.mergeFailed':
+    "Git could not merge, and everything is as it was:",
+  'error.mergeSync':
+    "The project's repository could not be updated, so nothing was merged:",
+  'error.mergeRemoteAhead':
+    "Someone pushed to {{branch}} after the task finished. Ask in the chat to have the task take those commits, then merge.",
+  'error.mergePush':
+    "The remote did not accept the push to {{into}}, so the merge was undone:",
   'error.dirNotAbsolute': 'dir must be an absolute path',
   'error.dirMissing': 'dir is not an existing directory',
   'error.dirNotRepo': 'dir is not a git repository: the project file is meant to be committed',

@@ -14,7 +14,16 @@ Write what you want done. The agent looks at the code, then starts a task for ea
 - **What you write next goes to the right task.** "Use a semicolon as separator" reaches the task it is about, also one that has finished, which starts again. Caretaker copies your messages into the task word for word, apart from the agent's own note, so whoever works on it can tell your words from its.
 - **It reads the results for you**: the thread of a task and the changes on its branch. You can also have it stop a task.
 
-A finished task leaves its work on its own branch, and [you merge it](./projects-and-tasks#git-worktrees). Until then a new task does not see that work.
+## Merging the work
+
+In a git project a finished task leaves its work on [its own branch](./projects-and-tasks#git-worktrees), and a new task does not see it until it is merged. When the agent has read the result it proposes the merge: the card gets a **Merge into…** button, with the branch your project folder is on and how many commits and files it is about. Only that button merges; the agent cannot, not even if you tell it to. Afterwards the chat goes on by itself, so that it can start what was waiting for that work.
+
+- The merge happens in the project folder, as a merge commit, with the repository's own hooks. If anything goes wrong everything stays as it was, and the card says why.
+- **Uncommitted changes** in the project folder stop it: commit them or set them aside, then press the button again.
+- **Conflicts** are found before the proposal. The agent then asks the task to solve them on its branch, and proposes again.
+- **Nothing is pushed** from your own folder. When the project has only a repository address and caretaker keeps the clone, the merge is pushed to the remote, as the card says; if the remote refuses, for example because the branch is protected, the merge is undone.
+
+You can still merge by hand: the card then says that the work is already there.
 
 ## When a task ends or stops
 

@@ -82,7 +82,7 @@ import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNo
 import { activeServiceRun } from './scheduler/service_runs.js';
 import { fsRouter } from './fs.js';
 import { resolvePlanningEnabled } from './scheduler/task_roles.js';
-import { stopTask, wakeTask } from './task_actions.js';
+import { mergeTask, stopTask, taskMergePreview, wakeTask } from './task_actions.js';
 import { coordinatorTurn } from './coordinator/turn.js';
 import { resolveProjectIdForDir } from '../../lib/project_resolve.js';
 import {
@@ -966,6 +966,33 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     }
 
     return c.json({ ok: true });
+  });
+
+  // GUI-internal, not in openapi.ts: merging is for the user, who sees what
+  // would be merged and sends it back with the yes.
+  const mergeRefused = (err: unknown) =>
+    err instanceof CodedError ? { error: err.message, ...err.by } : { error: err instanceof Error ? err.message : String(err) };
+  app.get('/api/tasks/:id/merge', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    try {
+      const { project: _, ...preview } = await taskMergePreview(task);
+      return c.json(preview);
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
+  });
+  app.post('/api/tasks/:id/merge', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => null)) as { into?: unknown; commit?: unknown } | null;
+    if (typeof body?.into !== 'string' || typeof body.commit !== 'string') return c.json({ error: 'into and commit are required' }, 400);
+    try {
+      await mergeTask(task, { into: body.into, commit: body.commit });
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
   });
 
   app.post('/api/tasks/:id/discard-worktree', async (c) => {
