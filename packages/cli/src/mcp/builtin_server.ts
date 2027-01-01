@@ -35,7 +35,12 @@ export function builtinMcpTools(): Tool[] {
 
 export function buildBuiltinMcpServer(
   info: { name: string; version: string } = { name: 'caretaker-task', version: '0.0.0' },
-  opts: { callerAgent?: AgentConfig; tools?: Tool[] } = {},
+  opts: {
+    callerAgent?: AgentConfig;
+    tools?: Tool[];
+    /** Told each answer before it is sent, with the name the caller used. */
+    onAnswer?: (name: string, args: unknown, text: string) => void;
+  } = {},
 ): Server {
   const served = () => opts.tools ?? builtinMcpTools();
   const server = new Server(info, { capabilities: { tools: {} } });
@@ -62,14 +67,15 @@ export function buildBuiltinMcpServer(
       readPaths: new Set(),
       callerAgent: opts.callerAgent,
     };
+    const args = req.params.arguments ?? {};
     try {
-      const result = await tool.execute(req.params.arguments ?? {}, ctx);
+      const result = await tool.execute(args, ctx);
+      opts.onAnswer?.(req.params.name, args, result.content);
       return { content: [{ type: 'text', text: result.content }] };
     } catch (err: any) {
-      return {
-        content: [{ type: 'text', text: `Error: ${err?.message ?? String(err)}` }],
-        isError: true,
-      };
+      const text = `Error: ${err?.message ?? String(err)}`;
+      opts.onAnswer?.(req.params.name, args, text);
+      return { content: [{ type: 'text', text }], isError: true };
     }
   });
   return server;

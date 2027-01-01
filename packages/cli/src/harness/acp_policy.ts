@@ -30,6 +30,9 @@ export type AcpRunExtras = {
   /** The agent is the supervisor, and this is its session, ready for its one
    *  question (`openAcpJudge`). The run closes it, and an abort does so at once. */
   judge?: AcpAgentHandle;
+  /** What a tool of caretaker's own answered to a call, when the host served it:
+   *  it stands in place of what the agent reports, which may be a summary. */
+  ownAnswer?: (name: string, args: unknown) => string | undefined;
 };
 
 /** A chat: someone is there to be asked and told. */

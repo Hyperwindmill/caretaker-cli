@@ -546,7 +546,8 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
           }
         }
         if (u.status === 'completed' || u.status === 'failed') {
-          const resultText = extractToolResultText(u.content);
+          const known = part?.type === 'tool_use' ? part : wrapped.get(u.toolCallId);
+          const resultText = (known && extras.ownAnswer?.(known.name, known.args)) ?? extractToolResultText(u.content);
           await safeEmit(() => cb.onToolResult?.(u.toolCallId, resultText));
           toolMessages.push(toolMessage(u.toolCallId, resultText));
           openTools.delete(u.toolCallId);
