@@ -649,6 +649,15 @@ body {
   text-decoration: underline;
 }
 
+.new-chat-bar__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: var(--text-sm);
+}
+
 .new-chat-bar__btn select,
 .app__chat-header-mode select {
   max-width: 220px;

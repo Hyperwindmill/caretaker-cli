@@ -54,6 +54,8 @@ File tools refuse paths outside the working directory and the [agent's folder](#
 
 None of this is a security boundary against an attacker. It stops the ordinary accidents that happen every day. The repository's `SECURITY.md` describes the actual security model.
 
+To keep an agent's commands off your computer, turn on [Chats in Docker](../autonomous/docker#chats-in-docker) in its settings.
+
 ## Where things live
 
 Everything is under `~/.caretaker/` (or `CARETAKER_HOME`): JSON for configuration, JSONL files for conversations and scheduler logs, and a small folder database for projects and tasks. Secrets such as API keys, tokens and passwords are encrypted at rest with AES-256-GCM, with the key stored next to them in a file only you can read. See [Files under ~/.caretaker](../reference/files).

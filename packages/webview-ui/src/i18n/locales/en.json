@@ -23,6 +23,9 @@
     "settings": "Settings"
   },
   "chat": {
+    "inDocker": "In Docker",
+    "dockerHint": "The agent's commands run in a container of this chat, made from {{image}}.",
+    "dockerNoImage": "The agent's commands run in Docker, but no image is set: give one to the agent or to the project.",
     "agent": "Agent",
     "allAgents": "All agents",
     "filterByAgent": "Filter by agent",
@@ -868,6 +871,13 @@
     }
   },
   "agents": {
+    "docker": "Chats in Docker",
+    "dockerHint": "The agent's commands run in a container, one for each chat, which sees only the chat's folder and the agent's own. File tools, web requests and MCP servers stay on this computer. It does not apply to autonomous tasks, which follow their project. In the terminal, in editors, in services and on Telegram the agent is refused for now.",
+    "dockerExternal": "This does not work with this provider, and the agent is refused until you turn it off.",
+    "dockerImage": "Image of the chats",
+    "dockerImageHint": "A name to download, or the path of a Dockerfile if it starts with <code>.</code>, <code>/</code> or <code>\\</code> (from the agent's folder). In a project that has an image of its own, that one is used. The first command waits for the download.",
+    "dockerNetwork": "Network access",
+    "dockerNetworkHint": "Needed to install packages. With it, the container also reaches the services this computer offers on all its addresses.",
     "fetchFailed": "Failed to fetch models: {{error}}",
     "nameTaken": "An agent named \"{{name}}\" already exists.",
     "editTitle": "Edit Agent: {{name}}",

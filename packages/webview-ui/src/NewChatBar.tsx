@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { AgentSummary, ChatFolder } from './bridge.js';
 import { FolderKindIcon } from './ChatSidebar.js';
 import { FolderDialog } from './FolderPicker.js';
-import { AgentIcon, ChevronDownIcon, TaskIcon } from './icons.js';
+import { AgentIcon, ChevronDownIcon, ContainerIcon, TaskIcon } from './icons.js';
 import { dirLabel, folderOf } from './session_groups.js';
 import { useDismiss } from './use_dismiss.js';
 
@@ -115,8 +115,32 @@ export function NewChatBar({
           onCoordinator={onCoordinator}
         />
       )}
+      {!coordinator && <DockerMark className="new-chat-bar__note" iconSize={14} agent={agents.find((a) => a.id === agentId)} folder={folderOf(dir, folders)} />}
       {browsing && <FolderDialog initial={dir} onSelect={onDir} onClose={() => setBrowsing(false)} />}
     </div>
+  );
+}
+
+/** That the agent's commands run in a container, and from which image. */
+export function DockerMark({
+  className,
+  iconSize,
+  agent,
+  folder,
+}: {
+  className: string;
+  iconSize: number;
+  agent: AgentSummary | undefined;
+  folder: ChatFolder;
+}) {
+  const { t } = useTranslation();
+  if (agent?.docker === undefined) return null;
+  const image = folder.dockerImage || agent.docker;
+  return (
+    <span className={className} title={image ? t('chat.dockerHint', { image }) : t('chat.dockerNoImage')}>
+      <ContainerIcon size={iconSize} />
+      {t('chat.inDocker')}
+    </span>
   );
 }
 

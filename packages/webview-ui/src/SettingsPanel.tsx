@@ -146,6 +146,7 @@ export function SettingsPanel({
             setModelsResult={setModelsResult}
             postMessage={postMessage}
             showSupervisor={layout === 'sidebar' && !setup}
+            showDocker={layout === 'sidebar'}
             editAgentId={editAgentId}
           />
         );

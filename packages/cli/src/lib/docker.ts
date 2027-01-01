@@ -56,6 +56,7 @@ export function containerRunArgs(
   gid?: number,
   extraMounts: string[] = [],
   privateDirs: string[] = [],
+  more: string[] = [],
 ): string[] {
   const args = ['run', '-d', '--entrypoint', 'sleep'];
   if (typeof uid === 'number' && typeof gid === 'number') {
@@ -70,7 +71,7 @@ export function containerRunArgs(
   privateDirs.forEach((d, i) => {
     args.push('-v', `${d}:${privateSource(i)}:ro`, '--tmpfs', `${containerPath(d)}:exec,mode=1777`);
   });
-  args.push('-w', containerPath(workdir), '--name', name, image, 'infinity');
+  args.push(...more, '-w', containerPath(workdir), '--name', name, image, 'infinity');
   return args;
 }
 
@@ -134,7 +135,12 @@ export async function ensureContainer(
     env: commandEnv(),
     maxBuffer: 8 * 1024 * 1024,
   });
-  for (const [i, dir] of privateDirs.entries()) {
+  await fillPrivateDirs(name, privateDirs);
+}
+
+/** They are in memory: to be filled at each start of the container. */
+export async function fillPrivateDirs(name: string, dirs: string[]): Promise<void> {
+  for (const [i, dir] of dirs.entries()) {
     const { exitCode, output } = await execInContainer(name, '/', `cp -R ${privateSource(i)}/. "${containerPath(dir)}/"`, 30_000);
     if (exitCode !== 0) console.warn(`[docker] ${dir} is empty in ${name}:`, output);
   }

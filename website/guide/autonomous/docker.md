@@ -1,6 +1,6 @@
 # Docker isolation
 
-Set a **Docker image** on a project and every cycle of its tasks (planning, development and review) runs inside a dedicated container, so dependencies and shell work stay out of your machine and the environment is the same every time. Docker must be installed where the web server runs.
+Set a **Docker image** on a project and every cycle of its tasks (planning, development and review) runs inside a dedicated container, so dependencies and shell work stay out of your machine and the environment is the same every time. Docker must be installed where the web server runs. An agent's chats can run their commands in Docker too: see [Chats in Docker](#chats-in-docker).
 
 ## Image or Dockerfile
 
@@ -56,6 +56,20 @@ RUN corepack enable pnpm
 ```json
 "bootstrapCommands": ["pnpm install --frozen-lockfile"]
 ```
+
+## Chats in Docker
+
+In the settings of an agent, **Chats in Docker** makes the commands of its conversations run in a container. It is off by default, and for now works with the agents caretaker runs itself (not ACP agents nor Claude Code), in the web GUI and the desktop app. In the terminal, in editors, in services and on Telegram an agent with it on is refused, rather than run on your computer. Autonomous tasks ignore it: their project decides.
+
+- **Image**: that of the project the chat is in, when it has one, else the agent's. A name or a Dockerfile, as above; the agent's Dockerfile path starts from the agent's folder.
+- **One container for each conversation**, made at its first command, which may wait for the image to download. It stops after 30 minutes without use and starts again with what was installed in it. It is removed with the conversation, when the conversation is archived, or after 7 days stopped. Another folder, another image or a changed Dockerfile make a new one.
+- **It sees** the chat's folder and the agent's own, writable, and the chat's attachments, read-only. Not your home folder, your SSH keys, caretaker's data or its environment. A folder that holds your home or caretaker's data is refused.
+- **Git**: commits and new branches work, under your name. The repository's settings are read-only and its hooks are a copy, so nothing written in the container is run by your own git; adding a remote or `git config` fails, and so does a push that needs a login. This covers a repository whose top folder is the chat's or the agent's: from a subfolder git finds no repository, and repositories further down are not protected.
+- **Network access** is on by default and can be turned off.
+
+The chat shows **In Docker** next to the agent's name. If Docker is missing, or the image does not start, the command fails and says why: it is never run on your computer instead.
+
+Only commands move into the container, those of sub-agents included. File tools work on your computer, within the same two folders; `fetch`, email, MCP servers and plugins are not contained. Confirmations and the supervisor work as before. A server started in the container cannot be opened from your browser.
 
 ## Outside a task
 

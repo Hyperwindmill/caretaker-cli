@@ -171,6 +171,10 @@ export interface RunOptions {
   acp?: import('./acp_policy.js').AcpRunExtras;
   /** Native-loop only: run `bash` commands inside this docker container. */
   dockerContainer?: string;
+  /** With `dockerContainer`, when it is made at the first command. */
+  containerSetup?: import('./tools/types.js').ContainerSetup;
+  /** A task's run: its project says where the shell runs, not the agent's `chatDocker`. */
+  taskShell?: boolean;
   /** What the plugins the user turned on add to the system prompt of this turn. */
   pluginInstructions?: string;
   /** The turn came from voice conversation mode; append the spoken-reply
@@ -203,8 +207,22 @@ export interface RunResult {
   stop: 'done' | 'max_turns' | 'aborted';
 }
 
+/** An agent whose commands belong in Docker never has them run on the host
+ *  because the surface it was started from makes no container. */
+function requireContainer({ agent, provider, tools, dockerContainer, taskShell }: RunOptions): void {
+  if (!agent.chatDocker?.enabled || dockerContainer || taskShell) return;
+  const external = provider.type === 'claude-code' || provider.type === 'acp';
+  if (!external && !tools.some((t) => t.name === 'bash')) return;
+  throw new Error(
+    external
+      ? `Agent "${agent.name}" has "Chats in Docker" on, which does not work yet with a ${provider.type} provider. Turn it off in the agent's settings to use it.`
+      : `Agent "${agent.name}" has "Chats in Docker" on, which works only in the chats of the web GUI and the desktop app. Nothing was run on this computer.`,
+  );
+}
+
 export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<RunResult> {
   const opts = { ...options, reasoning: options.reasoning ?? options.agent.reasoning };
+  requireContainer(opts);
   if (opts.provider.type === 'claude-code') {
     // Single dispatch point: claude-code providers get the whole loop
     // replaced by the Claude Code CLI (see claude_code_runner.ts).
@@ -244,6 +262,8 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
     confirmTool: cb.confirmTool,
     sessionId: opts.sessionId,
     dockerContainer: opts.dockerContainer,
+    containerSetup: opts.containerSetup,
+    taskShell: opts.taskShell,
   };
 
   // System prompt assembly, applied unconditionally (the prelude and
@@ -272,6 +292,7 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
     provider: agent.provider,
     workingDir: toolCtx.workingDir,
     agentDir: toolCtx.agentDir,
+    shell: toolByName.has('bash') ? opts.containerSetup?.note : undefined,
   });
   effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${runtimeBlock}`.trim();
   // What follows can change at every user turn.
