@@ -1,5 +1,12 @@
 # caretaker-cli
 
+## 0.66.1
+
+### Patch Changes
+
+- 8963c96: The web server no longer refuses a phone that asks for the app's icon without saying which browser it is: over an `https` name, such as a Tailscale one, "Add to Home Screen" could leave the app without its icon.
+- @hyperwindmill/caretaker-protocol@0.66.1
+
 ## 0.66.0
 
 ### Minor Changes
