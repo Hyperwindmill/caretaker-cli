@@ -28,6 +28,7 @@ export interface ComposerProps {
     phase: 'idle' | 'recording' | 'transcribing' | 'awaiting' | 'speaking';
     mode: 'dictate' | 'conversation';
     canSpeak: boolean;
+    hearing: string;
     setMode: (mode: 'dictate' | 'conversation') => void;
     toggle: () => void;
   } | null;
@@ -419,7 +420,8 @@ export function Composer({
             )}
             <span role="status" aria-live="polite" className="composer__voice-status">
               {voice.phase === 'recording'
-                ? t('composer.listening')
+                ? // Its end, which is what changes.
+                  voice.hearing.length > 40 ? `…${voice.hearing.slice(-40)}` : voice.hearing || t('composer.listening')
                 : voice.phase === 'transcribing'
                   ? t('composer.transcribing')
                   : voice.phase === 'speaking'

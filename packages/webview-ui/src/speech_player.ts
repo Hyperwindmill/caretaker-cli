@@ -1,5 +1,22 @@
 import { bufferSeconds, choosePath, nextStart, parsePcmType, pcm16Chunk } from './voice_stream.js';
+import { devicePlatform } from './device_listen.js';
 import i18n from './i18n/index.js';
+
+/** An iPhone starts a sound outside a tap only on a context that a tap has already started,
+ *  so there one is kept and used for every reply. Null elsewhere. */
+let unlocked: AudioContext | null = null;
+
+/** To be called inside the tap that starts a conversation. */
+export function unlockPlayback(): void {
+  if (devicePlatform() !== 'apple') return;
+  // The built-in voice's rate; what comes at another one is resampled.
+  unlocked ??= new AudioContext({ sampleRate: 24000 });
+  const ctx = unlocked;
+  void ctx
+    .resume()
+    .then(() => ctx.suspend())
+    .catch(() => {});
+}
 
 /** Play a `/api/voice/speak` response as it arrives. Resolves after the last
  *  sample has played; rejects on a decode/playback error; on abort stops the
@@ -14,6 +31,7 @@ export async function playSpeech(
   const contentType = res.headers.get('content-type');
   const path = choosePath(contentType, (t) => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(t));
   if (path === 'pcm' && res.body) return playPcm(res, signal, parsePcmType(contentType)!, buffer);
+  if (unlocked) return playDecoded(res, signal, unlocked);
   if (path === 'mse' && res.body) return playMse(res, signal, buffer);
   return playBuffered(res, signal);
 }
@@ -27,7 +45,7 @@ async function playPcm(
   // At the stream's own rate: chunks play back to back with no per-chunk resampling
   // (a 24 kHz chunk on a 48 kHz context is resampled on its own, which can click at
   // every chunk boundary); the context resamples once, at the output.
-  const ctx = new AudioContext({ sampleRate: fmt.rate });
+  const ctx = unlocked ?? new AudioContext({ sampleRate: fmt.rate });
   const reader = res.body!.getReader();
   const sources: AudioBufferSourceNode[] = [];
   const onAbort = () => {
@@ -106,7 +124,29 @@ async function playPcm(
     });
   } finally {
     signal.removeEventListener('abort', onAbort);
-    void ctx.close().catch(() => {});
+    void (ctx === unlocked ? ctx.suspend() : ctx.close()).catch(() => {});
+  }
+}
+
+async function playDecoded(res: Response, signal: AbortSignal, ctx: AudioContext): Promise<void> {
+  const audio = await ctx.decodeAudioData(await res.arrayBuffer()).catch(() => {
+    throw new Error(i18n.t('voice.error.decode'));
+  });
+  if (signal.aborted) return;
+  await ctx.resume();
+  const src = ctx.createBufferSource();
+  src.buffer = audio;
+  src.connect(ctx.destination);
+  try {
+    await new Promise<void>((resolve) => {
+      src.onended = () => resolve();
+      signal.addEventListener('abort', () => resolve(), { once: true });
+      if (signal.aborted) resolve();
+      else src.start();
+    });
+  } finally {
+    src.disconnect();
+    void ctx.suspend().catch(() => {});
   }
 }
 

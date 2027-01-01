@@ -925,7 +925,8 @@
       "recognition": "This device's speech recognition does not work here ({{error}}).",
       "recognitionReplaced": "This device's speech recognition did not start ({{error}}): caretaker's transcription is listening instead. Say it again.",
       "recognitionSilent": "This device's speech recognition heard nothing. Press the microphone again: caretaker's transcription will listen.",
-      "deviceVoiceReplaced": "This device's voice did not speak ({{error}}): the configured one is reading."
+      "deviceVoiceReplaced": "This device's voice did not speak ({{error}}): the configured one is reading.",
+      "recognitionDeaf": "This device's speech recognition heard nothing: caretaker's transcription is listening instead. Say it again."
     },
     "device": {
       "title": "Voices of this device",
