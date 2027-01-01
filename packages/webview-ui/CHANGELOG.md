@@ -1,5 +1,20 @@
 # webview-ui
 
+## 0.61.0
+
+### Minor Changes
+
+- 8599497: The model of ACP agents: the agent form lists the models the agent offers, the chosen one is now really used in chats, tasks and services (before, the field was only a label), and an empty field keeps the agent's own. Above each answer the chat shows the agent's name and the model that wrote it, for every provider.
+- ea13900: Reasoning level in the web and desktop chat for the API providers too: Anthropic, OpenAI, Grok, Gemini, OpenRouter and Ollama, with the levels of the model in use, and for Claude Code. A model that can only switch its reasoning has On and Off. If a provider refuses a level, the answer comes without it.
+- 37ed6ff: Reasoning level in the web and desktop chat, for ACP agents that offer it: a menu under the message box lists the levels of the model in use, the choice counts from the next message and is saved with the conversation. A level the model does not have is not sent, and the chat says so. Automatic, the default, leaves the agent as it is.
+- ce65dd9: An agent can have a default reasoning level, chosen in its settings among those of its model (press Fetch). It counts in new chats and wherever nobody chooses: autonomous tasks, services, Telegram, `caretaker run`, sub-agents and the supervisor's own agent.
+- 3759d8e: The reasoning level can be chosen in editors too: in Zed, and in any other editor that uses caretaker through `caretaker acp`, as an option of the conversation; in the VSCode sidebar with the same menu as the web chat.
+
+### Patch Changes
+
+- dd6108a: Editing a saved ACP provider shows its agent (Google Antigravity, Claude, Codex…) instead of "Custom (manual command)", with the installed version of a binary agent and an Update button when the registry has another one. Picking the same agent again no longer empties the command.
+- 7e92278: The web page no longer opens its connection twice at start: sometimes the first message was lost and the page stayed on "Add an agent in Settings" until reloaded.
+
 ## 0.60.0
 
 ### Minor Changes
