@@ -27,6 +27,14 @@ export type AssistantUsage = {
 /** What an ACP agent says of its own context (`usage_update`). */
 export type ReportedContext = { used: number; size: number };
 
+/** The git worktree a conversation works in: `workingDir` is inside `path`. */
+export interface SessionWorktree {
+  path: string;
+  branch: string;
+  /** The folder it was made from, where the conversation belongs. */
+  from: string;
+}
+
 export interface SessionMetaRecord {
   v: 1;
   type: 'session_meta';
@@ -49,6 +57,10 @@ export interface SessionMetaRecord {
    *  `set_workspace` tool (together with `projectId`). '' = none was chosen.
    *  Absent in older files: see folders.ts. */
   workingDir?: string;
+  /** Web server only (`cli/web/chat_worktree.ts`). */
+  worktree?: SessionWorktree;
+  /** The branch of the worktree it had, after that was closed. */
+  closedBranch?: string;
   /** What was chosen in the plugins' menus above the message box, by
    *  `<plugin id>/<menu id>`. Written by the web server only. */
   pluginChoices?: Record<string, string>;

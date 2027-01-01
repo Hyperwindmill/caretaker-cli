@@ -96,7 +96,25 @@
     "image": "image",
     "cycleRecap": "Cycle recap",
     "pluginInstructions": "Adds instructions for the agent: {{plugins}}",
-    "pluginInstructionsFrom": "From {{plugin}}"
+    "pluginInstructionsFrom": "From {{plugin}}",
+    "branchHint": "The branch checked out in this conversation's folder",
+    "noBranchHint": "No branch is checked out: this is the commit",
+    "branchChoice": "Branch and worktree",
+    "branchHere": "On {{branch}}",
+    "branchWorktree": "In a new worktree",
+    "worktreeChoiceHint": "In a new worktree, the conversation works on a branch of its own, in a copy of the folder made from the last commit. Yours stays as it is.",
+    "worktreeChanges_one": "{{count}} file not committed will not be there",
+    "worktreeChanges_other": "{{count}} files not committed will not be there",
+    "worktreeHint": "This conversation works in a worktree of its own: {{dir}}",
+    "worktreePreparing": "Preparing the worktree",
+    "worktreeBootstrap": "Preparing the worktree: {{command}}",
+    "worktreeClose": "Close the worktree",
+    "worktreeClosing": "Closing...",
+    "worktreeCloseText": "What is not committed is committed on {{branch}}, then the worktree is removed. The branch stays, and the conversation goes back to its folder.",
+    "worktreeClosed": "Worktree closed",
+    "worktreeClosedText": "The work is on the branch {{branch}}. The conversation is back in its folder.",
+    "worktreeTeardownFailed": "Some teardown commands failed. What they release may still be there:",
+    "worktreeGoesToo": "Its worktree is closed too: what is left is committed on {{branch}}, which stays"
   },
   "taskCard": {
     "task": "Task",
@@ -1370,7 +1388,13 @@
       "requestNotHttps": "The project's access token is only sent over https. Correct the service's address in the project's settings.",
       "requestPush": "The branch {{branch}} could not be pushed, so no request was opened:",
       "requestFailed": "{{service}} refused:",
-      "requestNothing": "The request has nothing new for the task: no failed checks, conflicts or comments it has not been sent."
+      "requestNothing": "The request has nothing new for the task: no failed checks, conflicts or comments it has not been sent.",
+      "worktreeNoRepo": "The folder of this conversation is not in a git repository, so it cannot have a worktree.",
+      "worktreeNoCommit": "The folder of this conversation is not in any commit yet: commit it first, then try again.",
+      "worktreeBootstrap": "The project's bootstrap failed, so the worktree was removed and the message was not sent. Send it again to retry, or start a conversation without a worktree:",
+      "worktreeBusy": "The agent is at work in this worktree. Wait for it to finish, or stop it.",
+      "worktreeCommit": "What is not committed in the worktree could not be committed, so nothing was removed:",
+      "worktreeNone": "This conversation has no worktree."
     }
   }
 }

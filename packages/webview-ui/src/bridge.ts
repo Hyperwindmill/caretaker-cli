@@ -60,6 +60,8 @@ export interface SessionSummary {
   folder?: string;
   /** Its agent starts tasks instead of working itself. False = it did before. */
   coordinator?: boolean;
+  /** The git worktree it works in; `dir` is then where that was made from. */
+  worktree?: { branch: string; dir: string };
   /** In the archive, until something is written in it. */
   archived?: true;
 }
@@ -395,6 +397,9 @@ export type HostToView =
   | { type: 'supervisorStatus'; agentId: string; status: SupervisorStatus | null }
   /** The supervisor is judging a call to this tool; null when it has done. */
   | { type: 'supervising'; tool: string | null }
+  /** A new conversation's worktree is being made ready: the command under way,
+   *  '' while git works, null when it is over. */
+  | { type: 'preparing'; command: string | null }
   /** It approved the call `id`, or one made by the sub-agent that call runs. */
   | { type: 'supervised'; id: string; approval: SupervisedCall }
   | { type: 'done' }
@@ -486,7 +491,7 @@ export type ViewToHost =
   /** Into the archive, or out of it. */
   | { type: 'archiveSession'; sessionId: string; agentId: string; archived: boolean }
   /** `workingDir`: '' for no folder, absent for the agent's own. */
-  | { type: 'createSession'; agentId?: string; workingDir?: string; coordinator?: boolean }
+  | { type: 'createSession'; agentId?: string; workingDir?: string; coordinator?: boolean; worktree?: boolean }
   | { type: 'webviewReady' }
   | { type: 'getSettingsData' }
   | { type: 'saveConfig'; config: CaretakerConfig }
@@ -591,7 +596,7 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
         ? { type, sessionId: value.sessionId, agentId: value.agentId, archived: value.archived }
         : null;
     case 'createSession':
-      return { type, ...optionalString(value, 'agentId'), ...optionalString(value, 'workingDir'), ...(value.coordinator === true ? { coordinator: true } : {}) };
+      return { type, ...optionalString(value, 'agentId'), ...optionalString(value, 'workingDir'), ...(value.coordinator === true ? { coordinator: true } : {}), ...(value.worktree === true ? { worktree: true } : {}) };
     case 'webviewReady':
       return { type };
     case 'getSettingsData':

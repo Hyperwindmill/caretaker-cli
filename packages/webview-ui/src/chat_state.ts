@@ -94,6 +94,8 @@ export interface State {
   pendingConfirms: PendingConfirm[];
   /** The tool of the call the supervisor is judging. */
   supervising: string | null;
+  /** See the message of the same name. */
+  preparing: string | null;
   /** Calls the model is writing, or has written and not begun. */
   drafts: ToolDraft[];
   /** The tool of the call being written now. */
@@ -120,6 +122,7 @@ export type Action =
   | { kind: 'tool-result'; id: string; content: string }
   | { kind: 'permission-request'; id: string; toolName: string; args: unknown; supervisor?: SupervisorDoubt }
   | { kind: 'supervising'; tool: string | null }
+  | { kind: 'preparing'; command: string | null }
   | { kind: 'supervised'; id: string; approval: SupervisedCall }
   | { kind: 'permission-resolved'; id: string }
   | { kind: 'done' }
@@ -358,6 +361,9 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
     case 'supervising':
       return { ...state, supervising: action.tool };
 
+    case 'preparing':
+      return { ...state, preparing: action.command };
+
     case 'supervised': {
       // The last with this id: some providers number their calls anew each turn.
       const idx = state.items.map((it) => it.kind === 'tool' && it.id === action.id).lastIndexOf(true);
@@ -389,6 +395,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
         status: 'idle',
         pendingConfirms: [],
         supervising: null,
+        preparing: null,
         drafts: [],
         writing: null,
         items: settled(closeStreamingAssistant(state.items)),
@@ -403,6 +410,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
         errorText: null,
         pendingConfirms: [],
         supervising: null,
+        preparing: null,
         drafts: [],
         writing: null,
         contextUsage: null,
@@ -417,6 +425,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
         errorText: action.text,
         pendingConfirms: [],
         supervising: null,
+        preparing: null,
         drafts: [],
         writing: null,
         items: settled(closeStreamingAssistant(state.items)),
@@ -433,6 +442,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
         errorText: null,
         pendingConfirms: [],
         supervising: null,
+        preparing: null,
         drafts: [],
         writing: null,
       };
@@ -456,6 +466,7 @@ export const initialChatState: State = {
   errorText: null,
   pendingConfirms: [],
   supervising: null,
+  preparing: null,
   drafts: [],
   writing: null,
   contextUsage: null,

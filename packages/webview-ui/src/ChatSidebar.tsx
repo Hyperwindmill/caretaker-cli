@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
   DeleteIcon,
   FolderIcon,
+  GitIcon,
   NoFolderIcon,
   PinIcon,
   ProjectsIcon,
@@ -156,6 +157,12 @@ export const ChatSidebar = memo(function ChatSidebar({
               <span>{nameOf(folder)}</span>
             </span>
           )}
+          {session.worktree && (
+            <span className="app__sidebar-session-folder" title={`${session.worktree.branch}\n${session.worktree.dir}`}>
+              <GitIcon size={11} />
+              <span>{session.worktree.branch.replace(/^caretaker\//, '')}</span>
+            </span>
+          )}
           {match && (
             <span className="app__sidebar-session-match">
               {match.before}
@@ -182,7 +189,7 @@ export const ChatSidebar = memo(function ChatSidebar({
         {!isPinned(session) && !['working', 'confirm'].includes(marks[session.id]) && (
           <button
             className="app__sidebar-session-pin"
-            title={isArchived(session) ? t('chat.restore') : t('chat.archive')}
+            title={[isArchived(session) ? t('chat.restore') : t('chat.archive'), session.worktree && t('chat.worktreeGoesToo', { branch: session.worktree.branch })].filter(Boolean).join('. ')}
             onClick={(e) => {
               e.stopPropagation();
               actions.archive(session, !isArchived(session));

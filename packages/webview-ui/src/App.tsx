@@ -78,6 +78,7 @@ import { setupStep } from './setup_step.js';
 import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import type { TaskCards } from './task_card.js';
+import { ChatBranch } from './ChatBranch.js';
 import { DockerMark, ModeSelect, NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
@@ -131,6 +132,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // Where the conversation not yet started will work, '' for no folder.
   const [newDir, setNewDir] = useState('');
   const [newCoordinator, setNewCoordinator] = useState(false);
+  const [newWorktree, setNewWorktree] = useState(false);
   const [agentFilter, setAgentFilter] = useState('');
   const [newProjectDir, setNewProjectDir] = useState<string | undefined>();
   const [showSessions, setShowSessions] = useState(false);
@@ -311,6 +313,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           return;
         case 'supervising':
           put({ kind: 'supervising', tool: msg.tool });
+          return;
+        case 'preparing':
+          put({ kind: 'preparing', command: msg.command });
           return;
         case 'supervised':
           put({ kind: 'supervised', id: msg.id, approval: msg.approval });
@@ -577,13 +582,15 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const ownDir = (agentId: string): string => agents.find((a) => a.id === agentId)?.workingDir ?? '';
 
   /** A new conversation of `agentId` in `dir`, on screen and on the server. */
-  const startNew = (dir: string, agentId: string, coordinates = false): void => {
-    const coordinator = coordinates && !!folderOf(dir, folders ?? NO_FOLDERS).project;
+  const startNew = (dir: string, agentId: string, how: { coordinator?: boolean; worktree?: boolean } = {}): void => {
+    const coordinator = !!how.coordinator && !!folderOf(dir, folders ?? NO_FOLDERS).project;
     setSelectedAgentId(agentId);
     setNewDir(dir);
+    const worktree = !!how.worktree && !coordinator;
     setNewCoordinator(coordinator);
+    setNewWorktree(worktree);
     setSelectedSessionId(null);
-    postMessage({ type: 'createSession', agentId, workingDir: dir, coordinator });
+    postMessage({ type: 'createSession', agentId, workingDir: dir, coordinator, worktree });
     showCanvasesAgain();
     dispatch({ kind: 'clear' });
   };
@@ -594,6 +601,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setSelectedSessionId(null);
     setNewDir(ownDir(agentId));
     setNewCoordinator(false);
+    setNewWorktree(false);
     setShowSessions(false);
     postMessage({ type: 'selectAgent', agentId });
     showCanvasesAgain();
@@ -1123,12 +1131,14 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     );
   }
 
+  const deletedBranch = sessions.find((s) => s.id === pendingDelete?.sessionId)?.worktree?.branch;
   const deleteOverlay = pendingDelete && (
     <div className="app__confirm-overlay" onClick={cancelDeleteSession}>
       <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="app__confirm-title">{t('chat.deleteConversation')}</div>
         <p className="app__confirm-message">
           {t('chat.deleteConfirm', { title: pendingDelete.title })}
+          {deletedBranch && ` ${t('chat.worktreeGoesToo', { branch: deletedBranch })}.`}
         </p>
         <div className="app__confirm-buttons">
           <button className="app__confirm-btn" onClick={cancelDeleteSession}>{t('common.cancel')}</button>
@@ -1181,6 +1191,16 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                             <FolderKindIcon folder={openFolder} size={13} />
                             {openDir ? dirLabel(openDir, folders ?? NO_FOLDERS) : t('chat.noFolder')}
                           </span>
+                          <ChatBranch
+                            // One dialog for each conversation.
+                            key={selectedSessionId}
+                            // Not in the folder's own branch, while its worktree is being made.
+                            dir={chatState.preparing === null ? openSession?.worktree?.dir ?? openDir : ''}
+                            refresh={`${chatState.items.length} ${chatState.status}`}
+                            worktree={openSession?.worktree}
+                            chat={openSession}
+                            busy={chatState.status === 'streaming'}
+                          />
                           <span className="app__chat-header-place">
                             <AgentIcon size={13} />
                             {selectedAgentName}
@@ -1193,7 +1213,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                               folder={openFolder}
                             />
                           )}
-                          {(coordinates || openFolder.project) && openSession && (
+                          {(coordinates || openFolder.project) && openSession && !openSession.worktree && (
                             <ModeSelect
                               className={`app__chat-header-place app__chat-header-mode ${coordinates ? 'app__chat-header-place--on' : ''}`}
                               iconSize={13}
@@ -1233,6 +1253,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     taskCards={taskCards}
                     drafts={chatState.drafts}
                     activity={activityOf(chatState)}
+                    preparing={chatState.preparing}
                     goTo={goTo?.id === selectedSessionId ? goTo : null}
                   />
                 </div>
@@ -1246,10 +1267,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     agentId={selectedAgentId}
                     dir={newDir}
                     coordinator={newCoordinator}
-                    onCoordinator={(on) => startNew(newDir, selectedAgentId, on)}
-                    onDir={(dir) => startNew(dir, selectedAgentId, newCoordinator)}
+                    worktree={newWorktree}
+                    onCoordinator={(on) => startNew(newDir, selectedAgentId, { coordinator: on })}
+                    onWorktree={(on) => startNew(newDir, selectedAgentId, { worktree: on })}
+                    // Whether the other folder has a repository is not known here.
+                    onDir={(dir) => startNew(dir, selectedAgentId, { coordinator: newCoordinator })}
                     // Its own folder, when the other agent's was the one proposed.
-                    onAgent={(id) => startNew(newDir === ownDir(selectedAgentId) ? ownDir(id) : newDir, id, newCoordinator)}
+                    onAgent={(id) => startNew(newDir === ownDir(selectedAgentId) ? ownDir(id) : newDir, id, { coordinator: newCoordinator, worktree: newWorktree && newDir !== ownDir(selectedAgentId) })}
                   />
                 )}
                 <PluginMenus

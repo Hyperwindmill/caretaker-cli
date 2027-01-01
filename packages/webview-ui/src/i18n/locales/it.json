@@ -96,7 +96,25 @@
     "image": "immagine",
     "cycleRecap": "Riepilogo del ciclo",
     "pluginInstructions": "Aggiunge istruzioni per l'agente: {{plugins}}",
-    "pluginInstructionsFrom": "Da {{plugin}}"
+    "pluginInstructionsFrom": "Da {{plugin}}",
+    "branchHint": "Il branch attivo nella cartella di questa chat",
+    "noBranchHint": "Nessun branch attivo: questo è il commit",
+    "branchChoice": "Branch e worktree",
+    "branchHere": "Su {{branch}}",
+    "branchWorktree": "In un nuovo worktree",
+    "worktreeChoiceHint": "In un nuovo worktree la chat lavora su un branch tutto suo, in una copia della cartella fatta dall'ultimo commit. La tua resta com'è.",
+    "worktreeChanges_one": "{{count}} file senza commit non ci sarà",
+    "worktreeChanges_other": "{{count}} file senza commit non ci saranno",
+    "worktreeHint": "Questa chat lavora in un worktree tutto suo: {{dir}}",
+    "worktreePreparing": "Preparo il worktree",
+    "worktreeBootstrap": "Preparo il worktree: {{command}}",
+    "worktreeClose": "Chiudi il worktree",
+    "worktreeClosing": "Chiusura in corso...",
+    "worktreeCloseText": "Quello che non è ancora nei commit viene salvato su {{branch}}, poi il worktree viene rimosso. Il branch resta e la chat torna alla sua cartella.",
+    "worktreeClosed": "Worktree chiuso",
+    "worktreeClosedText": "Il lavoro è sul branch {{branch}}. La chat è tornata alla sua cartella.",
+    "worktreeTeardownFailed": "Alcuni comandi di teardown non sono riusciti. Quello che dovevano liberare potrebbe essere ancora lì:",
+    "worktreeGoesToo": "Viene chiuso anche il suo worktree: quello che resta viene salvato su {{branch}}, che rimane"
   },
   "taskCard": {
     "task": "Task",
@@ -1370,7 +1388,13 @@
       "requestNotHttps": "Il token di accesso del progetto viene inviato solo via https. Correggi l'indirizzo del servizio nelle impostazioni del progetto.",
       "requestPush": "Non è stato possibile fare il push del branch {{branch}}, quindi non è stata aperta nessuna richiesta:",
       "requestFailed": "{{service}} ha rifiutato:",
-      "requestNothing": "La richiesta non ha niente di nuovo per il task: nessun controllo fallito, conflitto o commento che non abbia già ricevuto."
+      "requestNothing": "La richiesta non ha niente di nuovo per il task: nessun controllo fallito, conflitto o commento che non abbia già ricevuto.",
+      "worktreeNoRepo": "La cartella di questa chat non è in un repository git, quindi non può avere un worktree.",
+      "worktreeNoCommit": "La cartella di questa chat non è ancora in nessun commit: fai prima un commit, poi riprova.",
+      "worktreeBootstrap": "Il bootstrap del progetto non è riuscito, quindi il worktree è stato rimosso e il messaggio non è stato inviato. Invialo di nuovo per riprovare, o inizia una chat senza worktree:",
+      "worktreeBusy": "L'agente sta lavorando in questo worktree. Aspetta che finisca, o fermalo.",
+      "worktreeCommit": "Non è stato possibile fare il commit di quello che resta nel worktree, quindi non è stato rimosso niente:",
+      "worktreeNone": "Questa chat non ha un worktree."
     }
   }
 }

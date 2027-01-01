@@ -1,4 +1,4 @@
-import { execFile, exec as execCb, spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { rm, mkdir, readdir, rename, realpath } from 'node:fs/promises';
 import { join, relative, dirname, basename, isAbsolute } from 'node:path';
@@ -8,7 +8,6 @@ import { execInContainer } from './docker.js';
 import { decrypt, isEncrypted } from './encryption.js';
 
 const exec = promisify(execFile);
-const execShell = promisify(execCb);
 
 export async function git(
   cwd: string,
@@ -310,7 +309,7 @@ export async function* syncProjectRepo(project: {
   yield { step: 'done', message: `Repository ready at ${dest}`, status: await projectRepoStatus(project) };
 }
 
-function slug(title: string): string {
+export function slug(title: string): string {
   return (
     title
       .toLowerCase()
@@ -344,6 +343,21 @@ export async function mainCheckout(dir: string): Promise<string | undefined> {
   const common = await gitCommonDir(dir);
   if (!common) return undefined;
   return basename(common) === '.git' ? dirname(common) : common;
+}
+
+export interface GitHead {
+  /** Absent when no branch is checked out. */
+  branch?: string;
+  /** Abbreviated; absent in a repository without commits. */
+  commit?: string;
+}
+
+/** What is checked out where `dir` is; null outside a repository. */
+export async function gitHead(dir: string): Promise<GitHead | null> {
+  if (!(await isGitRepo(dir))) return null;
+  const ask = (...args: string[]) => git(dir, args).catch(() => '');
+  const [branch, commit] = await Promise.all([ask('symbolic-ref', '--quiet', '--short', 'HEAD'), ask('rev-parse', '--verify', '--quiet', '--short', 'HEAD')]);
+  return { ...(branch ? { branch } : {}), ...(commit ? { commit } : {}) };
 }
 
 export async function agentDirIn(worktreePath: string, projectWorkingDir: string): Promise<string> {
@@ -424,31 +438,21 @@ export async function runBootstrap(
   cwd: string,
   commands: string[],
   dockerContainer?: string,
+  { signal, onCommand }: { signal?: AbortSignal; onCommand?: (command: string) => void } = {},
 ): Promise<void> {
   for (const command of commands) {
     const cmd = command.trim();
     if (!cmd) continue;
-    if (dockerContainer) {
-      const { exitCode, output } = await execInContainer(dockerContainer, cwd, cmd, 10 * 60 * 1000);
-      if (exitCode !== 0) {
-        throw new Error(`Bootstrap command failed: \`${cmd}\`\n${output.trim()}`);
-      }
-      continue;
-    }
-    try {
-      await execShell(cmd, {
-        cwd,
-        env: commandEnv(),
-        timeout: 10 * 60 * 1000,
-        maxBuffer: 32 * 1024 * 1024,
-      });
-    } catch (err) {
-      const e = err as { stderr?: string; stdout?: string; message?: string };
-      const detail = (e.stderr || e.stdout || e.message || '').toString().trim();
-      throw new Error(`Bootstrap command failed: \`${cmd}\`\n${detail}`);
-    }
+    signal?.throwIfAborted();
+    onCommand?.(cmd);
+    const { exitCode, output } = dockerContainer
+      ? await execInContainer(dockerContainer, cwd, cmd, BOOTSTRAP_TIMEOUT_MS, signal)
+      : await runShellEntry(cmd, cwd, BOOTSTRAP_TIMEOUT_MS, signal);
+    signal?.throwIfAborted();
+    if (exitCode !== 0) throw new Error(`Bootstrap command failed: \`${cmd}\`\n${output.trim()}`);
   }
 }
+const BOOTSTRAP_TIMEOUT_MS = 10 * 60 * 1000;
 
 export interface TeardownFailure {
   command: string;
@@ -462,7 +466,7 @@ export interface TeardownFailure {
 export const TEARDOWN_TIMEOUT_MS = 5 * 60 * 1000;
 const TEARDOWN_OUTPUT_CHARS = 2000;
 
-/** Run one host teardown entry in its own process group, bound by timeout.
+/** Run one host bootstrap or teardown entry in its own process group, bound by timeout.
  *  Settles on 'exit' (not 'close') so a grandchild holding the pipes cannot
  *  delay the result; on timeout the whole group is killed and our pipe ends
  *  destroyed, so a hung entry can never stall the scheduler. */
@@ -470,6 +474,7 @@ async function runShellEntry(
   cmd: string,
   cwd: string,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<{ exitCode: number | null; output: string }> {
   return new Promise((resolve) => {
     let settled = false;
@@ -503,10 +508,11 @@ async function runShellEntry(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       resolve(result);
     };
 
-    const timer = setTimeout(() => {
+    const kill = (why: string) => {
       try {
         if (process.platform === 'win32') child.kill('SIGKILL');
         else process.kill(-child.pid!, 'SIGKILL'); // negative pid = the whole group
@@ -519,9 +525,12 @@ async function runShellEntry(
       child.stderr?.destroy();
       settle({
         exitCode: null,
-        output: tail() + `\n[timed out after ${Math.round(timeoutMs / 1000)}s]`,
+        output: `${tail()}\n[${why}]`,
       });
-    }, timeoutMs);
+    };
+    const timer = setTimeout(() => kill(`timed out after ${Math.round(timeoutMs / 1000)}s`), timeoutMs);
+    const onAbort = () => kill('stopped');
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     child.on('error', (err) => {
       // Spawn failure (bad cwd, missing shell): record and move on.

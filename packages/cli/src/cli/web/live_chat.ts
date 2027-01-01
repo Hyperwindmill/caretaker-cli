@@ -21,6 +21,8 @@ export interface ChatStart extends Omit<QueuedInput, 'id'> {
   reasoning?: string;
   /** Whether a new conversation coordinates tasks. */
   coordinator?: boolean;
+  /** Whether a new conversation works in a git worktree of its own. */
+  worktree?: boolean;
 }
 
 type Controller = Pick<WebSessionController, 'start' | 'wake' | 'compact' | 'abort' | 'unqueue' | 'holdQueue' | 'getContextUsage'>;
@@ -175,7 +177,7 @@ export class LiveChat {
     } else {
       this.emit({ type: 'userMessage', prompt: text, attachments }, from);
     }
-    await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId, input.reasoning, input.coordinator);
+    await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId, input.reasoning, input.coordinator, input.worktree);
   }
 
   /** A turn that no message of the user begins. Never while a run is on. */
@@ -278,6 +280,7 @@ export class LiveChat {
         this.end({ type: 'done' });
         void this.contextUsage().then((usage) => this.emit({ type: 'contextUsage', usage }));
       },
+      onPreparing: (command) => this.emit({ type: 'preparing', command }),
       onContext: (usage) => this.emit({ type: 'contextUsage', usage }),
       onCompaction: (event) => this.emit({ type: 'compaction', event }),
       onQueueSent: (ids) => {

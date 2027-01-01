@@ -41,6 +41,8 @@ export interface MessageListProps {
   taskCards?: TaskCards;
   /** What keeps the chat still: a call being written, or the supervisor judging one. */
   activity?: 'canvas' | 'tool' | 'supervisor';
+  /** The command that makes a worktree ready, '' for none yet. */
+  preparing?: string | null;
   /** Tool calls that have not begun. Reference-stable, like `items`. */
   drafts?: ToolDraft[];
   /** Scrolls to this message once, when it is there. */
@@ -68,6 +70,7 @@ export const MessageList = memo(function MessageList({
   onOpenCanvas,
   taskCards,
   activity,
+  preparing,
   drafts,
   goTo,
 }: MessageListProps) {
@@ -178,7 +181,11 @@ export const MessageList = memo(function MessageList({
       {isStreaming && (
         <div className="messages__loading-indicator">
           <img src={logo} alt={t('common.loading')} className="messages__loading-logo" />
-          <span className="messages__loading-text">{t(activity ? ACTIVITY[activity] : 'chat.thinking', { agent: agentName || 'Caretaker' })}</span>
+          <span className={`messages__loading-text ${preparing ? 'messages__loading-text--command' : ''}`}>
+            {typeof preparing === 'string'
+              ? t(preparing ? 'chat.worktreeBootstrap' : 'chat.worktreePreparing', { command: preparing })
+              : t(activity ? ACTIVITY[activity] : 'chat.thinking', { agent: agentName || 'Caretaker' })}
+          </span>
         </div>
       )}
     </div>

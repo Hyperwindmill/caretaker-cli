@@ -59,7 +59,7 @@ Nobody is there to confirm, so tools set to **Ask** run on their own in a task. 
 
 When the project is a git repository, each task gets its own **worktree on its own branch** (`caretaker/task-<id>-<slug>`). The agent never touches your working copy: every cycle's progress is committed on the task branch, and when the task is done the worktree is removed while the branch stays. Nothing an autonomous agent does reaches your main branch unless you merge it, by hand or with the button of [a chat that coordinates](./coordinating#merging-the-work).
 
-**Bootstrap commands** run once, right after the worktree is created and before the first cycle, for example `pnpm install`. Each line is a separate shell started in the worktree, so a `cd` on one line does not carry to the next; chain dependent steps with `&&` on one line. A failing command blocks the task with its output.
+**Bootstrap commands** run once, right after the worktree is created and before the first cycle, for example `pnpm install`. Each line is a separate shell started in the worktree, so a `cd` on one line does not carry to the next; chain dependent steps with `&&` on one line. A failing command blocks the task with its output. A [conversation in a worktree](../introduction/conversations#in-a-worktree) of the project runs them too, and the teardown commands when it is closed.
 
 **Teardown commands** run once, right before the worktree is removed (task done, discarded or deleted), to release what bootstrap created, such as a per-worktree database. Same rules, except that a failure never blocks: every line runs, failures are noted on the task, and the worktree goes anyway. Each line has a 5-minute timeout, and lines should be safe to run twice.
 

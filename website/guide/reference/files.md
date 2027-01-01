@@ -19,7 +19,7 @@ All of caretaker's state lives in one folder: `~/.caretaker/`, or the folder nam
 | `canvases/` | One JSON file per [canvas](../introduction/canvas), saved ones included. |
 | `store/` | The project and task database, plus memories. |
 | `scheduler-logs/` | One JSONL log per service, appended at every run. |
-| `worktrees/` | Git worktrees of running tasks. |
+| `worktrees/` | Git worktrees of running tasks and of conversations that have one. |
 | `repos/` | Repositories caretaker cloned for remote-backed projects. |
 | `plugin-cache/` | Cloned plugin sources. |
 | `acp/` | ACP agent binaries installed from the registry. |
