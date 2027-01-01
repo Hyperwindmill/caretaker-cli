@@ -3623,9 +3623,16 @@ button.app__sidebar-task {
   color: var(--strong);
 }
 
-.app__sidebar-session-item:hover .app__sidebar-session-agent,
 .app__sidebar-session-item:focus-within .app__sidebar-session-agent {
   display: none;
+}
+
+/* Only with a mouse: where a tap also hovers, something that goes away at
+   hover makes iOS keep the first tap for itself. */
+@media (hover: hover) {
+  .app__sidebar-session-item:hover .app__sidebar-session-agent {
+    display: none;
+  }
 }
 
 .app__sidebar-filter {
@@ -4597,6 +4604,35 @@ button.app__sidebar-task {
   cursor: pointer;
   opacity: 0.75;
   white-space: nowrap;
+}
+
+.task-view__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.task-view__checklist {
+  position: relative;
+  width: 240px;
+  min-width: 200px;
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--vscode-sideBar-background, rgba(0, 0, 0, 0.1));
+}
+
+.task-view__checklist-head {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.05));
+}
+
+.task-view__checklist-items {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 /* --- Tasks table --- */
@@ -5969,11 +6005,6 @@ button.app__sidebar-task {
   text-align: center;
 }
 
-@media (max-width: 800px) {
-  .canvas-screen__list {
-    width: 200px;
-  }
-}
 
 .general__warning {
   color: var(--vscode-errorForeground, #f87171);
@@ -6155,4 +6186,237 @@ button.compaction__label:focus-visible {
 }
 .compaction-field__number input {
   width: 110px;
+}
+
+/* ==========================================================================
+   On a phone (usePhone): the rail and the list of the screen on show, side by
+   side, are one menu that slides over the page (.app-shell--menu).
+   ========================================================================== */
+
+.app__phone-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
+}
+
+.app__phone-bar h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.app__menu-btn {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+.app__menu-btn .app__nav-badge {
+  position: absolute;
+  top: 0;
+  right: -2px;
+}
+
+.app__menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: oklch(0 0 0 / 0.5);
+}
+
+.app-shell--phone :is(.app__nav, .app__sidebar, .canvas-screen__list, .settings-panel__tabs) {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  box-sizing: border-box;
+  height: auto;
+  background: linear-gradient(0deg, var(--menu-background) 0 100%), var(--vscode-editor-background, #121214) !important;
+  --menu-background: var(--vscode-sideBar-background, oklch(0.15 0.01 240 / 0.9));
+  visibility: hidden;
+  transform: translateX(-100vw);
+  transition: transform 0.2s ease, visibility 0.2s;
+}
+
+.app-shell--phone :is(.app__sidebar, .canvas-screen__list, .settings-panel__tabs) {
+  left: 84px;
+  width: min(300px, calc(100vw - 84px - 32px));
+  min-width: 0;
+  max-width: none;
+}
+
+.app-shell--phone .app__nav {
+  overflow-y: auto;
+}
+
+.app-shell--menu :is(.app__nav, .app__sidebar, .canvas-screen__list, .settings-panel__tabs) {
+  visibility: visible;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell--phone :is(.app__nav, .app__sidebar, .canvas-screen__list, .settings-panel__tabs) {
+    transition: none;
+  }
+}
+
+/* The bar above has the screen's name. */
+.app-shell--phone .settings-panel--vertical {
+  display: flex;
+  /* Once run, it would keep the menu inside the panel's own layer, under the scrim. */
+  animation: none;
+}
+
+.app-shell--phone .settings-panel__header {
+  display: none;
+}
+
+.app-shell--phone .app__chat-header--row {
+  gap: 8px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.app-shell--phone .app__chat-header-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-shell--phone .task-view__body {
+  flex-direction: column;
+}
+
+.app-shell--phone .task-view__body > :last-child {
+  min-height: 0;
+}
+
+.app-shell--phone .task-view__checklist {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 45%;
+  border-right: 0;
+}
+
+/* Over the whole title, so that it opens at a tap anywhere on it. */
+.task-view__checklist-toggle {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 44px;
+  padding: 0 14px;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.task-view__checklist--closed .task-view__checklist-items {
+  display: none;
+}
+
+/* Rows made for a wide window go on a second line instead of out of the screen. */
+.app-shell--phone :is(.task-view__header, .task-view__sub-header, .task-view__sub-header > *) {
+  flex-wrap: wrap;
+}
+
+/* Under the message box, in two lines where one is not enough: the choices, which
+   share the width, then the buttons. On its side a phone has room for one. */
+.app-shell--phone .composer {
+  container-type: inline-size;
+}
+
+.app-shell--phone .composer__controls {
+  gap: 8px;
+}
+
+@container (max-width: 600px) {
+  .app-shell--phone .composer__controls {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    row-gap: 4px;
+  }
+
+  .app-shell--phone .composer__controls:has(select)::after {
+    content: '';
+    flex: 0 0 100%;
+    order: 1;
+  }
+
+  .app-shell--phone :is(.composer__voice, .composer__reasoning) {
+    display: contents;
+  }
+
+  .app-shell--phone .composer__controls :is(.composer__action-btn, .composer__voice-status, .composer__spacer, .composer__usage, .composer__send) {
+    order: 2;
+  }
+
+  .app-shell--phone .composer__voice-mode {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 50%;
+    height: 34px;
+    text-overflow: ellipsis;
+  }
+
+  .app-shell--phone .composer__reasoning > svg {
+    flex: none;
+  }
+
+  .app-shell--phone .composer__reasoning-note {
+    flex: 0 0 100%;
+    order: 1;
+    font-size: var(--text-sm);
+  }
+
+  .app-shell--phone .composer__voice-status {
+    min-width: 0;
+  }
+
+  .app-shell--phone .composer__action-btn {
+    min-width: 40px;
+    height: 36px;
+  }
+
+  /* The icon, not its button, lines up with the message box. */
+  .app-shell--phone .composer__controls > .composer__action-btn:first-child {
+    margin-left: -12px;
+  }
+
+  .app-shell--phone .composer__send {
+    min-height: 36px;
+  }
+}
+
+.app-shell--phone :is(.task-view__header, .task-view__sub-header) {
+  row-gap: 10px;
+}
+
+.app-shell--phone .task-view__heading {
+  flex: 1 1 100%;
+}
+
+.app-shell--phone header .task-view__heading {
+  flex-wrap: nowrap;
+}
+
+/* Where nothing hovers, the open chat is the one that shows its buttons. */
+@media (hover: none) {
+  .app-shell--phone .app__sidebar-session-item--active :is(.app__sidebar-session-pin, .app__sidebar-session-delete) {
+    margin-left: auto !important;
+    opacity: 1;
+  }
+  .app-shell--phone .app__sidebar-session-item--active .app__sidebar-session-agent {
+    display: none;
+  }
 }

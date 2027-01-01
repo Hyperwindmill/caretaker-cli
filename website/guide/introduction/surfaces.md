@@ -17,4 +17,10 @@ How the list of chats works, and what happens to an agent when you leave its cha
 The scheduler, autonomous tasks, email triage and Telegram only run while a web server process is up: `caretaker web` or the desktop app. The TUI and the VSCode sidebar never start it.
 :::
 
+## On a phone
+
+The web app fits a phone's screen: open its address in the phone's browser. The sections and the list beside them (chats, saved canvases, settings) become one menu, which the button at the top left opens. Choosing something closes it, and so does a tap outside. The number on the button counts what waits for you. To pin, archive or delete a chat, open it: its buttons are then in the list. In a task, tap **Checklist** to see its items.
+
+## Access
+
 The web server binds `127.0.0.1` and has no authentication. To expose it, put an authenticating reverse proxy in front (it should pass on the `Host` header, see [`--allowed-host`](../reference/cli#web)). To let other programs in, use the separate, token-protected [API port](../integrations/api).

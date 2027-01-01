@@ -7,7 +7,8 @@ import { CanvasPanel } from './CanvasPanel.js';
 import { CanvasIcon } from './icons.js';
 import { dateLocale } from './i18n/index.js';
 
-export function CanvasScreen() {
+/** `onPick`: a canvas was chosen from the list. */
+export function CanvasScreen({ onPick }: { onPick: () => void }) {
   const { t } = useTranslation();
   const [canvases, setCanvases] = useState<CanvasSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -56,7 +57,10 @@ export function CanvasScreen() {
           <button
             key={c.id}
             className={`canvas-screen__item${tabs.length > 0 && activeId === c.id ? ' canvas-screen__item--active' : ''}`}
-            onClick={() => show(c.id)}
+            onClick={() => {
+              show(c.id);
+              onPick();
+            }}
           >
             <CanvasIcon size={15} />
             <span className="canvas-screen__name">{c.name}</span>

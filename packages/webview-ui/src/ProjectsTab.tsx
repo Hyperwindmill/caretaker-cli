@@ -2,7 +2,8 @@ import { errorOf } from './server_text.js';
 import React, { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import type { AgentSummary, SessionSummary, TaskRequestInfo, ViewToHost } from './bridge.js';
 import { TaskRequest } from './TaskRequest.js';
-import { DeleteIcon, WarningIcon, ToolIcon, PauseIcon, ActivateIcon, GitIcon, ArchiveIcon, EditIcon, BackIcon, ChatIcon, DocIcon } from './icons.js';
+import { DeleteIcon, WarningIcon, ToolIcon, PauseIcon, ActivateIcon, GitIcon, ArchiveIcon, EditIcon, BackIcon, ChatIcon, ChevronDownIcon, ChevronRightIcon, DocIcon } from './icons.js';
+import { usePhone } from './use_narrow.js';
 import { MarkdownText } from './MarkdownText.js';
 import { MessageList } from './MessageList.js';
 import { Composer } from './Composer.js';
@@ -1280,6 +1281,9 @@ function TaskLogView({
   // Controlled draft: the Composer clears on send, so a failed POST puts it back.
   const [draft, setDraft] = useState('');
   const [reading, setReading] = useState(false);
+  const phone = usePhone();
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const checklistShown = !phone || checklistOpen;
   const openCycleItem = useCallback((item: CycleItem) => setOpenCycle(item), []);
   const autoOpenedFor = useRef<string | null>(null);
   // Opening a task whose latest cycle is still running lands on that cycle.
@@ -1297,7 +1301,7 @@ function TaskLogView({
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Header with back button + task title + status */}
       <header className="app__chat-header task-view__sub-header" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+        <div className="task-view__heading" style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
           <button className="settings-panel__back-btn" onClick={onBack} title={t('tasks.log.back')}>
             <BackIcon size={13} />
           </button>
@@ -1369,20 +1373,20 @@ function TaskLogView({
       {reading && <TaskTextDialog task={task} onEdit={onEdit} onClose={() => setReading(false)} />}
 
       {/* Body: checklist sidebar (left) + message thread (right) */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
-        {/* Checklist sidebar */}
-        <aside
-          style={{
-            width: '240px',
-            minWidth: '200px',
-            borderRight: '1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08))',
-            display: 'flex',
-            flexDirection: 'column',
-            overflowY: 'auto',
-            background: 'var(--vscode-sideBar-background, rgba(0,0,0,0.1))',
-          }}
-        >
-          <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.05))' }}>
+      <div className="task-view__body">
+        {/* Checklist sidebar; on a phone, a strip over the thread that opens at a tap. */}
+        <aside className={`task-view__checklist${checklistShown ? '' : ' task-view__checklist--closed'}`}>
+          {phone && (
+            <button
+              className="task-view__checklist-toggle"
+              aria-label={t('tasks.checklist')}
+              aria-expanded={checklistShown}
+              onClick={() => setChecklistOpen(!checklistOpen)}
+            >
+              {checklistShown ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
+            </button>
+          )}
+          <div className="task-view__checklist-head">
             <h4 style={{ margin: 0, fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
               {t('tasks.checklist')}
             </h4>
@@ -1392,7 +1396,7 @@ function TaskLogView({
               </div>
             )}
           </div>
-          <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div className="task-view__checklist-items">
             {totalCount === 0 ? (
               <span style={{ fontSize: 'var(--text-sm)', opacity: 0.4, padding: '8px 4px' }}>{t('tasks.log.noChecklist')}</span>
             ) : (
@@ -1574,7 +1578,7 @@ function TaskEditView({
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto' }}>
       {/* Header with back button + title + status actions */}
       <div className="task-view__sub-header" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div className="task-view__heading" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button className="settings-panel__back-btn" onClick={onBack} title={t('tasks.log.back')}>
             <BackIcon size={13} />
           </button>
@@ -1788,7 +1792,7 @@ function TaskEditView({
           <h4 style={{ margin: '0 0 6px 0', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
             {t('tasks.edit.phases')}
           </h4>
-          <div style={{ display: 'flex', gap: '12px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
             {(
               [
                 { flag: 'planningEnabled' as const, label: t('tasks.edit.planningPhase'), value: task.planningEnabled },

@@ -53,6 +53,7 @@ export {
   Mic as MicIcon,
   Puzzle as PluginIcon,
   PanelsTopLeft as CanvasIcon,
+  Menu as MenuIcon,
   PanelRightClose as HidePanelIcon,
   PanelRightOpen as ShowPanelIcon,
   Info as DetailsIcon,
