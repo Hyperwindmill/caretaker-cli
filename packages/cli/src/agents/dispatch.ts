@@ -157,6 +157,13 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
   // A caller in a container has its sub-agents there too, whatever runs them.
   const container = opts.ctx.dockerContainer;
   const docker = container ? { container, workdir: opts.ctx.workingDir } : undefined;
+  if (opts.ctx.containerSetup && (provider.type === 'claude-code' || provider.type === 'acp')) {
+    try {
+      await opts.ctx.containerSetup.prepare(opts.ctx.workingDir);
+    } catch (err) {
+      return { text: '', stop: 'done', guardError: `its Docker container is not available: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  }
 
   const gate = opts.ctx.confirmTool;
   const rules = { providerType: provider.type, confirmTools: effective.confirmTools };
@@ -175,6 +182,8 @@ export async function dispatchAgent(opts: DispatchOptions): Promise<DispatchResu
       dispatchDepth: depth,
       subAgents: limits,
       dockerContainer: container,
+      containerSetup: opts.ctx.containerSetup,
+      taskShell: opts.ctx.taskShell,
       claudeCode: limits?.claudeCode ?? (docker && claudeCodeDockerExtras(docker)),
       acp: docker ? { ...limits?.acp, docker } : limits?.acp,
     },

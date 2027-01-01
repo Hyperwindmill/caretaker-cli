@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { deleteSession, listForAgent, setSessionArchived } from '../../session/store.js';
 import { loadAgents, loadConfig, setSessionPinned, uiStatePath } from '../../store/json.js';
+import { removeChatContainer } from './chat_container.js';
 import { chatInUse, chatsChanged, endChat } from './live_chat.js';
 import { unreadChats } from './unread_chats.js';
 import { awaitsWake, forgetWakes } from './wakes.js';
@@ -18,6 +19,7 @@ export async function removeChat(agentId: string, sessionId: string): Promise<vo
   forgetWakes(sessionId);
   await endChat(sessionId);
   await deleteSession(agentId, sessionId);
+  await removeChatContainer(sessionId);
   await setSessionPinned(agentId, sessionId, false);
 }
 
@@ -46,7 +48,10 @@ async function check(now: number): Promise<number> {
       if ((await pinnedChats()).includes(`${agent.id}/${id}`) || chatInUse(id) || unreadChats()[id] || awaitsWake(id)) continue;
       try {
         if (retention.action === 'delete') await removeChat(agent.id, id);
-        else await setSessionArchived({ agentId: agent.id, id }, true);
+        else {
+          await setSessionArchived({ agentId: agent.id, id }, true);
+          await removeChatContainer(id);
+        }
         count++;
       } catch (err) {
         console.warn(`[web] old conversation ${id} left as it is:`, err);

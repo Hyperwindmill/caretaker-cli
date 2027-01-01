@@ -20,7 +20,7 @@ export async function listChats(
   const folders = new Map<string, ChatFolder>();
   for (const p of projects) {
     const dir = projectWorkingDir(p);
-    if (dir) folders.set(projectKey(p.id), { key: projectKey(p.id), name: p.name, path: path.resolve(dir), project: true });
+    if (dir) folders.set(projectKey(p.id), { key: projectKey(p.id), name: p.name, path: path.resolve(dir), project: true, ...(p.dockerImage?.trim() ? { dockerImage: p.dockerImage.trim() } : {}) });
   }
 
   const lists = await Promise.all(

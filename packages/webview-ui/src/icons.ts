@@ -37,6 +37,7 @@ export {
   GitBranch as GitIcon,
   ScrollText as LogsIcon,
   SquareCheck as TaskIcon,
+  Container as ContainerIcon,
   Copy as CopyIcon,
   ArrowLeft as BackIcon,
   ArrowUp as UpIcon,

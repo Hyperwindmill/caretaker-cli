@@ -689,6 +689,11 @@ export type AgentConfig = {
   /** This agent's own choices about its supervisor; each one unset ⇒ the general
    *  one (`CaretakerConfig.supervisor`). `agentId: ''` ⇒ its own model. */
   supervisor?: { enabled?: boolean; tasks?: boolean; services?: boolean; agentId?: string };
+  /** The shell commands of its conversations run in a Docker container, one each.
+   *  Native agents, web and desktop; refused elsewhere rather than run on the
+   *  host. `image`: a name or a Dockerfile, as in a project, whose own image goes
+   *  first. `network` unset ⇒ on. Autonomous tasks follow their project instead. */
+  chatDocker?: { enabled?: boolean; image?: string; network?: boolean };
   /** When this agent's conversations are compacted. Unset: the general setting.
    *  Native agents only: the external ones do it by themselves. */
   compaction?: CompactionSetting;

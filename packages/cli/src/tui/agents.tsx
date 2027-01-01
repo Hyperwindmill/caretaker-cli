@@ -659,6 +659,7 @@ function AgentForm({
       // Chosen in the web GUI: this form does not show them.
       ...(initial?.reasoning ? { reasoning: initial.reasoning } : {}),
       ...(initial?.supervisor ? { supervisor: initial.supervisor } : {}),
+      ...(initial?.chatDocker ? { chatDocker: initial.chatDocker } : {}),
       ...(initial?.compaction ? { compaction: initial.compaction } : {}),
       // Preserve plugin-managed origin tags so the next sync recognizes
       // this row instead of orphaning it.

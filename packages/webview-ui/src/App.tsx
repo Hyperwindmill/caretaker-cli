@@ -78,7 +78,7 @@ import { setupStep } from './setup_step.js';
 import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import type { TaskCards } from './task_card.js';
-import { ModeSelect, NewChatBar } from './NewChatBar.js';
+import { DockerMark, ModeSelect, NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
 import { setTheme } from './theme.js';
@@ -1185,6 +1185,14 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                             <AgentIcon size={13} />
                             {selectedAgentName}
                           </span>
+                          {!coordinates && (
+                            <DockerMark
+                              className="app__chat-header-place"
+                              iconSize={13}
+                              agent={agents.find((a) => a.id === selectedAgentId)}
+                              folder={openFolder}
+                            />
+                          )}
                           {(coordinates || openFolder.project) && openSession && (
                             <ModeSelect
                               className={`app__chat-header-place app__chat-header-mode ${coordinates ? 'app__chat-header-place--on' : ''}`}

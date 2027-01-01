@@ -47,8 +47,8 @@ Agents execute tools — shell (`bash`), filesystem reads and writes, network
 `fetch`, MCP server calls — as the **same operating-system user that launched
 Caretaker**, with that user's full privileges. By default there is no OS-level
 sandbox, container, or privilege drop: an agent can do anything you can do at a
-terminal. The one exception is the optional Docker isolation of autonomous tasks,
-described below.
+terminal. The one exception is the optional Docker isolation of autonomous tasks
+and chats, described below.
 
 Because of this, **you are responsible for which tools, plugins, and MCP
 servers you enable for each agent**. New agents start with zero tools and you
@@ -59,18 +59,21 @@ agent the narrowest toolset it needs. External agents (ACP, Claude Code) bring
 their own tools and permission model, which Caretaker's tool picker does not
 control.
 
-### Docker isolation covers the shell of a task, not the whole agent
+### Docker isolation covers the shell, not the whole agent
 
 A project can name a Docker image. Each of its autonomous tasks then gets its own
 container, and the agent's shell commands run inside it, as your user. See
 [Docker isolation](https://hyperwindmill.github.io/caretaker-cli/guide/autonomous/docker).
 Know what it leaves out:
 
-- It is **off** until you set an image, and it applies to autonomous tasks, not
-  to chats. `caretaker run --docker-container` does the same for one run.
+- It is **off** until you set an image, and a project's applies to its autonomous
+  tasks. Chats have a switch of their own, in the agent's settings, for the web
+  and desktop chats of native agents. `caretaker run --docker-container` does the same for one run.
 - Only shell commands are contained. File tools, `fetch` and MCP servers still
   run on the host.
-- The task's worktree **and the repository's git data** are mounted writable.
+- The task's worktree **and the repository's git data** are mounted writable. A
+  chat's container sees the chat's folder and the agent's, with the repository's
+  git configuration read-only.
 - The container has Docker's default network access, which includes services that
   your machine offers on all its addresses. Caretaker's own web port has no
   authentication: keep it on `127.0.0.1`, or a container reaches it without going

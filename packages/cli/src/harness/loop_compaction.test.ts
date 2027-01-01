@@ -4,6 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run, __resetFetch, __setFetch, type CompactionState, type RunOptions } from './loop.js';
+import { bashTool } from './tools/builtin/bash.js';
 import { clearFailures } from './compaction.js';
 import { assistantMessage, toolMessage, userMessage } from '../session/store.js';
 import type { MessageRecord } from '../session/types.js';
@@ -182,4 +183,28 @@ test('only a compacted conversation can be read as it was, also in the run that 
   const short = server(() => answer('hi'));
   await go({ history: talk(1) });
   assert.deepEqual(names(short[0]), []);
+});
+
+test('a chat in Docker is summed up, and its commands still go to the container', async () => {
+  const docker: AgentConfig = { ...agent, allowedTools: ['bash'], chatDocker: { enabled: true, image: 'x' } };
+  const bodies = server(
+    () => answer('THE NOTE'),
+    () => sse({ tool_calls: [{ index: 0, id: 'c1', function: { name: 'bash', arguments: '{"command":"echo on-the-host"}' } }] }),
+    () => answer('done'),
+  );
+  const asked: string[] = [];
+  const containerSetup = {
+    note: 'IN A CONTAINER',
+    prepare: async (dir: string): Promise<void> => {
+      asked.push(dir);
+      throw new Error('no container today');
+    },
+  };
+  const { saved, roles } = await go({ agent: docker, tools: [bashTool], history: talk(20), containerSetup, dockerContainer: 'c', workingDir: '/tmp' });
+  assert.deepEqual(roles, ['compaction', 'assistant', 'tool', 'assistant']);
+  assert.deepEqual(asked, ['/tmp']);
+  const result = saved.find((m) => m.role === 'tool')!.content;
+  assert.match(result, /no container today/);
+  assert.doesNotMatch(result, /on-the-host/);
+  for (const body of bodies) assert.match(JSON.stringify(body.messages[0]), /IN A CONTAINER/);
 });

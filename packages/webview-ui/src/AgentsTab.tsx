@@ -23,6 +23,8 @@ interface AgentsTabProps {
   postMessage: (msg: ViewToHost) => void;
   /** Where chats have a supervisor (not in VSCode). */
   showSupervisor?: boolean;
+  /** Where chats can run in Docker (not in VSCode). */
+  showDocker?: boolean;
   /** Opens the form of this agent. */
   editAgentId?: string;
 }
@@ -37,6 +39,7 @@ export function AgentsTab({
   setModelsResult,
   postMessage,
   showSupervisor = false,
+  showDocker = false,
   editAgentId,
 }: AgentsTabProps) {
   const { t } = useTranslation();
@@ -56,6 +59,7 @@ export function AgentsTab({
   const [reasoning, setReasoning] = useState('');
   const [compaction, setCompaction] = useState<CompactionSetting | undefined>();
   const [levels, setLevels] = useState<Extract<HostToView, { type: 'reasoningFetched' }> | null>(null);
+  const [docker, setDocker] = useState<NonNullable<AgentConfig['chatDocker']>>({});
   const [supervisor, setSupervisor] = useState<OwnChoice>(ownChoice(undefined));
 
   // Native agents' tool policy (builtins + MCP server tools), see tool_policy.ts.
@@ -157,6 +161,7 @@ export function AgentsTab({
     setReasoning('');
     setCompaction(undefined);
     setSupervisor(ownChoice(undefined));
+    setDocker({});
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
     // and the canvases. An external agent starts without them.
@@ -183,6 +188,7 @@ export function AgentsTab({
     setReasoning(agent.reasoning ?? '');
     setCompaction(agent.compaction);
     setSupervisor(ownChoice(agent.supervisor));
+    setDocker(agent.chatDocker ?? {});
 
     setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? []));
     setChatTools(chatToolModes(agent.allowedTools, agent.confirmTools ?? []));
@@ -328,6 +334,9 @@ export function AgentsTab({
       // Kept for an external agent too: its provider may change again.
       ...(compaction ? { compaction } : {}),
       ...fromOwnChoice(supervisor),
+      ...(docker.enabled || docker.image?.trim() || docker.network === false
+        ? { chatDocker: { ...docker, image: docker.image?.trim() || undefined } }
+        : {}),
       // Preserve plugin-managed properties
       ...(editingAgent?.pluginId ? { pluginId: editingAgent.pluginId } : {}),
       ...(editingAgent?.pluginScopedName ? { pluginScopedName: editingAgent.pluginScopedName } : {}),
@@ -666,6 +675,49 @@ export function AgentsTab({
                 {supervisorGone && <small className="form-error">{t('supervisor.failed.unavailable')}</small>}
               </div>
             </div>
+          )}
+
+          {/* An external agent has its shell elsewhere: there it can only be turned off. */}
+          {showDocker && (!isExternalRunner || docker.enabled) && (
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                <input type="checkbox" checked={docker.enabled ?? false} onChange={(e) => setDocker({ ...docker, enabled: e.target.checked })} />
+                {t('agents.docker')}
+              </label>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+                {isExternalRunner ? t('agents.dockerExternal') : t('agents.dockerHint')}
+              </p>
+            </div>
+          )}
+          {showDocker && !isExternalRunner && docker.enabled && (
+            <>
+              <div className="form-group">
+                <label htmlFor="agent-docker-image">{t('agents.dockerImage')}</label>
+                <input
+                  id="agent-docker-image"
+                  type="text"
+                  value={docker.image ?? ''}
+                  onChange={(e) => setDocker({ ...docker, image: e.target.value })}
+                  placeholder={t('projects.dockerPlaceholder')}
+                />
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+                  <Trans t={t} i18nKey="agents.dockerImageHint" components={TAGS} />
+                </p>
+              </div>
+              <div className="form-group">
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={docker.network !== false}
+                    onChange={(e) => setDocker({ ...docker, network: e.target.checked ? undefined : false })}
+                  />
+                  {t('agents.dockerNetwork')}
+                </label>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
+                  {t('agents.dockerNetworkHint')}
+                </p>
+              </div>
+            </>
           )}
 
           {/* An external agent has its own tools, but these are caretaker's.

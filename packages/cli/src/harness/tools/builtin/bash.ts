@@ -75,6 +75,19 @@ export const bashTool: Tool = {
         ? a.timeoutMs
         : DEFAULT_TIMEOUT_MS;
 
+    if (ctx.containerSetup) {
+      // The first time it may have to download the image.
+      const stopped = new Promise<'stopped'>((resolve) => {
+        if (ctx.signal.aborted) resolve('stopped');
+        else ctx.signal.addEventListener('abort', () => resolve('stopped'), { once: true });
+      });
+      try {
+        if ((await Promise.race([ctx.containerSetup.prepare(ctx.workingDir), stopped])) === 'stopped') return { content: '[aborted]\n' };
+      } catch (err) {
+        return { content: `Error: the command was not run, its Docker container is not available. ${err instanceof Error ? err.message : String(err)}` };
+      }
+    }
+
     return await new Promise((resolve) => {
       // On Linux, use bash -c with the probed interactive shell environment
       // to capture PATH and version manager variables (NVM, volta, fnm, etc.).
