@@ -48,7 +48,7 @@ import type { ModelsResult } from './models.js';
 import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
 import { readSession, updateAcpSessionId, updateSessionReasoning, assistantMessage, toolMessage } from '../session/store.js';
 import { loadMcpServers } from '../store/json.js';
-import { resolvedServerRuntime } from '../mcp/client.js';
+import { probeServerRuntime, resolvedServerRuntime } from '../mcp/client.js';
 
 /** Extension by which an agent takes a message into the turn it is running
  *  (claude-agent-acp, codex-acp), advertised in `_meta.steering.supported`. */
@@ -56,48 +56,58 @@ const STEER_METHOD = '_session/steering';
 
 const CANCEL_GRACE_MS = 5_000;
 
-/** Agent's configured MCP servers + per-run extras (task bridge) as ACP shapes. */
+/** Agent's configured MCP servers + per-run extras (task bridge) as ACP shapes.
+ *  A configured server that does not answer is left out and named in
+ *  `unreachable`: some agents (Antigravity) fail the whole turn over one. */
 async function resolveAcpMcpServers(
   serverIds: string[],
   extra: AcpRunExtras['extraMcpServers'],
-): Promise<McpServer[]> {
-  const out: McpServer[] = [];
-  if (serverIds.length > 0) {
-    const file = await loadMcpServers();
-    for (const id of serverIds) {
-      const cfg = file.servers.find((s) => s.id === id);
-      if (!cfg) continue;
+): Promise<{ mcpServers: McpServer[]; unreachable: string[] }> {
+  const unreachable: string[] = [];
+  const configured = serverIds.length > 0 ? (await loadMcpServers()).servers : [];
+  // Together, so that several dead servers cost the wait of one.
+  const resolved = await Promise.all(
+    serverIds.map(async (id): Promise<McpServer | null> => {
+      const cfg = configured.find((s) => s.id === id);
+      if (!cfg) return null;
       const r = await resolvedServerRuntime(cfg).catch(() => null);
       if (!r) {
         console.warn(`[acp] skipping MCP server "${id}" (disabled or no usable credentials)`);
-        continue;
+        return null;
+      }
+      try {
+        await probeServerRuntime(r);
+      } catch (err) {
+        console.warn(`[acp] skipping MCP server "${cfg.name}": ${err instanceof Error ? err.message : String(err)}`);
+        unreachable.push(cfg.name);
+        return null;
       }
       if (r.type === 'stdio') {
-        out.push({
+        return {
           name: id,
           command: r.command,
           args: r.args ?? [],
           env: Object.entries(r.env ?? {}).map(([name, value]) => ({ name, value })),
-        });
-      } else {
-        out.push({
-          type: 'http',
-          name: id,
-          url: r.url,
-          headers: Object.entries(r.headers ?? {}).map(([name, value]) => ({ name, value })),
-        });
+        };
       }
-    }
-  }
+      return {
+        type: 'http',
+        name: id,
+        url: r.url,
+        headers: Object.entries(r.headers ?? {}).map(([name, value]) => ({ name, value })),
+      };
+    }),
+  );
+  const mcpServers = resolved.filter((s) => s !== null);
   for (const [name, def] of Object.entries(extra ?? {})) {
-    out.push({
+    mcpServers.push({
       type: 'http',
       name,
       url: def.url,
       headers: Object.entries(def.headers ?? {}).map(([n, v]) => ({ name: n, value: v })),
     });
   }
-  return out;
+  return { mcpServers, unreachable };
 }
 
 /** Session-cumulative → per-turn usage (clamped; unknown baseline = full total). */
@@ -345,8 +355,6 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     .filter(Boolean)
     .join('\n\n');
 
-  const mcpServers = await resolveAcpMcpServers(agent.mcpServers ?? [], extras.extraMcpServers);
-
   // 3. Acquire child (pooled per caretaker session; ephemeral otherwise).
   const poolKey = opts.sessionId ? `${agent.id}:${opts.sessionId}` : null;
   // Only chats teach the menu: a task runs in a worktree, whose commands differ.
@@ -505,7 +513,14 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     // 5. Resolve the ACP session: pooled live id → persisted id via
     //    session/load (capability-gated) → session/new (+ folded history).
     let acpSessionId = handle.acpSessionId;
+    let missingServers = '';
     if (!acpSessionId) {
+      // Only here: an open session keeps the servers it was opened with.
+      const { mcpServers, unreachable } = await resolveAcpMcpServers(agent.mcpServers ?? [], extras.extraMcpServers);
+      if (unreachable.length > 0) {
+        missingServers = `These MCP servers do not answer, so this conversation goes on without their tools: ${unreachable.join(', ')}.`;
+        await safeEmit(() => cb.onThinking?.(`${missingServers} Once they answer again, start a new chat to have them.\n`));
+      }
       let persisted: string | undefined;
       let modes: SessionModeState | null | undefined;
       // Only an agent that advertises it may be sent more than one directory.
@@ -641,6 +656,12 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         blocks.push({ type: 'text', text: `<caretaker-context>\n${stableBlock}\n</caretaker-context>` });
       }
       if (volatileBlock) blocks.push({ type: 'text', text: volatileBlock });
+      // The notice is not saved with the conversation: the answer is. Only a
+      // chat is asked for it, because other runs may have a format to answer in.
+      if (missingServers) {
+        const chat = (extras.mode ?? 'interactive') === 'interactive';
+        blocks.push({ type: 'text', text: chat ? `${missingServers} Tell the user so in your answer.` : missingServers });
+      }
       blocks.push({
         type: 'text',
         text: owed === undefined ? opts.prompt : foldHistory(opts.history?.slice(0, owed), opts.prompt),
