@@ -97,6 +97,8 @@
 /* Outside VSCode nobody gives its variables: in the dark theme the fallbacks
    next to each use are the colours, in the light one these are. */
 :root[data-theme='light'] {
+  --content-background: #eef0f3;
+  --raised: #ffffff;
   --vscode-foreground: #1f2937;
   --vscode-descriptionForeground: #5b6675;
   --vscode-errorForeground: #c92a2a;
@@ -3987,6 +3989,16 @@ button.app__sidebar-task {
   background: var(--vscode-editor-background, #161618) !important;
   position: relative;
   overflow: hidden;
+}
+
+/* What is read stands out on a light grey: the bubbles and the cards are white
+   on it. Not in VSCode, whose theme has its own background. */
+:root[data-theme='light'] :is(.app__chat-pane, .execution-console__run-details) {
+  background: var(--content-background) !important;
+}
+
+:root[data-theme='light'] :is(.bubble--assistant .bubble__text, .cycle-card, .tool, .tool-bubble, .thinking, .thinking[open]) {
+  background: #ffffff;
 }
 
 .app__chat-header {

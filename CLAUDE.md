@@ -362,7 +362,7 @@ purpose. What keeps that affordable on a 200k-token session:
   a value under `:root[data-theme='light']`, and a test fails for one without it. What is not a variable of
   VSCode's is a token that turns over, also under `body.vscode-light`: `oklch(var(--ink) / x)` for what
   is laid over a surface (never `oklch(1 0 0 / x)`), `--strong`, `--on-accent`, `--sink`,
-  `var(--danger-text, <dark one>)`. Canvas frames get `?theme=`, plugin pages `theme` in their context
+  `var(--danger-text, <dark one>)`. In the light web theme chats, tasks and run logs lie on `--content-background`, a light grey, with white bubbles and cards. Canvas frames get `?theme=`, plugin pages `theme` in their context
   (`useTheme()`); the desktop's window frame follows through `nativeTheme.themeSource`.
   The logo's figure is white, so the stylesheet puts the round one in its place.
 - **Texts the server writes for people stay in English and carry a code.** `cli/src/lib/coded.ts`
