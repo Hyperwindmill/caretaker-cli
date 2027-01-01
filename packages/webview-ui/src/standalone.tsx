@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { installFrameGate } from './plugin_frames.js';
 import './styles.css';
+import { keepPageSteady } from './steady_page.js';
 import { isSetupPage } from './setup_step.js';
 import i18n from './i18n/index.js';
 import { Trans, useTranslation } from 'react-i18next';
@@ -10,6 +11,7 @@ import { Trans, useTranslation } from 'react-i18next';
 // Before any other `message` listener: a plugin's iframe must not be able to
 // speak to the app as if it were the server.
 installFrameGate();
+keepPageSteady();
 
 const setup = isSetupPage(window.location.search);
 

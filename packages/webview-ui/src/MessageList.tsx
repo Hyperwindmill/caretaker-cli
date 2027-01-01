@@ -1,3 +1,4 @@
+import { AttachedImage } from './AttachedImage.js';
 import { CompactionLine } from './ContextMeter.js';
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -110,6 +111,18 @@ export const MessageList = memo(function MessageList({
     }
   }, [items, trailing, isStreaming, drafts]);
 
+  // At the end it stays there when it gets shorter, as with a phone's keyboard.
+  const nothing = items.length === 0 && !trailing && !isStreaming;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const sizes = new ResizeObserver(() => {
+      if (stickRef.current) container.scrollTo({ top: container.scrollHeight, behavior: 'instant' });
+    });
+    sizes.observe(container);
+    return () => sizes.disconnect();
+  }, [nothing]);
+
   // After the effect above, which goes to the bottom of a conversation just opened.
   const goneTo = useRef<ChatMatch | null>(null);
   useEffect(() => {
@@ -138,7 +151,7 @@ export const MessageList = memo(function MessageList({
     return groups.map((g, i) => ({ group: g, separator: seps[i] }));
   }, [items, compact]);
 
-  if (items.length === 0 && !trailing && !isStreaming) {
+  if (nothing) {
     return (
       <div className="messages messages--empty">
         <p>{t('chat.empty')}</p>
@@ -563,12 +576,7 @@ const Item = memo(function Item({
 
                   if (isImage && imgSrc) {
                     return (
-                      <img
-                        key={idx}
-                        className="bubble__attachment-img"
-                        src={imgSrc}
-                        alt={att.name || t('chat.image')}
-                      />
+                      <AttachedImage key={idx} src={imgSrc} name={att.name || t('chat.image')} />
                     );
                   }
 

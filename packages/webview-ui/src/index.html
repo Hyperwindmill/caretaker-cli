@@ -15,6 +15,11 @@
     (({ dataset }) => {
       dataset.theme = dataset.chosenTheme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
       if (dataset.theme === 'light') document.querySelector('meta[name="theme-color"]').content = '#ffffff';
+      // Installed, it is an app: no pinch. In a browser it stays, for who needs it.
+      if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
+        dataset.installed = '';
+        document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1, user-scalable=no';
+      }
     })(document.documentElement);
   </script>
   <link rel="stylesheet" href="./standalone.css">
