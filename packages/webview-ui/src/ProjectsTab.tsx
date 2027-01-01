@@ -1,7 +1,8 @@
 import { errorOf } from './server_text.js';
 import React, { useCallback, useEffect, useState, useRef, useMemo } from 'react';
-import type { AgentSummary, ViewToHost } from './bridge.js';
-import { DeleteIcon, WarningIcon, ToolIcon, PauseIcon, ActivateIcon, GitIcon, ArchiveIcon, EditIcon, BackIcon } from './icons.js';
+import type { AgentSummary, SessionSummary, ViewToHost } from './bridge.js';
+import { DeleteIcon, WarningIcon, ToolIcon, PauseIcon, ActivateIcon, GitIcon, ArchiveIcon, EditIcon, BackIcon, ChatIcon, DocIcon } from './icons.js';
+import { MarkdownText } from './MarkdownText.js';
 import { MessageList } from './MessageList.js';
 import { Composer } from './Composer.js';
 import { TaskCycleView } from './TaskCycleView.js';
@@ -43,6 +44,8 @@ interface Task {
   branch: string | null;
   worktreePath: string | null;
   archived?: boolean;
+  /** The chat that started it. */
+  origin?: { agentId: string; sessionId: string } | null;
   agentId?: string | null;
   plannerAgentId?: string | null;
   reviewerAgentId?: string | null;
@@ -57,6 +60,8 @@ interface Task {
 interface ProjectsTabProps {
   agents: AgentSummary[];
   onOpenSettings?: () => void;
+  sessions: SessionSummary[];
+  onOpenChat: (chat: SessionSummary) => void;
   /** A task to open at once, from the chat list. */
   open?: { id: string; projectId: string } | null;
   /** Told of the task on screen, null for none. */
@@ -100,7 +105,7 @@ const PAGE_SIZE = 20;
  *  clash with a project; persisted as lastProjectId like any other pick. */
 const ALL_PROJECTS = '*';
 
-export function ProjectsTab({ agents, open, onShowTask, onOpenSettings, postMessage }: ProjectsTabProps) {
+export function ProjectsTab({ agents, sessions, onOpenChat, open, onShowTask, onOpenSettings, postMessage }: ProjectsTabProps) {
   const { t } = useTranslation();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(open?.projectId ?? null);
@@ -572,6 +577,8 @@ export function ProjectsTab({ agents, open, onShowTask, onOpenSettings, postMess
   };
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId);
+  const from = selectedTask?.origin;
+  const chat = from && sessions.find((s) => s.id === from.sessionId && s.agentId === from.agentId);
   // Under t('tasks.list.all') the project is the open task's own (none in the list view).
   const showsAll = selectedProjectId === ALL_PROJECTS;
   const selectedProject = projects.find((p) => p.id === (showsAll ? selectedTask?.projectId : selectedProjectId));
@@ -689,6 +696,8 @@ export function ProjectsTab({ agents, open, onShowTask, onOpenSettings, postMess
               isSending={isSending}
               postMessage={postMessage}
               onBack={backToList}
+              onEdit={() => setView('edit')}
+              onOpenChat={chat ? () => onOpenChat(chat) : undefined}
               onToggleChecklistItem={handleToggleChecklistItem}
               onToggleStatus={handleToggleTaskStatus}
               statusColor={statusColor}
@@ -1233,6 +1242,9 @@ interface TaskLogViewProps {
   isSending: boolean;
   postMessage: (msg: ViewToHost) => void;
   onBack: () => void;
+  onEdit: () => void;
+  /** Absent when no chat started the task, or that chat is gone. */
+  onOpenChat?: () => void;
   onToggleChecklistItem: (t: Task, item: ChecklistItem) => void;
   onToggleStatus: (t: Task) => void;
   statusColor: (s: Task['status']) => string;
@@ -1249,6 +1261,8 @@ function TaskLogView({
   isSending,
   postMessage,
   onBack,
+  onEdit,
+  onOpenChat,
   onToggleChecklistItem,
   onToggleStatus,
   statusColor,
@@ -1262,6 +1276,7 @@ function TaskLogView({
   const [openCycle, setOpenCycle] = useState<CycleItem | null>(null);
   // Controlled draft: the Composer clears on send, so a failed POST puts it back.
   const [draft, setDraft] = useState('');
+  const [reading, setReading] = useState(false);
   const openCycleItem = useCallback((item: CycleItem) => setOpenCycle(item), []);
   const autoOpenedFor = useRef<string | null>(null);
   // Opening a task whose latest cycle is still running lands on that cycle.
@@ -1278,8 +1293,8 @@ function TaskLogView({
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Header with back button + task title + status */}
-      <header className="app__chat-header task-view__sub-header" style={{ padding: '12px 14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <header className="app__chat-header task-view__sub-header" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
           <button className="settings-panel__back-btn" onClick={onBack} title={t('tasks.log.back')}>
             <BackIcon size={13} />
           </button>
@@ -1302,7 +1317,25 @@ function TaskLogView({
             </span>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {onOpenChat && (
+            <button
+              className="confirm__btn"
+              onClick={onOpenChat}
+              title={t('tasks.log.openChatTitle')}
+              style={{ padding: '3px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <ChatIcon size={12} /> {t('tasks.log.openChat')}
+            </button>
+          )}
+          <button
+            className="confirm__btn"
+            onClick={() => setReading(true)}
+            title={t('tasks.log.readTitle')}
+            style={{ padding: '3px 10px', fontSize: 'var(--text-xs)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          >
+            <DocIcon size={12} /> {t('tasks.edit.objective')}
+          </button>
           {task.status !== 'done' && (
             <button
               className="confirm__btn confirm__btn--primary"
@@ -1329,6 +1362,8 @@ function TaskLogView({
           </span>
         </div>
       </header>
+
+      {reading && <TaskTextDialog task={task} onEdit={onEdit} onClose={() => setReading(false)} />}
 
       {/* Body: checklist sidebar (left) + message thread (right) */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
@@ -1426,6 +1461,33 @@ function TaskLogView({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The task's title and objective, to read. Escape and a click outside close it. */
+function TaskTextDialog({ task, onEdit, onClose }: { task: Task; onEdit: () => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog
+      ref={dialog}
+      className="task-text"
+      aria-label={t('tasks.edit.objectiveLabel')}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="task-text__content">
+        <h3 className="task-text__title">{t('tasks.log.title', { id: task.id, title: task.title })}</h3>
+        <div className="task-text__body" tabIndex={0}>
+          {task.objective.trim() ? <MarkdownText content={task.objective} /> : t('tasks.log.noObjective')}
+        </div>
+        <div className="app__confirm-buttons">
+          <button className="app__confirm-btn" onClick={onEdit}>{t('tasks.list.editTask')}</button>
+          <button className="app__confirm-btn" onClick={onClose}>{t('common.close')}</button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
