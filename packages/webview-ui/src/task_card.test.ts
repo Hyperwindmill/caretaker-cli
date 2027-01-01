@@ -23,6 +23,20 @@ test('no card for a refused call, a reading one, or another tool', () => {
   assert.deepEqual(taskCall(tool('mcp__coordinator__task_start', null, { title: 'Export' })), { action: 'start', id: null, title: 'Export' });
 });
 
+test('a call Antigravity made through call_mcp_tool gives its card, as saved before or after the fix', () => {
+  const input = { ServerName: 'caretaker-coordinator', ToolName: 'task_start', Arguments: { title: 'Export' }, toolSummary: 'Start the task' };
+  // Saved before the fix: the wrapper as it came, under either name.
+  assert.deepEqual(taskCall(tool('call_mcp_tool', null, input)), { action: 'start', id: null, title: 'Export' });
+  assert.deepEqual(taskCall(tool('Start the task', null, input)), { action: 'start', id: null, title: 'Export' });
+  const said = 'Started. Task web-3: "Export". It is in "planning" and goes on by itself.';
+  assert.deepEqual(taskCall(tool('call_mcp_tool', said, input)), { action: 'start', id: 'web-3', title: 'Export' });
+  const merge = { ...input, ToolName: 'task_propose_merge', Arguments: { task_id: 'web-3' } };
+  assert.deepEqual(taskCall(tool('Propose a merge', 'Merge proposed. Task web-3: "Export". The user', merge)), { action: 'merge', id: 'web-3', title: 'Export' });
+  // A wrapper to another server is not the coordinator's.
+  assert.equal(taskCall(tool('call_mcp_tool', said, { ...input, ServerName: 'other' })), null);
+  assert.equal(taskCall(tool('call_mcp_tool', null, { ServerName: 'caretaker-coordinator', ToolName: 'task_list', Arguments: {} })), null);
+});
+
 test('a card shows the task as it is now', () => {
   const call = { action: 'start' as const, id: 'web-3', title: 'Export' };
   const open = { id: 'web-3', title: 'Renamed', status: 'active' } as OpenTask;

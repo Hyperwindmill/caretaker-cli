@@ -2,6 +2,7 @@
 
 import type { FinishedTask, OpenTask } from './bridge.js';
 import type { ChatItem } from './chat_state.js';
+import { unwrappedTool } from './mcp_wrapper.js';
 
 export type TaskAction = 'start' | 'message' | 'stop' | 'merge';
 
@@ -19,6 +20,7 @@ export interface TaskCall {
 
 /** What a tool call did to a task, or null: another tool, or a refused call. */
 export function taskCall(item: Extract<ChatItem, { kind: 'tool' }>): TaskCall | null {
+  item = unwrappedTool(item);
   const name = TOOL.exec(item.name)?.[1];
   if (!name) return null;
   const action = (name === 'propose_merge' ? 'merge' : name) as TaskAction;

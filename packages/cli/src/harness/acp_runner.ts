@@ -158,6 +158,21 @@ export function isAdapterNotice(text: string, meta?: unknown): boolean {
   return ADAPTER_NOTICE_RE.test(text);
 }
 
+/** Antigravity reaches the tools of an MCP server through a tool of its own,
+ *  `call_mcp_tool`; its name may also be the call's summary, so the input's
+ *  shape is what tells. Null for any other call. */
+export function unwrapMcpCall(rawInput: unknown): { name: string; args: unknown } | null {
+  const r = rawInput as { ServerName?: unknown; ToolName?: unknown; Arguments?: unknown } | null;
+  if (typeof r !== 'object' || r === null || Array.isArray(r)) return null;
+  if (typeof r.ServerName !== 'string' || !r.ServerName || typeof r.ToolName !== 'string' || !r.ToolName) return null;
+  let args = r.Arguments;
+  if (typeof args === 'string') {
+    try { args = JSON.parse(args); } catch { args = {}; }
+  }
+  const isObject = typeof args === 'object' && args !== null && !Array.isArray(args);
+  return { name: `mcp__${r.ServerName}__${r.ToolName}`, args: isObject ? args : {} };
+}
+
 function extractToolResultText(content: unknown): string {
   if (!Array.isArray(content)) return '';
   return content
@@ -396,6 +411,9 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   let toolMessages: ReturnType<typeof toolMessage>[] = [];
   const openTools = new Set<string>();
   const memoryCalls = new Set<string>();
+  // Calls unwrapped from Antigravity's `call_mcp_tool` this run, by id: a
+  // permission request may carry only the id of a call already announced.
+  const wrapped = new Map<string, { name: string; args: unknown }>();
   const persistSoFar = async (usage?: AssistantUsage) => {
     const [p, t] = [parts, toolMessages];
     parts = [];
@@ -473,25 +491,36 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       case 'tool_call': {
         toolCalls += 1;
         openTools.add(u.toolCallId);
-        if (isMemoryCall(u)) memoryCalls.add(u.toolCallId);
-        const name = u.name ?? u.title;
-        parts.push({ type: 'tool_use', id: u.toolCallId, name, args: u.rawInput ?? {} });
-        await safeEmit(() => cb.onToolCall?.(u.toolCallId, name, u.rawInput ?? {}));
+        const mcp = unwrapMcpCall(u.rawInput);
+        if (mcp) wrapped.set(u.toolCallId, mcp);
+        const name = mcp?.name ?? u.name ?? u.title;
+        const args = mcp?.args ?? u.rawInput ?? {};
+        if (isMemoryCall(u) || isMemoryCall({ name })) memoryCalls.add(u.toolCallId);
+        parts.push({ type: 'tool_use', id: u.toolCallId, name, args });
+        await safeEmit(() => cb.onToolCall?.(u.toolCallId, name, args));
         steer();
         break;
       }
       case 'tool_call_update': {
         // Agents may report a call before its input exists (claude-agent-acp
         // sends `rawInput: {}` at stream start) and deliver the input in later
-        // updates: refine the stored part and re-emit under the same id.
+        // updates: refine the stored part and re-emit under the same id. The
+        // input that arrives late may be Antigravity's wrapper: then the
+        // call's name changes too (kept even once the part was persisted).
         const part = parts.find((p) => p.type === 'tool_use' && p.id === u.toolCallId);
-        if (
-          part?.type === 'tool_use' &&
-          u.rawInput != null &&
-          JSON.stringify(u.rawInput) !== JSON.stringify(part.args)
-        ) {
-          part.args = u.rawInput;
-          await safeEmit(() => cb.onToolCall?.(u.toolCallId, part.name, u.rawInput));
+        const mcp = unwrapMcpCall(u.rawInput);
+        if (mcp) {
+          wrapped.set(u.toolCallId, mcp);
+          if (isMemoryCall({ name: mcp.name })) memoryCalls.add(u.toolCallId);
+        }
+        if (part?.type === 'tool_use' && u.rawInput != null) {
+          const nextName = mcp?.name ?? part.name;
+          const nextArgs = mcp?.args ?? u.rawInput;
+          if (nextName !== part.name || JSON.stringify(nextArgs) !== JSON.stringify(part.args)) {
+            part.name = nextName;
+            part.args = nextArgs;
+            await safeEmit(() => cb.onToolCall?.(u.toolCallId, part.name, part.args));
+          }
         }
         if (u.status === 'completed' || u.status === 'failed') {
           const resultText = extractToolResultText(u.content);
@@ -511,7 +540,8 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   const onPermission = async (req: Parameters<typeof decidePermission>[0]) => {
     // Reading a memory is never asked nor judged, as for native agents. A request
     // may carry only the id of a call already announced.
-    if (isMemoryCall(req.toolCall) || memoryCalls.has(req.toolCall.toolCallId)) {
+    const mcp = unwrapMcpCall(req.toolCall.rawInput) ?? wrapped.get(req.toolCall.toolCallId);
+    if (isMemoryCall(req.toolCall) || memoryCalls.has(req.toolCall.toolCallId) || (mcp && isMemoryCall({ name: mcp.name }))) {
       return buildPermissionResponse(req.options, 'once');
     }
     const decision = decidePermission(req, extras);
@@ -520,8 +550,12 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     // 'ask' → the ordinary confirm gate; no gate wired means allow (the caller
     // decides which surfaces gate, same contract as the native loop).
     if (!cb.confirmTool) return buildPermissionResponse(req.options, 'once');
-    const name = req.toolCall.name ?? req.toolCall.title ?? 'tool';
-    const answer = await cb.confirmTool(req.toolCall.toolCallId, String(name), req.toolCall.rawInput ?? {});
+    const name = mcp?.name ?? req.toolCall.name ?? req.toolCall.title ?? 'tool';
+    const answer = await cb.confirmTool(
+      req.toolCall.toolCallId,
+      String(name),
+      mcp?.args ?? req.toolCall.rawInput ?? {},
+    );
     return buildPermissionResponse(req.options, typeof answer === 'object' ? 'reject' : answer);
   };
 
