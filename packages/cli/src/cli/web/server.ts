@@ -80,6 +80,7 @@ import { chatContainer, removeChatContainer, worktreeOrigin, startChatContainers
 import { registerChatMerge } from './chat_merge.js';
 import { WORKTREE_POLICY, closeWorktree, enterWorktree, openWorktree, registerChatWorktrees, removeLostWorktrees, worktreeNote, worktreeSettled } from './chat_worktree.js';
 import { applyRetention, removeChat, startRetention, stopRetention } from './chat_retention.js';
+import { registerPush, startPushNotices, stopPushNotices } from './push.js';
 import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
@@ -601,6 +602,17 @@ function parsePaging(after: string | undefined, limit: string | undefined): { af
   return { after: a, limit: l };
 }
 
+/** What makes the page an app to install (webview-ui `src/pwa`). At the root,
+ *  because a service worker serves only the paths under its own. */
+const PWA_FILES = {
+  'manifest.webmanifest': 'application/manifest+json',
+  'sw.js': 'text/javascript',
+  'icon-192.png': 'image/png',
+  'icon-512.png': 'image/png',
+  'icon-maskable.png': 'image/png',
+  'apple-touch-icon.png': 'image/png',
+};
+
 export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fetch): Hono {
   const app = new Hono();
   registerApiAccess(app, apiListener);
@@ -614,6 +626,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   registerOrchestrator(app, fetchImpl);
   registerUpdate(app);
   registerCanvases(app);
+  registerPush(app);
   registerChatWorktrees(app);
   registerChatMerge(app);
   registerPluginUi(app, path.join(webviewDistPath, 'plugin-runtime'));
@@ -658,6 +671,13 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     c.header('Content-Type', 'application/json');
     return c.body(file);
   });
+
+  for (const [name, type] of Object.entries(PWA_FILES)) {
+    app.get(`/${name}`, (c) => {
+      // Asked again every time: the worker is the one file a browser keeps for itself.
+      return c.body(fs.readFileSync(path.join(webviewDistPath, 'pwa', name)), 200, { 'content-type': type, 'cache-control': 'no-cache' });
+    });
+  }
 
   app.get('/vad/:file', (c) => {
     const name = c.req.param('file');
@@ -1509,6 +1529,7 @@ export async function startServer(
     startBackgroundScheduler();
     startOpenTasks();
     startFollowingRequests();
+    startPushNotices();
     startWakes({ running: chatRunning, prepare: prepareWake }, chatsChanged);
     startRetention();
     startChatContainers();
@@ -1520,7 +1541,22 @@ export async function startServer(
     maybeAutoStartBackend();
   }
 
+  // A phone that goes to sleep does not say so, and its window would go on
+  // counting as one the user is looking at.
+  const silent = new WeakSet<WebSocket>();
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (silent.has(ws)) ws.terminate();
+      else {
+        silent.add(ws);
+        ws.ping();
+      }
+    }
+  }, 30_000);
+  heartbeat.unref();
+
   wss.on('connection', async (ws: WebSocket) => {
+    ws.on('pong', () => silent.delete(ws));
     // The open conversation. Its run is not this window's: see live_chat.ts.
     let chat = new LiveChat();
     let looking = false;
@@ -2374,6 +2410,8 @@ export async function startServer(
       stopRetention();
       stopChatContainers();
       stopAllChats();
+      stopPushNotices();
+      clearInterval(heartbeat);
       for (const ws of wss.clients) ws.terminate();
       nodeServer.close();
     },

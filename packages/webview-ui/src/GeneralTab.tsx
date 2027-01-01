@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AgentConfig, CaretakerConfig } from 'caretaker-types';
 import type { ViewToHost } from './bridge.js';
 import { CompactionField, useWindows } from './CompactionField.js';
 import { DEFAULT_COMPACTION, deadAgents } from './compaction_state.js';
 import { useTranslation } from 'react-i18next';
 import { askNoticePermission, noticePermission } from './chat_notices.js';
+import { disablePush, enablePush, pushOn, pushReady, pushSupport, testPush } from './push.js';
 import { canChooseTheme, chosenTheme, setTheme } from './theme.js';
 import { chosenLanguage, LANGUAGES, setLanguage } from './i18n/index.js';
 
@@ -86,7 +87,9 @@ export function GeneralTab({ config, agents, postMessage, showNotifications, onS
               {t('general.notifications')}
             </label>
             <small>{t('general.notificationsHint')}</small>
-            {notifications && permission === 'unavailable' && <small>{t('general.notificationsUnavailable')}</small>}
+            {notifications && permission === 'unavailable' && (
+              <small>{t(pushSupport() === 'install' ? 'general.notificationsInstall' : 'general.notificationsUnavailable')}</small>
+            )}
             {notifications && permission === 'denied' && <small>{t('general.notificationsDenied')}</small>}
             {notifications && permission === 'default' && (
               <button type="button" className="btn btn--secondary" onClick={ask}>
@@ -94,6 +97,9 @@ export function GeneralTab({ config, agents, postMessage, showNotifications, onS
               </button>
             )}
           </div>
+        )}
+        {showNotifications && notifications && permission !== 'denied' && pushSupport() === 'yes' && (
+          <PushField onAsked={() => setPermission(noticePermission())} />
         )}
         {showNotifications && (
           <div className="form-group">
@@ -125,6 +131,59 @@ export function GeneralTab({ config, agents, postMessage, showNotifications, onS
           <Retention saved={config.chatRetention} onSave={({ chatRetention }) => onSave({ ...config, chatRetention })} />
         )}
       </div>
+    </div>
+  );
+}
+
+/** Of this device, not of caretaker.json: each one subscribes by itself. */
+function PushField({ onAsked }: { onAsked: () => void }) {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [told, setTold] = useState<{ error: string } | 'sent' | null>(null);
+  useEffect(() => {
+    void pushReady.then(() => {
+      setOn(pushOn());
+      setBusy(false);
+    });
+  }, []);
+
+  const act = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setTold(null);
+    try {
+      await action();
+    } catch (err) {
+      setTold({ error: err instanceof Error ? err.message : String(err) });
+    }
+    setOn(pushOn());
+    setBusy(false);
+  };
+  const toggle = (wanted: boolean) =>
+    act(async () => {
+      if (!wanted) return disablePush();
+      const permission = await askNoticePermission();
+      onAsked();
+      if (permission === 'granted') await enablePush();
+    });
+
+  return (
+    <div className="form-group form-group--checkbox">
+      <label htmlFor="general-push">
+        <input id="general-push" type="checkbox" checked={on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} />
+        {t('general.push')}
+      </label>
+      <small>{t('general.pushHint')}</small>
+      {on && (
+        <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => void act(() => testPush().then(() => setTold('sent')))}>
+          {t('general.pushTest')}
+        </button>
+      )}
+      {told && (
+        <small role="status" className={told === 'sent' ? undefined : 'general__warning'}>
+          {told === 'sent' ? t('general.pushSent') : t('general.pushFailed', { error: told.error })}
+        </small>
+      )}
     </div>
   );
 }

@@ -23,11 +23,16 @@ let chosen = chosenTheme(root?.dataset.chosenTheme);
 
 const currentTheme = (): Theme => chosen ?? (system?.matches ? 'light' : 'dark');
 
+/** As in index.html. */
+const BAR: Record<Theme, string> = { light: '#ffffff', dark: '#121214' };
+
 function apply(): void {
   if (!canChooseTheme || !root || root.dataset.theme === currentTheme()) return;
   // All at once: with their transitions on, parts of the page lag behind.
   root.dataset.switching = '';
   root.dataset.theme = currentTheme();
+  // The bar of a phone, over the installed app.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[currentTheme()]);
   void document.body.offsetHeight;
   delete root.dataset.switching;
   for (const listener of [...listeners]) listener();

@@ -65,6 +65,9 @@ export function liveChat(sessionId: string): LiveChat {
 /** Whether it is at work, without making one to ask. */
 export const chatRunning = (sessionId: string): boolean => chats.get(sessionId)?.running ?? false;
 
+/** Whether the user has it before them in some window. */
+export const chatSeen = (sessionId: string): boolean => chats.get(sessionId)?.seen ?? false;
+
 /** At work, or open in some window. */
 export const chatInUse = (sessionId: string): boolean => chats.has(sessionId);
 
@@ -108,6 +111,10 @@ export class LiveChat {
   /** For the user's answer. */
   get waiting(): boolean {
     return this.confirms.size > 0;
+  }
+
+  get seen(): boolean {
+    return this.seeing.size > 0;
   }
 
   /** What the controller was built with; null before the first message. */
