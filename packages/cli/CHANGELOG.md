@@ -1,5 +1,12 @@
 # caretaker-cli
 
+## 0.65.1
+
+### Patch Changes
+
+- 7dbc906: Refreshing a plugin source from git brings the new commits: an already cloned source stayed at the version of its first clone, with no error.
+- @hyperwindmill/caretaker-protocol@0.65.1
+
 ## 0.65.0
 
 ### Minor Changes
