@@ -390,7 +390,15 @@
     "stop": "Ferma",
     "queueTitle": "Inviato al prossimo passo dell'agente",
     "queue": "In coda",
-    "send": "Invia"
+    "send": "Invia",
+    "listeningWith": {
+      "device": "In ascolto: dispositivo",
+      "caretaker": "In ascolto: caretaker"
+    },
+    "speakingWith": {
+      "device": "Parla: dispositivo",
+      "caretaker": "Parla: caretaker"
+    }
   },
   "update": {
     "terminalCli": "CLI del terminale {{version}}: <code>{{command}}</code>",

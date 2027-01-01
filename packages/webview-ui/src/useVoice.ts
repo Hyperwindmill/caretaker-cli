@@ -25,6 +25,9 @@ export type UseVoiceResult = {
   canSpeak: boolean;
   /** What the device's recognition has understood so far, while it listens. */
   hearing: string;
+  /** Who listens or speaks now: this device, or what caretaker is set to use. Null where the
+   *  browser has nothing of its own, so there is nothing to tell apart. */
+  engine: 'device' | 'caretaker' | null;
   phase: VoicePhase;
   mode: VoiceMode;
   setMode: (mode: VoiceMode) => void;
@@ -104,6 +107,7 @@ export function useVoice(opts: {
   const [mode, setMode] = useState<VoiceMode>('dictate');
   const [error, setError] = useState<string | null>(null);
   const [hearing, setHearing] = useState('');
+  const [engine, setEngine] = useState<'device' | 'caretaker'>('caretaker');
 
   // Latest-value refs so async callbacks never read stale state.
   const voiceRef = useRef(voice);
@@ -242,6 +246,7 @@ export function useVoice(opts: {
    *  dictation the user does, because dictating involves pauses. */
   const recordForServer = useCallback(async () => {
     setError(null);
+    setEngine('caretaker');
     chunksRef.current = [];
     heardSpeechRef.current = false;
     try {
@@ -297,6 +302,7 @@ export function useVoice(opts: {
   /** Listen with the browser's recognition; the configured engine takes over if it cannot. */
   const listen = useCallback(() => {
     setError(null);
+    setEngine('device');
     const handsFree = modeRef.current === 'conversation';
     const began = Date.now();
     const onEnd = ({ text, heard, failed }: Heard) => {
@@ -370,6 +376,7 @@ export function useVoice(opts: {
     try {
       let toSay = stripMarkdownForSpeech(text);
       if (deviceRef.current.speaks && !voiceFailedRef.current) {
+        setEngine('device');
         try {
           await speakOnDevice(toSay, deviceLanguage(voiceRef.current?.lang, navigator.languages), ac.signal);
           toSay = '';
@@ -383,6 +390,7 @@ export function useVoice(opts: {
         }
       }
       if (toSay) {
+        setEngine('caretaker');
         const res = await fetch('/api/voice/speak', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -516,5 +524,15 @@ export function useVoice(opts: {
     [apply],
   );
 
-  return { available, canSpeak, hearing, phase, mode, setMode: changeMode, toggle, error };
+  return {
+    available,
+    canSpeak,
+    hearing,
+    engine: device.canListen || device.voices.length > 0 ? engine : null,
+    phase,
+    mode,
+    setMode: changeMode,
+    toggle,
+    error,
+  };
 }

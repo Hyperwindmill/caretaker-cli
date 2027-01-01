@@ -390,7 +390,15 @@
     "stop": "Stop",
     "queueTitle": "Sent at the next step of the agent",
     "queue": "Queue",
-    "send": "Send"
+    "send": "Send",
+    "listeningWith": {
+      "device": "Listening: this device",
+      "caretaker": "Listening: caretaker"
+    },
+    "speakingWith": {
+      "device": "Speaking: this device",
+      "caretaker": "Speaking: caretaker"
+    }
   },
   "update": {
     "terminalCli": "Terminal CLI {{version}}: <code>{{command}}</code>",
