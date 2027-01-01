@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -19,6 +20,7 @@ import { tools as registry } from '../../harness/tools/instance.js';
 import { listForAgent } from '../../session/index.js';
 import type { AgentConfig, ProjectConfig } from '../../types.js';
 import { chatContainerName, checkChatContainers, chooseImage } from './chat_container.js';
+import { closeWorktree } from './chat_worktree.js';
 import { removeChat } from './chat_retention.js';
 import { WebSessionController } from './server.js';
 
@@ -83,7 +85,7 @@ const asked = (what: string) => readFileSync(log, 'utf8').split('\n').filter(Boo
 
 type Call = string | [name: string, args: object];
 /** A turn in which the model makes these calls, one after the other. */
-async function turn(agent: AgentConfig, calls: Call[], projects: ProjectConfig[] = [], sessionId?: string): Promise<{ results: string[]; system: string; sessionId: string }> {
+async function turn(agent: AgentConfig, calls: Call[], projects: ProjectConfig[] = [], sessionId?: string, worktree = false): Promise<{ results: string[]; system: string; sessionId: string }> {
   writeFileSync(join(home, 'caretaker.json'), JSON.stringify({ port: 1, providers: [provider], projects }));
   writeFileSync(join(home, 'agents.json'), JSON.stringify([agent, child]));
   const left = [...calls];
@@ -99,7 +101,7 @@ async function turn(agent: AgentConfig, calls: Call[], projects: ProjectConfig[]
   const results: string[] = [];
   let id = sessionId;
   const tools = [bashTool, registry.list().find((t) => t.name === 'invoke_agent')!];
-  await new WebSessionController({ agent, provider, tools, workingDir: work, sessionId }).start('go', {
+  await new WebSessionController({ agent, provider, tools, workingDir: worktree ? agent.workingDir! : work, sessionId }).start('go', {
     onSessionCreated: (created: string) => (id = created),
     onChunk: () => {},
     onThinking: () => {},
@@ -108,7 +110,7 @@ async function turn(agent: AgentConfig, calls: Call[], projects: ProjectConfig[]
     askConfirm: async () => 'once',
     onError: (m: string) => results.push(`failed: ${m}`),
     onDone: () => {},
-  } as never);
+  } as never, undefined, undefined, undefined, undefined, undefined, undefined, worktree);
   return { results, system, sessionId: id! };
 }
 
@@ -185,4 +187,30 @@ test('an idle container stops, starts again when needed, and goes with its conve
   await removeChat('a', sessionId);
   assert.deepEqual(containers(), {});
   assert.ok(!(await listForAgent('a')).some((s) => s.meta.id === sessionId));
+});
+
+test("a conversation in a worktree: its container has that and the repository's .git, never the user's folder", posix, async () => {
+  const repo = join(root, 'repo');
+  mkdirSync(repo);
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo });
+  git('init');
+  writeFileSync(join(repo, 'a'), '');
+  git('add', '-A');
+  git('commit', '-m', 'x');
+  // The image is found by the folder the worktree was made from.
+  const project = { id: 'web', name: 'Web', workingDir: repo, dockerImage: 'theirs', bootstrapCommands: ['setup'], teardownCommands: ['clean'] } as ProjectConfig;
+  const { sessionId } = await turn(agentOf({ workingDir: repo }), ['ls'], [project], undefined, true);
+  const name = chatContainerName(sessionId);
+  const { args } = containers()[name]!;
+  const mounts = args.filter((_, i) => args[i - 1] === '-v');
+  const tree = join(home, 'worktrees', `chat-${sessionId}`);
+  const common = join(repo, '.git');
+  for (const m of [`${tree}:${tree}`, `${common}:${common}`, ...[join(tree, '.git'), join(common, 'config'), join(common, 'worktrees', `chat-${sessionId}`, 'commondir')].map((p) => `${p}:${p}:ro`)]) assert.ok(mounts.includes(m), m);
+  assert.ok(!mounts.includes(`${repo}:${repo}`));
+  assert.equal(args.at(-2), 'theirs');
+  // One container for the bootstrap and the agent, and the teardown before it goes.
+  await closeWorktree('a', sessionId);
+  assert.deepEqual(asked('exec').map((a) => a.at(-1)).filter((c) => ['setup', 'ls', 'clean'].includes(c!)), ['setup', 'ls', 'clean']);
+  assert.equal(asked('run').length, 1);
+  assert.deepEqual([containers(), existsSync(tree)], [{}, false]);
 });

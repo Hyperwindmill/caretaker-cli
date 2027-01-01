@@ -33,6 +33,14 @@ The button with a small **+** on a plain folder registers it as a project: it op
 
 To keep a conversation at hand, point at it and click the pin: it moves to a **Pinned** group at the top, whatever its date, until you unpin it.
 
+### In a worktree
+
+When the folder is in a git repository, the title bar shows the branch checked out there, and follows it when the agent or you change it. Above the message box of a new conversation you can choose **In a new worktree** instead: the conversation then works on a branch of its own, `caretaker/chat-…`, in a copy of the folder made from the last commit. Yours stays as it is, so several conversations can work on the same project at once. It is there for every agent, ACP ones included, in the web and desktop app.
+
+- Files you have not committed are not in the copy; the choice says how many they are.
+- In a [project](../autonomous/projects-and-tasks#git-worktrees), its bootstrap commands run before the agent starts. If one fails, the worktree is removed, the message is not sent, and sending it again tries again. With [Chats in Docker](../autonomous/docker#chats-in-docker) on, they run in the conversation's container.
+- **Close the worktree**, in the title bar, commits what is left, runs the project's teardown commands and removes the copy. The branch stays, for you to merge, and the conversation goes back to its folder. Archiving or deleting the conversation closes it too. If that commit fails nothing is removed.
+
 ## Archive and old conversations
 
 Point at a conversation and click the box to archive it: it leaves the list and goes to **Archived**, a closed group at the bottom. There you can still open it and take it out again; the search looks there too. Writing in an archived conversation takes it out by itself. The terminal, VSCode and the editors do not list archived conversations.

@@ -51,10 +51,18 @@ async function load(path: string): Promise<Folders> {
   return agents;
 }
 
-/** The conversation's directory, '' when it has none. */
+/** The directory the conversation works in, '' when it has none. */
 export async function sessionDir(
   meta: Pick<SessionMetaRecord, 'workingDir' | 'agentId'>,
   agent: Pick<AgentConfig, 'workingDir'> | undefined,
 ): Promise<string> {
   return meta.workingDir ?? (await legacyFolders())[meta.agentId] ?? agent?.workingDir?.trim() ?? '';
+}
+
+/** The folder it belongs to: where it works, or what its worktree was made from. */
+export async function sessionHome(
+  meta: Pick<SessionMetaRecord, 'workingDir' | 'agentId' | 'worktree'>,
+  agent: Pick<AgentConfig, 'workingDir'> | undefined,
+): Promise<string> {
+  return meta.worktree?.from ?? sessionDir(meta, agent);
 }

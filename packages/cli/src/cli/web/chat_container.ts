@@ -21,10 +21,12 @@ import {
   removeContainer,
   startContainer,
 } from '../../lib/docker.js';
+import { reachableAgentDir } from '../../harness/agent_dir.js';
 import { resolveProjectIdForDir } from '../../lib/project_resolve.js';
-import { gitPrivateDirs, projectWorkingDir } from '../../lib/task_git.js';
+import { git as runGit, gitPrivateDirs, projectWorkingDir } from '../../lib/task_git.js';
 import { attachmentsDir, listForAgent } from '../../session/store.js';
 import { dataDir, loadAgents, loadConfig } from '../../store/json.js';
+import type { SessionWorktree } from '../../session/types.js';
 import type { AgentConfig, ProjectConfig } from '../../types.js';
 
 const exec = promisify(execFile);
@@ -126,6 +128,15 @@ async function folderMounts(dir: string): Promise<{ git: string[]; privateDirs: 
   return { git: [git], privateDirs: await gitPrivateDirs(git), readOnly: hasConfig ? [config] : [] };
 }
 
+/** The same for a worktree, whose repository is elsewhere: what tells git where
+ *  that is cannot be changed either. */
+async function worktreeMounts(path: string): ReturnType<typeof folderMounts> {
+  const [own, common] = (await runGit(path, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'])).split('\n') as [string, string];
+  const fixed = [join(path, '.git'), join(common, 'config'), join(own, 'commondir'), join(own, 'gitdir'), join(own, 'config.worktree')];
+  const there = await Promise.all(fixed.map((p) => lstat(p).then((s) => s.isFile(), () => false)));
+  return { git: [common], privateDirs: await gitPrivateDirs(common), readOnly: fixed.filter((_, i) => there[i]) };
+}
+
 /** With the paths as the host's Docker sees them: when caretaker is itself in a
  *  container they may be others, and Docker would mount an empty folder. */
 async function checkMount(name: string, dir: string): Promise<void> {
@@ -137,6 +148,10 @@ async function checkMount(name: string, dir: string): Promise<void> {
     throw new Error(`The container does not see what is in ${dir}. If caretaker itself runs in Docker, that folder must have the same path on the host and in caretaker's container.`);
   }
 }
+
+/** The checkout a worktree was made from, which its conversation leaves alone. */
+export const worktreeOrigin = (worktree: SessionWorktree): Promise<string> =>
+  runGit(worktree.from, ['rev-parse', '--show-toplevel']).catch(() => worktree.from);
 
 /** Who the commits made in the container are by. Credentials stay out. */
 async function gitIdentity(dir: string): Promise<string> {
@@ -150,19 +165,20 @@ async function gitIdentity(dir: string): Promise<string> {
   return ['[user]', ...(name ? [`\tname = ${quoted(name)}`] : []), ...(email ? [`\temail = ${quoted(email)}`] : []), ''].join('\n');
 }
 
-async function makeReady(name: string, sessionId: string, agent: AgentConfig, workingDir: string): Promise<void> {
+async function makeReady(name: string, sessionId: string, agent: AgentConfig, workingDir: string, worktree?: SessionWorktree): Promise<void> {
   const dir = resolve(workingDir);
-  const chosen = chooseImage(agent, dir, (await loadConfig()).projects ?? []);
+  const root = worktree ? resolve(worktree.path) : dir;
+  const chosen = chooseImage(agent, worktree?.from ?? dir, (await loadConfig()).projects ?? []);
   if (!chosen) throw new Error(`No Docker image is set: give one to the agent "${agent.name}" or to the project.`);
-  const ownDir = agent.workingDir?.trim() && resolve(agent.workingDir.trim());
-  const own = ownDir && !isInside(ownDir, dir) && (await lstat(ownDir).then(() => true, () => false)) ? ownDir : undefined;
-  const dirs = own ? [dir, own] : [dir];
+  const ownDir = await reachableAgentDir(agent.workingDir, dir, worktree && (await worktreeOrigin(worktree)));
+  const own = ownDir && !isInside(ownDir, root) ? ownDir : undefined;
+  const dirs = own ? [root, own] : [root];
   for (const d of dirs) await refuseWide(d);
 
   const network = agent.chatDocker?.network !== false;
   const dockerfile = chosen.dockerfile ? await readFile(chosen.dockerfile, 'utf8') : '';
-  const config = digest(JSON.stringify([1, chosen.ref, chosen.dockerfile, dockerfile, dirs, network]));
-  const mounts = await Promise.all(dirs.map(folderMounts));
+  const config = digest(JSON.stringify([1, chosen.ref, chosen.dockerfile, dockerfile, dirs, network, ...(root !== dir ? [dir] : [])]));
+  const mounts = await Promise.all(dirs.map((d) => (worktree && d === root ? worktreeMounts(d) : folderMounts(d))));
   const privateDirs = mounts.flatMap((m) => m.privateDirs);
 
   const found = await docker('ps', '-a', '--filter', `name=^/?${name}$`, '--format', `{{.State}} {{.Label "${MADE_FROM}"}}`);
@@ -182,7 +198,7 @@ async function makeReady(name: string, sessionId: string, agent: AgentConfig, wo
         ...containerRunArgs(
           name,
           chosen.ref,
-          dir,
+          root,
           dir,
           process.getuid?.(),
           process.getgid?.(),
@@ -220,12 +236,13 @@ export async function chatContainer(
   agent: AgentConfig,
   sessionId: string,
   workingDir: string,
+  worktree?: SessionWorktree,
 ): Promise<{ name: string; setup: ContainerSetup; release: () => void } | null> {
   if (!agent.chatDocker?.enabled) return null;
   const name = chatContainerName(sessionId);
   let image = '';
   try {
-    image = chooseImage(agent, resolve(workingDir), (await loadConfig()).projects ?? [])?.image ?? '';
+    image = chooseImage(agent, worktree?.from ?? resolve(workingDir), (await loadConfig()).projects ?? [])?.image ?? '';
   } catch {
     // Said by the first command.
   }
@@ -235,7 +252,7 @@ export async function chatContainer(
     setup: {
       prepare: (dir) => {
         watching = true;
-        return inTurn(name, () => makeReady(name, sessionId, agent, dir));
+        return inTurn(name, () => makeReady(name, sessionId, agent, dir, worktree));
       },
       note: [
         `your commands run in a Docker container of this conversation${image ? ` (image ${image})` : ''}, not on the user's computer.`,

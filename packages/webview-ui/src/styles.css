@@ -2013,6 +2013,11 @@ body {
   animation: caretakerTextPulse 1.8s ease-in-out infinite;
 }
 
+.messages__loading-text--command {
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
 @keyframes caretakerLogoPulse {
   0%, 100% {
     transform: scale(0.92) rotate(0deg);
@@ -4045,6 +4050,28 @@ button.app__sidebar-task {
   margin-right: 6px;
 }
 
+.app__chat-header-branch {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app__chat-header-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.app__chat-header-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ==========================================================================
    11. Premium Split-Pane Execution Console (Task Run Logs)
    ========================================================================== */
@@ -4493,6 +4520,19 @@ button.app__sidebar-task {
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.4);
 }
 
+.app__confirm-dialog--wide {
+  max-width: 480px;
+}
+
+.app__confirm-output {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0 0 var(--spacing-md, 12px);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .app__confirm-title {
   font-size: var(--text-base);
   font-weight: 600;
@@ -4527,6 +4567,20 @@ button.app__sidebar-task {
 
 .app__confirm-btn:hover {
   background: var(--vscode-button-secondary-hoverBackground, oklch(var(--ink) / 0.15));
+}
+
+.app__confirm-btn--primary {
+  background: var(--vscode-button-background, var(--primary-blue));
+  color: var(--vscode-button-foreground, #fff);
+}
+
+.app__confirm-btn--primary:hover {
+  background: var(--vscode-button-hoverBackground, var(--primary-blue));
+}
+
+.app__confirm-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .app__confirm-btn--danger {

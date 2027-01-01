@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveProjectIdForDir } from '../../lib/project_resolve.js';
 import { projectWorkingDir } from '../../lib/task_git.js';
-import { sessionDir } from '../../session/folders.js';
+import { sessionHome } from '../../session/folders.js';
 import { listForAgent } from '../../session/store.js';
 import type { AgentConfig, ProjectConfig } from '../../types.js';
 import type { ChatFolder, SessionSummary } from 'webview-ui/bridge';
@@ -27,12 +27,12 @@ export async function listChats(
     agents.map(async (agent) => {
       const out: SessionSummary[] = [];
       for (const { meta, updatedAt, archived } of await listForAgent(agent.id, { withArchived: true })) {
-        const set = await sessionDir(meta, agent);
+        const set = await sessionHome(meta, agent);
         const dir = set && path.resolve(set);
         const projectId = resolveProjectIdForDir(dir, projects);
         const folder = projectId ? projectKey(projectId) : dir;
         if (!folders.has(folder)) folders.set(folder, { key: folder, name: path.basename(dir) || dir, path: dir });
-        out.push({ id: meta.id, title: meta.title, updatedAt: updatedAt.toISOString(), agentId: agent.id, dir, folder, ...(meta.coordinator !== undefined ? { coordinator: meta.coordinator } : {}), ...(archived ? { archived } : {}) });
+        out.push({ id: meta.id, title: meta.title, updatedAt: updatedAt.toISOString(), agentId: agent.id, dir, folder, ...(meta.coordinator !== undefined ? { coordinator: meta.coordinator } : {}), ...(meta.worktree ? { worktree: { branch: meta.worktree.branch, dir: meta.workingDir ?? meta.worktree.path } } : {}), ...(archived ? { archived } : {}) });
       }
       return out;
     }),

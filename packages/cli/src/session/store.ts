@@ -118,6 +118,7 @@ export interface CreateSessionInput {
   /** The directory this session works in, '' for none. Every surface says it: a
    *  session without the key works where its agent's folder was (folders.ts). */
   workingDir?: string;
+  worktree?: SessionMetaRecord['worktree'];
   taskRole?: SessionMetaRecord['taskRole'];
   pluginChoices?: Record<string, string>;
   reasoning?: string;
@@ -148,6 +149,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionM
     ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
     ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
     ...(input.workingDir !== undefined ? { workingDir: input.workingDir } : {}),
+    ...(input.worktree ? { worktree: input.worktree } : {}),
     ...(input.taskRole !== undefined ? { taskRole: input.taskRole } : {}),
     ...(input.pluginChoices ? { pluginChoices: input.pluginChoices } : {}),
     ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
@@ -337,6 +339,17 @@ export async function updateSessionWorkspace(
   ws: { workingDir: string; projectId?: string },
 ): Promise<void> {
   await patchMeta(meta, ({ projectId: _p, ...rest }) => ({ ...rest, ...ws }));
+}
+
+/** Back to the folder its worktree was made from. An external agent's own session
+ *  belongs to the directory it was opened in, so the next turn opens another. */
+export async function leaveSessionWorktree(meta: Pick<SessionMetaRecord, 'agentId' | 'id'>, closedBranch: string): Promise<void> {
+  await patchMeta(
+    meta,
+    ({ worktree, claudeSessionId: _c, acpSessionId: _a, ...rest }) =>
+      worktree ? { ...rest, workingDir: worktree.from, closedBranch } : rest,
+    true,
+  );
 }
 
 /** Copy the directory of a session's last meta line to its first, for the files

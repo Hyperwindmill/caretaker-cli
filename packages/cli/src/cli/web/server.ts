@@ -1,5 +1,6 @@
 import { CodedError, codedError, codedMessage, codedNote, type Coded } from '../../lib/coded.js';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { watch, existsSync, mkdirSync } from 'node:fs';
@@ -75,7 +76,8 @@ import { stat } from 'node:fs/promises';
 import { pageInLanguage, pageInTheme } from './page_language.js';
 import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
-import { chatContainer, removeChatContainer, startChatContainers, stopChatContainers } from './chat_container.js';
+import { chatContainer, removeChatContainer, worktreeOrigin, startChatContainers, stopChatContainers } from './chat_container.js';
+import { closeWorktree, openWorktree, registerChatWorktrees, removeLostWorktrees, worktreeNote, worktreeSettled } from './chat_worktree.js';
 import { applyRetention, removeChat, startRetention, stopRetention } from './chat_retention.js';
 import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
@@ -184,6 +186,9 @@ export interface ChatCallbacks {
   /** `by`: what the view translates it by. */
   onError: (message: string, by?: Coded) => void;
   onDone: () => void;
+  /** The conversation's worktree is being made ready: the command under way,
+   *  '' while git works, null when it is over. */
+  onPreparing?: (command: string | null) => void;
   /** How full the context is now. */
   onContext?: (usage: MeteredUsage | null) => void;
   /** The conversation is being compacted, or was. */
@@ -202,6 +207,7 @@ interface TurnInput extends harness.ChatInput {
   /** Of a new conversation: a saved one says it itself. */
   reasoning?: string;
   coordinator?: boolean;
+  worktree?: boolean;
   /** Written by caretaker, always alone. */
   wake?: WakeEvent[];
   /** No message: only compact the conversation, always alone. */
@@ -258,8 +264,9 @@ export class WebSessionController {
     queueId?: string,
     reasoning?: string,
     coordinator?: boolean,
+    worktree?: boolean,
   ): Promise<void> {
-    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins, reasoning, coordinator };
+    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins, reasoning, coordinator, worktree };
     if (this.inflight) {
       if (queueId) this.queue.add(input);
       else cb.onError('A turn is already in progress.');
@@ -309,6 +316,8 @@ export class WebSessionController {
   private async runTurn(batch: TurnInput[], signal: AbortSignal, cb: ChatCallbacks): Promise<void> {
     const { voice, plugins = {} } = batch[batch.length - 1];
     this.queueHeld = false;
+    const known = this.metaRecord?.id ?? this.sessionId;
+    if (known) await worktreeSettled(known);
     if (!this.metaRecord) {
       if (this.sessionId) {
         const sessionData = await readSession(this.opts.agent.id, this.sessionId);
@@ -323,10 +332,26 @@ export class WebSessionController {
         if (coordinator && !projectId) throw new CodedError('error.coordinatorNoProject');
         const prompt = batch[0].text;
         const title = prompt.length > 50 ? `${prompt.slice(0, 50)}…` : prompt;
+        const id = randomUUID();
+        // Before the conversation exists: if it cannot be had, nothing has
+        // started, and the next attempt asks for it again.
+        const opened =
+          batch[0].worktree && !coordinator
+            ? await openWorktree({
+                agent: this.opts.agent,
+                sessionId: id,
+                title,
+                from: this.opts.workingDir,
+                signal,
+                onStep: (command) => cb.onPreparing?.(command ?? ''),
+              }).finally(() => cb.onPreparing?.(null))
+            : undefined;
         const metaRec = await createSession({
+          id,
           agentId: this.opts.agent.id,
           title,
           workingDir: this.opts.workingDir,
+          ...opened,
           pluginChoices: plugins.choices,
           reasoning: batch[0].reasoning,
           ...(coordinator ? { coordinator, projectId } : {}),
@@ -346,6 +371,7 @@ export class WebSessionController {
     const folder = await sessionDir(meta, this.opts.agent);
     await requireFolder(folder);
     const scope = sessionRunScope(meta, folder || process.cwd());
+    const guardedDir = meta.worktree && (await worktreeOrigin(meta.worktree));
 
     const prepare = (inputs: TurnInput[]) =>
       harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
@@ -374,6 +400,7 @@ export class WebSessionController {
           log,
           call,
           workingDir: scope.workingDir,
+          guardedDir,
           signal,
           onStart: () => cb.onSupervising?.(call.name),
         });
@@ -420,10 +447,12 @@ export class WebSessionController {
     const servers = { ...fromPlugins.servers, ...canvas.servers, ...wakes.servers, ...coordinator?.servers };
     const external = externalExtras(servers);
     const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...wakes.approved, ...(coordinator?.approved ?? [])]);
-    const tools = [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
+    // One with a worktree leaves it only when that is closed.
+    const offered = (await this.opts.tools).filter((tool) => !meta.worktree || tool.name !== 'set_workspace');
+    const tools = [...offered, ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
     const confined = coordinator?.run(servers);
     const answers = servedAnswers(meta.id);
-    const container = await chatContainer(this.opts.agent, meta.id, scope.workingDir);
+    const container = await chatContainer(this.opts.agent, meta.id, scope.workingDir, meta.worktree);
     const subExec = container && subAgentExec({ container: container.name, workdir: scope.workingDir }, 'interactive');
     await harness.run(
       {
@@ -436,7 +465,7 @@ export class WebSessionController {
         containerSetup: container?.setup,
         ...confined,
         acp: { ...(confined?.acp ?? { ...external.acp, supervised }), ownAnswer: answers.take },
-        pluginInstructions: [coordinator?.instructions, await pluginInstructionsBlock(plugins.instructions ?? [])]
+        pluginInstructions: [worktreeNote(meta), coordinator?.instructions, await pluginInstructionsBlock(plugins.instructions ?? [])]
           .filter(Boolean)
           .join('\n\n'),
         prompt: userMsg.expanded ?? userMsg.content,
@@ -444,6 +473,7 @@ export class WebSessionController {
         history: priorHistory,
         signal,
         workingDir: scope.workingDir,
+        guardedDir,
         memoryProjectId: scope.memoryProjectId,
         sessionId: meta.id,
         promptAttachments: userMsg.attachments,
@@ -557,6 +587,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   registerOrchestrator(app, fetchImpl);
   registerUpdate(app);
   registerCanvases(app);
+  registerChatWorktrees(app);
   registerPluginUi(app, path.join(webviewDistPath, 'plugin-runtime'));
 
 
@@ -1448,6 +1479,7 @@ export async function startServer(
     startWakes({ running: chatRunning, prepare: prepareWake }, chatsChanged);
     startRetention();
     startChatContainers();
+    void removeLostWorktrees();
     startOrchestrator(app);
 
     // Opt-in: start the managed local speech backend if configured to. Never
@@ -1473,6 +1505,7 @@ export async function startServer(
     // Chosen for the conversation not yet started; a saved one has its own.
     let newReasoning: string | undefined;
     let newCoordinator = false;
+    let newWorktree = false;
     /** A message sent right after a change of it must find it saved. */
     let modeSaved: Promise<void> = Promise.resolve();
     let agents: AgentConfig[] = [];
@@ -1648,7 +1681,7 @@ export async function startServer(
 
     /** Leave the open conversation, whose run goes on, for a saved one or for a
      *  new one in `folder`, where it may coordinate tasks. */
-    const leaveConversation = (sessionId: string | null, folder?: string, coordinator = false) => {
+    const leaveConversation = (sessionId: string | null, folder?: string, coordinator = false, worktree = false) => {
       chat.leave(follow);
       chat = sessionId ? liveChat(sessionId) : new LiveChat();
       chat.join(follow);
@@ -1657,6 +1690,7 @@ export async function startServer(
       newFolder = folder;
       newReasoning = undefined;
       newCoordinator = coordinator;
+      newWorktree = worktree;
       void sendReasoning();
       post({ type: 'contextUsage', usage: null });
       sendWakes();
@@ -1671,9 +1705,9 @@ export async function startServer(
       return session ? sessionDir(session.meta, agent) : '';
     };
 
-    const startConversation = async (agent: AgentConfig, folder?: string, coordinator?: boolean) => {
+    const startConversation = async (agent: AgentConfig, folder?: string, coordinator?: boolean, worktree?: boolean) => {
       const changed = switchAgent(agent);
-      leaveConversation(null, folder, coordinator);
+      leaveConversation(null, folder, coordinator, worktree);
       if (!currentProvider) {
         post({
           type: 'error',
@@ -1859,6 +1893,7 @@ export async function startServer(
                 queueId: msg.queueId,
                 reasoning: newReasoning,
                 coordinator: newCoordinator,
+                worktree: newWorktree,
               },
               follow,
             );
@@ -1911,7 +1946,7 @@ export async function startServer(
           }
           case 'createSession': {
             const agent = msg.agentId ? agents.find((a) => a.id === msg.agentId) : currentAgent;
-            if (agent) await startConversation(agent, msg.workingDir, msg.coordinator);
+            if (agent) await startConversation(agent, msg.workingDir, msg.coordinator, msg.worktree);
             return;
           }
           case 'deleteSession': {
@@ -1930,6 +1965,7 @@ export async function startServer(
           }
           case 'archiveSession': {
             try {
+              if (msg.archived) await closeWorktree(msg.agentId, msg.sessionId);
               await setSessionArchived({ agentId: msg.agentId, id: msg.sessionId }, msg.archived);
               if (msg.archived) {
                 setUnread(msg.sessionId, null);
@@ -2068,7 +2104,7 @@ export async function startServer(
               .then(async () => {
                 const { meta } = await readSession(agent.id, id);
                 const projectId = msg.on ? resolveProjectIdForDir(await sessionDir(meta, agent), (await loadConfig()).projects ?? []) : null;
-                if (projectId === undefined) post({ type: 'error', ...codedMessage('error.coordinatorNoProject') });
+                if (msg.on && !projectId) post({ type: 'error', ...codedMessage('error.coordinatorNoProject') });
                 else if (!!meta.coordinator !== msg.on) await updateSessionCoordinator(meta, projectId);
               })
               .catch((err) => console.warn('[web] how the conversation works was not saved:', err))

@@ -1,32 +1,37 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentSummary, ChatFolder } from './bridge.js';
+import { WorktreeChoice } from './ChatBranch.js';
 import { FolderKindIcon } from './ChatSidebar.js';
 import { FolderDialog } from './FolderPicker.js';
 import { AgentIcon, ChevronDownIcon, ContainerIcon, TaskIcon } from './icons.js';
 import { dirLabel, folderOf } from './session_groups.js';
 import { useDismiss } from './use_dismiss.js';
 
-/** Where a new conversation works, with whom, and whether the agent works itself
- *  or coordinates tasks (in a project only). Folder and agent are fixed once it starts. */
+/** Where a new conversation works, with whom, whether the agent works itself or
+ *  coordinates tasks (in a project only), and whether in a worktree. Folder and agent are fixed once it starts. */
 export function NewChatBar({
   agents,
   folders,
   agentId,
   dir,
   coordinator,
+  worktree,
   onAgent,
   onDir,
   onCoordinator,
+  onWorktree,
 }: {
   agents: AgentSummary[];
   folders: ChatFolder[];
   agentId: string;
   dir: string;
   coordinator: boolean;
+  worktree: boolean;
   onAgent: (agentId: string) => void;
   onDir: (dir: string) => void;
   onCoordinator: (on: boolean) => void;
+  onWorktree: (on: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -115,6 +120,7 @@ export function NewChatBar({
           onCoordinator={onCoordinator}
         />
       )}
+      {!coordinator && <WorktreeChoice dir={dir} on={worktree} onChange={onWorktree} />}
       {!coordinator && <DockerMark className="new-chat-bar__note" iconSize={14} agent={agents.find((a) => a.id === agentId)} folder={folderOf(dir, folders)} />}
       {browsing && <FolderDialog initial={dir} onSelect={onDir} onClose={() => setBrowsing(false)} />}
     </div>

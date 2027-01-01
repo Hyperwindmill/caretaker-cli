@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { deleteSession, listForAgent, setSessionArchived } from '../../session/store.js';
 import { loadAgents, loadConfig, setSessionPinned, uiStatePath } from '../../store/json.js';
 import { removeChatContainer } from './chat_container.js';
+import { closeWorktree } from './chat_worktree.js';
 import { chatInUse, chatsChanged, endChat } from './live_chat.js';
 import { unreadChats } from './unread_chats.js';
 import { awaitsWake, forgetWakes } from './wakes.js';
@@ -18,6 +19,7 @@ const FIRST_CHECK_MS = 60 * 1000;
 export async function removeChat(agentId: string, sessionId: string): Promise<void> {
   forgetWakes(sessionId);
   await endChat(sessionId);
+  await closeWorktree(agentId, sessionId);
   await deleteSession(agentId, sessionId);
   await removeChatContainer(sessionId);
   await setSessionPinned(agentId, sessionId, false);
@@ -49,6 +51,7 @@ async function check(now: number): Promise<number> {
       try {
         if (retention.action === 'delete') await removeChat(agent.id, id);
         else {
+          await closeWorktree(agent.id, id);
           await setSessionArchived({ agentId: agent.id, id }, true);
           await removeChatContainer(id);
         }

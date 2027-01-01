@@ -111,6 +111,13 @@ export const TEXTS = {
   'error.noAgent': 'Agent not selected. Please select an agent from the dropdown.',
   'error.chatFolderGone': 'The folder of this conversation no longer exists:',
   'error.coordinatorNoProject': 'Only a conversation in the folder of a project can coordinate tasks.',
+  'error.worktreeNoRepo': 'The folder of this conversation is not in a git repository, so it cannot have a worktree.',
+  'error.worktreeNoCommit': 'The folder of this conversation is not in any commit yet: commit it first, then try again.',
+  'error.worktreeBootstrap':
+    "The project's bootstrap failed, so the worktree was removed and the message was not sent. Send it again to retry, or start a conversation without a worktree:",
+  'error.worktreeBusy': 'The agent is at work in this worktree. Wait for it to finish, or stop it.',
+  'error.worktreeCommit': 'What is not committed in the worktree could not be committed, so nothing was removed:',
+  'error.worktreeNone': 'This conversation has no worktree.',
   'error.noFolder': 'Open a folder to use Caretaker — the agent runs against the workspace root.',
   'error.loadHistory': 'Failed to load conversation history',
   'error.archiveConversation': 'Failed to archive or restore conversation:',
