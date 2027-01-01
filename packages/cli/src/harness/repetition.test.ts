@@ -23,9 +23,17 @@ test('loops are seen, whatever their length', () => {
   const start = paragraph(1, 40);
   for (const unit of ['a', '\n', 'OK. ', 'Let me write it now.\n\n', paragraph(900, 2), paragraph(900, 40)]) {
     const at = stopsAt(start + unit.repeat(60_000 / unit.length + 1));
-    const limit = start.length + 4 * unit.length + LOOP_CHARS + 200;
-    assert.ok(at > start.length + LOOP_CHARS * 0.9 && at < limit, `${JSON.stringify(unit.slice(0, 20))}: ${at}`);
+    const takes = unit.length <= 200 ? LOOP_CHARS / 8 : LOOP_CHARS;
+    const limit = start.length + 4 * unit.length + takes + 200;
+    assert.ok(at > start.length + takes * 0.9 && at < limit, `${JSON.stringify(unit.slice(0, 20))}: ${at}`);
   }
+});
+
+test('a few words over and over are stopped within a screen, as seen from a real model', () => {
+  const at = stopsAt(`Il loop era nel testo della risposta, il loop che hai visto, il loop ${'nel testo, '.repeat(200)}`);
+  assert.ok(at > 0 && at < 1_200, String(at));
+  // A rule, a row of zeros, a phrase asked for fifty times.
+  for (const text of ['-'.repeat(900), '0, '.repeat(300), 'I will not do it again.\n'.repeat(40)]) assert.equal(stopsAt(text), -1);
 });
 
 test('a loop in no fixed order, or with a rare new word, is still a loop', () => {
@@ -43,7 +51,7 @@ test('tables, lists, logs, data and code are not loops', () => {
     code: lines(300, (i) => `  it('handles case ${i}', () => {\n    expect(run(cases[${i}])).toEqual(expected[${i}]);\n  });\n`),
   };
   for (const [name, text] of Object.entries(texts)) assert.equal(stopsAt(text), -1, name);
-  assert.equal(stopsAt(`${'-'.repeat(3000)}\n${paragraph(1, 300)}`), -1);
+  assert.equal(stopsAt(`${'-'.repeat(900)}\n${paragraph(1, 300)}`), -1);
 });
 
 const agent: AgentConfig = { id: 'a1', name: 'test', systemPrompt: '', provider: 'p', model: 'm', allowedTools: [], maxTurns: 0 };

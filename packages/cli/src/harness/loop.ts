@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 import { assistantMessage, toolMessage, userMessage, saveAttachment } from '../session/store.js';
 import type { AssistantPart, MessageRecord, ReportedContext, ToolAttachmentRecord } from '../session/types.js';
-import { LOOP_ARG_CHARS, LOOP_CALLS, LOOP_TAIL, ModelLoop, RepeatedCalls, RepetitionDetector } from './repetition.js';
+import { LOOP_ARG_CHARS, LOOP_CALLS, ModelLoop, RepeatedCalls, RepetitionDetector } from './repetition.js';
 import { readStream, type AssistantUsage, type ChatMessage } from './provider.js';
 import { apiUrl, wireFor, type WireRequest } from './wire.js';
 import { refusesLevel, usableLevel } from './api_reasoning.js';
@@ -671,7 +671,7 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
         // Kept without the loop, which the model would read again and go on with.
         const last = assistantParts[assistantParts.length - 1];
         if (err.by.code !== 'error.loopArguments' && last && last.type !== 'tool_use') {
-          last.text = last.text.slice(0, -LOOP_TAIL);
+          last.text = last.text.slice(0, -(err.by.code === 'error.loopText' ? textLoop : thinkingLoop).tail);
           if (!last.text) assistantParts.pop();
         }
         pushTextPart(`${assistantParts.some((p) => p.type === 'text') ? '\n\n' : ''}[Stopped: the model kept repeating itself.]`);

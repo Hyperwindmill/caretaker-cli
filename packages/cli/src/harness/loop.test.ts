@@ -421,7 +421,7 @@ test('loop: a call is told while it is written, and a run stopped then does not 
           c.enqueue(text.encode(piece({ name: 'do_thing', arguments: '{"command":"' })));
           init?.signal?.addEventListener('abort', () => c.error(init.signal!.reason));
           while (!init?.signal?.aborted) {
-            c.enqueue(text.encode(piece({ arguments: 'junk'.repeat(100) })));
+            c.enqueue(text.encode(piece({ arguments: Array.from({ length: 80 }, () => Math.random().toString(36)).join(' ') })));
             await new Promise((r) => setTimeout(r, 20));
           }
         },
