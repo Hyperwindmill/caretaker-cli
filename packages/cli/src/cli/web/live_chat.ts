@@ -63,6 +63,9 @@ export function liveChat(sessionId: string): LiveChat {
 /** Whether it is at work, without making one to ask. */
 export const chatRunning = (sessionId: string): boolean => chats.get(sessionId)?.running ?? false;
 
+/** At work, or open in some window. */
+export const chatInUse = (sessionId: string): boolean => chats.has(sessionId);
+
 /** Before a conversation is deleted: its run must not write it again. */
 export async function endChat(sessionId: string): Promise<void> {
   const chat = chats.get(sessionId);

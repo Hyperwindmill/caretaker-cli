@@ -58,6 +58,8 @@ export interface SessionSummary {
   folder?: string;
   /** Its agent starts tasks instead of working itself. False = it did before. */
   coordinator?: boolean;
+  /** In the archive, until something is written in it. */
+  archived?: true;
 }
 
 /** A conversation found by what was said in it: the words found and those around them. */
@@ -439,6 +441,8 @@ export type ViewToHost =
   /** Without `agentId`, the agent in use. */
   | { type: 'selectSession'; sessionId: string; agentId?: string }
   | { type: 'deleteSession'; sessionId: string; agentId?: string }
+  /** Into the archive, or out of it. */
+  | { type: 'archiveSession'; sessionId: string; agentId: string; archived: boolean }
   /** `workingDir`: '' for no folder, absent for the agent's own. */
   | { type: 'createSession'; agentId?: string; workingDir?: string; coordinator?: boolean }
   | { type: 'webviewReady' }
@@ -536,6 +540,10 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
     case 'deleteSession':
       return typeof value.sessionId === 'string'
         ? { type, sessionId: value.sessionId, ...optionalString(value, 'agentId') }
+        : null;
+    case 'archiveSession':
+      return typeof value.sessionId === 'string' && typeof value.agentId === 'string' && typeof value.archived === 'boolean'
+        ? { type, sessionId: value.sessionId, agentId: value.agentId, archived: value.archived }
         : null;
     case 'createSession':
       return { type, ...optionalString(value, 'agentId'), ...optionalString(value, 'workingDir'), ...(value.coordinator === true ? { coordinator: true } : {}) };

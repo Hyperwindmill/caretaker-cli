@@ -5593,3 +5593,7 @@ body.vscode-light .composer__attachment {
     width: 200px;
   }
 }
+
+.general__warning {
+  color: var(--vscode-errorForeground, #f87171);
+}

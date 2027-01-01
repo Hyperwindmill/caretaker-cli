@@ -78,7 +78,7 @@ export async function searchMessages(
   const words = searchWords(query);
   const matches: ChatMatch[] = [];
   if (words.length === 0) return { matches, more: false };
-  const lists = await Promise.all(agentIds.map(async (agentId) => (await listForAgent(agentId)).map((s) => ({ ...s, agentId }))));
+  const lists = await Promise.all(agentIds.map(async (agentId) => (await listForAgent(agentId, { withArchived: true })).map((s) => ({ ...s, agentId }))));
   const sessions = lists.flat().sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   for (const { agentId, meta } of sessions) {
     if (signal?.aborted) break;

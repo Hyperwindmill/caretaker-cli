@@ -54,7 +54,6 @@ import { authenticateMcpServer, revokeMcpAuth } from '../../mcp/oauth.js';
 
 import {
   readSession,
-  deleteSession,
   computeContextUsage,
   createSession,
   appendMessage,
@@ -63,7 +62,8 @@ import {
   type MessageRecord,
   type SessionMetaRecord,
 } from '../../session/index.js';
-import { updateSessionCoordinator, updateSessionPluginChoices, updateSessionReasoning, userMessage } from '../../session/store.js';
+import { setUnread } from './unread_chats.js';
+import { setSessionArchived, updateSessionCoordinator, updateSessionPluginChoices, updateSessionReasoning, userMessage } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
 import { listChats } from './chat_list.js';
@@ -73,7 +73,8 @@ import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
 import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
-import { LiveChat, chatMarks, chatRunning, chatsChanged, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
+import { applyRetention, removeChat, startRetention, stopRetention } from './chat_retention.js';
+import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
 import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
@@ -102,7 +103,7 @@ import { onCanvasChange, sessionCanvases } from '../../canvas/store.js';
 import { CANVAS_POLICY } from '../../canvas/tools.js';
 import { registerCanvases } from './canvas_page.js';
 import { canvasGroup, ownToolsTurn, wakeGroup, type OwnTools } from './own_tools.js';
-import { WAKE_POLICY, cancelWake, forgetWakes, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
+import { WAKE_POLICY, cancelWake, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
 import { externalExtras, pluginTurnExtras } from './plugin_turn.js';
 import { servedAnswers } from './served_answers.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
@@ -1402,6 +1403,7 @@ export async function startServer(
     startOpenTasks();
     startFollowingRequests();
     startWakes({ running: chatRunning, prepare: prepareWake }, chatsChanged);
+    startRetention();
     startOrchestrator(app);
 
     // Opt-in: start the managed local speech backend if configured to. Never
@@ -1863,15 +1865,22 @@ export async function startServer(
               if (agentId) {
                 // Before anything is awaited: the view opens another one at once.
                 if (currentSessionId === msg.sessionId) leaveConversation(null);
-                forgetWakes(msg.sessionId);
-                await endChat(msg.sessionId);
-                await deleteSession(agentId, msg.sessionId);
-                await setSessionPinned(agentId, msg.sessionId, false);
+                await removeChat(agentId, msg.sessionId);
                 await sendSessions();
               }
             } catch (err) {
               post({ type: 'error', ...codedMessage('error.deleteConversation', undefined, ` ${err}`) });
             }
+            return;
+          }
+          case 'archiveSession': {
+            try {
+              await setSessionArchived({ agentId: msg.agentId, id: msg.sessionId }, msg.archived);
+              if (msg.archived) setUnread(msg.sessionId, null);
+            } catch (err) {
+              post({ type: 'error', ...codedMessage('error.archiveConversation', undefined, ` ${err}`) });
+            }
+            chatsChanged(true);
             return;
           }
           case 'getSettingsData':
@@ -1897,6 +1906,8 @@ export async function startServer(
                 }
               }
               await saveConfig(msg.config);
+              // The user has just asked for it: not at the next hourly check.
+              if (JSON.stringify(msg.config.chatRetention) !== JSON.stringify(prev.chatRetention)) void applyRetention().catch(() => {});
               // Whether to notify travels with the marks.
               chatsChanged();
               post({ type: 'voiceConfig', voice: voiceClientConfig(msg.config) });
@@ -2225,6 +2236,7 @@ export async function startServer(
   return {
     connections: () => wss.clients.size,
     close: () => {
+      stopRetention();
       stopAllChats();
       for (const ws of wss.clients) ws.terminate();
       nodeServer.close();

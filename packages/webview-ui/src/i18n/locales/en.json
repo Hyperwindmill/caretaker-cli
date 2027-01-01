@@ -76,6 +76,8 @@
     "waiting_other": "{{count}} wait for you",
     "pin": "Pin conversation",
     "unpin": "Unpin conversation",
+    "archive": "Archive conversation",
+    "restore": "Take out of the archive",
     "deleteConversation": "Delete conversation",
     "deleteConfirm": "Delete conversation “{{title}}”? This cannot be undone.",
     "streaming": "Streaming response...",
@@ -232,7 +234,8 @@
     "yesterday": "Yesterday",
     "week": "Previous 7 days",
     "month": "Previous 30 days",
-    "older": "Older"
+    "older": "Older",
+    "archived": "Archived"
   },
   "confirm": {
     "prompt": "Allow <tool>{{tool}}</tool>?",
@@ -1187,7 +1190,16 @@
     "notificationsDenied": "This browser blocks notifications from this address. Allow them in its site settings.",
     "notificationsAllow": "Allow them in this browser",
     "chatCycles": "Tasks started by chats: how many at once",
-    "chatCyclesHint": "How many agents work together on the tasks that chats start. The others wait. Empty: 2."
+    "chatCyclesHint": "How many agents work together on the tasks that chats start. The others wait. Empty: 2.",
+    "retention": "Old conversations",
+    "retentionKeep": "Keep them in the list",
+    "retentionArchive": "Archive them",
+    "retentionDelete": "Delete them",
+    "retentionDays": "After how many days without a message",
+    "retentionHint": "Pinned conversations are never touched, nor those waiting for you or for a task. The archive is at the bottom of the list: you can open, search and restore what is in it, and writing in a conversation takes it out. Checked every hour while caretaker is open.",
+    "retentionDeleteWarning": "Conversations without a message for {{days}} days are deleted for good, starting now with those already that old. Those in the archive stay until you delete them.",
+    "retentionSave": "Save",
+    "retentionSaveDelete": "Delete old conversations"
   },
   "server": {
     "task": {
@@ -1270,6 +1282,7 @@
       "chatFolderGone": "The folder of this conversation no longer exists:",
       "noFolder": "Open a folder to use Caretaker — the agent runs against the workspace root.",
       "loadHistory": "Failed to load conversation history",
+      "archiveConversation": "Failed to archive or restore conversation:",
       "deleteConversation": "Failed to delete conversation:",
       "saveAgent": "Failed to save agent:",
       "deleteAgent": "Failed to delete agent:",

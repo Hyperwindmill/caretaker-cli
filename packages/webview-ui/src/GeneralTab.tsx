@@ -11,7 +11,8 @@ export interface GeneralTabProps {
   onSave: (config: CaretakerConfig) => void;
 }
 
-/** Everything here is saved and applied as soon as it is picked. */
+/** Everything here is saved and applied as soon as it is picked, but for the old
+ *  conversations: the choice acts at once, so it wants a click of its own. */
 export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProps) {
   const { t } = useTranslation();
 
@@ -86,7 +87,52 @@ export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProp
             <small>{t('general.chatCyclesHint')}</small>
           </div>
         )}
+        {showNotifications && (
+          <Retention saved={config.chatRetention} onSave={({ chatRetention }) => onSave({ ...config, chatRetention })} />
+        )}
       </div>
+    </div>
+  );
+}
+
+type ChatRetention = CaretakerConfig['chatRetention'];
+
+function Retention({ saved, onSave }: { saved: ChatRetention; onSave: (change: { chatRetention: ChatRetention }) => void }) {
+  const { t } = useTranslation();
+  const [action, setAction] = useState<NonNullable<ChatRetention>['action'] | ''>(saved?.action ?? '');
+  const [days, setDays] = useState(String(saved?.days ?? 30));
+  const n = Number(days);
+  const valid = !action || (Number.isInteger(n) && n >= 1);
+  const changed = action !== (saved?.action ?? '') || (!!action && n !== saved?.days);
+
+  return (
+    <div className="form-group">
+      <label htmlFor="general-retention">{t('general.retention')}</label>
+      <select id="general-retention" value={action} onChange={(e) => setAction(e.target.value as typeof action)}>
+        <option value="">{t('general.retentionKeep')}</option>
+        <option value="archive">{t('general.retentionArchive')}</option>
+        <option value="delete">{t('general.retentionDelete')}</option>
+      </select>
+      {action && (
+        <>
+          <label htmlFor="general-retention-days">{t('general.retentionDays')}</label>
+          <input id="general-retention-days" type="number" min={1} step={1} value={days} onChange={(e) => setDays(e.target.value)} />
+        </>
+      )}
+      {action === 'delete' && valid && <small className="general__warning">{t('general.retentionDeleteWarning', { days: n })}</small>}
+      {changed && (
+        <div>
+          <button
+            type="button"
+            className={action === 'delete' ? 'app__confirm-btn app__confirm-btn--danger' : 'btn btn--primary'}
+            disabled={!valid}
+            onClick={() => onSave({ chatRetention: action ? { action, days: n } : undefined })}
+          >
+            {t(action === 'delete' ? 'general.retentionSaveDelete' : 'general.retentionSave')}
+          </button>
+        </div>
+      )}
+      <small>{t('general.retentionHint')}</small>
     </div>
   );
 }

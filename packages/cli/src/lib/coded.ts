@@ -113,6 +113,7 @@ export const TEXTS = {
   'error.coordinatorNoProject': 'Only a conversation in the folder of a project can coordinate tasks.',
   'error.noFolder': 'Open a folder to use Caretaker — the agent runs against the workspace root.',
   'error.loadHistory': 'Failed to load conversation history',
+  'error.archiveConversation': 'Failed to archive or restore conversation:',
   'error.deleteConversation': 'Failed to delete conversation:',
   'error.saveAgent': 'Failed to save agent:',
   'error.deleteAgent': 'Failed to delete agent:',

@@ -155,6 +155,14 @@ interface News {
   state: string;
 }
 
+/** Something may still wake it: a timer, or a task it started that is not over. */
+export function awaitsWake(sessionId: string): boolean {
+  if (state().chats[sessionId]?.timers.length) return true;
+  // Not read yet: it may.
+  if (!tasks) return true;
+  return tasks.some((t) => t.origin?.sessionId === sessionId && !t.archived && (t.status !== 'done' || requestOpen(t)));
+}
+
 /** What its request got back, which is news of its own: what stands in its way
  *  once for each commit, and each new comment. A task at work changes the
  *  request by itself. */

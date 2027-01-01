@@ -76,6 +76,8 @@
     "waiting_other": "{{count}} aspettano te",
     "pin": "Fissa la conversazione",
     "unpin": "Non fissare più la conversazione",
+    "archive": "Archivia la conversazione",
+    "restore": "Togli dall'archivio",
     "deleteConversation": "Elimina la conversazione",
     "deleteConfirm": "Eliminare la conversazione «{{title}}»? Non si può annullare.",
     "streaming": "Sta rispondendo...",
@@ -232,7 +234,8 @@
     "yesterday": "Ieri",
     "week": "Ultimi 7 giorni",
     "month": "Ultimi 30 giorni",
-    "older": "Meno recenti"
+    "older": "Meno recenti",
+    "archived": "Archiviate"
   },
   "confirm": {
     "prompt": "Consentire <tool>{{tool}}</tool>?",
@@ -1187,7 +1190,16 @@
     "notificationsDenied": "Questo browser blocca le notifiche da questo indirizzo. Permettile nelle sue impostazioni del sito.",
     "notificationsAllow": "Permettile in questo browser",
     "chatCycles": "Task avviati dalle chat: quanti insieme",
-    "chatCyclesHint": "Quanti agenti lavorano insieme ai task avviati dalle chat. Gli altri aspettano. Vuoto: 2."
+    "chatCyclesHint": "Quanti agenti lavorano insieme ai task avviati dalle chat. Gli altri aspettano. Vuoto: 2.",
+    "retention": "Conversazioni vecchie",
+    "retentionKeep": "Lasciale nell'elenco",
+    "retentionArchive": "Archiviale",
+    "retentionDelete": "Eliminale",
+    "retentionDays": "Dopo quanti giorni senza messaggi",
+    "retentionHint": "Quelle fissate non si toccano mai, e nemmeno quelle che aspettano te o un task. L'archivio è in fondo all'elenco: quello che contiene si può aprire, cercare e ripristinare, e se scrivi in una conversazione ne esce da sola. Il controllo è ogni ora, finché caretaker è aperto.",
+    "retentionDeleteWarning": "Le conversazioni senza messaggi da {{days}} giorni vengono eliminate per sempre, subito quelle che lo sono già. Quelle nell'archivio restano finché non le elimini tu.",
+    "retentionSave": "Salva",
+    "retentionSaveDelete": "Elimina le conversazioni vecchie"
   },
   "server": {
     "task": {
@@ -1270,6 +1282,7 @@
       "chatFolderGone": "La cartella di questa conversazione non esiste più:",
       "noFolder": "Apri una cartella per usare Caretaker: l'agente lavora nella radice del workspace.",
       "loadHistory": "Lettura della conversazione non riuscita",
+      "archiveConversation": "Archiviazione o ripristino della conversazione non riusciti:",
       "deleteConversation": "Eliminazione della conversazione non riuscita:",
       "saveAgent": "Salvataggio dell'agente non riuscito:",
       "deleteAgent": "Eliminazione dell'agente non riuscita:",
