@@ -203,6 +203,16 @@ if (!gotTheLock) {
       return { action: "deny" };
     });
 
+    // The window only ever shows the app: a link that would load another page
+    // in its place goes to the browser. A file (one dropped on the window, for
+    // example) is not opened at all.
+    mainWindow.webContents.on("will-navigate", (event) => {
+      const { origin, protocol } = new URL(event.url);
+      if (origin === `http://127.0.0.1:${PORT}`) return;
+      event.preventDefault();
+      if (protocol !== "file:") shell.openExternal(event.url);
+    });
+
     mainWindow.on("close", (e) => {
       if (!isQuitting) {
         e.preventDefault();

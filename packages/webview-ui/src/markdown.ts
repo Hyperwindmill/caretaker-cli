@@ -32,7 +32,13 @@ function sanitize(html: string): string {
   const noEvents = sanitized.replace(eventHandlers, '');
 
   const jsUrls = /href\s*=\s*["']\s*javascript:[^"']*["']/gi;
-  return noEvents.replace(jsUrls, 'href="#"');
+  return linksOutside(noEvents.replace(jsUrls, 'href="#"'));
+}
+
+/** Links open outside the app: in place, a page would take the place of the
+ *  whole GUI. First attribute wins, so a target written in the text is ignored. */
+function linksOutside(html: string): string {
+  return html.replace(/<a\s+(?![^>]*href\s*=\s*["']?#)/gi, '<a target="_blank" rel="noreferrer" ');
 }
 
 /** One line of markdown: "1. Setup" stays a text, and is no list. */

@@ -242,6 +242,10 @@ purpose. What keeps that affordable on a 200k-token session:
   streaming bubbles and thinking blocks excluded the cache is bounded by the item count,
   not the token count. Parsing in the render body — the original behaviour — cost
   O(whole conversation) on every render.
+- **Links in rendered Markdown open outside the app** (`linksOutside` in `markdown.ts`:
+  `target="_blank"`, except `#` ones), or a page would take the place of the whole GUI.
+  The desktop main process also refuses any navigation of its window to another origin
+  (`will-navigate`) and hands it to the system browser.
 - **`MessageList` and `Item` are `memo`'d, and that only works if callers keep props
   reference-stable.** The composer draft lives in `App` state (voice dictation writes
   into it), so every keystroke re-renders `App`; the list bails out only because
