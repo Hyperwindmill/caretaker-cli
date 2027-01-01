@@ -47,8 +47,9 @@ import { reasoningChanged, type ReasoningMenu } from './reasoning.js';
 import type { ModelsResult } from './models.js';
 import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
 import { readSession, updateAcpSessionId, updateSessionReasoning, assistantMessage, toolMessage } from '../session/store.js';
-import { loadMcpServers } from '../store/json.js';
+import { loadConfig, loadMcpServers } from '../store/json.js';
 import { probeServerRuntime, resolvedServerRuntime } from '../mcp/client.js';
+import { MEMORY_SERVER, isMemoryCall, memoryServer } from '../mcp/memory_server.js';
 
 /** Extension by which an agent takes a message into the turn it is running
  *  (claude-agent-acp, codex-acp), advertised in `_meta.steering.supported`. */
@@ -108,6 +109,18 @@ async function resolveAcpMcpServers(
     });
   }
   return { mcpServers, unreachable };
+}
+
+/** memory_read, under the same switch as the <memories> block. Never throws:
+ *  without it the agent still has the titles. */
+async function memoryExtra(opts: RunOptions, handle: AcpAgentHandle): Promise<AcpRunExtras['extraMcpServers']> {
+  if (opts.skipMemoryRecall || !handle.init.agentCapabilities?.mcpCapabilities?.http) return {};
+  try {
+    return (await loadConfig()).memory ? { [MEMORY_SERVER]: await memoryServer() } : {};
+  } catch (err) {
+    console.warn('[acp] memory_read is not available to this session:', err);
+    return {};
+  }
 }
 
 /** Session-cumulative → per-turn usage (clamped; unknown baseline = full total). */
@@ -381,6 +394,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   // turn, unless a queued message lands in the middle of it.
   let toolMessages: ReturnType<typeof toolMessage>[] = [];
   const openTools = new Set<string>();
+  const memoryCalls = new Set<string>();
   const persistSoFar = async (usage?: AssistantUsage) => {
     const [p, t] = [parts, toolMessages];
     parts = [];
@@ -458,6 +472,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       case 'tool_call': {
         toolCalls += 1;
         openTools.add(u.toolCallId);
+        if (isMemoryCall(u)) memoryCalls.add(u.toolCallId);
         const name = u.name ?? u.title;
         parts.push({ type: 'tool_use', id: u.toolCallId, name, args: u.rawInput ?? {} });
         await safeEmit(() => cb.onToolCall?.(u.toolCallId, name, u.rawInput ?? {}));
@@ -493,6 +508,11 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   };
 
   const onPermission = async (req: Parameters<typeof decidePermission>[0]) => {
+    // Reading a memory is never asked nor judged, as for native agents. A request
+    // may carry only the id of a call already announced.
+    if (isMemoryCall(req.toolCall) || memoryCalls.has(req.toolCall.toolCallId)) {
+      return buildPermissionResponse(req.options, 'once');
+    }
     const decision = decidePermission(req, extras);
     if (decision === 'allow') return buildPermissionResponse(req.options, 'once');
     if (decision === 'deny') return buildPermissionResponse(req.options, 'deny');
@@ -516,7 +536,10 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     let missingServers = '';
     if (!acpSessionId) {
       // Only here: an open session keeps the servers it was opened with.
-      const { mcpServers, unreachable } = await resolveAcpMcpServers(agent.mcpServers ?? [], extras.extraMcpServers);
+      const { mcpServers, unreachable } = await resolveAcpMcpServers(agent.mcpServers ?? [], {
+        ...extras.extraMcpServers,
+        ...(await memoryExtra(opts, handle)),
+      });
       if (unreachable.length > 0) {
         missingServers = `These MCP servers do not answer, so this conversation goes on without their tools: ${unreachable.join(', ')}.`;
         await safeEmit(() => cb.onThinking?.(`${missingServers} Once they answer again, start a new chat to have them.\n`));

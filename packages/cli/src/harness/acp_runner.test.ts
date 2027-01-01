@@ -12,7 +12,10 @@ import { runAcp } from './acp_runner.js';
 import { __setConnector, __resetConnector, __shutdownAcpPool } from './acp_pool.js';
 import { chatModeId } from './acp_policy.js';
 import { isAcpCommand, loadAcpCommands, onAcpCommands } from './acp_commands.js';
-import { loadMcpServers, saveMcpServers } from '../store/json.js';
+import { loadConfig, loadMcpServers, saveConfig, saveMcpServers } from '../store/json.js';
+import { listMemories, saveMemory, type Memory } from '../store/db.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createSession, readSession, userMessage } from '../session/store.js';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 
@@ -585,4 +588,71 @@ test('an MCP server that does not answer is left out, and both the chat and the 
   await runAcp({ ...opts, prompt: 'again' }, { onThinking: (t) => thoughts.push(t) });
   assert.equal(thoughts.length, 1);
   assert.doesNotMatch(sent(1), /do not answer/);
+});
+
+test('with memory on, the agent can open the memories it is shown, and nobody is asked', async () => {
+  const config = await loadConfig();
+  const memory: Memory = {
+    id: 'mem_1', projectId: '', title: 'Reaper setup', body: 'Use JACK.', keywords: ['reaper'], kind: 'fact', importance: 'normal',
+    model: '', sourceSessionId: 's', sourceAgentId: 'a', createdAt: '2026-01-01T00:00:00.000Z',
+  };
+  await saveMemory(memory);
+  const answers: any[] = [];
+  const ask = (ctx: any, toolCall: any) =>
+    ctx.client.request('session/request_permission', {
+      sessionId: 'acp-1',
+      options: [
+        { optionId: 'yes', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'no', name: 'No', kind: 'reject_once' },
+      ],
+      toolCall,
+    });
+  const http = { mcpCapabilities: { http: true } };
+  const onPrompt = async (ctx: any) => {
+    // As Claude Code names the call, then as Codex does, which asks by id only.
+    answers.push(await ask(ctx, { toolCallId: 'm1', title: 'mcp__caretaker-memory__memory_read', kind: 'other' }));
+    await ctx.client.notify('session/update', {
+      sessionId: 'acp-1',
+      update: { sessionUpdate: 'tool_call', toolCallId: 'm2', title: 'caretaker-memory: memory_read', kind: 'execute', rawInput: {} },
+    });
+    answers.push(await ask(ctx, { toolCallId: 'm2' }));
+    answers.push(await ask(ctx, { toolCallId: 'x', title: 'echo caretaker-memory: memory_read', kind: 'execute' }));
+    return { stopReason: 'end_turn' };
+  };
+  const { opened, prompts } = useFakeAgent(onPrompt, http);
+  const opts = { agent: agentCfg, provider, tools: [], prompt: 'my reaper project' };
+  const servers = (i: number) => opened[i].mcpServers.map((s: any) => s.name);
+  try {
+    await runAcp(opts);
+    assert.deepEqual(servers(0), [], 'memory is off');
+
+    await saveConfig({ ...config, memory: { agentId: 'ag1' } });
+    await runAcp({ ...opts, skipMemoryRecall: true });
+    assert.deepEqual(servers(1), []);
+
+    answers.length = 0;
+    const asked: string[] = [];
+    await runAcp(opts, { confirmTool: async (id) => (asked.push(id), 'reject') });
+    assert.deepEqual(servers(2), ['caretaker-memory']);
+    assert.match(prompts[2].prompt.map((b: any) => b.text).join(''), new RegExp(memory.id));
+    assert.deepEqual(answers.map((a) => a.outcome.optionId), ['yes', 'yes', 'no']);
+    assert.deepEqual(asked, ['x']);
+
+    const { url, headers } = opened[2].mcpServers[0];
+    assert.equal((await fetch(url, { method: 'POST', body: '{}' })).status, 401);
+    const client = new Client({ name: 't', version: '1' });
+    const sent = Object.fromEntries(headers.map((h: any) => [h.name, h.value]));
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: sent } }));
+    assert.deepEqual((await client.listTools()).tools.map((t) => t.name), ['memory_read']);
+    const read: any = await client.callTool({ name: 'memory_read', arguments: { ids: [memory.id] } });
+    assert.match(read.content[0].text, /Use JACK/);
+    assert.equal((await listMemories())[0].recallCount, 1);
+    await client.close();
+
+    const plain = useFakeAgent(async () => ({ stopReason: 'end_turn' }));
+    await runAcp(opts);
+    assert.deepEqual(plain.opened[0].mcpServers, [], 'an agent without HTTP servers is not sent one');
+  } finally {
+    await saveConfig(config);
+  }
 });
