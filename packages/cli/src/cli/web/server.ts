@@ -71,6 +71,7 @@ import { searchMessages } from '../../session/search.js';
 import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
+import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
 import { LiveChat, chatMarks, chatRunning, chatsChanged, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
@@ -1387,6 +1388,7 @@ export async function startServer(
     // Start the background scheduler trigger daemon
     startBackgroundScheduler();
     startOpenTasks();
+    startFollowingRequests();
     startWakes({ running: chatRunning, prepare: prepareWake }, chatsChanged);
     startOrchestrator(app);
 

@@ -107,6 +107,8 @@ export interface OpenTask {
 export type FinishedTask = Pick<OpenTask, 'id' | 'projectId'> & {
   /** The branch its work was merged into, once it was. */
   merged?: string;
+  /** Merged on the site, and the project's folder has yet to get it. */
+  pull?: true;
   request?: TaskRequestInfo;
 };
 
@@ -117,6 +119,8 @@ export interface TaskRequestInfo {
   url: string;
   /** The commit it was last given. */
   commit: string;
+  /** Not read yet when missing. */
+  now?: RequestNow;
 }
 
 export interface ToolAttachmentRecord {
@@ -168,7 +172,7 @@ export interface ContextUsage {
   percent: number | null;
 }
 
-import type { AcpAgentPreset, ForgeKind, PronunciationEntry, PendingWake, ProviderConfig, SlashEntry, SupervisedCall, WakeEvent } from 'caretaker-types';
+import type { AcpAgentPreset, ForgeKind, PronunciationEntry, PendingWake, ProviderConfig, RequestNow, SlashEntry, SupervisedCall, WakeEvent } from 'caretaker-types';
 
 export type ModelsResult =
   | {

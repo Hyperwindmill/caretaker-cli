@@ -76,6 +76,31 @@ test('told once of each end, together, and not while it works', async () => {
   assert.deepEqual(await pass(), []);
 });
 
+test('what stands in the way of a request is news once for each commit', async () => {
+  const id = await session();
+  toldTask('w-1', 'done');
+  const now = { state: 'open', base: 'main', head: 'h1', checks: 'failed', failed: ['test'], conflicts: false } as const;
+  const request = (more: object) => ({ service: 'gitlab' as const, number: 5, url: 'https://x/5', base: 'main', commit: 'c', now: { ...now, ...more } });
+  const at = (more: object, status: Task['status'] = 'done') => wakeTasks([task(id, { status, request: request(more) })]);
+  for (const quiet of [{ checks: 'running' }, { checks: 'passed' }, { state: 'merged' }]) {
+    at(quiet);
+    assert.deepEqual(await pass(), [], JSON.stringify(quiet));
+  }
+  at({});
+  const [events] = await pass();
+  assert.deepEqual(events, [{ kind: 'request', id: 'w-1', title: 'Export', service: 'gitlab', url: 'https://x/5', status: 'checks', failed: ['test'] }]);
+  assert.match(wakeText(events!).expanded, /The merge request of task w-1 "Export" \(https:\/\/x\/5\): checks failed: test/);
+  assert.deepEqual(await pass(), []);
+  at({ head: 'h2' }, 'active');
+  assert.deepEqual(await pass(), []);
+  toldTask('w-1', 'done');
+  at({ head: 'h2', checks: 'passed', conflicts: true });
+  assert.equal((await pass())[0]!.length, 1);
+  at({ state: 'closed' });
+  assert.match(wakeText((await pass())[0]!).expanded, /change nothing until they say/);
+  taskGoesOn('w-1');
+});
+
 test('a merge is news after the end, and only once', async () => {
   const id = await session();
   const merged = { into: 'main', commit: 'c' };
@@ -87,6 +112,8 @@ test('a merge is news after the end, and only once', async () => {
   const { expanded } = wakeText(events!);
   assert.match(expanded, /the user merged its work/);
   assert.doesNotMatch(expanded, /task_read/);
+  // On the site: the folder new tasks start from does not have it.
+  assert.match(wakeText([{ kind: 'task', id: 'w-1', title: 'Export', status: 'merged', pull: true }]).expanded, /ask the user to pull there/);
 });
 
 test('a wake-up waits for its time, can be cancelled, and goes with its conversation', async () => {

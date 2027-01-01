@@ -92,6 +92,8 @@ A finished task of a project on GitHub or GitLab has a button that opens a pull 
 
 If the task works again afterwards, the button becomes **Send the new commits**, for the same request. A request that is already open for the branch is used as it is, and its text is left alone.
 
+**Afterwards** caretaker reads the request about once a minute while it is open. The card and the task's page show whether the checks are running, passed or failed, and whether it conflicts with its target. When it is merged on the site, the task counts as merged. If the project is a folder of yours without a repository URL, pull there: new tasks start from what that folder has.
+
 **Which service it is.** `github.com` and `gitlab.com` are recognised by themselves, and so is your own server when `gh` or `glab` is signed in to it. Otherwise choose GitHub or GitLab in the project's settings, and give the web address if it is not the one of the remote.
 
 **With which account.** One of these is enough:

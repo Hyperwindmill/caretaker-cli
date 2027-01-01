@@ -332,9 +332,27 @@ export type DesktopAssistantConfig = {
   shortcut: string;
 };
 
+/** A pull request (GitLab: merge request) as its site last showed it. */
+export interface RequestNow {
+  state: 'open' | 'merged' | 'closed';
+  /** Where it goes now: on the site it can be changed. */
+  base: string;
+  /** Its last commit, '' when the site does not say. */
+  head: string;
+  /** null: there are none. `unknown`: this sign-in may not read them. Failed
+   *  only when all have ended. */
+  checks: 'running' | 'passed' | 'failed' | 'unknown' | null;
+  /** The failed ones by name. */
+  failed: string[];
+  conflicts: boolean;
+}
+
 /** Why a conversation took the floor without a message of the user. */
 export type WakeEvent =
-  | { kind: 'task'; id: string; title: string; status: 'done' | 'merged' | 'blocked' | 'paused'; reason?: string }
+  /** `pull`: merged on the site, so the project's own checkout does not have it yet. */
+  | { kind: 'task'; id: string; title: string; status: 'done' | 'merged' | 'blocked' | 'paused'; reason?: string; pull?: true }
+  /** Of a task, its pull request: what stands in its way. `failed`: the checks by name. */
+  | { kind: 'request'; id: string; title: string; service: ForgeKind; url: string; status: 'checks' | 'conflicts' | 'closed'; failed?: string[] }
   | { kind: 'timer'; note: string };
 
 /** A wake-up its agent asked for. */

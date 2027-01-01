@@ -5,7 +5,7 @@
 // out to anyone.
 
 import { execFile } from 'node:child_process';
-import type { ForgeKind, ProjectConfig } from '../types.js';
+import type { ForgeKind, ProjectConfig, RequestNow } from '../types.js';
 import { commandEnv } from '../harness/tools/builtin/shell-env.js';
 import { CodedError } from './coded.js';
 import { decrypt, isEncrypted } from './encryption.js';
@@ -184,8 +184,25 @@ async function call<T>(forge: Forge, access: ForgeAccess, method: 'GET' | 'POST'
 
 const gitlabProject = (forge: Forge): string => `projects/${encodeURIComponent(forge.repo)}`;
 const githubRepo = (forge: Forge): string => `repos/${forge.repo.split('/').map(encodeURIComponent).join('/')}`;
-type GithubPull = { number: number; html_url: string };
-type GitlabMerge = { iid: number; web_url: string };
+type GithubPull = {
+  number: number;
+  html_url: string;
+  state: string;
+  merged?: boolean;
+  /** null while GitHub is working it out. */
+  mergeable?: boolean | null;
+  head: { sha: string };
+  base: { ref: string };
+};
+type GitlabMerge = {
+  iid: number;
+  web_url: string;
+  state: string;
+  sha: string | null;
+  target_branch: string;
+  has_conflicts?: boolean;
+  head_pipeline?: { id: number; project_id?: number; status: string } | null;
+};
 const ofGithub = (p: GithubPull): ForgeRequest => ({ number: p.number, url: p.html_url });
 const ofGitlab = (m: GitlabMerge): ForgeRequest => ({ number: m.iid, url: m.web_url });
 
@@ -221,4 +238,79 @@ export async function createRequest(
           description: body,
         }),
       );
+}
+
+type Check = { name: string; state: 'running' | 'passed' | 'failed' };
+const MAX_FAILED = 20;
+
+function sumUp(checks: Check[]): Pick<RequestNow, 'checks' | 'failed'> {
+  const failed = [...new Set(checks.filter((c) => c.state === 'failed').map((c) => c.name.slice(0, 100)))].slice(0, MAX_FAILED);
+  // Until the last has ended, there may be more to say.
+  const state = checks.length === 0 ? null : checks.some((c) => c.state === 'running') ? 'running' : failed.length > 0 ? 'failed' : 'passed';
+  return { checks: state, failed: state === 'failed' ? failed : [] };
+}
+
+interface GithubRun {
+  name: string;
+  status: string;
+  conclusion: string | null;
+}
+/** Those that wait for a person (an approval) say nothing of the work. */
+const githubCheck = ({ name, status, conclusion }: GithubRun): Check[] =>
+  status === 'queued' || status === 'in_progress'
+    ? [{ name, state: 'running' }]
+    : status !== 'completed' || conclusion === 'action_required'
+      ? []
+      : [{ name, state: ['success', 'neutral', 'skipped'].includes(conclusion ?? '') ? 'passed' : 'failed' }];
+
+async function githubChecks(forge: Forge, access: ForgeAccess, sha: string): Promise<Pick<RequestNow, 'checks' | 'failed'>> {
+  const get = <T>(path: string) => call<T>(forge, access, 'GET', `${githubRepo(forge)}/${path}`).catch(() => null);
+  const [runs, old] = await Promise.all([
+    get<{ check_runs: GithubRun[] }>(`commits/${sha}/check-runs?per_page=100`).then(
+      // A token made for one repository may not read checks, but may read what Actions ran.
+      async (r) => r?.check_runs ?? (await get<{ workflow_runs: GithubRun[] }>(`actions/runs?head_sha=${sha}&per_page=100`))?.workflow_runs ?? null,
+    ),
+    // What services that are not GitHub apps leave on a commit.
+    get<{ statuses: { context: string; state: string }[] }>(`commits/${sha}/status?per_page=100`),
+  ]);
+  if (!runs && !old?.statuses.length) return { checks: 'unknown', failed: [] };
+  return sumUp([
+    ...(runs ?? []).flatMap(githubCheck),
+    ...(old?.statuses ?? []).map(({ context, state }): Check => ({ name: context, state: state === 'pending' ? 'running' : state === 'success' ? 'passed' : 'failed' })),
+  ]);
+}
+
+async function gitlabChecks(forge: Forge, access: ForgeAccess, pipeline: GitlabMerge['head_pipeline']): Promise<Pick<RequestNow, 'checks' | 'failed'>> {
+  if (!pipeline || pipeline.status === 'skipped') return { checks: null, failed: [] };
+  // `manual`: what was to run has run, the rest waits for a person.
+  if (pipeline.status === 'success' || pipeline.status === 'manual') return { checks: 'passed', failed: [] };
+  if (pipeline.status !== 'failed' && pipeline.status !== 'canceled') return { checks: 'running', failed: [] };
+  const project = pipeline.project_id ? `projects/${pipeline.project_id}` : gitlabProject(forge);
+  const jobs = await call<{ name: string; allow_failure?: boolean }[]>(forge, access, 'GET', `${project}/pipelines/${pipeline.id}/jobs?scope[]=failed&per_page=100`).catch(() => []);
+  return { ...sumUp(jobs.filter((j) => !j.allow_failure).map(({ name }) => ({ name, state: 'failed' }))), checks: 'failed' };
+}
+
+/** How a request is going on its site. */
+export async function readRequest(forge: Forge, access: ForgeAccess, number: number): Promise<RequestNow> {
+  if (forge.kind === 'github') {
+    const pull = await call<GithubPull>(forge, access, 'GET', `${githubRepo(forge)}/pulls/${number}`);
+    const state = pull.merged ? 'merged' : pull.state === 'open' ? 'open' : 'closed';
+    return {
+      state,
+      base: pull.base.ref,
+      head: pull.head.sha,
+      ...(state === 'open' ? await githubChecks(forge, access, pull.head.sha) : sumUp([])),
+      conflicts: state === 'open' && pull.mergeable === false,
+    };
+  }
+  const merge = await call<GitlabMerge>(forge, access, 'GET', `${gitlabProject(forge)}/merge_requests/${number}`);
+  // `locked`: it is being merged now.
+  const state = merge.state === 'merged' || merge.state === 'closed' ? merge.state : 'open';
+  return {
+    state,
+    base: merge.target_branch,
+    head: merge.sha ?? '',
+    ...(state === 'open' ? await gitlabChecks(forge, access, merge.head_pipeline) : sumUp([])),
+    conflicts: state === 'open' && !!merge.has_conflicts,
+  };
 }

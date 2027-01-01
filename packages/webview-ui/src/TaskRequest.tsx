@@ -64,7 +64,15 @@ export function TaskRequest({ taskId, request }: { taskId: string; request?: Tas
   };
 
   const context = preview?.service ?? request?.service;
-  const news = request && preview && preview.commit !== request.commit;
+  const now = request?.now;
+  // Closed or merged on the site: what comes next takes one of its own.
+  const over = !!now && now.state !== 'open';
+  const news = request && !over && preview && preview.commit !== request.commit;
+  const mayOpen = !request || over;
+  const state = now && [
+    over ? t(`taskCard.request.${now.state as 'merged' | 'closed'}`) : now.checks && t(`taskCard.request.checks.${now.checks}`, { names: now.failed.join(', ') }),
+    now.conflicts && t('taskCard.request.conflicts', { base: now.base }),
+  ].filter(Boolean).join(' · ');
   if (!request && !error && !missing && !preview?.commits) return null;
   return (
     <div className="task-merge__ask">
@@ -73,12 +81,13 @@ export function TaskRequest({ taskId, request }: { taskId: string; request?: Tas
           {t('taskCard.request.link', { context, number: request.number })}
         </a>
       )}
+      {state && <span className={now?.checks === 'failed' || now?.conflicts ? 'task-merge__error' : 'task-merge__size'}>{state}</span>}
       {news && (
         <button className="btn btn--secondary btn--xs" disabled={sending} onClick={() => void send(preview, preview)}>
           {sending ? t('taskCard.request.running') : t('taskCard.request.update')}
         </button>
       )}
-      {!request && !text && preview && preview.commits > 0 && (
+      {mayOpen && !text && preview && preview.commits > 0 && (
         <>
           <button className="btn btn--secondary btn--xs" onClick={() => setText({ title: preview.title, body: preview.body })}>
             {t('taskCard.request.button', { context })}
@@ -86,7 +95,7 @@ export function TaskRequest({ taskId, request }: { taskId: string; request?: Tas
           <span className="task-merge__size">{t('taskCard.request.where', { host: preview.host, base: preview.base })}</span>
         </>
       )}
-      {!request && text && preview && (
+      {mayOpen && text && preview && (
         <form
           className="task-request"
           onSubmit={(e) => {

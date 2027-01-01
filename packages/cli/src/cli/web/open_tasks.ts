@@ -76,7 +76,7 @@ export async function refreshOpenTasks(): Promise<void> {
     tasks: openTasks(tasks, config.projects ?? [], agents, unreadTasks()),
     finished: tasks
       .filter((t) => t.origin && !t.archived && t.status === 'done')
-      .map(({ id, projectId, merged, request }) => ({ id, projectId, ...(merged ? { merged: merged.into } : {}), ...(request ? { request } : {}) }))
+      .map(({ id, projectId, merged, request }) => ({ id, projectId, ...(merged ? { merged: merged.into, ...(merged.pull ? { pull: true as const } : {}) } : {}), ...(request ? { request } : {}) }))
       .sort((a, b) => a.id.localeCompare(b.id)),
   };
   if (JSON.stringify(next) === JSON.stringify(current)) return;

@@ -34,6 +34,8 @@ export const TEXTS = {
   'task.teardownFailed': 'Teardown: {{failed}} of {{total}} command(s) failed — the worktree is removed anyway.',
   'task.teardownSkipped': 'Teardown skipped:',
   'task.merged': 'Merged into {{into}}.',
+  'task.requestMergedPull':
+    "Merged into {{into}} on the site. The project's folder does not have it yet: pull there before you start a task that needs it.",
   'task.requestOpened': 'Pull request opened: {{url}}',
   'error.taskRunning': 'Task is currently running. Wait for it to finish or pause it first.',
   'error.agentNotFound': 'Agent "{{id}}" not found.',

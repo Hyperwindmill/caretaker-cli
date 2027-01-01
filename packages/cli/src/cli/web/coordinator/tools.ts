@@ -7,11 +7,11 @@ import { branchChanges, projectWorkingDir } from '../../../lib/task_git.js';
 import { mergeConflicts } from '../../../lib/task_merge.js';
 import { addTaskMessage, buildChecklist, createTask, getTaskById, runQuery, saveTask, type Task, type TaskMessage } from '../../../store/db.js';
 import { loadConfig } from '../../../store/json.js';
-import type { ForgeKind, ProjectConfig } from '../../../types.js';
+import type { ForgeKind, ProjectConfig, RequestNow } from '../../../types.js';
 import { chatCycles, kickTasks, runningCycles } from '../scheduler/task_queue.js';
 import { resolvePlanningEnabled } from '../scheduler/task_roles.js';
 import { stopTask, taskMergePreview, taskRequestPreview, wakeTask } from '../task_actions.js';
-import { taskEvent, taskState, toldTask } from '../wakes.js';
+import { taskEvent, taskState, toldRequest, toldTask } from '../wakes.js';
 
 export const COORDINATOR_PREFIX = 'mcp__coordinator__';
 
@@ -56,13 +56,19 @@ export function passedOn(note: string, words: string[]): { content: string; note
 
 const requestName = (service: ForgeKind): string => (service === 'gitlab' ? 'merge request' : 'pull request');
 
+const requestState = (now: RequestNow | undefined): string => {
+  if (!now) return '';
+  const checks = { running: 'checks running', passed: 'checks passed', failed: `checks failed: ${now.failed.join(', ')}`, unknown: '' };
+  return ` (${[now.state, now.checks && checks[now.checks], now.conflicts && `conflicts with ${now.base}`].filter(Boolean).join(', ')})`;
+};
+
 /** One line on a task. */
 export function taskLine(t: Task): string {
   const done = t.checklist.filter((i) => i.status === 'done' || i.status === 'skipped').length;
   return [
     `${t.id} "${oneLine(t.title)}": ${t.status}`,
     t.status === 'done' && t.merged && `merged into ${t.merged.into}`,
-    t.request && `${requestName(t.request.service)} ${t.request.url}`,
+    t.request && `${requestName(t.request.service)} ${t.request.url}${requestState(t.request.now)}`,
     t.checklist.length > 0 && `${done} of ${t.checklist.length} steps`,
     t.status === 'blocked' && t.blockedReason && `because ${clip(oneLine(t.blockedReason), 300)}`,
   ]
@@ -216,7 +222,10 @@ export function coordinatorTools(scope: CoordinatorScope): Tool[] {
             ? await branchChanges(projectWorkingDir(config), task.branch, args.diff === true).catch((err) => `Not readable: ${err instanceof Error ? err.message : err}`)
             : null;
         // Read in full, so there is nothing left to wake the chat for.
-        if (task.origin?.sessionId === sessionId && taskEvent(task)) toldTask(task.id, taskState(task));
+        if (task.origin?.sessionId === sessionId) {
+          if (taskEvent(task)) toldTask(task.id, taskState(task));
+          toldRequest(task);
+        }
         const steps = task.checklist.map((i) => `- [${i.status}] ${i.text}`).join('\n');
         return {
           content: [

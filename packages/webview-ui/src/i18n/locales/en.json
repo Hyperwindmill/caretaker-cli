@@ -126,8 +126,18 @@
       "pushes": "The branch is pushed to {{host}} first.",
       "link": "Pull request #{{number}}",
       "link_gitlab": "Merge request !{{number}}",
-      "update": "Send the new commits"
-    }
+      "update": "Send the new commits",
+      "merged": "merged on the site",
+      "closed": "closed without merging",
+      "conflicts": "conflicts with {{base}}",
+      "checks": {
+        "running": "checks running",
+        "passed": "checks passed",
+        "failed": "checks failed: {{names}}",
+        "unknown": "checks not readable with this access"
+      }
+    },
+    "pull": "to be pulled into the project's folder"
   },
   "wake": {
     "done": "Task “{{title}}” finished",
@@ -138,7 +148,15 @@
     "pending": "When the agent goes on by itself",
     "at": "Wake-up: {{time}}",
     "cancel": "Cancel this wake-up",
-    "held": "The agent went on by itself 10 times in a row and has stopped. Write something to let it continue."
+    "held": "The agent went on by itself 10 times in a row and has stopped. Write something to let it continue.",
+    "request": {
+      "checks": "Checks failed on the pull request of task “{{title}}”",
+      "checks_gitlab": "Checks failed on the merge request of task “{{title}}”",
+      "conflicts": "The pull request of task “{{title}}” has conflicts",
+      "conflicts_gitlab": "The merge request of task “{{title}}” has conflicts",
+      "closed": "The pull request of task “{{title}}” was closed without merging",
+      "closed_gitlab": "The merge request of task “{{title}}” was closed without merging"
+    }
   },
   "canvas": {
     "title": "Canvas",
@@ -1193,7 +1211,8 @@
       "merged": "Merged into {{into}}.",
       "supervisorRefused": "Calls the supervisor refused in the last cycle. To allow one, the owner says so in a message here:",
       "supervisorStopped": "The supervisor refused {{count}} calls in one cycle, so the task is blocked. They are listed in the thread: allow what is needed in a message, then unblock the task.",
-      "requestOpened": "Pull request opened: {{url}}"
+      "requestOpened": "Pull request opened: {{url}}",
+      "requestMergedPull": "Merged into {{into}} on the site. The project's folder does not have it yet: pull there before you start a task that needs it."
     },
     "error": {
       "taskRunning": "Task is currently running. Wait for it to finish or pause it first.",

@@ -2,9 +2,9 @@
 // the user says so. Only that branch is pushed, and only what the user saw.
 
 import { CodedError } from './coded.js';
-import { createRequest, defaultBranch, forgeAccess, openRequestOf, projectForge, type Forge, type ForgeAccess, type ForgeRequest } from './forge.js';
+import { createRequest, defaultBranch, forgeAccess, openRequestOf, projectForge, readRequest, type Forge, type ForgeAccess, type ForgeRequest } from './forge.js';
 import { git, isGitRepo, projectWorkingDir, pushCommit } from './task_git.js';
-import type { ForgeKind, ProjectConfig } from '../types.js';
+import type { ForgeKind, ProjectConfig, RequestNow } from '../types.js';
 
 export interface RequestTarget {
   /** The branch it asks to go into. */
@@ -85,6 +85,16 @@ export async function openRequest(project: ProjectConfig, branch: string, seen: 
   }
   return (await openRequestOf(forge, access, branch)) ?? createRequest(forge, access, { branch, base: seen.base, ...text });
 }
+
+/** How it is going on its site. */
+export async function requestNow(project: ProjectConfig, number: number): Promise<RequestNow> {
+  const at = await reach(project);
+  if (!at) throw new CodedError('error.requestNoRemote');
+  return readRequest(at.forge, at.access, number);
+}
+
+/** The commit a task's branch is at, '' when it is gone. */
+export const branchCommit = (project: ProjectConfig, branch: string): Promise<string> => ok(projectWorkingDir(project), `refs/heads/${branch}`);
 
 const TEMPLATES: Record<ForgeKind, RegExp> = {
   github: /^(?:(?:\.github|docs)\/)?pull_request_template\.(?:md|txt)$/i,

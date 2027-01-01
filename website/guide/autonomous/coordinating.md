@@ -36,7 +36,7 @@ You can still merge by hand: the card then says that the work is already there.
 
 ### With a pull or merge request
 
-When the project's remote is on GitHub or GitLab, the card has a second button, **Open a pull request…** (or **merge request**). It shows the title and description the agent wrote; change them as you like, then confirm. Only then is the branch pushed and the request opened, and the card links to it. What you need for it, and how to do the same without a chat, is in [Pull and merge requests](./projects-and-tasks#pull-and-merge-requests).
+When the project's remote is on GitHub or GitLab, the card has a second button, **Open a pull request…** (or **merge request**). It shows the title and description the agent wrote; change them as you like, then confirm. Only then is the branch pushed and the request opened, and the card links to it and shows its checks. The chat goes on by itself when they fail, when the request has conflicts, and when it is merged or closed on the site. What you need for it, and how to do the same without a chat, is in [Pull and merge requests](./projects-and-tasks#pull-and-merge-requests).
 
 ## When a task ends or stops
 
