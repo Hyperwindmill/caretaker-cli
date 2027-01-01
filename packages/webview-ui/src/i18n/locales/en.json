@@ -17,6 +17,7 @@
     "loadingDots": "Loading…"
   },
   "nav": {
+    "menu": "Open the menu",
     "chat": "Chat",
     "projects": "Projects",
     "canvas": "Canvas",

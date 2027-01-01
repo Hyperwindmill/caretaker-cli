@@ -45,7 +45,7 @@ import type { SlashEntry } from 'caretaker-types';
 import { MessageList } from './MessageList.js';
 import { PluginFrame } from './PluginFrame.js';
 import { ChatAgent, ChatContext, ChatDocker, ChatMode, ChatPlace, ClosedCanvases, PluginSections } from './ChatDetails.js';
-import { useNarrow } from './use_narrow.js';
+import { useNarrow, usePhone } from './use_narrow.js';
 import { deliverToolCall, sessionStateOf, type SelectOption } from './plugin_frames.js';
 import { compactCommand, meterOf, withCompact } from './compaction_state.js';
 import { MeterBar, num, type ContextActions } from './ContextMeter.js';
@@ -54,7 +54,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, ShowPanelIcon } from './icons.js';
+import { MenuIcon, CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, ShowPanelIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -204,6 +204,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // The panel beside the chat: on screen or not, and whether on its first tab
   // instead of a canvas. Over the chat in a narrow window, it opens only on request.
   const narrow = useNarrow();
+  // On a phone the rail and the list beside it are one menu, closed until asked for.
+  const phone = usePhone() && layout === 'sidebar';
+  const [menuOpen, setMenuOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(!narrow);
   const panelWanted = useRef(true);
   const [onDetails, setOnDetails] = useState(false);
@@ -899,16 +902,21 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const sidebar = useRef<SidebarActions>(null!);
   sidebar.current = {
     open: (session, match) => {
+      setMenuOpen(false);
       setActivation(null);
       onSelectSession(session.id, session.agentId);
       setGoTo(match ?? null);
     },
     openTask: (task) => {
+      setMenuOpen(false);
       openScreen('projects');
       setTaskToOpen(task);
       setTaskOpening((n) => n + 1);
     },
-    create: onNewChat,
+    create: (dir) => {
+      setMenuOpen(false);
+      onNewChat(dir);
+    },
     remove: (session) => onDeleteSession(session.id, session.title, session.agentId),
     pin: onTogglePin,
     archive: (session, archived) => postMessage({ type: 'archiveSession', sessionId: session.id, agentId: session.agentId!, archived }),
@@ -916,6 +924,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     filter: setAgentFilter,
     arrange: onArrangeChats,
     register: (dir) => {
+      setMenuOpen(false);
       openScreen('settings', 'projects');
       setNewProjectDir(dir);
     },
@@ -988,10 +997,25 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [updateStatus, setUpdateStatus] = useUpdateStatus(layout === 'sidebar');
   // Every sidebar-layout screen renders through this, so the banner keeps its
   // place (and its state) in the tree when the user switches screens.
-  const withShell = (content: ReactNode) => (
-    <div className="app-shell">
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
+  /** With a title, a phone gets a bar with it and the menu's button; the chat has both in its own header. */
+  const withShell = (content: ReactNode, title?: string) => (
+    <div className={`app-shell${phone ? ' app-shell--phone' : ''}${menuOpen ? ' app-shell--menu' : ''}`}>
       <UpdateBanner status={updateStatus} setStatus={setUpdateStatus} />
+      {phone && title && (
+        <header className="app__phone-bar">
+          {menuButton}
+          <h2>{title}</h2>
+        </header>
+      )}
       {content}
+      {phone && menuOpen && <div className="app__menu-scrim" onClick={() => setMenuOpen(false)} />}
     </div>
   );
 
@@ -1051,6 +1075,18 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     ...pluginViews.map((page) => ({ id: `plugin:${page.key}` as const, label: page.label ?? page.plugin, Icon: PluginIcon })),
     { id: 'settings' as const, label: t('nav.settings'), Icon: SettingsIcon },
   ];
+  const menuCount = waiting + orchestrationPending;
+  const menuButton = phone && (
+    <button
+      className="app__chat-header-btn app__menu-btn"
+      aria-label={t('nav.menu')}
+      aria-expanded={menuOpen}
+      onClick={() => setMenuOpen(true)}
+    >
+      <MenuIcon size={20} />
+      {menuCount > 0 && <span className="app__nav-badge">{menuCount}</span>}
+    </button>
+  );
   const navRail = (
     <nav className="app__nav">
       <img src={logo} alt="Caretaker" className="app__logo app__nav-logo" />
@@ -1058,7 +1094,11 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         <button
           key={id}
           className={`app__nav-btn ${activeScreen === id ? 'app__nav-btn--active' : ''}`}
-          onClick={() => openScreen(id)}
+          onClick={() => {
+            // It stays open on a screen that has a list of its own to choose from.
+            if (id === activeScreen || !(id === 'chat' || id === 'canvas' || id === 'settings')) setMenuOpen(false);
+            openScreen(id);
+          }}
           title={label}
         >
           <Icon size={18} />
@@ -1098,6 +1138,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
             onOpenSettings={() => openScreen('settings', 'projects')} postMessage={postMessage} />
         </div>
       </div>,
+      t('nav.projects'),
     );
   }
 
@@ -1105,8 +1146,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     return withShell(
       <div className="app app--with-sidebar">
         {navRail}
-        <div className="app__screen"><CanvasScreen /></div>
+        <div className="app__screen"><CanvasScreen onPick={() => setMenuOpen(false)} /></div>
       </div>,
+      t('nav.canvas'),
     );
   }
 
@@ -1118,6 +1160,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         {navRail}
         <div className="app__screen">{pluginFrame(openView, 'plugin-view')}</div>
       </div>,
+      openView.label ?? openView.plugin,
     );
   }
 
@@ -1133,6 +1176,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           layout={layout}
           postMessage={postMessage}
           settingsData={settingsData}
+          onPickTab={() => setMenuOpen(false)}
           initialTab={setup ? setupTab : settingsTab}
           newProjectDir={newProjectDir}
           editAgentId={settingsAgent}
@@ -1169,6 +1213,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           {navRail}
           {panel}
         </div>,
+        t('nav.settings'),
       )
     ) : (
       panel
@@ -1273,6 +1318,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
             {selectedAgentId ? (
               <>
                 <header className="app__chat-header app__chat-header--row">
+                  {menuButton}
                   <div className="app__chat-header-info">
                     <h2 className="app__chat-header-title">{openSession?.title ?? t('chat.newChat')}</h2>
                     <span className="app__chat-header-status">
@@ -1449,6 +1495,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         </div>
         {deleteOverlay}
       </div>,
+      selectedAgentId ? undefined : t('nav.chat'),
     );
   }
 

@@ -47,6 +47,8 @@ interface SettingsPanelProps {
   setMcpAuthOutcome: (out: { serverId: string; ok: boolean; error?: string } | null) => void;
   taskRuns?: Record<string, any[]>;
   onClose: () => void;
+  /** A tab was chosen from the list. */
+  onPickTab: () => void;
   initialTab?: TabId;
   /** Opens the form of a new project in this directory. */
   newProjectDir?: string;
@@ -76,6 +78,7 @@ export function SettingsPanel({
   setMcpAuthOutcome,
   taskRuns = {},
   onClose,
+  onPickTab,
   initialTab = 'providers',
   newProjectDir,
   editAgentId,
@@ -243,7 +246,10 @@ export function SettingsPanel({
           <button
             key={tab.id}
             className={`settings-panel__tab-btn ${activeTab === tab.id ? 'settings-panel__tab-btn--active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setActiveTab(tab.id);
+              onPickTab();
+            }}
           >
             <span>{t(`settings.tabs.${tab.id}`)}</span>
             {tab.id === 'orchestration' && orchestrationPending > 0 && (
