@@ -19,7 +19,8 @@ Two private channels are available:
 - **Email**: hyperwindmill@gmail.com
 
 Please include enough detail to reproduce the issue: affected version, surface
-(TUI, web server, VSCode sidebar, or headless `run`), configuration, and a
+(web server, desktop app, TUI, VSCode sidebar, `caretaker acp` or headless
+`run`), configuration, and a
 minimal set of steps or a proof of concept.
 
 This is a small personal project, so acknowledgement is **best-effort**. We aim
@@ -29,10 +30,9 @@ want it once a fix ships.
 
 ## Supported Versions
 
-Only the **latest released version** receives security fixes. Releases are
-managed with Changesets; the current supported line is **0.3.x**. There are no
-backports to older lines — if you are behind, upgrading to the newest release is
-the fix.
+Only the [latest release](https://github.com/Hyperwindmill/caretaker-cli/releases/latest)
+receives security fixes. There are no backports: if you are behind, upgrading to
+the newest release is the fix.
 
 ## Security Model & Non-Goals
 
@@ -45,27 +45,52 @@ safely.
 
 Agents execute tools — shell (`bash`), filesystem reads and writes, network
 `fetch`, MCP server calls — as the **same operating-system user that launched
-Caretaker**, with that user's full privileges. There is no OS-level
-sandbox, container, or privilege drop. An agent can do anything you can do at a
-terminal.
+Caretaker**, with that user's full privileges. By default there is no OS-level
+sandbox, container, or privilege drop: an agent can do anything you can do at a
+terminal. The one exception is the optional Docker isolation of autonomous tasks,
+described below.
 
 Because of this, **you are responsible for which tools, plugins, and MCP
 servers you enable for each agent**. New agents start with zero tools and you
 opt in one at a time; plugins are pulled from git repositories or local paths
 that you add. Treat a plugin or MCP server the way you would treat any code you
 are about to run on your machine: only enable sources you trust, and give each
-agent the narrowest toolset it needs.
+agent the narrowest toolset it needs. External agents (ACP, Claude Code) bring
+their own tools and permission model, which Caretaker's tool picker does not
+control.
+
+### Docker isolation covers the shell of a task, not the whole agent
+
+A project can name a Docker image. Each of its autonomous tasks then gets its own
+container, and the agent's shell commands run inside it, as your user. See
+[Docker isolation](https://hyperwindmill.github.io/caretaker-cli/guide/autonomous/docker).
+Know what it leaves out:
+
+- It is **off** until you set an image, and it applies to autonomous tasks, not
+  to chats. `caretaker run --docker-container` does the same for one run.
+- Only shell commands are contained. File tools, `fetch` and MCP servers still
+  run on the host.
+- The task's worktree **and the repository's git data** are mounted writable.
+- The container has Docker's default network access.
+
+It keeps a build or a test run from touching the rest of your machine. It is not
+designed to hold a hostile agent.
+
+If you run Caretaker itself from `docker-compose.web.yml`, the host's Docker
+socket is mounted so that it can start those containers. Whoever controls that
+socket controls the host: remove the mount if you do not need task isolation.
 
 ### The filesystem sandbox is a soft jail, not a boundary
 
 The filesystem tools (`harness/tools/sandbox.ts`) reject paths outside the
-agent's working directory and refuse to follow symlinks out of it, and `write`
-enforces read-before-write. This is a **convenience guardrail** that stops the
-boring, common accidents — an agent wandering into your home directory or
-clobbering an unrelated file. It is **not** an adversarial security boundary.
-It does not constrain the `bash` tool, which can reach anywhere your user
-account can, and it should not be relied on to contain untrusted or actively
-hostile input.
+working directory and the agent's own folder, and `write` enforces
+read-before-write. This is a **convenience guardrail** that stops the boring,
+common accidents — an agent wandering into your home directory or clobbering an
+unrelated file. It is **not** an adversarial security boundary. The check is on
+the path as written: a symbolic link inside the working directory that points
+elsewhere **is followed**. It does not constrain the `bash` tool, which can reach
+anywhere your user account can, and it should not be relied on to contain
+untrusted or actively hostile input.
 
 ### The confirm gate is a guardrail, not a sandbox
 
@@ -73,33 +98,59 @@ Tools can be set to `[!]` (confirm-each-call), which prompts you before every
 invocation with _Run once_, _Always (this session)_, or _Reject_. This puts a
 human in the loop for sensitive actions, and "Always" resets on restart. It is a
 **deliberate speed bump**, not a containment mechanism — it depends on you
-reading each prompt and deciding correctly. Unattended runs (the scheduler's
-heartbeat strategy) auto-approve all tool calls by design, so the confirm gate
-provides no protection there.
+reading each prompt and deciding correctly. Unattended runs (autonomous tasks,
+scheduled services, Telegram) auto-approve tool calls by default, so the confirm
+gate provides no protection there unless you turn the supervisor on for them.
+
+### The supervisor is a model, not a guarantee
+
+With the [supervisor](https://hyperwindmill.github.io/caretaker-cli/guide/introduction/supervisor)
+on, a second model answers the confirmations in your place; in unattended runs,
+what it does not approve does not run. It is not shown what the agent writes nor
+what the tools return, which makes it harder to mislead, but it can still be
+wrong. It is off by default. Use it to save clicks, not to make an unsafe agent
+safe.
 
 ### Secrets at rest
 
-Secrets are encrypted at rest with **AES-256-GCM** (`lib/encryption.ts`). This
-covers plugin-source auth tokens, MCP server credentials, and scheduler Telegram
-bot tokens. The encryption key is stored on disk in a file with mode `0600`
-(owner read/write only). Note the implication: the key lives next to the data it
-protects, so this defends against casual disclosure (a config file pasted into a
-chat, a backup skimmed for tokens) — **not** against an attacker who already has
-read access to your user account, who can read both the key and the ciphertext.
-Your provider API key(s) and other agent configuration are stored as plain JSON
-under `~/.caretaker/`; protect that directory with normal filesystem
-permissions.
+These are encrypted at rest with **AES-256-GCM** (`lib/encryption.ts`): plugin
+source tokens, the HTTP headers and OAuth credentials of MCP servers, Telegram
+bot tokens, email passwords, project repository tokens, voice API keys and the
+remote orchestration token. Tokens for the API port are stored only as hashes.
 
-### The Telegram scheduler's only access boundary is the chat whitelist
+These are **not** encrypted: your providers' API keys and the environment
+variables of stdio MCP servers, like the rest of the configuration and your
+conversations. They are plain files under `~/.caretaker/`; protect that directory
+with normal filesystem permissions.
 
-The web server's Telegram scheduler strategy polls for incoming messages and
-routes them to an agent as an interactive conversation. Its **only** access
-control is the optional **Allowed Chat IDs** whitelist. Without it configured,
-**anyone who knows or obtains the bot token can drive every tool the agent has
-enabled** — including `bash` and filesystem writes — with your privileges. If
-you use the Telegram strategy, set the whitelist, and treat the bot token as a
-high-value secret. The scheduler itself only runs while the `caretaker web`
-process is up.
+The encryption key is a file in the same directory, readable only by you (mode
+`0600`), unless you supply it in the `ENCRYPTION_KEY` environment variable. Note
+the implication: the key lives next to the data it protects, so this defends
+against casual disclosure (a config file pasted into a chat, a backup skimmed for
+tokens) — **not** against an attacker who already has read access to your user
+account, who can read both the key and the ciphertext.
+
+### Telegram's only access boundary is the chat whitelist
+
+The Telegram service polls for incoming messages and routes them to an agent as
+an interactive conversation. Its **only** access control is the optional
+**Allowed Chat IDs** whitelist. Without it, **anyone who finds the bot on Telegram
+can write to it and drive every tool the agent has enabled** — including `bash`
+and filesystem writes — with your privileges. Always set the whitelist, and treat
+the bot token as a high-value secret. The service only runs while the web server
+or the desktop app is up.
+
+### The web port has no authentication
+
+The web GUI binds `127.0.0.1` by default and asks nobody for a password: who can
+reach the port can use your agents. Requests that a browser sends on behalf of
+other web sites are refused, which protects you while you browse; it does not
+protect a port opened to a network. To reach it from elsewhere, put an
+authenticating reverse proxy in front.
+
+The optional API port requires a bearer token on every request, and a token gives
+full access. It speaks plain HTTP: across a network you do not trust, put it
+behind a TLS-terminating proxy, or the token travels in clear.
 
 ### Out of scope
 
@@ -108,14 +159,11 @@ The following are explicitly **not** goals of the current design:
 - Containing malicious agents, prompts, plugins, or MCP servers.
 - Protecting data from an attacker who already has access to your OS user
   account or the `~/.caretaker/` directory.
-- Isolating tool execution from the host (no OS sandbox, container, or
-  privilege separation).
+- Protecting an agent from instructions hidden in what it reads: web pages,
+  mail, files, comments on a pull request. Give an agent that reads such things
+  only the tools it needs.
 - Auditing or vetting third-party plugins and MCP servers you choose to add.
-- Network exposure hardening — the web GUI port binds locally, has no
-  authentication, and is intended for loopback use; do not expose it to untrusted
-  networks. The optional API port requires a bearer token on every request, but
-  it speaks plain HTTP: across a network you do not trust, put it behind a
-  TLS-terminating proxy, or the token travels in clear.
+- Serving the web GUI to untrusted networks.
 
 If you need adversarial isolation, run Caretaker inside a VM or container that
 you control, as an unprivileged user, with only the tools and network access

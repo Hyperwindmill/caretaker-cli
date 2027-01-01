@@ -50,7 +50,7 @@ Files are capped at 100 KB each and 250 KB in total.
 
 ## A soft filesystem jail
 
-File tools refuse paths outside the working directory and the [agent's folder](#the-agent-s-folder), and do not follow symlinks out of it. `write` refuses to overwrite a file the agent has not read. `edit` and `multiedit` need an exact match of the text they replace. `delete` removes one file or one empty directory, never a tree. `move` never overwrites an existing destination.
+File tools refuse paths outside the working directory and the [agent's folder](#the-agent-s-folder). The check is on the path as written, so a symbolic link that points elsewhere is followed. `write` refuses to overwrite a file the agent has not read. `edit` and `multiedit` need an exact match of the text they replace. `delete` removes one file or one empty directory, never a tree. `move` never overwrites an existing destination.
 
 None of this is a security boundary against an attacker. It stops the ordinary accidents that happen every day. The repository's `SECURITY.md` describes the actual security model.
 
