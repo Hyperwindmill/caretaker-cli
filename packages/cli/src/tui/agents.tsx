@@ -660,6 +660,7 @@ function AgentForm({
       ...(initial?.reasoning ? { reasoning: initial.reasoning } : {}),
       ...(initial?.supervisor ? { supervisor: initial.supervisor } : {}),
       ...(initial?.chatDocker ? { chatDocker: initial.chatDocker } : {}),
+      ...(initial?.compaction ? { compaction: initial.compaction } : {}),
       // Preserve plugin-managed origin tags so the next sync recognizes
       // this row instead of orphaning it.
       ...(initial?.pluginId ? { pluginId: initial.pluginId } : {}),

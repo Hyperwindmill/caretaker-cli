@@ -75,6 +75,31 @@ The default counts wherever nobody chooses: new chats and those where you never 
 
 A sub-agent uses its own default. If it has none and works with the model of the agent that called it, it takes that agent's level too. The [supervisor](./supervisor) follows the default of the agent you chose for it, and stays on Automatic when it uses the chat's own model.
 
+## Long conversations
+
+A model can hold only so much in its context window, and many get worse well before it is full. The bar under the message box shows how full it is and, next to the percentage, when the conversation will be **compacted**: by default at 40% of the model's window.
+
+Then caretaker makes the conversation shorter for the model, and the agent goes on with its work:
+
+1. If leaving out the results of old tool calls is enough, it does only that. The agent can run them again.
+2. Otherwise the agent writes a note of what was done, decided and left to do. The note takes the place of the older part, together with the files it changed and your own messages, word for word as far as they fit. The last steps stay as they are.
+
+You lose nothing: every message stays on screen and in the search. A line in the conversation shows where it happened, and **What the agent remembers** opens the note.
+
+To do it yourself, click the bar and press **Compact now**, or write `/compact`, in the web and desktop app, when the agent has finished. `/compact the port numbers` asks the note to keep something in particular.
+
+### The threshold
+
+It is in **Settings → General → Compaction of long conversations**, and each agent can have its own in **Settings → Agents**:
+
+- **At a percentage of the window**: caretaker must know the window of the model. Where neither the provider nor [models.dev](https://models.dev) says it, compaction is **disabled** for that agent, and the bar and the settings warn you. Only if the provider refuses a conversation because it is too long does caretaker compact it all the same.
+- **At a number of tokens**: for the models whose window is not known, or when you want the same limit for all.
+- **Off**.
+
+After a compaction the next one waits for about 16,000 new tokens, even if the threshold is passed before. The note costs one request to the agent's model. If it fails, the conversation goes on as it is, and after three failures in a row caretaker stops trying in that conversation.
+
+This holds for every agent on a provider of caretaker's own, also in the terminal, VSCode, Telegram, services and autonomous tasks. [ACP agents](../providers/acp) and Claude Code compact by themselves.
+
 ## Thinking blocks
 
 Some models show long reasoning. Click a thinking block's title to close or open it: the blocks that appear from then on start the way you left that one, in every conversation and after a restart. The blocks already on screen do not move.

@@ -81,7 +81,7 @@ import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
 import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
-import type { ChatMessage, ConfirmDecision, HostToView, PageInstructions, SupervisorDoubt, ViewToHost } from 'webview-ui/bridge';
+import type { ChatMessage, CompactionEvent, ConfirmDecision, HostToView, PageInstructions, SupervisorDoubt, ViewToHost } from 'webview-ui/bridge';
 import { watchCycleStream } from './scheduler/cycle_events.js';
 import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNow } from './scheduler.js';
 import { activeServiceRun } from './scheduler/service_runs.js';
@@ -135,6 +135,7 @@ function toChatMessage(m: MessageRecord): ChatMessage {
     ...(m.recap ? { recap: true as const } : {}),
     ...(m.wake ? { wake: m.wake } : {}),
     ...(m.supervised ? { supervised: m.supervised } : {}),
+    ...(m.compaction ? { compaction: m.compaction } : {}),
     createdAt: m.createdAt,
   };
 }
@@ -153,6 +154,15 @@ async function isSupervised(agent: AgentConfig, provider: ProviderConfig): Promi
 function supervisorChoice(config: CaretakerConfig, agent: AgentConfig): { supervisor?: boolean } {
   const provider = config.providers.find((p) => p.name === agent.provider);
   return harness.canBeSupervised(provider) ? { supervisor: harness.supervisorOn(config, agent, provider) } : {};
+}
+
+/** How full the context is, with when it is compacted. */
+export type MeteredUsage = ContextUsage & { compaction?: harness.CompactionStatus };
+
+async function metered(usage: ContextUsage | null, agent: AgentConfig, provider: ProviderConfig | null): Promise<MeteredUsage | null> {
+  if (!usage) return null;
+  const status = await harness.compactionStatus(agent, provider, usage.contextWindow);
+  return { ...usage, compaction: status.mode === 'agent' ? status : { ...status, now: true } };
 }
 
 export interface ChatCallbacks {
@@ -175,7 +185,9 @@ export interface ChatCallbacks {
   onError: (message: string, by?: Coded) => void;
   onDone: () => void;
   /** How full the context is now. */
-  onContext?: (usage: ContextUsage | null) => void;
+  onContext?: (usage: MeteredUsage | null) => void;
+  /** The conversation is being compacted, or was. */
+  onCompaction?: (event: CompactionEvent) => void;
   onSessionCreated?: (sessionId: string) => void;
   /** Queued messages went to the model, merged into one user turn. */
   onQueueSent?: (ids: string[]) => void;
@@ -192,6 +204,8 @@ interface TurnInput extends harness.ChatInput {
   coordinator?: boolean;
   /** Written by caretaker, always alone. */
   wake?: WakeEvent[];
+  /** No message: only compact the conversation, always alone. */
+  compact?: { focus?: string };
 }
 
 const idsOf = (batch: TurnInput[]): string[] => batch.flatMap((i) => i.id ?? []);
@@ -228,8 +242,9 @@ export class WebSessionController {
     this.queue = new harness.MessageQueue(opts.provider);
   }
 
-  getContextUsage(): Promise<ContextUsage | null> {
-    return computeContextUsage(this.history, this.opts.agent.model, this.opts.provider);
+  async getContextUsage(): Promise<MeteredUsage | null> {
+    const { agent, provider } = this.opts;
+    return metered(await computeContextUsage(this.history, agent.model, provider), agent, provider);
   }
 
   /** Run a turn. While one is running, a message with a `queueId` waits for
@@ -256,6 +271,11 @@ export class WebSessionController {
   /** A turn that begins by itself, in a saved conversation with no run on. */
   async wake(events: WakeEvent[], cb: ChatCallbacks): Promise<void> {
     await this.runFrom({ text: '', wake: events }, cb);
+  }
+
+  /** Compact a saved conversation with no run on, because the user asks for it. */
+  async compact(focus: string | undefined, cb: ChatCallbacks): Promise<void> {
+    await this.runFrom({ text: '', compact: { focus } }, cb);
   }
 
   private async runFrom(input: TurnInput, cb: ChatCallbacks): Promise<void> {
@@ -329,15 +349,17 @@ export class WebSessionController {
 
     const prepare = (inputs: TurnInput[]) =>
       harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
-    const { wake } = batch[0];
+    const { wake, compact } = batch[0];
     const event = wake && wakeText(wake);
     // Its words are nobody's permission.
     const userMsg = event ? userMessage(event.content, { expanded: event.expanded, ownText: '', wake }) : await prepare(batch);
     const sent = idsOf(batch);
     if (sent.length > 0) cb.onQueueSent?.(sent);
-    await appendMessage(meta, userMsg);
     const priorHistory = [...this.history];
-    this.history.push(userMsg);
+    if (!compact) {
+      await appendMessage(meta, userMsg);
+      this.history.push(userMsg);
+    }
 
     // What is set to "Ask" goes to the supervisor first, when it is on: its yes
     // counts for that call only, anything else is the usual card.
@@ -428,10 +450,13 @@ export class WebSessionController {
         voiceConversation: voice,
         reasoning: meta.reasoning,
         takeQueued: async () => (this.queueHeld ? null : take()),
+        compact,
       },
       {
         onModel: cb.onModel,
-        onContext: ({ used, size }) => cb.onContext?.(contextUsage(used, size || null)),
+        onContext: ({ used, size }) =>
+          void metered(contextUsage(used, size || null), this.opts.agent, this.opts.provider).then(cb.onContext),
+        onCompaction: cb.onCompaction,
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
         onToolDraft: cb.onToolDraft,
@@ -453,7 +478,8 @@ export class WebSessionController {
           if (msg.role === 'user') log.user(msg.content);
           await appendMessage(meta, msg);
           this.history.push(msg);
-          if (msg.usage) void this.getContextUsage().then(cb.onContext);
+          if (msg.compaction) cb.onCompaction?.({ state: 'done', info: msg.compaction, note: msg.content });
+          if (msg.usage || msg.compaction) void this.getContextUsage().then(cb.onContext);
         },
       },
     ).finally(() => {
@@ -1579,11 +1605,8 @@ export async function startServer(
             await sendSlashEntries();
             if (r.toolsChanged || !currentTools) {
               currentTools = resolveTools(currentAgent);
-              const open = chat;
-              void open.contextUsage().then((usage) => {
-                if (chat === open) post({ type: 'contextUsage', usage });
-              });
             }
+            void sendContextUsage();
           }
         }
       } catch (err) {
@@ -1594,6 +1617,15 @@ export async function startServer(
       } finally {
         void sendSupervisorStatus(true);
       }
+    };
+
+    /** Of the open conversation, after something it depends on has changed. */
+    const sendContextUsage = async (read?: MessageRecord[]) => {
+      const [open, agent, provider, sessionId] = [chat, currentAgent, currentProvider, currentSessionId];
+      if (!agent || !sessionId) return;
+      const messages = read ?? await readSession(agent.id, sessionId).then((s) => s.messages, () => []);
+      const usage = await metered(await computeContextUsage(messages, agent.model, provider), agent, provider);
+      if (chat === open) post({ type: 'contextUsage', usage });
     };
 
     const resolveTools = (agent: AgentConfig): Promise<harness.Tool[]> => {
@@ -1669,6 +1701,12 @@ export async function startServer(
       }
     };
 
+    const giveController = (agent: AgentConfig, provider: ProviderConfig, tools: Promise<harness.Tool[]>) => {
+      if (!needsController(chat, agent, provider)) return;
+      const workingDir = newFolder ?? agent.workingDir?.trim() ?? '';
+      chat.use(new WebSessionController({ agent, provider, tools, workingDir, sessionId: currentSessionId ?? undefined }), agent, provider);
+    };
+
     const loadSessionMessagesAndSend = async (agentId: string, sessionId: string) => {
       const opening = chat;
       try {
@@ -1677,9 +1715,7 @@ export async function startServer(
           if (chat === opening) {
             setPluginChoices(meta.pluginChoices ?? {});
             // Not waited for: the model's window may have to be asked.
-            void computeContextUsage(messages, currentAgent?.model ?? null, currentProvider).then((usage) => {
-              if (chat === opening) post({ type: 'contextUsage', usage });
-            });
+            void sendContextUsage(messages);
           }
           return messages.map(toChatMessage);
         });
@@ -1809,19 +1845,7 @@ export async function startServer(
             }
 
             if (currentSessionId) userWrote(currentSessionId);
-            if (needsController(chat, currentAgent, currentProvider)) {
-              chat.use(
-                new WebSessionController({
-                  agent: currentAgent,
-                  provider: currentProvider,
-                  tools: currentTools,
-                  workingDir: newFolder ?? currentAgent.workingDir?.trim() ?? '',
-                  sessionId: currentSessionId ?? undefined,
-                }),
-                currentAgent,
-                currentProvider,
-              );
-            }
+            giveController(currentAgent, currentProvider, currentTools);
 
             void sendSupervisorStatus(true);
             const into = chat;
@@ -1838,6 +1862,12 @@ export async function startServer(
               },
               follow,
             );
+            return;
+          }
+          case 'compact': {
+            if (!currentAgent || !currentProvider || !currentTools || !currentSessionId || chat.running) return;
+            giveController(currentAgent, currentProvider, currentTools);
+            await chat.compact(msg.focus);
             return;
           }
           case 'looking':
@@ -2138,7 +2168,12 @@ export async function startServer(
           case 'fetchReasoning': {
             const saved = (await loadConfig()).providers.find((p) => p.name === msg.provider);
             const menu = saved && (await harness.modelReasoning(saved, msg.model).catch(() => null));
-            post({ type: 'reasoningFetched', provider: msg.provider, model: msg.model, levels: menu?.levels ?? [], current: menu?.current ?? '' });
+            post({ type: 'reasoningFetched', provider: msg.provider, model: msg.model, levels: menu?.levels ?? [], current: menu?.current ?? '', window: saved ? await harness.contextWindow(saved, msg.model) : null });
+            return;
+          }
+          case 'fetchWindows': {
+            const [config, all] = await Promise.all([loadConfig(), loadAgents()]);
+            post({ type: 'windowsFetched', windows: await harness.agentWindows(all, config.providers) });
             return;
           }
           case 'fetchMcpServerTools':

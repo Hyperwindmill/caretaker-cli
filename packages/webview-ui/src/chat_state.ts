@@ -3,7 +3,7 @@
 // the same ChatItem[] the chat renders. Pure TypeScript: no React imports.
 
 import type { SupervisedCall, WakeEvent } from 'caretaker-types';
-import type { ChatMessage, ContextUsage, SupervisorDoubt, ToolAttachmentRecord, ToolDraft } from './bridge.js';
+import type { ChatMessage, CompactionEvent, CompactionInfo, ContextUsage, SupervisorDoubt, ToolAttachmentRecord, ToolDraft } from './bridge.js';
 import { writesCanvas } from './canvas_state.js';
 import i18n from './i18n/index.js';
 import { wakeLine } from './wake_state.js';
@@ -47,6 +47,14 @@ export interface NoticeItem {
   variant: 'system' | 'block';
   createdAt?: string;
 }
+/** Where the conversation was compacted. */
+export interface CompactionItem {
+  kind: 'compaction';
+  /** Absent while it is being done. */
+  info?: CompactionInfo;
+  note: string;
+  createdAt?: string;
+}
 /** A task cycle, shown as a card in the task timeline. Opening it loads the
  *  cycle's chat session (see TaskCycleView). */
 export interface CycleItem {
@@ -58,7 +66,7 @@ export interface CycleItem {
   label?: string;
   createdAt: string;
 }
-export type ChatItem = UserItem | AssistantItem | ToolItem | ThinkingItem | NoticeItem | CycleItem;
+export type ChatItem = UserItem | AssistantItem | ToolItem | ThinkingItem | NoticeItem | CompactionItem | CycleItem;
 
 export interface PendingConfirm {
   id: string;
@@ -118,7 +126,8 @@ export type Action =
   | { kind: 'clear' }
   | { kind: 'error'; text: string }
   | { kind: 'load-history'; messages: ChatMessage[]; streaming?: boolean }
-  | { kind: 'context-usage'; usage: ContextUsage | null };
+  | { kind: 'context-usage'; usage: ContextUsage | null }
+  | { kind: 'compaction'; event: CompactionEvent };
 
 export const localAttachments = (attachments: QueuedMessage['attachments'] = []): ToolAttachmentRecord[] =>
   attachments.map(({ name, mime, base64 }) => ({ mime, id: name, name, base64 }));
@@ -129,9 +138,18 @@ function closeStreamingAssistant(items: ChatItem[]): ChatItem[] {
   return [...items.slice(0, -1), { ...last, streaming: false }];
 }
 
+/** Without the sign that it is being compacted. */
+const settled = (items: ChatItem[]): ChatItem[] =>
+  items.some((it) => it.kind === 'compaction' && !it.info) ? items.filter((it) => it.kind !== 'compaction' || it.info) : items;
+
 /** Why the agent goes on by itself: a line of caretaker's, never the user's. */
 const wakeItems = (events: WakeEvent[], createdAt?: string): ChatItem[] =>
   events.map((event) => ({ kind: 'notice', text: wakeLine(event), variant: 'system', createdAt }));
+
+const compactionNotice = (event: Extract<CompactionEvent, { state: 'failed' | 'nothing' }>): string =>
+  event.state === 'nothing'
+    ? i18n.t('compaction.nothing')
+    : `${i18n.t('compaction.failed', { error: event.error })}${event.stopped ? ` ${i18n.t('compaction.stopped')}` : ''}`;
 
 function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
   let items: ChatItem[] = [];
@@ -144,6 +162,8 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
       items.push({ kind: 'assistant', text: msg.content, streaming: false, label: i18n.t('chat.cycleRecap'), createdAt: msg.createdAt });
     } else if (msg.wake) {
       items = [...closeStreamingAssistant(items), ...wakeItems(msg.wake, msg.createdAt)];
+    } else if (msg.compaction) {
+      items = [...closeStreamingAssistant(items), { kind: 'compaction', info: msg.compaction, note: msg.content, createdAt: msg.createdAt }];
     } else if (msg.role === 'user') {
       items = closeStreamingAssistant(items);
       items.push({ kind: 'user', text: msg.content, attachments: msg.attachments, createdAt: msg.createdAt });
@@ -220,6 +240,18 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
 
     case 'wake':
       return { ...state, status: 'streaming', errorText: null, items: [...closeStreamingAssistant(state.items), ...wakeItems(action.events, now())] };
+
+    case 'compaction': {
+      const { event } = action;
+      const items = settled(closeStreamingAssistant(state.items));
+      const line: ChatItem =
+        event.state === 'started'
+          ? { kind: 'compaction', note: '', createdAt: now() }
+          : event.state === 'done'
+            ? { kind: 'compaction', info: event.info, note: event.note, createdAt: now() }
+            : { kind: 'notice', text: compactionNotice(event), variant: 'system', createdAt: now() };
+      return { ...state, status: 'streaming', errorText: null, items: [...items, line] };
+    }
 
     case 'queue-add':
       if (state.queue.some((m) => m.id === action.message.id)) return state;
@@ -359,7 +391,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
         supervising: null,
         drafts: [],
         writing: null,
-        items: closeStreamingAssistant(state.items),
+        items: settled(closeStreamingAssistant(state.items)),
       };
 
     case 'clear':
@@ -387,7 +419,7 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
         supervising: null,
         drafts: [],
         writing: null,
-        items: closeStreamingAssistant(state.items),
+        items: settled(closeStreamingAssistant(state.items)),
       };
 
     case 'load-history': {

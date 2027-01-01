@@ -13,16 +13,32 @@
 
 import { reachableAgentDir } from './agent_dir.js';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { AgentConfig, ProviderConfig } from '../types.js';
-import { assistantMessage, toolMessage, saveAttachment, attachmentsDir } from '../session/store.js';
+import { assistantMessage, toolMessage, userMessage, saveAttachment } from '../session/store.js';
 import type { AssistantPart, MessageRecord, ReportedContext, ToolAttachmentRecord } from '../session/types.js';
 import { readStream, type AssistantUsage, type ChatMessage } from './provider.js';
-import { apiUrl, wireFor } from './wire.js';
+import { apiUrl, wireFor, type WireRequest } from './wire.js';
 import { refusesLevel, usableLevel } from './api_reasoning.js';
 import { reasoningChanged } from './reasoning.js';
 import { contextWindow } from './context_window.js';
+import {
+  clearFailures,
+  compactedView,
+  compactionRecord,
+  compactionSetting,
+  compactionThreshold,
+  contextTokens,
+  countFailure,
+  foldToText,
+  gaveUp,
+  isTooLong,
+  MIN_TOKENS,
+  noteRequest,
+  planCompaction,
+  textTokens,
+  withoutOldResults,
+} from './compaction.js';
+import { loadConfig } from '../store/json.js';
 import { mapMessagesToChat } from './history.js';
 import { retryDelay, sleep } from './retry.js';
 import {
@@ -60,7 +76,16 @@ export interface ToolDraft {
   end: string;
 }
 
+/** The conversation is being compacted. Done = the record comes through `onMessage`. */
+export type CompactionState =
+  | { state: 'started' }
+  /** `stopped`: it failed too many times and is no longer tried in this conversation. */
+  | { state: 'failed'; error: string; stopped: boolean }
+  /** Asked for by the user, and too short to be worth it. */
+  | { state: 'nothing' };
+
 export interface RunCallbacks {
+  onCompaction?: (state: CompactionState) => void;
   /** Streamed assistant text fragments as they arrive. */
   onChunk?: (chunk: string) => void;
   /** The model that answers from here on, before its first text and whenever it
@@ -111,6 +136,9 @@ export interface RunOptions {
   provider: ProviderConfig;
   tools: Tool[];
   prompt: string;
+  /** Only compact `history`, now: `prompt` is not sent. `focus`: what the user
+   *  asks to keep in particular. Native providers only. */
+  compact?: { focus?: string };
   /** What the user typed, when `prompt` is the command or skill it expanded to.
    *  Memory recall matches on this, not on the text of the skill. */
   typedPrompt?: string;
@@ -295,47 +323,21 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
   // get the `list_skills` / `read_skill` tools (added by resolveAgentTools
   // at the call site) and pull the SKILL.md content on demand.
 
-  const chat: ChatMessage[] = [];
-  if (effectiveSystemPrompt) chat.push({ role: 'system', content: effectiveSystemPrompt });
-  if (opts.history && opts.history.length > 0) {
-    for (const m of mapMessagesToChat(opts.history, opts.sessionId)) chat.push(m);
+  /** The conversation as it is saved; `chat` is what the model is sent of it. */
+  const records: MessageRecord[] = [...(opts.history ?? [])];
+  if (!opts.compact) {
+    records.push(
+      userMessage(opts.typedPrompt ?? prompt, {
+        ...(opts.typedPrompt !== undefined ? { expanded: prompt } : {}),
+        ...(opts.promptAttachments?.length ? { attachments: opts.promptAttachments } : {}),
+      }),
+    );
   }
-  if (opts.promptAttachments && opts.promptAttachments.length > 0) {
-    let textContent = prompt;
-    const imageParts: any[] = [];
-    for (const att of opts.promptAttachments) {
-      const displayName = att.name || att.id;
-      textContent += `\n\n[Allegato: ${displayName} (ID: ${att.id})]`;
-      if (att.mime.startsWith('image/')) {
-        try {
-          const filePath = join(attachmentsDir(opts.sessionId || 'default'), att.id);
-          const data = readFileSync(filePath);
-          const base64 = data.toString('base64');
-          imageParts.push({
-            type: 'image_url',
-            image_url: {
-              url: `data:${att.mime};base64,${base64}`,
-            },
-          });
-        } catch (err) {
-          console.error(`[loop] failed to read prompt image attachment ${att.id}:`, err);
-        }
-      }
-    }
-    if (imageParts.length > 0) {
-      chat.push({
-        role: 'user',
-        content: [
-          { type: 'text', text: textContent },
-          ...imageParts,
-        ],
-      });
-    } else {
-      chat.push({ role: 'user', content: textContent });
-    }
-  } else {
-    chat.push({ role: 'user', content: prompt });
-  }
+  const chatOf = (messages: MessageRecord[]): ChatMessage[] => [
+    ...(effectiveSystemPrompt ? [{ role: 'system' as const, content: effectiveSystemPrompt }] : []),
+    ...mapMessagesToChat(messages, opts.sessionId),
+  ];
+  let chat = chatOf(compactedView(records));
 
   let fullText = '';
   let totalToolCalls = 0;
@@ -357,6 +359,7 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
   toolCtx.liveUsage = liveUsage;
 
   const safeEmit = async (msg: MessageRecord): Promise<void> => {
+    records.push(msg);
     try {
       await cb.onMessage?.(msg);
     } catch (err) {
@@ -383,14 +386,16 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
 
   let reasoning = await usableLevel(agent, provider, opts.reasoning);
 
-  cb.onModel?.(agent.model);
-  for (let turn = 0; turn < maxTurns; turn++) {
-    // With the results of the tools the previous turn called.
-    if (turn > 0) await deliverQueued();
-    if (opts.signal?.aborted)
-      return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
-
-    const request = { messages: chat, tools: openAiTools, model: agent.model, stableSystem, conversationId, reasoning };
+  const requestOf = (messages: ChatMessage[], withTools = openAiTools): WireRequest => ({
+    messages,
+    tools: withTools,
+    model: agent.model,
+    stableSystem,
+    conversationId,
+    reasoning,
+  });
+  /** The answer of the server, still to be read; null when the run was stopped. */
+  const send = async (request: WireRequest): Promise<Response | null> => {
     const post = (body: unknown) =>
       fetchImpl(endpoint, {
         method: 'POST',
@@ -418,13 +423,139 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
       }
       const wait = retryDelay(response, errText, retries);
       if (wait === null) {
-        throw new Error(`provider ${provider.name} returned ${response.status}: ${errText}`);
+        throw new Refusal(`provider ${provider.name} returned ${response.status}: ${errText}`, isTooLong(response.status, errText));
       }
       retries++;
       await sleep(wait, opts.signal);
-      if (opts.signal?.aborted)
-        return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
+      if (opts.signal?.aborted) return null;
     }
+    return response;
+  };
+
+  const addUsage = (u: AssistantUsage) => {
+    cumulative.input += u.input;
+    cumulative.output += u.output;
+    cumulative.cacheRead = (cumulative.cacheRead ?? 0) + (u.cacheRead ?? 0);
+    cumulative.cacheWrite = (cumulative.cacheWrite ?? 0) + (u.cacheWrite ?? 0);
+    cumulative.reasoning = (cumulative.reasoning ?? 0) + (u.reasoning ?? 0);
+  };
+
+  /** The note that takes the place of the older part. '' when the run was stopped. */
+  const writeNote = async (messages: ChatMessage[]): Promise<string> => {
+    const ask = async (request: WireRequest): Promise<{ text: string; whole: boolean }> => {
+      const response = await send(request);
+      if (!response) return { text: '', whole: false };
+      let text = '';
+      let whole = false;
+      let calls = false;
+      await readStream(
+        response,
+        (evt) => {
+          if (evt.kind === 'content') text += evt.text;
+          else if (evt.kind === 'tool_call_delta') calls = true;
+          else if (evt.kind === 'usage') addUsage(evt.usage);
+          else if (evt.kind === 'error') throw new Error(`provider ${provider.name}: ${evt.message}`);
+          else if (evt.kind === 'finish') whole = !CUT_OFF.has(evt.reason) && evt.reason !== 'content_filter';
+          else if (evt.kind === 'done') whole ||= !text;
+        },
+        wire.parser(request),
+        wire.thinkTags,
+      );
+      return { text: text.trim(), whole: whole && !calls };
+    };
+    const instructions = noteRequest(opts.compact?.focus);
+    // The same request as the last one with something after it: what the server
+    // has cached of the conversation is read, not paid again.
+    const first = await ask(requestOf(withInstructions(messages, instructions)));
+    if (opts.signal?.aborted) return '';
+    if (first.whole && first.text) return first.text;
+    // It went on with the work instead. As a text to read, it has nothing to go on with.
+    const second = await ask(
+      requestOf(
+        [
+          { role: 'system', content: 'You write the handover note of a conversation between a user and an agent: you.' },
+          { role: 'user', content: `${foldToText(messages)}\n\n${instructions}` },
+        ],
+        [],
+      ),
+    );
+    if (opts.signal?.aborted) return '';
+    if (!second.whole || !second.text) throw new Error('the model did not write the note');
+    return second.text;
+  };
+
+  const fixedTokens = textTokens(effectiveSystemPrompt + JSON.stringify(openAiTools));
+  let noteFailed = false;
+  /** Compacts the conversation when it is time. True if it did. */
+  const makeRoom = async (why: 'size' | 'user' | 'refused'): Promise<boolean> => {
+    const used = contextTokens(records, fixedTokens);
+    if (why === 'size' && used < MIN_TOKENS) return false;
+    const config = await loadConfig().catch(() => null);
+    const { setting } = compactionSetting(config, agent);
+    if (setting.mode === 'off' && why !== 'user') return false;
+    const window = await contextWindow(provider, agent.model);
+    const input = { records, fixed: fixedTokens, window, why, threshold: compactionThreshold(setting, window) };
+    const lightOnly = why === 'size' && (noteFailed || gaveUp(conversationId));
+    let plan = planCompaction({ ...input, lightOnly });
+    if (!plan) {
+      if (why === 'user') cb.onCompaction?.({ state: 'nothing' });
+      return false;
+    }
+    let text = '';
+    if (plan.kind === 'summary') {
+      cb.onCompaction?.({ state: 'started' });
+      try {
+        // Too long already for one more request: without the old results.
+        const tight = why === 'refused' || (!!window && used > window * 0.85);
+        text = await writeNote(tight ? chatOf(withoutOldResults(records, plan)) : chat);
+        if (opts.signal?.aborted) return false;
+        clearFailures(conversationId);
+      } catch (err) {
+        if (opts.signal?.aborted) return false;
+        noteFailed = true;
+        const error = err instanceof Error ? err.message : String(err);
+        console.warn(`[loop] compaction failed: ${error}`);
+        cb.onCompaction?.({ state: 'failed', error, stopped: why !== 'user' && countFailure(conversationId) });
+        plan = why === 'user' ? null : planCompaction({ ...input, lightOnly: true });
+        if (!plan) return false;
+      }
+    }
+    const made = compactionRecord(plan, records, text);
+    await safeEmit(made);
+    chat = chatOf(compactedView(records));
+    // The model no longer has what it had read.
+    toolCtx.readPaths?.clear();
+    liveUsage.lastTurn = { input: made.compaction!.after, output: 0 };
+    return true;
+  };
+
+  const aborted = (): RunResult => ({ text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' });
+  if (opts.compact) {
+    await makeRoom('user');
+    return opts.signal?.aborted ? aborted() : { ...aborted(), stop: 'done' };
+  }
+
+  cb.onModel?.(agent.model);
+  for (let turn = 0; turn < maxTurns; turn++) {
+    // With the results of the tools the previous turn called.
+    if (turn > 0) await deliverQueued();
+    if (!opts.signal?.aborted) await makeRoom('size');
+    if (opts.signal?.aborted) return aborted();
+
+    let request = requestOf(chat);
+    let response: Response | null;
+    try {
+      response = await send(request);
+    } catch (err) {
+      // The window was smaller than we knew, or not known at all.
+      if (!(err instanceof Refusal && err.tooLong) || !(await makeRoom('refused'))) {
+        if (opts.signal?.aborted) return aborted();
+        throw err;
+      }
+      request = requestOf(chat);
+      response = await send(request);
+    }
+    if (!response) return aborted();
 
     let assistantText = '';
     const assistantParts: AssistantPart[] = [];
@@ -489,11 +620,7 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
           turnUsage = evt.usage;
           liveUsage.lastTurn = evt.usage;
           cb.onUsage?.(evt.usage);
-          cumulative.input += evt.usage.input;
-          cumulative.output += evt.usage.output;
-          cumulative.cacheRead = (cumulative.cacheRead ?? 0) + (evt.usage.cacheRead ?? 0);
-          cumulative.cacheWrite = (cumulative.cacheWrite ?? 0) + (evt.usage.cacheWrite ?? 0);
-          cumulative.reasoning = (cumulative.reasoning ?? 0) + (evt.usage.reasoning ?? 0);
+          addUsage(evt.usage);
           break;
         case 'replay':
           replay = evt.content;
@@ -674,6 +801,26 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
 }
 
 const DRAFT_EVERY_MS = 250;
+
+/** What a server that refuses a request says of it. */
+class Refusal extends Error {
+  constructor(
+    message: string,
+    readonly tooLong: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** The conversation with something to do at its end, in the last user turn when
+ *  it ends with one: some servers refuse two in a row. */
+function withInstructions(messages: ChatMessage[], text: string): ChatMessage[] {
+  const last = messages[messages.length - 1];
+  if (last?.role !== 'user') return [...messages, { role: 'user', content: text }];
+  const content =
+    typeof last.content === 'string' ? `${last.content}\n\n${text}` : [...last.content, { type: 'text' as const, text }];
+  return [...messages.slice(0, -1), { ...last, content }];
+}
 
 /** The finish reasons that mean the model ran out of tokens, in every format. */
 const CUT_OFF = new Set(['length', 'max_tokens', 'max_output_tokens', 'model_context_window_exceeded']);

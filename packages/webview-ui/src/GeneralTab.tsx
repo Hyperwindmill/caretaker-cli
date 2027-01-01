@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import type { CaretakerConfig } from 'caretaker-types';
+import type { AgentConfig, CaretakerConfig } from 'caretaker-types';
+import type { ViewToHost } from './bridge.js';
+import { CompactionField, useWindows } from './CompactionField.js';
+import { DEFAULT_COMPACTION, deadAgents } from './compaction_state.js';
 import { useTranslation } from 'react-i18next';
 import { askNoticePermission, noticePermission } from './chat_notices.js';
 import { canChooseTheme, chosenTheme, setTheme } from './theme.js';
@@ -7,6 +10,8 @@ import { chosenLanguage, LANGUAGES, setLanguage } from './i18n/index.js';
 
 export interface GeneralTabProps {
   config: CaretakerConfig;
+  agents: AgentConfig[];
+  postMessage: (msg: ViewToHost) => void;
   /** False where nothing sends them (VSCode). */
   showNotifications: boolean;
   onSave: (config: CaretakerConfig) => void;
@@ -14,8 +19,10 @@ export interface GeneralTabProps {
 
 /** Everything here is saved and applied as soon as it is picked, but for the old
  *  conversations: the choice acts at once, so it wants a click of its own. */
-export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProps) {
+export function GeneralTab({ config, agents, postMessage, showNotifications, onSave }: GeneralTabProps) {
   const { t } = useTranslation();
+
+  const dead = deadAgents(config, agents, useWindows(postMessage, agents)).map((a) => a.name);
 
   const pick = (id: string) => {
     const { language: _previous, ...rest } = config;
@@ -106,6 +113,14 @@ export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProp
             <small>{t('general.chatCyclesHint')}</small>
           </div>
         )}
+        <CompactionField
+          id="general-compaction"
+          label={t('compaction.settingTitle')}
+          value={config.compaction ?? DEFAULT_COMPACTION}
+          onChange={(compaction) => onSave({ ...config, compaction })}
+          hint={t('compaction.settingHint')}
+          warning={dead.length > 0 ? t('compaction.deadAgents', { agents: dead.join(', '), count: dead.length }) : null}
+        />
         {showNotifications && (
           <Retention saved={config.chatRetention} onSave={({ chatRetention }) => onSave({ ...config, chatRetention })} />
         )}

@@ -98,8 +98,10 @@ function isMeta(rec: unknown): rec is SessionMetaRecord {
 
 function isMessage(rec: unknown): rec is MessageRecord {
   if (!rec || typeof rec !== 'object') return false;
-  const o = rec as { v?: unknown; type?: unknown; role?: unknown };
-  if (o.v !== 1 || o.type !== 'message') return false;
+  const o = rec as { v?: unknown; type?: unknown; role?: unknown; compaction?: unknown };
+  if (o.v !== 1) return false;
+  if (o.type === 'compaction') return o.role === 'compaction' && !!o.compaction;
+  if (o.type !== 'message') return false;
   return o.role === 'user' || o.role === 'assistant' || o.role === 'tool';
 }
 

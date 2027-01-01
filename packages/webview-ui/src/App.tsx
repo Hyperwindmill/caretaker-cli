@@ -46,6 +46,8 @@ import { MessageList } from './MessageList.js';
 import { PluginFrame } from './PluginFrame.js';
 import { PluginMenus } from './PluginMenus.js';
 import { deliverToolCall, sessionStateOf, type SelectOption } from './plugin_frames.js';
+import { compactCommand, withCompact } from './compaction_state.js';
+import type { ContextActions } from './ContextMeter.js';
 import { Composer, type ComposerAttachment } from './Composer.js';
 import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
@@ -141,6 +143,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
 
   const [activeScreen, setActiveScreen] = useState<'chat' | 'settings' | 'projects' | 'canvas' | `plugin:${string}`>('chat');
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>();
+  /** Its form opens with the settings. */
+  const [settingsAgent, setSettingsAgent] = useState<string | undefined>();
   const [orchestrationPending, setOrchestrationPending] = useState(0);
   const [marks, setMarks] = useState<Record<string, ChatMark> | null>(null);
   const [openTasks, setOpenTasks] = useState<OpenTask[] | null>(null);
@@ -329,6 +333,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         case 'queueRemoved':
           put({ kind: 'queue-removed', id: msg.id });
           return;
+        case 'compaction':
+          put({ kind: 'compaction', event: msg.event });
+          return;
         case 'contextUsage':
           put({ kind: 'context-usage', usage: msg.usage });
           return;
@@ -424,13 +431,42 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   });
 
 
+  const { entries: slashEntries, ours: ownCompact } = withCompact(
+    slash && slash.agentId === selectedAgentId ? slash.entries : undefined,
+    chatState.contextUsage,
+    { description: t('compaction.command'), argumentHint: t('compaction.commandHint') },
+  );
+  const contextActions: ContextActions = {
+    compact: chatState.contextUsage?.compaction?.now
+      ? () => postMessage({ type: 'compact' })
+      : // An external agent that has a command for it.
+        chatState.contextUsage?.compaction?.mode === 'agent' && slashEntries?.some((e) => e.name === 'compact')
+        ? () => onSend('/compact')
+        : undefined,
+    busy: chatState.status === 'streaming',
+    change: (of) => {
+      setSettingsTab(of === 'agent' ? 'agents' : 'general');
+      setSettingsAgent(of === 'agent' ? (selectedAgentId ?? undefined) : undefined);
+      setActiveScreen('settings');
+      postMessage({ type: 'getSettingsData' });
+    },
+  };
+
   const onSend = (
     text: string,
     attachments?: Array<{ name: string; mime: string; base64: string }>,
     voice?: boolean,
-  ): void => {
+  ): boolean | void => {
     const trimmed = text.trim();
     if (!trimmed && (!attachments || attachments.length === 0)) return;
+
+    const focus = ownCompact ? compactCommand(trimmed) : null;
+    if (focus !== null) {
+      // It stays in the box until the agent has finished.
+      if (chatState.status === 'streaming') return false;
+      postMessage({ type: 'compact', ...(focus ? { focus } : {}) });
+      return;
+    }
 
 
     const msg: Extract<ViewToHost, { type: 'start' }> = { type: 'start', prompt: trimmed, attachments };
@@ -804,7 +840,6 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // While the agent works, messages are queued (see onSend).
   const composerDisabled = !selectedAgentId;
 
-  const slashEntries = slash && slash.agentId === selectedAgentId ? slash.entries : undefined;
   const selectedAgentName = agents.find((a) => a.id === selectedAgentId)?.name;
   const activeAgent = agents.find((a) => a.id === selectedAgentId);
 
@@ -1048,6 +1083,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           settingsData={settingsData}
           initialTab={setup ? setupTab : settingsTab}
           newProjectDir={newProjectDir}
+          editAgentId={settingsAgent}
           modelsResult={modelsResult}
           acpRegistry={acpRegistry}
           acpInstall={acpInstall}
@@ -1233,6 +1269,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                   canAbort={chatState.status === 'streaming'}
                   onAbort={onAbort}
                   contextUsage={chatState.contextUsage}
+                  contextActions={contextActions}
                   voice={
                     voice.available
                       ? {
@@ -1428,6 +1465,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         canAbort={chatState.status === 'streaming'}
         onAbort={onAbort}
         contextUsage={chatState.contextUsage}
+        contextActions={contextActions}
         voice={
           voice.available
             ? {

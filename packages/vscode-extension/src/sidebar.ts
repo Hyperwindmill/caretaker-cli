@@ -57,7 +57,6 @@ import {
   deleteSession,
   updateSessionReasoning,
   computeContextUsage,
-  type ContextUsage,
 } from '@hyperwindmill/caretaker-cli/session';
 import type {
   AgentConfig,
@@ -72,7 +71,7 @@ import {
   type HostToView,
   type ViewToHost,
 } from 'webview-ui/bridge';
-import { ChatSessionController } from './session.js';
+import { ChatSessionController, metered, type MeteredUsage } from './session.js';
 
 export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = 'caretaker.chatView';
@@ -359,18 +358,21 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       const session = await readSession(agentId, sessionId);
       const messages = session.messages.map((m) => ({
         id: m.id,
-        role: m.role as 'user' | 'assistant' | 'tool',
+        role: m.role,
         content: m.content,
         parts: m.parts,
         toolCallId: m.toolCallId,
         ...(m.model ? { model: m.model } : {}),
+        ...(m.compaction ? { compaction: m.compaction } : {}),
         createdAt: m.createdAt,
       }));
       this.post(webview, { type: 'sessionLoaded', messages });
 
       this.postContextUsage(
         webview,
-        computeContextUsage(session.messages, this.currentAgent?.model ?? null, this.currentProvider),
+        computeContextUsage(session.messages, this.currentAgent?.model ?? null, this.currentProvider).then((usage) =>
+          this.currentAgent ? metered(usage, this.currentAgent, this.currentProvider) : usage,
+        ),
         sessionId,
       );
     } catch (err) {
@@ -620,7 +622,12 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       case 'fetchReasoning': {
         const saved = (await loadConfig()).providers.find((p) => p.name === msg.provider);
         const menu = saved && (await harness.modelReasoning(saved, msg.model).catch(() => null));
-        this.post(webview, { type: 'reasoningFetched', provider: msg.provider, model: msg.model, levels: menu?.levels ?? [], current: menu?.current ?? '' });
+        this.post(webview, { type: 'reasoningFetched', provider: msg.provider, model: msg.model, levels: menu?.levels ?? [], current: menu?.current ?? '', window: saved ? await harness.contextWindow(saved, msg.model) : null });
+        return;
+      }
+      case 'fetchWindows': {
+        const [config, all] = await Promise.all([loadConfig(), loadAgents()]);
+        this.post(webview, { type: 'windowsFetched', windows: await harness.agentWindows(all, config.providers) });
         return;
       }
       case 'fetchMcpServerTools':
@@ -727,6 +734,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           if (this.controller) this.postContextUsage(webview, this.controller.getContextUsage());
         },
         onContext: (usage) => this.post(webview, { type: 'contextUsage', usage }),
+        onCompaction: (event) => this.post(webview, { type: 'compaction', event }),
         onQueueSent: (ids) => this.post(webview, { type: 'queueSent', ids }),
         onQueueReturned: (ids) => this.post(webview, { type: 'queueReturned', ids }),
         onSessionCreated: (sessionId: string) => {
@@ -742,7 +750,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
   /** Later than the call: dropped when another conversation is open by then. */
   private postContextUsage(
     webview: vscode.Webview,
-    asked: Promise<ContextUsage | null> | undefined,
+    asked: Promise<MeteredUsage | null> | undefined,
     sessionId = this.currentSessionId,
   ): void {
     void Promise.resolve(asked ?? null).then((usage) => {

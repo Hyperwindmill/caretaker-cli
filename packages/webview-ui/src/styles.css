@@ -5693,3 +5693,181 @@ button.app__sidebar-task {
 .general__warning {
   color: var(--vscode-errorForeground, #f87171);
 }
+
+/* How full the context is and when it is compacted (ContextMeter.tsx). */
+.context-meter {
+  position: relative;
+}
+.context-meter__button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.context-meter__button:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+.context-meter .composer__usage-bar-label {
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.context-meter__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.context-meter__right b {
+  color: var(--strong);
+  font-weight: 600;
+}
+.context-meter__bar {
+  position: relative;
+}
+.context-meter__bar,
+.context-meter__bar .composer__usage-bar,
+.context-meter__bar .composer__usage-progress {
+  display: block;
+}
+.context-meter__tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--strong);
+  transform: translateX(-1px);
+}
+.context-meter__popover {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  right: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 28px);
+  padding: 14px;
+  border-radius: 10px;
+  font-size: var(--text-sm);
+  background: var(--vscode-editorWidget-background, #1c2030);
+  border: 1px solid oklch(var(--ink) / 0.16);
+  box-shadow: 0 12px 32px oklch(0 0 0 / 0.35);
+}
+.context-meter__popover dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 10px 0;
+}
+.context-meter__popover dt,
+.context-meter__popover small {
+  color: var(--vscode-descriptionForeground, #8c8c8c);
+}
+.context-meter__popover dd {
+  margin: 0;
+  text-align: right;
+}
+.context-meter__popover small {
+  display: block;
+}
+.context-meter__popover p {
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+.context-meter__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.compaction-warning {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: oklch(0.78 0.16 85);
+}
+.compaction-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+:is(body.vscode-light, [data-theme='light'] body) .compaction-warning {
+  color: oklch(0.5 0.11 75);
+}
+
+.compaction {
+  margin: 10px 0;
+}
+.compaction__line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.compaction__line::before,
+.compaction__line::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: oklch(var(--ink) / 0.14);
+}
+.compaction__label {
+  all: unset;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 8px;
+  font-size: var(--text-sm);
+  color: var(--vscode-descriptionForeground, #8c8c8c);
+}
+button.compaction__label {
+  cursor: pointer;
+}
+button.compaction__label:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+.compaction__label u {
+  color: var(--accent-cyan);
+  text-decoration: none;
+}
+.compaction__spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-cyan);
+  border-right-color: transparent;
+  animation: spin 1s linear infinite;
+}
+.compaction__body {
+  margin-top: 10px;
+  padding: 4px 16px;
+  border-radius: 8px;
+  background: oklch(var(--ink) / 0.05);
+  border: 1px solid oklch(var(--ink) / 0.1);
+}
+.compaction__body > p {
+  font-size: var(--text-sm);
+  color: var(--vscode-descriptionForeground, #8c8c8c);
+}
+
+.compaction-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.compaction-field select {
+  width: auto;
+}
+.compaction-field__number {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.compaction-field__number input {
+  width: 110px;
+}
