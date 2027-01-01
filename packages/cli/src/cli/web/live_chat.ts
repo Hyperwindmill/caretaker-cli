@@ -119,7 +119,7 @@ export class LiveChat {
     this.builtFor = { agent, provider };
   }
 
-  contextUsage(): ReturnType<Controller['getContextUsage']> {
+  async contextUsage(): ReturnType<Controller['getContextUsage']> {
     return this.controller?.getContextUsage() ?? null;
   }
 
@@ -270,8 +270,9 @@ export class LiveChat {
       onError: (message, by) => this.end({ type: 'error', message, ...by }),
       onDone: () => {
         this.end({ type: 'done' });
-        this.emit({ type: 'contextUsage', usage: this.contextUsage() });
+        void this.contextUsage().then((usage) => this.emit({ type: 'contextUsage', usage }));
       },
+      onContext: (usage) => this.emit({ type: 'contextUsage', usage }),
       onQueueSent: (ids) => {
         for (const id of ids) this.queued.delete(id);
         this.emit({ type: 'queueSent', ids });
@@ -325,6 +326,11 @@ function record(log: LiveEvent[], msg: HostToView): void {
     log[log.length - 1] = { at: log[log.length - 1].at, msg: { type: msg.type, text: last.text + msg.text } };
   } else if (msg.type === 'tool_draft' && last?.type === 'tool_draft' && last.index === msg.index) {
     log[log.length - 1] = { at: log[log.length - 1].at, msg };
+  } else if (msg.type === 'contextUsage') {
+    // Only the last one still says anything.
+    const before = log.findIndex((e) => e.msg.type === 'contextUsage');
+    if (before >= 0) log.splice(before, 1);
+    log.push({ at: new Date().toISOString(), msg });
   } else {
     log.push({ at: new Date().toISOString(), msg });
   }

@@ -1,7 +1,7 @@
 const MODELS_DEV_URL = 'https://models.dev/api.json';
 const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24h
 
-let registry: Map<string, number> = new Map();
+let registry: Map<string, CatalogProvider> = new Map();
 let claudeOutput: Map<string, number> = new Map();
 let reasoningOptions: Map<string, ReasoningOption[]> = new Map();
 let refreshing: Promise<void> | null = null;
@@ -17,18 +17,29 @@ type ModelsDevModel = {
   limit?: { context?: number; output?: number };
   reasoning_options?: ReasoningOption[];
 };
-type ModelsDevProvider = { id?: string; models?: Record<string, ModelsDevModel> };
+type ModelsDevProvider = { id?: string; api?: string; models?: Record<string, ModelsDevModel> };
 type ModelsDevApi = Record<string, ModelsDevProvider>;
 
-/** Flatten the models.dev API JSON into a flat `model_id → context_tokens` map. */
-export function parseModelsDevApi(api: ModelsDevApi): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const provider of Object.values(api ?? {})) {
-    const models = provider?.models ?? {};
-    for (const [id, m] of Object.entries(models)) {
+/** One provider's models → context tokens, and the host its API answers at. */
+export type CatalogProvider = { host: string; windows: Map<string, number> };
+
+const hostOf = (url: unknown): string => {
+  try {
+    return new URL(String(url)).hostname;
+  } catch {
+    return '';
+  }
+};
+
+export function parseWindows(api: ModelsDevApi): Map<string, CatalogProvider> {
+  const out = new Map<string, CatalogProvider>();
+  for (const [id, provider] of Object.entries(api ?? {})) {
+    const windows = new Map<string, number>();
+    for (const [model, m] of Object.entries(provider?.models ?? {})) {
       const ctx = m?.limit?.context;
-      if (typeof ctx === 'number' && ctx > 0) out.set(id, ctx);
+      if (typeof ctx === 'number' && ctx > 0) windows.set(model, ctx);
     }
+    if (windows.size > 0) out.set(id, { host: hostOf(provider.api), windows });
   }
   return out;
 }
@@ -79,7 +90,7 @@ export function refreshModelLimits(): Promise<void> {
 async function refresh(): Promise<void> {
   const api = await fetchOnce();
   if (!api) return;
-  const fresh = parseModelsDevApi(api);
+  const fresh = parseWindows(api);
   if (fresh.size > 0) registry = fresh;
   const output = parseClaudeOutputLimits(api);
   if (output.size > 0) claudeOutput = output;
@@ -98,15 +109,25 @@ export function initModelLimits(): void {
   if (typeof refreshTimer.unref === 'function') refreshTimer.unref();
 }
 
-export function resolveContextWindow(model: string): number | null {
-  const direct = registry.get(model);
-  if (typeof direct === 'number' && direct > 0) return direct;
-  const stripped = model.replace(/[-:]cloud$/, '');
-  if (stripped !== model) {
-    const fallback = registry.get(stripped);
-    if (typeof fallback === 'number' && fallback > 0) return fallback;
+/** models.dev's window of a model: as its provider has it, named or found by the
+ *  endpoint's host, else what most providers say (the smallest, when they tie). */
+export async function catalogWindow(
+  model: string,
+  at: { provider?: string; endpoint?: string } = {},
+): Promise<number | null> {
+  if (registry.size === 0 && (refreshing || Date.now() - triedAt > 30_000)) await refreshModelLimits();
+  const host = hostOf(at.endpoint);
+  const own = at.provider
+    ? registry.get(at.provider)?.windows.get(model)
+    : host && [...registry.values()].find((p) => p.host === host && p.windows.has(model))?.windows.get(model);
+  if (own) return own;
+  const votes = new Map<number, number>();
+  for (const { windows } of registry.values()) {
+    const size = windows.get(model);
+    if (size) votes.set(size, (votes.get(size) ?? 0) + 1);
   }
-  return null;
+  const [best] = [...votes].sort(([a, n], [b, m]) => m - n || a - b);
+  return best?.[0] ?? null;
 }
 
 export function resolveClaudeOutputLimit(model: string): number | null {
@@ -126,7 +147,10 @@ export function __setReasoningOptionsForTesting(map: Map<string, ReasoningOption
   reasoningOptions = map;
 }
 
-/** Test hook — replace the in-memory registry directly. */
-export function __setRegistryForTesting(map: Map<string, number>): void {
-  registry = map;
+/** Test hook: provider → model → window. Nothing is fetched afterwards. */
+export function __setWindowsForTesting(api: Record<string, Record<string, number>>, hosts: Record<string, string> = {}): void {
+  registry = new Map(
+    Object.entries(api).map(([id, models]) => [id, { host: hosts[id] ?? '', windows: new Map(Object.entries(models)) }]),
+  );
+  triedAt = Date.now();
 }

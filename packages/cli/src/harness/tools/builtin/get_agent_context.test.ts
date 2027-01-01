@@ -50,12 +50,14 @@ test('get_agent_context: returns identity even when liveUsage is missing', async
 test('get_agent_context: surfaces lastTurn and cumulative from ctx.liveUsage', async () => {
   const cumulative = { input: 12, output: 7, cacheRead: 3, cacheWrite: 0, reasoning: 1 };
   const lastTurn = { input: 5, output: 2, cacheRead: 1, cacheWrite: 0, reasoning: 0 };
-  const out = await getAgentContextTool.execute({}, ctx({ liveUsage: { lastTurn, cumulative } }));
+  const out = await getAgentContextTool.execute({}, ctx({ liveUsage: { lastTurn, cumulative, contextWindow: async () => 16 } }));
   const parsed = JSON.parse(out.content);
   assert.equal(parsed.usage.lastTurn.input, 5);
   assert.equal(parsed.usage.lastTurn.total, 5 + 2 + 1 + 0 + 0);
   assert.equal(parsed.usage.cumulative.input, 12);
-  assert.equal(parsed.usage.cumulative.total, 12 + 7 + 3 + 0 + 1);
+  // The reasoning is part of the output, and the context is the last turn's.
+  assert.equal(parsed.usage.cumulative.total, 12 + 7 + 3);
+  assert.equal(parsed.usage.percent, 50);
 });
 
 test('get_agent_context: reads liveUsage live (mutation between exec calls is reflected)', async () => {

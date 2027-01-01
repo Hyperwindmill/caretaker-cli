@@ -57,6 +57,7 @@ import {
   deleteSession,
   updateSessionReasoning,
   computeContextUsage,
+  type ContextUsage,
 } from '@hyperwindmill/caretaker-cli/session';
 import type {
   AgentConfig,
@@ -297,10 +298,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           if (r.changed) this.controllerStale = true;
           if (r.toolsChanged) {
             this.currentTools = await harness.resolveAgentTools(this.currentAgent, harness.tools);
-            this.post(webview, {
-              type: 'contextUsage',
-              usage: this.controller?.getContextUsage() ?? null,
-            });
+            this.postContextUsage(webview, this.controller?.getContextUsage());
           }
         }
       }
@@ -370,8 +368,11 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       }));
       this.post(webview, { type: 'sessionLoaded', messages });
 
-      const usage = computeContextUsage(session.messages, this.currentAgent?.model ?? null);
-      this.post(webview, { type: 'contextUsage', usage });
+      this.postContextUsage(
+        webview,
+        computeContextUsage(session.messages, this.currentAgent?.model ?? null, this.currentProvider),
+        sessionId,
+      );
     } catch (err) {
       console.warn('[caretaker] failed to load session messages:', err);
       this.post(webview, { type: 'error', ...codedMessage('error.loadHistory') });
@@ -723,11 +724,9 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         onDone: () => {
           this.resolveAllPending('reject');
           this.post(webview, { type: 'done' });
-          if (this.controller) {
-            const usage = this.controller.getContextUsage();
-            this.post(webview, { type: 'contextUsage', usage });
-          }
+          if (this.controller) this.postContextUsage(webview, this.controller.getContextUsage());
         },
+        onContext: (usage) => this.post(webview, { type: 'contextUsage', usage }),
         onQueueSent: (ids) => this.post(webview, { type: 'queueSent', ids }),
         onQueueReturned: (ids) => this.post(webview, { type: 'queueReturned', ids }),
         onSessionCreated: (sessionId: string) => {
@@ -738,6 +737,17 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       attachments,
       queueId,
     );
+  }
+
+  /** Later than the call: dropped when another conversation is open by then. */
+  private postContextUsage(
+    webview: vscode.Webview,
+    asked: Promise<ContextUsage | null> | undefined,
+    sessionId = this.currentSessionId,
+  ): void {
+    void Promise.resolve(asked ?? null).then((usage) => {
+      if (this.currentSessionId === sessionId) this.post(webview, { type: 'contextUsage', usage });
+    });
   }
 
   private post(webview: vscode.Webview, msg: HostToView): void {

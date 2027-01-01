@@ -55,6 +55,8 @@ import { authenticateMcpServer, revokeMcpAuth } from '../../mcp/oauth.js';
 import {
   readSession,
   computeContextUsage,
+  contextUsage,
+  type ContextUsage,
   createSession,
   appendMessage,
   saveAttachment,
@@ -171,6 +173,8 @@ export interface ChatCallbacks {
   /** `by`: what the view translates it by. */
   onError: (message: string, by?: Coded) => void;
   onDone: () => void;
+  /** How full the context is now. */
+  onContext?: (usage: ContextUsage | null) => void;
   onSessionCreated?: (sessionId: string) => void;
   /** Queued messages went to the model, merged into one user turn. */
   onQueueSent?: (ids: string[]) => void;
@@ -223,8 +227,8 @@ export class WebSessionController {
     this.queue = new harness.MessageQueue(opts.provider);
   }
 
-  getContextUsage(): any {
-    return computeContextUsage(this.history, this.opts.agent.model);
+  getContextUsage(): Promise<ContextUsage | null> {
+    return computeContextUsage(this.history, this.opts.agent.model, this.opts.provider);
   }
 
   /** Run a turn. While one is running, a message with a `queueId` waits for
@@ -421,6 +425,7 @@ export class WebSessionController {
       },
       {
         onModel: cb.onModel,
+        onContext: ({ used, size }) => cb.onContext?.(contextUsage(used, size || null)),
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
         onToolDraft: cb.onToolDraft,
@@ -442,6 +447,7 @@ export class WebSessionController {
           if (msg.role === 'user') log.user(msg.content);
           await appendMessage(meta, msg);
           this.history.push(msg);
+          if (msg.usage) void this.getContextUsage().then(cb.onContext);
         },
       },
     ).finally(answers.close);
@@ -1561,7 +1567,10 @@ export async function startServer(
             await sendSlashEntries();
             if (r.toolsChanged || !currentTools) {
               currentTools = resolveTools(currentAgent);
-              post({ type: 'contextUsage', usage: chat.contextUsage() });
+              const open = chat;
+              void open.contextUsage().then((usage) => {
+                if (chat === open) post({ type: 'contextUsage', usage });
+              });
             }
           }
         }
@@ -1655,7 +1664,10 @@ export async function startServer(
           const { meta, messages } = await readSession(agentId, sessionId);
           if (chat === opening) {
             setPluginChoices(meta.pluginChoices ?? {});
-            post({ type: 'contextUsage', usage: computeContextUsage(messages, currentAgent?.model ?? null) });
+            // Not waited for: the model's window may have to be asked.
+            void computeContextUsage(messages, currentAgent?.model ?? null, currentProvider).then((usage) => {
+              if (chat === opening) post({ type: 'contextUsage', usage });
+            });
           }
           return messages.map(toChatMessage);
         });

@@ -3,29 +3,14 @@
 // here) plus the current run's token usage. The numbers come from
 // ctx.liveUsage, which the loop mutates in place each turn — so the value
 // the model sees here is always the latest, not a snapshot from when the
-// run started. `contextWindow` is resolved from the models.dev registry
-// (populated lazily at boot); `percent` is computed from the cumulative
-// total. Both stay null when the model is unknown to the registry.
+// run started. `contextWindow` and `percent` say how full the context is after
+// the last answer; both are null when the model's window is unknown.
 
 import type { Tool } from '../types.js';
-import { resolveContextWindow } from '../../model_limits.js';
+import { tokensOf } from '../../../session/context_usage.js';
+import type { AssistantUsage } from '../../../session/types.js';
 
-function totalOf(
-  u:
-    | {
-        input?: number;
-        output?: number;
-        cacheRead?: number;
-        cacheWrite?: number;
-        reasoning?: number;
-      }
-    | undefined,
-): number {
-  if (!u) return 0;
-  return (
-    (u.input ?? 0) + (u.output ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0) + (u.reasoning ?? 0)
-  );
-}
+const totalOf = (u: AssistantUsage | undefined) => (u ? tokensOf(u) : 0);
 
 export const getAgentContextTool: Tool = {
   name: 'get_agent_context',
@@ -53,11 +38,9 @@ export const getAgentContextTool: Tool = {
     };
     const lastTurn = usage?.lastTurn ?? null;
     const cumulativeTotal = totalOf(cumulative);
-    const contextWindow = agent?.model ? resolveContextWindow(agent.model) : null;
-    const percent =
-      contextWindow && cumulativeTotal > 0
-        ? Math.round((cumulativeTotal / contextWindow) * 100)
-        : null;
+    const contextWindow = (await usage?.contextWindow?.()) ?? null;
+    const used = totalOf(lastTurn ?? undefined);
+    const percent = contextWindow && used > 0 ? Math.round((used / contextWindow) * 100) : null;
 
     const payload = {
       agent: {

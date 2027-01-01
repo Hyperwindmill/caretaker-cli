@@ -91,7 +91,11 @@ export interface ToolContext {
   /** Live token-usage handles updated by the loop in place each turn. The
    *  `get_agent_context` builtin reads this at exec time so it reflects
    *  the latest values (not a snapshot from when the run started). */
-  liveUsage?: { lastTurn?: AssistantUsage; cumulative: AssistantUsage };
+  liveUsage?: {
+    lastTurn?: AssistantUsage;
+    cumulative: AssistantUsage;
+    contextWindow?: () => Promise<number | null>;
+  };
   /** The session ID of the current conversation run. Useful for attachment directories. */
   sessionId?: string;
   /** When set, the `bash` tool runs commands inside this docker container

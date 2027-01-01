@@ -83,6 +83,25 @@ test('streams text, returns done, first turn carries the fabricated context bloc
   assert.match(joined, /hi$/);
 });
 
+test('the context the agent reports is announced and kept with its answer', async () => {
+  useFakeAgent(async (ctx) => {
+    await ctx.client.notify('session/update', textUpdate('hi'));
+    await ctx.client.notify('session/update', {
+      sessionId: 'acp-1',
+      update: { sessionUpdate: 'usage_update', used: 53_000, size: 200_000 },
+    });
+    return { stopReason: 'end_turn' };
+  });
+  const seen: unknown[] = [];
+  const saved: unknown[] = [];
+  await runAcp(
+    { agent: agentCfg, provider, tools: [], prompt: 'hi' },
+    { onContext: (c) => seen.push(c), onMessage: (m) => void saved.push(m.context) },
+  );
+  assert.deepEqual(seen, [{ used: 53_000, size: 200_000 }]);
+  assert.deepEqual(saved, [{ used: 53_000, size: 200_000 }]);
+});
+
 test('permission ask routes to confirmTool; deny-all mode denies without asking', async () => {
   const seen: string[] = [];
   const mkPrompt = (): PromptHandler => async (ctx) => {

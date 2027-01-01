@@ -30,6 +30,8 @@ export interface ChatCallbacks {
   askConfirm: AskConfirm;
   onError: (message: string) => void;
   onDone: () => void;
+  /** How full the context is now. */
+  onContext?: (usage: session.ContextUsage | null) => void;
   onSessionCreated?: (sessionId: string) => void;
   /** Queued messages went to the model, merged into one user turn. */
   onQueueSent?: (ids: string[]) => void;
@@ -100,8 +102,8 @@ export class ChatSessionController {
     return this.inflight !== null;
   }
 
-  getContextUsage(): session.ContextUsage | null {
-    return session.computeContextUsage(this.history, this.opts.agent.model);
+  getContextUsage(): Promise<session.ContextUsage | null> {
+    return session.computeContextUsage(this.history, this.opts.agent.model, this.opts.provider);
   }
 
   /** Run a turn. While one is running, a message with a `queueId` waits for
@@ -202,6 +204,7 @@ export class ChatSessionController {
       },
       {
         onModel: cb.onModel,
+        onContext: ({ used, size }) => cb.onContext?.(session.contextUsage(used, size || null)),
         onChunk: cb.onChunk,
         onThinking: cb.onThinking,
         onToolDraft: cb.onToolDraft,
@@ -216,6 +219,7 @@ export class ChatSessionController {
         onMessage: async (msg) => {
           await deps.appendMessage(meta, msg);
           this.history.push(msg);
+          if (msg.usage) void this.getContextUsage().then(cb.onContext);
         },
       },
     );
