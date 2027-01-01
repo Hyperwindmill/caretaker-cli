@@ -4,6 +4,7 @@
 // owns display persistence (via cb.onMessage) and session continuity
 // (claudeSessionId on the session meta, resumed with --resume).
 
+import { compactedView } from './compaction.js';
 import { agentDirNote, reachableAgentDir } from './agent_dir.js';
 import { spawn as nodeSpawn, type SpawnOptions } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -178,7 +179,8 @@ async function buildMcpConfigFile(
 
 export function foldHistory(history: MessageRecord[] | undefined, prompt: string): string {
   if (!history?.length) return prompt;
-  const lines = history.filter((m) => m.role !== 'tool').map((m) => `[${m.role}] ${m.expanded ?? m.content}`);
+  // Compacted while it was on a provider of caretaker's own.
+  const lines = compactedView(history).filter((m) => m.role !== 'tool').map((m) => `[${m.role}] ${m.expanded ?? m.content}`);
   return `<conversation-history>\n${lines.join('\n')}\n</conversation-history>\n\n${prompt}`;
 }
 

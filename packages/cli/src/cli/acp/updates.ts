@@ -259,6 +259,7 @@ export function replayUpdates(messages: MessageRecord[], cwd: string): SessionUp
     if (value) out.push({ sessionUpdate, content: { type: 'text', text: value } });
   };
   for (const m of messages) {
+    if (m.role === 'compaction') continue;
     if (m.role === 'user') say('user_message_chunk', m.content);
     else if (m.role === 'tool') {
       if (m.toolCallId)

@@ -1,5 +1,5 @@
 import { contextWindow, type WindowProvider } from '../harness/context_window.js';
-import type { AssistantUsage, ReportedContext } from './types.js';
+import type { AssistantUsage, CompactionInfo, ReportedContext } from './types.js';
 
 export type ContextUsage = {
   lastTokens: number;
@@ -7,7 +7,7 @@ export type ContextUsage = {
   percent: number | null;
 };
 
-type Row = { role: string; model?: string; usage?: AssistantUsage | null; context?: ReportedContext };
+type Row = { role: string; compaction?: CompactionInfo; model?: string; usage?: AssistantUsage | null; context?: ReportedContext };
 
 /** The tokens of one request and its answer. `reasoning` is part of `output`. */
 export const tokensOf = (u: AssistantUsage): number => u.input + u.output + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
@@ -27,6 +27,7 @@ export async function computeContextUsage(
   const acp = provider?.type === 'acp';
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i]!;
+    if (r.compaction) return contextUsage(r.compaction.after, await contextWindow(provider, model));
     if (r.role !== 'assistant') continue;
     if (r.context) return contextUsage(r.context.used, r.context.size || null);
     if (acp || !r.usage) continue;

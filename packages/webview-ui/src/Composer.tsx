@@ -3,6 +3,7 @@ import type { PendingWake, SlashEntry } from 'caretaker-types';
 import type { ContextUsage, SupervisorStatus } from './bridge.js';
 import type { QueuedMessage } from './chat_state.js';
 import { DocIcon, CloseIcon, AttachIcon, MicIcon, WarningIcon } from './icons.js';
+import { ContextMeter, type ContextActions } from './ContextMeter.js';
 import { SupervisorLight } from './SupervisorLight.js';
 import { ReasoningSelect, type ReasoningChoice } from './ReasoningSelect.js';
 import { shouldFocusComposer } from './composer_utils.js';
@@ -16,9 +17,11 @@ export type ComposerAttachment = { name: string; mime: string; base64: string };
 export interface ComposerProps {
   disabled: boolean;
   canAbort: boolean;
-  onSend: (text: string, attachments?: Array<{ name: string; mime: string; base64: string }>) => void;
+  /** False: not taken, the text stays in the box. */
+  onSend: (text: string, attachments?: Array<{ name: string; mime: string; base64: string }>) => unknown;
   onAbort: () => void;
   contextUsage: ContextUsage | null;
+  contextActions?: ContextActions;
   /** Voice control, or null when voice is unavailable on this surface. */
   voice?: {
     phase: 'idle' | 'recording' | 'transcribing' | 'awaiting' | 'speaking';
@@ -58,6 +61,7 @@ export function Composer({
   onSend,
   onAbort,
   contextUsage,
+  contextActions,
   voice = null,
   supervisor = null,
   reasoning = null,
@@ -74,7 +78,6 @@ export function Composer({
   onCancelWake,
 }: ComposerProps) {
   const { t } = useTranslation();
-  const num = (n: number) => n.toLocaleString(dateLocale());
   const [internalValue, setInternalValue] = useState('');
   const value = propValue !== undefined ? propValue : internalValue;
   const setValue = (val: string | ((prev: string) => string)) => {
@@ -137,7 +140,7 @@ export function Composer({
   const hasContent = value.trim().length > 0 || attachments.length > 0;
 
   const send = (): void => {
-    onSend(value, attachments.length > 0 ? attachments : undefined);
+    if (onSend(value, attachments.length > 0 ? attachments : undefined) === false) return;
     setValue('');
     setAttachments([]);
     inputRef.current?.focus();
@@ -441,35 +444,7 @@ export function Composer({
         )}
         {reasoning && reasoning.levels.length > 0 && <ReasoningSelect {...reasoning} />}
         <div className="composer__usage">
-          {contextUsage && (
-            <>
-              {contextUsage.contextWindow !== null && contextUsage.percent !== null ? (
-                <div 
-                  className="composer__usage-bar-container" 
-                  title={t('composer.usageTitle', {
-                    used: num(contextUsage.lastTokens),
-                    window: num(contextUsage.contextWindow),
-                    percent: contextUsage.percent,
-                  })}
-                >
-                  <div className="composer__usage-bar-label">
-                    <span>{t('composer.usage', { used: num(contextUsage.lastTokens), window: num(contextUsage.contextWindow) })}</span>
-                    <span>{contextUsage.percent}%</span>
-                  </div>
-                  <div className="composer__usage-bar">
-                    <div 
-                      className={`composer__usage-progress ${contextUsage.percent > 85 ? 'composer__usage-progress--danger' : contextUsage.percent > 60 ? 'composer__usage-progress--warning' : ''}`}
-                      style={{ width: `${Math.min(contextUsage.percent, 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="composer__usage-simple" title={t('composer.usageTokensTitle')}>
-                  <span>{t('composer.usageTokens', { used: num(contextUsage.lastTokens) })}</span>
-                </div>
-              )}
-            </>
-          )}
+          {contextUsage && <ContextMeter usage={contextUsage} actions={contextActions} />}
         </div>
         {canAbort && (
           <button className="composer__send composer__send--danger" onClick={onAbort}>

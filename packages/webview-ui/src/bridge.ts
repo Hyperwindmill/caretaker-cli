@@ -134,8 +134,10 @@ export interface ToolAttachmentRecord {
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant' | 'tool';
+  role: 'user' | 'assistant' | 'tool' | 'compaction';
   content: string;
+  /** Where the conversation was compacted; `content` is the note, or empty. */
+  compaction?: CompactionInfo;
   parts?: Array<
     | { type: 'text'; text: string }
     | { type: 'thinking'; text: string }
@@ -172,7 +174,36 @@ export interface ContextUsage {
   lastTokens: number;
   contextWindow: number | null;
   percent: number | null;
+  compaction?: CompactionStatus;
 }
+
+/** When the conversation is compacted (the CLI's `harness/compaction.ts`). */
+export interface CompactionStatus {
+  /** `agent`: an external one, which does it by itself. */
+  mode: 'percent' | 'tokens' | 'off' | 'agent';
+  value?: number;
+  /** The tokens at which it happens; null: never, as things are. */
+  at: number | null;
+  /** The setting is the agent's, not the general one. */
+  own: boolean;
+  model: string;
+  /** The host can do it when asked. */
+  now?: boolean;
+}
+
+export interface CompactionInfo {
+  kind: 'light' | 'summary';
+  before: number;
+  after: number;
+}
+
+export type CompactionEvent =
+  | { state: 'started' }
+  | { state: 'done'; info: CompactionInfo; note: string }
+  /** `stopped`: it failed too many times and is no longer tried. */
+  | { state: 'failed'; error: string; stopped: boolean }
+  /** Asked for, and too short to be worth it. */
+  | { state: 'nothing' }
 
 import type { AcpAgentPreset, ForgeKind, PronunciationEntry, PendingWake, ProviderConfig, RequestNow, SlashEntry, SupervisedCall, WakeEvent } from 'caretaker-types';
 
@@ -372,6 +403,9 @@ export type HostToView =
   /** Answer to `unqueue`; none when the message had already been sent. */
   | { type: 'queueRemoved'; id: string }
   | { type: 'contextUsage'; usage: ContextUsage | null }
+  | { type: 'compaction'; event: CompactionEvent }
+  /** Answer to `fetchWindows`: the context window of each native agent's model. */
+  | { type: 'windowsFetched'; windows: Record<string, number | null> }
   | {
       type: 'settingsDataLoaded';
       config: CaretakerConfig;
@@ -405,8 +439,9 @@ export type HostToView =
    *  may be one the model does not have: then nothing is asked of the model. Web
    *  server only. */
   | { type: 'reasoning'; levels: ReasoningLevel[]; current: string; chosen: string }
-  /** The levels an agent on that provider and model can have as its default. */
-  | { type: 'reasoningFetched'; provider: string; model: string; levels: ReasoningLevel[]; current: string }
+  /** The levels an agent on that provider and model can have as its default, and
+   *  the model's context window, null when nobody says it. */
+  | { type: 'reasoningFetched'; provider: string; model: string; levels: ReasoningLevel[]; current: string; window: number | null }
   /** What the open session has chosen in the plugins' menus, by menu key. */
   | { type: 'pluginChoices'; choices: Record<string, string> }
   /** The open conversation's canvases; `show` is the one the agent wants seen. */
@@ -430,6 +465,9 @@ export type ViewToHost =
   /** `queueId`: sent while a turn is running; it waits, unless that turn is over. */
   | { type: 'start'; queueId?: string; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[] }
   | { type: 'abort' }
+  /** Compact the open conversation now. Web server only. */
+  | { type: 'compact'; focus?: string }
+  | { type: 'fetchWindows' }
   /** Whether the user has the open conversation before them. */
   | { type: 'looking'; on: boolean }
   /** The user has a finished task open. Web server only. */
@@ -523,6 +561,9 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       }
       return res;
     }
+    case 'compact':
+      return { type, ...(typeof value.focus === 'string' ? { focus: value.focus } : {}) };
+    case 'fetchWindows':
     case 'abort':
       return { type };
     case 'unqueue':
