@@ -52,6 +52,10 @@ export function stepTools({ sessionId, own, missing }: OwnCanvases): Tool[] {
     const canvas = await own(id);
     if (!canvas) return missing(id);
     if (canvas.kind !== kind) return error(`canvas "${id}" is not a ${kind}.`);
+    if (canvas.approval === 'discarded')
+      return error(
+        'this plan was discarded. If the user wants one again, make it with plan_create.',
+      );
     try {
       const next = await changeCanvas(id, edit, {
         // Something new for the user to approve.
@@ -131,7 +135,7 @@ export function stepTools({ sessionId, own, missing }: OwnCanvases): Tool[] {
   return [
     {
       name: `${CANVAS_PREFIX}plan_create`,
-      description: `Show the user a plan to approve, in a canvas beside the chat: a text and its phases. Use it when the user asks for a plan, or when the work is large or can be done in ways they should choose between. Look at what the work touches first, so that the plan is about what is really there.\nAfter it, end your turn with one line and wait: do not start the work, and do not repeat the plan in the chat. The user approves with a button, which sends you a message, or answers in the chat; if they ask for changes, use plan_update. Once it is approved, carry it out keeping its phases current with plan_set_phase, and make no checklist for the same work.`,
+      description: `Show the user a plan to approve, in a canvas beside the chat: a text and its phases. Use it when the user asks for a plan, or when the work is large or can be done in ways they should choose between. Look at what the work touches first, so that the plan is about what is really there.\nAfter it, end your turn with one line and wait: do not start the work, and do not repeat the plan in the chat. The user approves with a button, which sends you a message, or answers in the chat; if they ask for changes, use plan_update. Only one plan at a time waits for an answer: never make a second one in its place. Once it is approved, carry it out keeping its phases current with plan_set_phase, and make no checklist for the same work.`,
       parameters: {
         type: 'object',
         properties: {
@@ -195,6 +199,20 @@ export function stepTools({ sessionId, own, missing }: OwnCanvases): Tool[] {
               : 'Updated.',
         );
       }),
+    },
+    {
+      name: `${CANVAS_PREFIX}plan_discard`,
+      description:
+        'Drop a plan the user no longer wants, when they say so in the chat. It stays readable, and is not carried out. To change it use plan_update instead.',
+      parameters: { type: 'object', properties: { id: IDS }, required: ['id'] },
+      execute: withArgs((args) =>
+        change(
+          args,
+          'plan',
+          () => ({ approval: 'discarded' }),
+          () => 'Discarded.',
+        ),
+      ),
     },
     setStatus('plan', 'plan_set_phase', 'phase'),
     {

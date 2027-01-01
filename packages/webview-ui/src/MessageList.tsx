@@ -226,9 +226,11 @@ function CanvasCard({ call, canvases, onOpen }: { call: CanvasCall; canvases: Ca
       ? t('canvas.gone')
       : canvas.approval === 'waiting'
         ? t('canvas.waiting')
-        : canvas.steps
-          ? t('canvas.stepsOver', { done: stepsOver(canvas), count: canvas.steps.length })
-          : t(`canvas.did.${call.action}`);
+        : canvas.approval === 'discarded'
+          ? t('canvas.discarded')
+          : canvas.steps
+            ? t('canvas.stepsOver', { done: stepsOver(canvas), count: canvas.steps.length })
+            : t(`canvas.did.${call.action}`);
   return (
     <button className="canvas-card" disabled={!canvas} onClick={() => canvas && onOpen(canvas.id)} title={canvas ? t('canvas.openTab') : undefined}>
       {running ? <SpinnerIcon className="tool__spinner" size={15} /> : <CanvasIcon size={15} />}

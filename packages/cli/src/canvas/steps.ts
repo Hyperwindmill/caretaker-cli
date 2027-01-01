@@ -86,7 +86,9 @@ export function stepsForAgent(canvas: Canvas): string {
         ? "Not approved yet: waiting for the user's answer.\n\n"
         : canvas.approval === 'given'
           ? 'Approved by the user.\n\n'
-          : '';
+          : canvas.approval === 'discarded'
+            ? 'Discarded: not to be carried out.\n\n'
+            : '';
   const lines = steps.map(
     (s) =>
       `${s.id}. [${s.status}] ${s.title}${s.details ? `\n${s.details.replace(/^/gm, '   ')}` : ''}`,

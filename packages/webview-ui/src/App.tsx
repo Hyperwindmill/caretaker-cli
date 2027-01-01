@@ -11,6 +11,7 @@
 
 import { serverText } from './server_text.js';
 import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
+import type { PlanAnswer } from './CanvasSteps.js';
 import { CanvasScreen } from './CanvasScreen.js';
 import { canvasToShow, clampWidth } from './canvas_state.js';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
@@ -490,17 +491,20 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     void canvasRequest(id, 'PATCH', { open: true });
   }, []);
 
-  // The plan is marked first, for the version on screen: the message follows
-  // only if that is still the one. It names the plan by its id, because the
-  // name is the agent's and this is the user's word.
-  const onApprovePlan = async (plan: CanvasSummary): Promise<boolean> => {
-    const res = await fetch(`/api/canvases/${plan.id}/approve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ revision: plan.revision }),
-    }).catch(() => null);
-    if (res?.ok) onSend(t('canvas.approveMessage', { id: plan.id }));
-    return res?.ok ?? false;
+  // A yes or a no is marked first, for the version on screen: the message
+  // follows only if that is still the one. It names the plan by its id, because
+  // the name is the agent's and this is the user's word.
+  const onAnswerPlan = async (plan: CanvasSummary, answer: PlanAnswer, notes: string): Promise<boolean> => {
+    if (answer !== 'change') {
+      const res = await fetch(`/api/canvases/${plan.id}/answer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: plan.revision, answer: answer === 'approve' ? 'given' : 'discarded' }),
+      }).catch(() => null);
+      if (!res?.ok) return false;
+    }
+    onSend([t(`canvas.answer.${answer}`, { id: plan.id }), notes.trim()].filter(Boolean).join('\n\n'));
+    return true;
   };
 
   const saveCanvasWidth = (width: number): void => {
@@ -1257,7 +1261,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                 activeId={activeCanvas}
                 onActivate={setActiveCanvas}
                 onClose={(id) => void canvasRequest(id, 'PATCH', { open: false })}
-                onApprove={onApprovePlan}
+                onAnswer={onAnswerPlan}
                 onHide={() => setCanvasHidden(true)}
               />
             </div>

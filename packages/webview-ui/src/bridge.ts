@@ -254,7 +254,7 @@ export interface CanvasSummary {
   kind?: 'plan' | 'checklist';
   content?: string;
   steps?: CanvasStep[];
-  approval?: 'waiting' | 'given';
+  approval?: 'waiting' | 'given' | 'discarded';
   /** null when it belongs to no conversation: a copy, or one that outlived it. */
   sessionId: string | null;
   saved: boolean;

@@ -25,7 +25,9 @@ A canvas follows the conversation: when the agent changes it, the page updates a
 For a large piece of work, or when you ask for a plan, the agent shows one in a canvas: the reasons and the choices, then the phases, each with its state.
 
 - **Approve and go ahead** sends a message that approves the plan, and the agent starts. You can also answer in the chat.
-- To change something, write it in the chat. The agent updates the plan, and the button comes back: an approval is for the version you read.
+- **Changes or discard…** opens a box for your notes. **Ask for changes** sends them, and the agent updates the same plan. **Discard the plan** ends it: the plan stays readable, and the agent is told not to carry it out. Writing in the chat works too.
+- When a plan changes after you approved it, the buttons come back: an approval is for the version you read.
+- Only one plan at a time waits for your answer in a conversation. Until then the agent cannot show another.
 - While it works, the agent marks each phase as in progress, done or skipped, and you see it at once. It can also read where the plan stands, so you can pick the work up later in the same conversation.
 
 The agent is told to stop and wait for your answer. Nothing else holds it: if a tool must never run without you, set it to **Ask**.

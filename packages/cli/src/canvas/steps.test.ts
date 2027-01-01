@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canvasSource, readSteps } from './steps.js';
 import {
-  approvePlan,
+  answerPlan,
   changeCanvas,
   copyCanvas,
   onCanvasChange,
@@ -51,9 +51,9 @@ test('a plan waits, is approved for the version that was read, and is carried ou
   );
 
   await use('p1', 'plan_update', { id, content: 'Why not.' });
-  assert.equal(await approvePlan(id, 1), null, 'the user read another version');
-  assert.equal((await approvePlan(id, 2))!.approval, 'given');
-  assert.equal(await approvePlan(id, 2), null, 'once is enough');
+  assert.equal(await answerPlan(id, 1, 'given'), null, 'the user read another version');
+  assert.equal((await answerPlan(id, 2, 'given'))!.approval, 'given');
+  assert.equal(await answerPlan(id, 2, 'given'), null, 'once is enough');
   assert.match(await use('p1', 'canvas_read', { id }), /^Approved by the user\./);
 
   const answer = await use('p1', 'plan_set_phase', { id, phase: 1, status: 'done' });
@@ -67,7 +67,7 @@ test('a plan waits, is approved for the version that was read, and is carried ou
 
 test('a change to an approved plan asks again, and brings it on screen', async () => {
   const id = idIn(await use('p2', 'plan_create', plan));
-  await approvePlan(id, 1);
+  await answerPlan(id, 1, 'given');
   await use('p2', 'plan_set_phase', { id, phase: '1', status: 'done' });
   await changeCanvas(id, () => ({ open: false }));
   const seen: CanvasChange[] = [];
@@ -83,7 +83,7 @@ test('a change to an approved plan asks again, and brings it on screen', async (
     ['2 Write pending', '3 Check pending', '1 Read done'],
   );
 
-  await approvePlan(id, now.revision);
+  await answerPlan(id, now.revision, 'given');
   await use('p2', 'plan_update', { id, phases: now.steps });
   assert.equal((await readCanvas(id))!.approval, 'given', 'the same words need no new answer');
 });
@@ -156,7 +156,7 @@ test('a copy keeps how far the plan is, and waits for no answer', async () => {
   const id = idIn(await use('p7', 'plan_create', plan));
   const copy = (await copyCanvas(id))!;
   assert.deepEqual([copy.kind, copy.steps!.length, copy.approval], ['plan', 2, undefined]);
-  assert.equal(await approvePlan(copy.id, copy.revision), null);
+  assert.equal(await answerPlan(copy.id, copy.revision, 'given'), null);
 });
 
 test('on paper and in the exports the phases are a task list', () => {
@@ -171,4 +171,26 @@ test('on paper and in the exports the phases are a task list', () => {
     }),
     'Why.\n\n- [x] **Read**\n\n  a\n\n  b\n\n- [ ] **~~Write~~**',
   );
+});
+
+test('one plan at a time waits for an answer; a discarded one is over', async () => {
+  const both = await Promise.all([use('p8', 'plan_create', plan), use('p8', 'plan_create', plan)]);
+  assert.match(both[1]!, /"Move" \(c-\w+\) is still waiting.*plan_update.*plan_discard/);
+  const id = idIn(both[0]!);
+  assert.match(await use('p9', 'plan_create', plan), /^Shown/, 'another conversation is free');
+  await use('p8', 'checklist_create', { name: 'L', items: ['a'] });
+
+  assert.equal((await answerPlan(id, 1, 'discarded'))!.approval, 'discarded');
+  assert.match(await use('p8', 'canvas_read', { id }), /^Discarded/);
+  for (const [tool, args] of [
+    ['plan_update', { content: 'x' }],
+    ['plan_set_phase', { phase: '1', status: 'done' }],
+  ] as const)
+    assert.match(await use('p8', tool, { id, ...args }), /was discarded/);
+
+  const second = idIn(await use('p8', 'plan_create', plan));
+  assert.match(await use('p8', 'plan_discard', { id: second }), /^Discarded\. Canvas/);
+  const third = idIn(await use('p8', 'plan_create', plan));
+  await answerPlan(third, 1, 'given');
+  assert.match(await use('p8', 'plan_create', plan), /^Shown/, 'an approved plan waits no more');
 });

@@ -3,11 +3,11 @@
 import type { CanvasSummary, StepStatus } from './bridge.js';
 import type { ChatItem } from './chat_state.js';
 
-export type CanvasAction = 'create' | 'update' | 'open' | 'rename' | 'step';
+export type CanvasAction = 'create' | 'update' | 'open' | 'rename' | 'discard' | 'step';
 
 /** The tool as each kind of agent names it: `mcp__canvas__canvas_create`,
  *  `mcp__caretaker-canvas__canvas_create`, or an agent's own way. */
-const TOOL = /(?:^|[^A-Za-z0-9])(canvas|plan|checklist)_(create|update|open|rename|set_phase|set_item)\b/;
+const TOOL = /(?:^|[^A-Za-z0-9])(canvas|plan|checklist)_(create|update|open|rename|discard|set_phase|set_item)\b/;
 
 export interface CanvasCall {
   action: CanvasAction;

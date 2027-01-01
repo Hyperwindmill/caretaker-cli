@@ -134,10 +134,8 @@
     "gone": "eliminato",
     "writing": "{{agent}} sta scrivendo un canvas",
     "approve": "Approva e procedi",
-    "approveMessage": "Approvo il piano {{id}}. Procedi.",
     "approved": "Approvato",
     "waiting": "Aspetta la tua approvazione",
-    "waitingHint": "Per cambiare qualcosa, scrivilo in chat.",
     "planChanged": "Il piano è appena cambiato: rileggilo.",
     "progress": "Avanzamento",
     "stepsOver_one": "{{done}} di {{count}}",
@@ -148,12 +146,23 @@
       "done": "Fatta",
       "skipped": "Saltata"
     },
+    "answer": {
+      "approve": "Approvo il piano {{id}}. Procedi.",
+      "change": "Il piano {{id}} va cambiato:",
+      "discard": "Scarto il piano {{id}}. Non va eseguito."
+    },
+    "reject": "Modifica o scarta…",
+    "askChanges": "Chiedi modifiche",
+    "discard": "Scarta il piano",
+    "discarded": "Scartato",
+    "notes": "Cosa va cambiato, o perché no",
     "did": {
       "create": "creato",
       "update": "aggiornato",
       "open": "aperto",
       "rename": "rinominato",
-      "step": "aggiornato"
+      "step": "aggiornato",
+      "discard": "scartato"
     }
   },
   "sessionGroups": {

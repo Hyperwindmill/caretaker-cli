@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanvasSummary } from './bridge.js';
-import { CanvasSteps } from './CanvasSteps.js';
+import { CanvasSteps, type PlanAnswer } from './CanvasSteps.js';
 import { activeTab, linkToOpen, scrollOf } from './canvas_state.js';
 import { CloseIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
 import { listenToFrame } from './plugin_frames.js';
@@ -69,13 +69,13 @@ export interface CanvasPanelProps {
   activeId: string | null;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
-  /** The user's yes to a plan. Absent where no conversation is open. */
-  onApprove?: (plan: CanvasSummary) => Promise<boolean>;
+  /** The user's answer to a plan. Absent where no conversation is open. */
+  onAnswer?: (plan: CanvasSummary, answer: PlanAnswer, notes: string) => Promise<boolean>;
   /** Absent where the panel cannot be hidden. */
   onHide?: () => void;
 }
 
-export function CanvasPanel({ tabs, activeId, onActivate, onClose, onApprove, onHide }: CanvasPanelProps) {
+export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onHide }: CanvasPanelProps) {
   const { t } = useTranslation();
   const active = activeTab(tabs, activeId);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -245,7 +245,14 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onApprove, on
                 key={c.id}
                 canvas={c}
                 hidden={c.id !== active.id}
-                onApprove={onApprove && (() => void onApprove(c).then((ok) => !ok && setNote(t('canvas.planChanged'))))}
+                onAnswer={
+                  onAnswer &&
+                  (async (answer, notes) => {
+                    const ok = await onAnswer(c, answer, notes);
+                    if (!ok) setNote(t('canvas.planChanged'));
+                    return ok;
+                  })
+                }
               />
             ) : (
               <CanvasFrame key={c.id} canvas={c} hidden={c.id !== active.id} />

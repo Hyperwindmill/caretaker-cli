@@ -8,7 +8,7 @@ import type { Hono } from 'hono';
 import { marked } from 'marked';
 import { canvasSource } from '../../canvas/steps.js';
 import {
-  approvePlan,
+  answerPlan,
   changeCanvas,
   cleanName,
   copyCanvas,
@@ -194,9 +194,11 @@ export function registerCanvases(app: Hono): void {
   });
 
   // Only the mark: the view then sends the message that tells the agent.
-  app.post('/api/canvases/:id/approve', async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const plan = await approvePlan(c.req.param('id'), body?.revision);
+  app.post('/api/canvases/:id/answer', async (c) => {
+    const { revision, answer } = (await c.req.json().catch(() => null)) ?? {};
+    if (answer !== 'given' && answer !== 'discarded')
+      return c.json({ error: 'answer must be "given" or "discarded".' }, 400);
+    const plan = await answerPlan(c.req.param('id'), revision, answer);
     return plan
       ? c.json(summaryOf(plan))
       : c.json({ error: 'The plan changed, or is not waiting for an answer.' }, 409);

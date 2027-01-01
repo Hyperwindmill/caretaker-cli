@@ -134,10 +134,8 @@
     "gone": "deleted",
     "writing": "{{agent}} is writing a canvas",
     "approve": "Approve and go ahead",
-    "approveMessage": "I approve the plan {{id}}. Go ahead.",
     "approved": "Approved",
     "waiting": "Waiting for your approval",
-    "waitingHint": "To change something, write it in the chat.",
     "planChanged": "The plan has just changed: read it again.",
     "progress": "Progress",
     "stepsOver_one": "{{done}} of {{count}}",
@@ -148,12 +146,23 @@
       "done": "Done",
       "skipped": "Skipped"
     },
+    "answer": {
+      "approve": "I approve the plan {{id}}. Go ahead.",
+      "change": "The plan {{id}} needs changes:",
+      "discard": "I discard the plan {{id}}. Do not carry it out."
+    },
+    "reject": "Changes or discard…",
+    "askChanges": "Ask for changes",
+    "discard": "Discard the plan",
+    "discarded": "Discarded",
+    "notes": "What should change, or why not",
     "did": {
       "create": "created",
       "update": "updated",
       "open": "opened",
       "rename": "renamed",
-      "step": "updated"
+      "step": "updated",
+      "discard": "discarded"
     }
   },
   "sessionGroups": {

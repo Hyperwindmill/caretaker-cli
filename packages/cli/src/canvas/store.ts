@@ -23,7 +23,7 @@ export interface Canvas {
   kind?: CanvasKind;
   steps?: Step[];
   /** Of a plan. Absent once the work goes on without the button. */
-  approval?: 'waiting' | 'given';
+  approval?: 'waiting' | 'given' | 'discarded';
   /** Conversation it belongs to; null for a copy, or once that is deleted. */
   sessionId: string | null;
   /** Listed in the Canvas section, and kept when the conversation is deleted. */
@@ -132,11 +132,21 @@ function fresh(from: NewCanvas): Canvas {
   };
 }
 
-export async function createCanvas(from: Made & { sessionId: string }): Promise<Canvas> {
-  const canvas = fresh({ ...from, saved: false, open: true });
-  await write(canvas);
-  announce({ sessionId: canvas.sessionId, show: canvas.id });
-  return canvas;
+export function createCanvas(from: Made & { sessionId: string }): Promise<Canvas> {
+  return exclusive(async () => {
+    // One question at a time. Checked here, so that two calls together cannot pass.
+    const pending =
+      from.approval === 'waiting' &&
+      (await sessionCanvases(from.sessionId)).find((c) => c.approval === 'waiting');
+    if (pending)
+      throw new Error(
+        `the plan "${pending.name}" (${pending.id}) is still waiting for the user's answer. Change that one with plan_update, or, if the user no longer wants it, drop it with plan_discard first.`,
+      );
+    const canvas = fresh({ ...from, saved: false, open: true });
+    await write(canvas);
+    announce({ sessionId: canvas.sessionId, show: canvas.id });
+    return canvas;
+  });
 }
 
 /** Change a canvas. `edit` gets the stored one and returns what changes, or
@@ -172,13 +182,17 @@ export function changeCanvas(
   });
 }
 
-/** The user's yes to a plan, for the version they read: null when it is not that
- *  any more, or waits for no answer. */
-export async function approvePlan(id: string, revision: number): Promise<Canvas | null> {
+/** The user's answer to a plan, for the version they read: null when it is not
+ *  that any more, or waits for no answer. */
+export async function answerPlan(
+  id: string,
+  revision: number,
+  answer: 'given' | 'discarded',
+): Promise<Canvas | null> {
   let good = false;
   const canvas = await changeCanvas(id, (plan) => {
     good = plan.approval === 'waiting' && plan.sessionId !== null && plan.revision === revision;
-    return good ? { approval: 'given' } : {};
+    return good ? { approval: answer } : {};
   });
   return good ? canvas : null;
 }
@@ -193,7 +207,7 @@ export async function copyCanvas(id: string, name?: string): Promise<Canvas | nu
     content: source.content,
     ...(kind ? { kind, steps } : {}),
     // Nobody waits for an answer on a copy.
-    ...(approval === 'given' ? { approval } : {}),
+    ...(approval && approval !== 'waiting' ? { approval } : {}),
     sessionId: null,
     saved: true,
     open: false,
