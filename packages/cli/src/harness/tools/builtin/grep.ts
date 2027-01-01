@@ -6,7 +6,7 @@ import fg from 'fast-glob';
 import * as path from 'node:path';
 import { open, readFile, stat } from 'node:fs/promises';
 import type { Tool } from '../types.js';
-import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
+import { insideRoots, OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 const MAX_HITS = 200;
 const SAMPLE_BYTES = 4096;
@@ -88,11 +88,13 @@ export const grepTool: Tool = {
     }
 
     const files = await fg(globPat, { cwd: root, onlyFiles: true, dot: false });
+    const inside = insideRoots(ctx);
     const hits: string[] = [];
     for (const rel of files) {
       if (hits.length >= MAX_HITS) break;
       if (ctx.signal.aborted) break;
-      const abs = path.join(root, rel);
+      const abs = path.resolve(root, rel);
+      if (!inside(abs)) continue;
       let st: { size: number };
       try {
         st = await stat(abs);

@@ -4,8 +4,9 @@
 // capped at 1000 entries.
 
 import fg from 'fast-glob';
+import * as path from 'node:path';
 import type { Tool } from '../types.js';
-import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
+import { insideRoots, OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 const MAX_RESULTS = 1000;
 
@@ -45,7 +46,10 @@ export const globTool: Tool = {
 
     let found: string[];
     try {
-      found = await fg(a.pattern, { cwd: root, onlyFiles: true, dot: false });
+      const inside = insideRoots(ctx);
+      found = (await fg(a.pattern, { cwd: root, onlyFiles: true, dot: false })).filter((rel) =>
+        inside(path.resolve(root, rel)),
+      );
     } catch (err) {
       return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
     }
