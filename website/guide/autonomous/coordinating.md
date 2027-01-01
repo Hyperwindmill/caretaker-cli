@@ -19,7 +19,7 @@ The same menu stays in the title bar of the conversation, so you can change your
 
 Write what you want done. The agent looks at the code, then starts a task for each separate piece of work and tells you in a line. It does not ask before starting; it asks when your request can be read in two ways.
 
-- **Each task has a card in the chat**, with its state: how many steps are done, whether it is blocked and why, whether it has finished. A click opens the task's page, with everything the agents did.
+- **Each task has a card in the chat**, with its state: how many steps are done, whether it is blocked and why, whether it has finished. A click opens the task's page, with everything the agents did, and **Open chat** there brings you back.
 - **What you write next goes to the right task.** "Use a semicolon as separator" reaches the task it is about, also one that has finished, which starts again. Caretaker copies your messages into the task word for word, apart from the agent's own note, so whoever works on it can tell your words from its.
 - **It reads the results for you**: the thread of a task and the changes on its branch. You can also have it stop a task.
 

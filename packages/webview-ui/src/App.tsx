@@ -995,6 +995,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           <ProjectsTab
             key={taskOpening}
             agents={agents}
+            sessions={sessions}
+            onOpenChat={(chat) => {
+              // The one left on screen is still there, as it was.
+              if (chat.id !== selectedSessionId) sidebar.current.open(chat);
+              openScreen('chat');
+            }}
             open={taskToOpen}
             onShowTask={setShownTask}
             onOpenSettings={() => openScreen('settings', 'projects')} postMessage={postMessage} />
