@@ -111,3 +111,19 @@ test('DOCKER_BASH_HOOK_SCRIPT wraps stdin command in docker exec (base64 round-t
   assert.equal(Buffer.from(b64, 'base64').toString('utf8'), 'echo "hi there" && ls');
 });
 
+
+test('a private directory is mounted read-only aside, with a writable one in its place', () => {
+  const args = containerRunArgs('c1', 'node:22', '/wt', '/wt', 1, 1, ['/repo/.git'], ['/repo/.git/hooks']);
+  const at = args.indexOf('--tmpfs');
+  assert.deepEqual(args.slice(at - 2, at + 2), ['-v', '/repo/.git/hooks:/run/caretaker/private-0:ro', '--tmpfs', '/repo/.git/hooks:exec,mode=1777']);
+});
+
+test('a tag goes in the environment of the command, from the Bash hook too', () => {
+  assert.deepEqual(containerExecArgs('c1', '/wt', 'ls', 't1'), ['exec', '-w', '/wt', '-e', 'CARETAKER_EXEC=t1', 'c1', 'sh', '-lc', 'ls']);
+  const s = dockerClaudeSettings('c1', '/wt', '/tmp/h.mjs', 't1') as any;
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, 'node "/tmp/h.mjs" c1 "/wt" t1');
+  const dir = mkdtempSync(join(tmpdir(), 'docker-hook-tag-'));
+  writeFileSync(join(dir, 'h.mjs'), DOCKER_BASH_HOOK_SCRIPT);
+  const out = execFileSync('node', [join(dir, 'h.mjs'), 'c1', '/wt', 't1'], { input: '{"tool_input":{"command":"ls"}}', encoding: 'utf8' });
+  assert.match(JSON.parse(out).hookSpecificOutput.updatedInput.command, /docker exec -w "\/wt" -e CARETAKER_EXEC=t1 c1 sh -lc /);
+});

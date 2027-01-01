@@ -71,7 +71,10 @@ Know what it leaves out:
 - Only shell commands are contained. File tools, `fetch` and MCP servers still
   run on the host.
 - The task's worktree **and the repository's git data** are mounted writable.
-- The container has Docker's default network access.
+- The container has Docker's default network access, which includes services that
+  your machine offers on all its addresses. Caretaker's own web port has no
+  authentication: keep it on `127.0.0.1`, or a container reaches it without going
+  through the proxy you put in front.
 
 It keeps a build or a test run from touching the rest of your machine. It is not
 designed to hold a hostile agent.

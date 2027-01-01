@@ -5,7 +5,7 @@ import type { Tool } from '../../../harness/tools/types.js';
 import { CLAUDE_CODE_DEFAULT_RUN_SECONDS } from './task_roles.js';
 import { FEEDBACK } from '../../../lib/task_request.js';
 import { dockerDevAllowlist } from '../../../lib/docker.js';
-import { getTaskBridgeUrl, issueBridgeToken, revokeBridgeToken } from '../mcp_bridge.js';
+import { getTaskBridgeUrl, issueBridgeToken, revokeBridgeToken, subAgentExec } from '../mcp_bridge.js';
 import { runBudget } from './run_budget.js';
 import type { TaskSupervisor } from './task_supervisor.js';
 import { resolveCycleOutcome, type CycleRecorder } from './task_cycle.js';
@@ -156,6 +156,8 @@ export async function runDoneReview(opts: {
     acp = { mode: 'unattended', docker: exec, extraMcpServers, supervised: !!opts.supervisor };
   }
 
+  const subExec = opts.dockerContainer ? subAgentExec({ container: opts.dockerContainer, workdir: opts.workingDir }) : undefined;
+
   // Wall-clock backstop for the review pass, enforced for every provider (the
   // Claude Code CLI has no --max-turns equivalent). Combined with any external
   // signal (a Pause landing mid-review) so either can abort the run.
@@ -190,9 +192,10 @@ export async function runDoneReview(opts: {
         dockerContainer: opts.dockerContainer,
         ...(claudeCode ? { claudeCode } : {}),
         ...(acp ? { acp } : {}),
-        ...(opts.supervisor
-          ? { takeQueued: opts.supervisor.takeQueued, subAgents: { acp: { mode: 'unattended' as const, supervised: true } } }
-          : {}),
+        subAgents: opts.supervisor
+          ? { acp: { mode: 'unattended', ...subExec?.limits.acp, supervised: true } }
+          : subExec?.limits,
+        ...(opts.supervisor ? { takeQueued: opts.supervisor.takeQueued } : {}),
       },
       opts.supervisor?.watch(callbacks, { signal, budget, stop: () => budgetController.abort() }) ?? callbacks,
     );
@@ -219,5 +222,6 @@ export async function runDoneReview(opts: {
   } finally {
     budget.clear();
     if (reviewBridgeToken) revokeBridgeToken(reviewBridgeToken);
+    subExec?.close();
   }
 }

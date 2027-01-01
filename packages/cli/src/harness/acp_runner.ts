@@ -245,7 +245,7 @@ async function confine(handle: AcpAgentHandle, agentName: string): Promise<void>
       console.warn(`[acp] session/set_mode "${confined}" failed; the agent may not ask before writing:`, err);
     }
   } else if (!modes || !ASKING_MODES.includes(modes.currentModeId)) {
-    console.warn(`[acp] agent "${agentName}" advertises no session mode known to ask before writing; a read-only run relies on its own permission mode`);
+    console.warn(`[acp] agent "${agentName}" advertises no session mode known to ask before writing; a confined run relies on its own permission mode`);
   }
 }
 
@@ -662,14 +662,15 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     }
     // At every turn: a Telegram conversation keeps its child, whose mode may be
     // the one of a turn without supervisor.
-    if (extras.mode === 'unattended' && extras.supervised) await confine(handle, agent.name);
+    // In a container too: a shell call it does not ask about runs on the host.
+    if (extras.docker || (extras.mode === 'unattended' && extras.supervised)) await confine(handle, agent.name);
 
     // Agent-level session mode (AgentConfig.acpMode): pin the agent to one of its
     // OWN permission modes. Only for interactive-policy runs — task runs' policy
     // (unattended/planner/deny-all) stays authoritative. Looked at every turn,
     // because the supervisor can be turned on and off in the middle of a chat.
     // Unknown/unadvertised modes warn and continue: a wrong id must never brick it.
-    if ((extras.mode ?? 'interactive') === 'interactive') {
+    if ((extras.mode ?? 'interactive') === 'interactive' && !extras.docker) {
       const wantMode = chatModeId(agent.acpMode?.trim(), extras.supervised, handle.modes) ?? handle.modes?.currentModeId;
       if (wantMode && wantMode !== handle.modeId) {
         handle.modeId = wantMode;

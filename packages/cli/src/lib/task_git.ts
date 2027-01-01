@@ -1,7 +1,7 @@
 import { execFile, exec as execCb, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { rm, mkdir, readdir, rename, realpath } from 'node:fs/promises';
-import { join, relative, dirname, basename } from 'node:path';
+import { join, relative, dirname, basename, isAbsolute } from 'node:path';
 import { dataDir } from '../store/db.js';
 import { commandEnv } from '../harness/tools/builtin/shell-env.js';
 import { execInContainer } from './docker.js';
@@ -68,7 +68,8 @@ async function netGit(cwd: string, args: string[], token?: string | null, env?: 
     const detail = e.killed
       ? `timed out after ${NET_TIMEOUT_MS / 1000}s`
       : (e.stderr || e.message || String(err)).toString().trim();
-    throw new Error(`git ${args[0]} failed: ${detail}`);
+    const verb = args.find((a, i) => a !== '-c' && args[i - 1] !== '-c');
+    throw new Error(`git ${verb} failed: ${detail}`);
   }
 }
 
@@ -97,6 +98,30 @@ function assertCleanRemoteUrl(url: string): void {
   // remote for a local mirror and for the tests.
 }
 
+/** For a git command of ours in a worktree an agent works in, maybe from a
+ *  container: hooks it could have written are not for the host to run. Those are
+ *  in the worktree (`core.hooksPath`, as husky sets it) or in the git directory
+ *  outside `hooks`, which a container has a copy of (`gitPrivateDirs`). The
+ *  user's own, there or in a folder elsewhere, still run. */
+async function trustedHooks(worktreePath: string): Promise<string[]> {
+  const real = (p: string) => realpath(p).catch(() => p);
+  const common = await gitCommonDir(worktreePath);
+  if (!common) return ['-c', 'core.hooksPath=/dev/null'];
+  const own = join(common, 'hooks');
+  const [used, root, shared, ownReal] = await Promise.all(
+    [await git(worktreePath, ['rev-parse', '--path-format=absolute', '--git-path', 'hooks']), worktreePath, common, own].map(real),
+  );
+  const within = (dir: string) => !relative(dir, used).startsWith('..') && !isAbsolute(relative(dir, used));
+  return used !== ownReal && (within(root) || within(shared)) ? ['-c', `core.hooksPath=${own}`] : [];
+}
+
+/** What a container that mounts this git directory gets a copy of. */
+export async function gitPrivateDirs(commonDir: string): Promise<string[]> {
+  const hooks = join(commonDir, 'hooks');
+  await mkdir(hooks, { recursive: true });
+  return [hooks];
+}
+
 export async function pushBranch(
   worktreePath: string,
   branch: string,
@@ -105,7 +130,7 @@ export async function pushBranch(
   assertCleanRemoteUrl(repo.url);
   // Push to the configured URL, not "origin": correct even when workingDir is a
   // pre-existing local repo whose origin points elsewhere.
-  await netGit(worktreePath, ['push', repo.url, `${branch}:${branch}`], repo.token);
+  await netGit(worktreePath, [...(await trustedHooks(worktreePath)), 'push', repo.url, `${branch}:${branch}`], repo.token);
 }
 
 export interface RequestRemote {
@@ -558,9 +583,11 @@ export async function hasGitIdentity(cwd: string): Promise<boolean> {
 }
 
 export async function commitWip(worktreePath: string, title: string): Promise<boolean> {
-  const status = await git(worktreePath, ['status', '--porcelain']);
+  // The file system monitor is a program too, named in a file the agent can write.
+  const config = [...(await trustedHooks(worktreePath)), '-c', 'core.fsmonitor=false'];
+  const status = await git(worktreePath, [...config, 'status', '--porcelain']);
   if (!status) return false;
-  await git(worktreePath, ['add', '-A']);
+  await git(worktreePath, [...config, 'add', '-A']);
   // --no-verify: these are machine-made WIP commits; the repo's pre-commit hooks
   // (husky, lint-staged) belong on the user's real commit/merge after review, not here.
   // Inject a fallback identity ONLY when the repo has none configured — never override the user's.
@@ -569,7 +596,7 @@ export async function commitWip(worktreePath: string, title: string): Promise<bo
     : ['-c', 'user.name=Caretaker', '-c', 'user.email=caretaker@localhost'];
   // "chore(auto):" instead of "wip:" — wip is not a conventional-commits type,
   // so commitlint-style hooks and wip-detecting tools warn on it downstream.
-  await git(worktreePath, [...idArgs, 'commit', '--no-verify', '-m', `chore(auto): ${title}`]);
+  await git(worktreePath, [...config, ...idArgs, 'commit', '--no-verify', '-m', `chore(auto): ${title}`]);
   return true;
 }
 

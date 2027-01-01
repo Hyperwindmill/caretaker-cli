@@ -17,16 +17,18 @@ import type { Hono } from 'hono';
 import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildBuiltinMcpServer, builtinMcpTools } from '../../mcp/builtin_server.js';
+import { killInContainer } from '../../lib/docker.js';
 import { makeRunCommandTool } from '../../mcp/run_command_tool.js';
 import { pluginTools } from '../../plugins/extension_tools.js';
 import type { Tool } from '../../harness/tools/index.js';
+import type { SubAgentLimits } from '../../harness/tools/types.js';
 import { loadAgents } from '../../store/json.js';
 import { noteAnswer } from './served_answers.js';
 
 type TokenInfo = {
   agentId: string;
   /** When set, a run_command tool bound to this container is served. */
-  exec?: { container: string; workdir: string };
+  exec?: { container: string; workdir: string; running: Set<string> };
   /** Serve ONLY run_command (review runs: shell yes, task-state tools no). */
   execOnly?: boolean;
   /** Serve ONLY these builtin tools (full mcp__… names). Overrides exec. */
@@ -50,7 +52,7 @@ export function issueBridgeToken(
   const token = randomBytes(24).toString('hex');
   activeTokens.set(token, {
     agentId,
-    exec: opts.exec,
+    exec: opts.exec && { ...opts.exec, running: new Set() },
     execOnly: opts.execOnly,
     only: opts.only,
   });
@@ -82,8 +84,31 @@ export function sessionToolsToken(server: string, agentId: string, sessionId: st
   return token;
 }
 
+/** The run is over: a command of its still going has nobody to answer to. */
 export function revokeBridgeToken(token: string): void {
+  const exec = activeTokens.get(token)?.exec;
+  for (const tag of exec?.running ?? []) void killInContainer(exec!.container, tag);
   activeTokens.delete(token);
+}
+
+/** For the sub-agents of a run in a container: an ACP one may only use the shell
+ *  this gives it (`run_command`), or none when there is no bridge. */
+export function subAgentExec(exec: { container: string; workdir: string }): { limits: SubAgentLimits; close: () => void } {
+  const token = bridgeUrl ? issueBridgeToken('', { exec, execOnly: true }) : undefined;
+  return {
+    limits: {
+      acp: {
+        mode: 'unattended',
+        docker: exec,
+        ...(bridgeUrl && token
+          ? { extraMcpServers: { task: { type: 'http', url: bridgeUrl, headers: { Authorization: `Bearer ${token}` } } } }
+          : {}),
+      },
+    },
+    close: () => {
+      if (token) revokeBridgeToken(token);
+    },
+  };
 }
 
 let bridgeUrl: string | null = null;
