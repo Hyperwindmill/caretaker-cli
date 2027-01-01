@@ -2,6 +2,7 @@
 // The app's settings turn them on; the browser asks for its own permission.
 
 import type { ChatMark } from './bridge.js';
+import { closePushed, pushOn } from './push.js';
 
 export type NoticeMark = Exclude<ChatMark, 'working'>;
 type Marks = Record<string, ChatMark>;
@@ -30,7 +31,7 @@ export async function askNoticePermission(): Promise<NoticePermission> {
 const shown = new Map<string, Notification>();
 
 export function showNotice(id: string, title: string, body: string, onClick: () => void): void {
-  if (noticePermission() !== 'granted') return;
+  if (noticePermission() !== 'granted' || pushOn()) return;
   shown.get(id)?.close();
   try {
     // One for each conversation, also with two windows open.
@@ -48,8 +49,10 @@ export function showNotice(id: string, title: string, body: string, onClick: () 
 
 /** Those of the conversations that no longer want the user. */
 export function closeNotices(marks: Marks): void {
+  const wanted = (id: string) => !!marks[id] && marks[id] !== 'working';
+  void closePushed(wanted).catch(() => {});
   for (const [id, notice] of shown) {
-    if (marks[id] && marks[id] !== 'working') continue;
+    if (wanted(id)) continue;
     notice.close();
     shown.delete(id);
   }

@@ -34,6 +34,8 @@ const copyHtml = () => {
     fs.mkdirSync('dist');
   }
   fs.copyFileSync('src/index.html', 'dist/index.html');
+  // What makes the page an app to install; served at the root by the CLI's server.ts.
+  fs.cpSync('src/pwa', 'dist/pwa', { recursive: true });
 };
 
 // The VAD library is NOT bundled: webview-ui builds a single iife with no code

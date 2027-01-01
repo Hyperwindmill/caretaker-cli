@@ -35,6 +35,9 @@ export function mcpServersPath(): string {
 export function uiStatePath(): string {
   return join(dataDir(), 'ui-state.json');
 }
+export function pushPath(): string {
+  return join(dataDir(), 'push.json');
+}
 export function apiAccessPath(): string {
   return join(dataDir(), 'api.json');
 }
@@ -197,6 +200,27 @@ export interface ApiAccess {
   port?: number;
   tokens: ApiTokenRecord[];
 }
+
+/** A browser that wants the notifications also with the GUI closed. */
+export interface PushSubscriber {
+  /** At the browser maker's push service; it identifies the device. */
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  /** The one of its GUI, for when caretaker.json names none. */
+  language?: string;
+}
+
+/** Web Push (cli/web/push.ts): the key pair that identifies this caretaker to the
+ *  push services, and the devices. */
+export interface PushState {
+  publicKey: string;
+  /** Encrypted. */
+  privateKey: string;
+  subscribers: PushSubscriber[];
+}
+
+export const loadPushState = (): Promise<PushState | null> => readJsonOrDefault<PushState | null>(pushPath(), null);
+export const savePushState = (state: PushState): Promise<void> => writeJson(pushPath(), state);
 
 const hashApiToken = (token: string) => createHash('sha256').update(token).digest('hex');
 

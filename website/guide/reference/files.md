@@ -14,6 +14,7 @@ All of caretaker's state lives in one folder: `~/.caretaker/`, or the folder nam
 | `sessions/<agent>/` | One JSONL file per conversation. |
 | `session-folders.json` | The folder each agent had when conversations began to remember their own: where the older ones stay. |
 | `unread-chats.json` | The conversations that finished, or failed, and the tasks that finished, that you have not opened yet. |
+| `push.json` | The devices that get [notifications with the page closed](../introduction/conversations#install-it-on-your-phone), and the key that identifies this Caretaker to them (encrypted). Without it each device turns itself on again when you open Caretaker there |
 | `chat-wakes.json` | The wake-ups agents asked for, and what each conversation was told of its tasks. |
 | `attachments/` | Files attached to conversations. |
 | `canvases/` | One JSON file per [canvas](../introduction/canvas), saved ones included. |

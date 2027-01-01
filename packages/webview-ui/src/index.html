@@ -4,10 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Caretaker</title>
+  <meta name="theme-color" content="#121214">
+  <meta name="apple-mobile-web-app-title" content="Caretaker">
+  <!-- With the cookies, or a proxy that asks for a sign-in refuses it. -->
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <script>
     // Before the first paint; src/theme.ts takes over from here.
     (({ dataset }) => {
       dataset.theme = dataset.chosenTheme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      if (dataset.theme === 'light') document.querySelector('meta[name="theme-color"]').content = '#ffffff';
     })(document.documentElement);
   </script>
   <link rel="stylesheet" href="./standalone.css">

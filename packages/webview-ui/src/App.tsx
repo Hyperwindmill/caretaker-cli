@@ -71,6 +71,7 @@ export type {
 } from './chat_state.js';
 import { waitingChats, taskKey, taskMarks, waitingTasks } from './chat_marks.js';
 import { closeNotices, newNotices, showNotice } from './chat_notices.js';
+import { clickedNotice, onNoticeClick, type NoticeLink } from './notice_link.js';
 import { useWindowFocus } from './use_window_focus.js';
 import { lastOpenChat, rememberOpenChat } from './open_chat.js';
 import { activityOf, chatReducer, initialChatState, localAttachments, type Action, type QueuedMessage, type ChatItem, type PendingConfirm, type State } from './chat_state.js';
@@ -744,7 +745,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
 
   // The web GUI opens on the conversation this window had before a reload or a
   // lost connection, else on a new one where the last one was.
-  const [before] = useState(() => (layout === 'sidebar' ? lastOpenChat() : null));
+  // A click on a notification comes first.
+  const [clicked] = useState(() => (layout === 'sidebar' ? clickedNotice() : null));
+  const [before] = useState(() => (layout === 'sidebar' ? (clicked && !clicked.projectId ? clicked.id : lastOpenChat()) : null));
   useEffect(() => {
     if (layout === 'sidebar') rememberOpenChat(selectedSessionId);
   }, [layout, selectedSessionId]);
@@ -1064,6 +1067,16 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setActiveScreen('chat');
     if (id !== selectedSessionId) onSelectSession(id, sessions.find((s) => s.id === id)?.agentId);
   };
+  const openClicked = useRef((_link: NoticeLink) => {});
+  openClicked.current = ({ id, projectId }) => {
+    if (projectId) sidebar.current.openTask({ id: id.replace(/^task:/, ''), projectId });
+    else openNotice.current(id);
+  };
+  useEffect(() => {
+    if (layout !== 'sidebar') return;
+    if (clicked?.projectId) openClicked.current(clicked);
+    return onNoticeClick((link) => openClicked.current(link));
+  }, [layout, clicked]);
 
   // Persistent nav rail for the sidebar layout (web/desktop). Projects is
   // scheduler-driven, so — like the Services settings tab — it never shows in
