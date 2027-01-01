@@ -21,7 +21,7 @@ A memory belongs either to a [project](../autonomous/projects-and-tasks), when t
 
 At every message caretaker compares your words with the titles and keywords of the memories, and adds the titles of the closest ones, at most five, to the agent's prompt. The agent opens the ones it needs with the `memory_read` tool. This works on every surface.
 
-[ACP](../providers/acp) and Claude Code agents see the titles, but in an ordinary chat they cannot open the memories.
+An [ACP](../providers/acp) agent gets `memory_read` when a conversation is opened, so turn memory on before you start the chat. It needs an agent that accepts MCP servers over HTTP. Claude Code agents see the titles, but in an ordinary chat they cannot open the memories.
 
 ## Limits
 
