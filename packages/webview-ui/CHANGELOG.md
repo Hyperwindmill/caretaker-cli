@@ -1,5 +1,24 @@
 # webview-ui
 
+## 0.64.0
+
+### Minor Changes
+
+- 4bc10f9: Long conversations are compacted for the model. When one reaches the threshold (40% of the model's context window by default), caretaker leaves out the results of old tool calls or, when that is not enough, puts a note written by the model and your own messages in place of the older part, and the agent goes on. You keep the whole conversation. The threshold is a percentage of the window or a number of tokens, in Settings → General, and each agent can have its own, which editing the agent in the terminal leaves as it is. It is shown next to the context percentage, which also says when a percentage cannot work because the window of the model is not known. In the web and desktop chat you can compact at any time from the context bar or with `/compact`. It works for chats, Telegram, services and autonomous tasks; external agents keep doing it by themselves.
+- 6ec76e0: In the web GUI and the desktop app the panel on the right of the chat has a first tab, **Details**: where the conversation works, with its branch and worktree, whether the agent works on the spot or coordinates tasks, its container, how full the context is, the canvases you closed and the agent. The title bar and the row under the message box keep only what you need at a glance. The panel has one width for all its tabs, the one you drag it to, and can be closed.
+  
+  Extensions can add a section to it, with the new point `ui.panel`. `ui.backdrop` works as before, and a page can tell whether the panel is on screen, so that a plugin can use both. The menus of `ui.composer` are now in the panel instead of above the message box.
+- c32762b: Chats in Docker, off by default, in the settings of an agent: its commands run in a container, one for each chat, that sees only the chat's folder and the agent's own. It takes the project's image, or the agent's; network access can be turned off. Web and desktop chats, for agents that caretaker runs itself; everywhere else such an agent is refused instead of running on the host.
+- 4c21a72: A new conversation can work in a git worktree of its own, in the web GUI and the desktop app: a branch made from the last commit of its folder, where the project's bootstrap commands run first, in the chat's container when it has one. Your folder stays as it is. **Close the worktree** in the panel beside the chat commits what is left, runs the teardown commands and removes it, keeping the branch; archiving or deleting the conversation does the same. Every conversation in a repository now shows the branch it is on.
+- ba8024a: A model that goes round in circles is stopped. When it keeps writing the same text, the same reasoning or the same piece of a command, or makes the same call 20 times in a row with the same result, caretaker ends the turn, closes the connection to the provider and says why. The repeated part is not kept in the conversation. In a task it counts as a cycle without progress. It works with the models reached through an API (Ollama, OpenAI, Anthropic and the others), not with Claude Code and ACP agents.
+- 9cfb65b: The work a conversation did in its git worktree can be merged into its folder, or put in a pull request (on GitLab a merge request), from the panel beside the chat: also after the worktree was closed. What is not committed yet is committed first. In the web GUI and the desktop app.
+- 8bd7a21: A conversation that has already begun can move into a git worktree of its own, go back to its folder and return to the worktree: from the panel beside the chat, or by the agent with the new tools `mcp__worktree__*`, off until you turn them on. Native agents only, in the web GUI and the desktop app.
+
+### Patch Changes
+
+- 56da0f1: A task cycle stopped at its time limit says so in the thread, and where to raise it, instead of "This operation was aborted". It now counts as a cycle without progress, so after five in a row the task is paused: before, a model too slow for the limit started over for ever. The npm page presents caretaker as it is today.
+- 3c3b55d: Turning on Chats in Docker fills in an image, `node:26`, when the agent has none, instead of leaving the first command to fail. The examples in the forms name the same one.
+
 ## 0.63.0
 
 ### Minor Changes

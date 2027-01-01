@@ -1,5 +1,34 @@
 # caretaker-vscode
 
+## 0.64.0
+
+### Minor Changes
+
+- 4bc10f9: Long conversations are compacted for the model. When one reaches the threshold (40% of the model's context window by default), caretaker leaves out the results of old tool calls or, when that is not enough, puts a note written by the model and your own messages in place of the older part, and the agent goes on. You keep the whole conversation. The threshold is a percentage of the window or a number of tokens, in Settings → General, and each agent can have its own, which editing the agent in the terminal leaves as it is. It is shown next to the context percentage, which also says when a percentage cannot work because the window of the model is not known. In the web and desktop chat you can compact at any time from the context bar or with `/compact`. It works for chats, Telegram, services and autonomous tasks; external agents keep doing it by themselves.
+- 1333a00: The context percentage of a chat is right in more cases. Reasoning tokens are no longer counted twice. External agents (ACP) show what they report of their own context instead of the sum of a turn's requests, and nothing when they report nothing. The size of the window is asked of the server that runs the model (Anthropic, OpenRouter, Ollama with the size it actually loaded, vLLM and others), then looked up on models.dev for that provider. The bar also moves while the agent works, and `get_agent_context` gives the percentage of the context, not of the whole run.
+- 1f00709: After a conversation is compacted, the agent can search and read the original with a new tool, `read_conversation`, when the note lacks a detail. `/compact` now works in the terminal, in VSCode (with **Compact now** too) and in editors that use `caretaker acp`, which draw the compaction where they know how. The terminal's context line says at which point the conversation is compacted, or why it is not.
+- ba8024a: A model that goes round in circles is stopped. When it keeps writing the same text, the same reasoning or the same piece of a command, or makes the same call 20 times in a row with the same result, caretaker ends the turn, closes the connection to the provider and says why. The repeated part is not kept in the conversation. In a task it counts as a cycle without progress. It works with the models reached through an API (Ollama, OpenAI, Anthropic and the others), not with Claude Code and ACP agents.
+
+### Patch Changes
+
+- 5ee8997: A model that repeats a few words over and over is stopped after about 1000 characters instead of 8000.
+- Updated dependencies [4bc10f9]
+- Updated dependencies [6ec76e0]
+- Updated dependencies [c32762b]
+- Updated dependencies [4c21a72]
+- Updated dependencies [1333a00]
+- Updated dependencies [56da0f1]
+- Updated dependencies [3c3b55d]
+- Updated dependencies [bc5a249]
+- Updated dependencies [3641a35]
+- Updated dependencies [1f00709]
+- Updated dependencies [ba8024a]
+- Updated dependencies [5ee8997]
+- Updated dependencies [9cfb65b]
+- Updated dependencies [8bd7a21]
+  - @hyperwindmill/caretaker-cli@0.64.0
+  - webview-ui@0.64.0
+
 ## 0.63.0
 
 ### Patch Changes
