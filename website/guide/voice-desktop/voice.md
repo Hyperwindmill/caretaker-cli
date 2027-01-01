@@ -19,6 +19,17 @@ Open **Settings → Voice**. Presets fill the form for you; nothing is saved unt
 
 Any OpenAI-compatible speech endpoint works too: set it and its key by hand. Keys are stored encrypted and never reach the browser: the web server proxies every request.
 
+### The voices of your phone or browser
+
+When you open Caretaker in a browser, or from your phone's Home Screen, **Voices of this device** lets you use what the browser already has, often better than a local engine:
+
+- **Use this device's speech recognition** writes down what you say. The browser may send the audio to its maker: Google with Chrome, Apple on an iPhone.
+- **Read answers with this device's voices** reads them aloud. Pick a voice and try it with **Listen to this voice**; the tab says when the chosen one is made online. An iPhone gives web pages only some of its voices, not Siri's.
+
+Both are off until you turn them on, each device is turned on by itself, and a change counts at once. **Enable voice mode** must be on and saved, but no engine is needed. If you have set one, it takes over when the device's does not start, and a line above the message box says so: on some iPhones recognition is refused, or hears nothing after the first time. There, dictation takes one phrase for each tap on the mic.
+
+The options appear only where the browser has these functions, so never in the desktop app. The pronunciation dictionary, speaking rate and playback buffer do not apply.
+
 ### Built-in engines
 
 - **Synthesis**: Kyutai's Pocket TTS on ONNX. Pick a language (English, Italian, French, German, Spanish, Portuguese, Dutch) and press **Install**. caretaker downloads the ONNX runtime (about 47 MB on Linux x64, integrity-checked, no install scripts run) and the language model (about 170 MB, checksum-verified) into `~/.caretaker/voice/`. Every language offers the same eight voices. Speed has no effect on this engine.

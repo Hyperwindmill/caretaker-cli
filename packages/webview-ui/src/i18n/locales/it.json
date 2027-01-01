@@ -921,7 +921,24 @@
       "synthesisFailed": "Sintesi non riuscita: {{error}}",
       "microphone": "Microfono non disponibile: {{error}}",
       "decode": "Impossibile decodificare la risposta parlata.",
-      "play": "Impossibile riprodurre la risposta parlata."
+      "play": "Impossibile riprodurre la risposta parlata.",
+      "recognition": "Il riconoscimento vocale di questo dispositivo qui non funziona ({{error}}).",
+      "recognitionReplaced": "Il riconoscimento vocale di questo dispositivo non è partito ({{error}}): ora ascolta la trascrizione di caretaker. Ripeti pure.",
+      "recognitionSilent": "Il riconoscimento vocale di questo dispositivo non ha sentito nulla. Premi di nuovo il microfono: ascolterà la trascrizione di caretaker.",
+      "deviceVoiceReplaced": "La voce di questo dispositivo non ha parlato ({{error}}): legge quella configurata."
+    },
+    "device": {
+      "title": "Voci di questo dispositivo",
+      "hint": "Si usano al posto dei motori qui sotto, solo in questo browser. Valgono subito, senza Salva. Se non partono, subentrano i motori qui sotto, quando sono impostati.",
+      "listen": "Usa il riconoscimento vocale di questo dispositivo",
+      "listenHint": "Il browser può inviare ciò che dici a chi lo produce: Google con Chrome, Apple su un iPhone.",
+      "speak": "Leggi le risposte con le voci di questo dispositivo",
+      "speakHint": "Il dizionario di pronuncia e la velocità della voce non valgono per queste voci.",
+      "voice": "Voce di questo dispositivo",
+      "automatic": "Automatica",
+      "automaticIs": "Automatica: {{voice}}",
+      "online": "Questa voce è prodotta online: il browser invia il testo letto a chi lo produce.",
+      "try": "Ascolta questa voce"
     }
   },
   "agents": {

@@ -10,6 +10,7 @@ import {
 import { VoiceBackendBlock } from './VoiceBackendBlock.js';
 import { BuiltinVoiceBlock } from './BuiltinVoiceBlock.js';
 import { BuiltinSttBlock } from './BuiltinSttBlock.js';
+import { DeviceSpeechBlock } from './DeviceSpeechBlock.js';
 import { PronunciationTable } from './PronunciationTable.js';
 import { playSpeech } from './speech_player.js';
 import { DEFAULT_PLAYBACK_BUFFER_MS, MAX_PLAYBACK_BUFFER_MS } from './voice_stream.js';
@@ -407,6 +408,8 @@ export function VoiceTab({ config, onSave, postMessage, sttCatalogResult, ttsCat
             {t('voice.enable')}
           </label>
         </div>
+
+        <DeviceSpeechBlock lang={lang} samples={SAMPLES} />
 
         {builtinStatus && (
           <div className="form-group">
