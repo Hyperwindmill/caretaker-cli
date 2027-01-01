@@ -415,7 +415,7 @@
     "noProjects": "Nessun progetto. <settings>Creane uno nelle Impostazioni</settings> per iniziare.",
     "status": {
       "draft": "bozza",
-      "planning": "in piano",
+      "planning": "pianificazione",
       "active": "attivo",
       "reviewing": "in review",
       "paused": "in pausa",
