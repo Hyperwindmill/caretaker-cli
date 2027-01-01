@@ -1335,6 +1335,7 @@
       "unarchived": "Task unarchived.",
       "edited": "Task details updated.",
       "autoPaused": "Auto-paused: no checklist progress after {{count}} iterations.",
+      "timedOut": "This cycle was stopped at its time limit of {{seconds}} seconds. If the model needs longer, raise \"Max run seconds per cycle\" in the settings of the project.",
       "runError": "Heartbeat error:",
       "interrupted": "Caretaker stopped while a cycle was running: the cycle is marked aborted and the task was released on restart.",
       "syncFailed": "Repository sync failed — task blocked.",

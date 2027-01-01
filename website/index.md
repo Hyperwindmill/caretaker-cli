@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: caretaker
-  text: A home for your agents — terminal, web, desktop, VSCode.
-  tagline: Yet another agent harness. Yes — but built the way I want one to be.
+  text: Hand your agents a task, not just a prompt.
+  tagline: caretaker plans it, works on it in its own git branch and has it reviewed before calling it done, with the models you choose.
   image:
     src: /logo.png
     alt: caretaker
@@ -27,7 +27,7 @@ features:
     linkText: Providers
   - icon: 🔒
     title: Closed by default
-    details: A new agent has no tools. You allow them one by one, and those set to "Ask" stop for your confirmation, or for a second model's that knows what you asked for.
+    details: A new agent can read files and write canvases, nothing more. You allow its other tools one by one, and those set to "Ask" stop for your confirmation, or for a second model's that knows what you asked for.
     link: /guide/introduction/supervisor
     linkText: Supervisor
   - icon: 🛠️

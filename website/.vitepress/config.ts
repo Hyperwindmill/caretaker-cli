@@ -6,7 +6,7 @@ export default defineConfig({
   base: '/caretaker-cli/',
   title: 'caretaker',
   description:
-    'A home for your agents — terminal, web, desktop, VSCode. Named agents with their own identity, tools and working directory, autonomous tasks, plugins and MCP. Bring your own keys.',
+    'AI agents that plan a task, work on it in its own git branch and have it reviewed before calling it done, with the models you choose. Web, desktop, terminal and VSCode. Open source, bring your own keys.',
   head: [['link', { rel: 'icon', href: '/caretaker-cli/favicon.png' }]],
   lastUpdated: true,
   // The workspace pins esbuild ^0.28 (security override in pnpm-workspace.yaml).

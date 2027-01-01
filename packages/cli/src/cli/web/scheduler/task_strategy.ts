@@ -447,7 +447,12 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
     // aborts it. Enforced for every provider — native runs stay additionally
     // turn-bounded by maxTurns.
     const signal: AbortSignal = abortController.signal;
-    const budget = runBudget(maxRunSeconds * 1000, () => abortController.abort());
+    let timedOut = false;
+    const budget = runBudget(maxRunSeconds * 1000, () => {
+      if (abortController.signal.aborted) return; // paused just before
+      timedOut = true;
+      abortController.abort();
+    });
     if (isClaudeCode) {
       const bridgeUrl = getTaskBridgeUrl();
       // The token carries the role-resolved agent's id: it is the only identity
@@ -543,7 +548,8 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
       // A model in a loop is no failure of the provider, to be tried again at every
       // tick: it is a cycle without progress, and those are counted.
       if (runErr instanceof ModelLoop && runFailed) looped = runErr;
-      else if (!supervisor?.stoppedAfter()) throw runErr;
+      // So is a cycle that ran out of time, or a slow model would start over for ever.
+      else if (!timedOut && !supervisor?.stoppedAfter()) throw runErr;
     } finally {
       if (bridgeToken) revokeBridgeToken(bridgeToken);
       subExec?.close();
@@ -567,6 +573,19 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
     }
     if (looped) {
       await addTaskMessage({ taskId: task.id, role: 'assistant', messageType: 'system', content: looped.message, ...looped.by });
+    }
+    if (timedOut) {
+      const current = await getTaskById(task.id);
+      // Not when the agent had just finished its phase.
+      if (current?.status === task.status) {
+        await addTaskMessage({
+          taskId: task.id,
+          role: 'assistant',
+          messageType: 'system',
+          ...codedNote('task.timedOut', { seconds: maxRunSeconds }),
+        });
+        console.log(`[task_heartbeat] Task #${task.id} cycle stopped at its ${maxRunSeconds}s time limit`);
+      }
     }
 
     ran = true;

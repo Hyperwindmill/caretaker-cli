@@ -1335,6 +1335,7 @@
       "unarchived": "Task tolto dall'archivio.",
       "edited": "Dettagli del task aggiornati.",
       "autoPaused": "Messo in pausa: nessun progresso nella checklist dopo {{count}} cicli.",
+      "timedOut": "Il ciclo è stato fermato al suo limite di {{seconds}} secondi. Se il modello ha bisogno di più tempo, aumenta \"Secondi massimi per ciclo\" nelle impostazioni del progetto.",
       "runError": "Errore nel ciclo:",
       "interrupted": "Caretaker si è fermato mentre un ciclo era in corso: il ciclo risulta interrotto e il task è stato liberato al riavvio.",
       "syncFailed": "Sincronizzazione del repository non riuscita: task bloccato.",
