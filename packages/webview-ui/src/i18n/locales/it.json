@@ -52,6 +52,10 @@
     "conversations": "Conversazioni",
     "conversationsFor": "Conversazioni con {{agent}}",
     "viewConversations": "Mostra le conversazioni",
+    "mode": "Come lavora l'agente",
+    "modeWork": "Lavora qui",
+    "modeCoordinate": "Coordina i task",
+    "modeHint": "Lavora qui: l'agente fa il lavoro di persona. Coordina i task: legge il progetto e parla con te, e per ogni modifica avvia un task autonomo.",
     "newChat": "Nuova chat",
     "new": "+ Nuova",
     "noConversations": "Ancora nessuna conversazione",
@@ -88,6 +92,16 @@
     "cycleRecap": "Riepilogo del ciclo",
     "pluginInstructions": "Aggiunge istruzioni per l'agente: {{plugins}}",
     "pluginInstructionsFrom": "Da {{plugin}}"
+  },
+  "taskCard": {
+    "task": "Task",
+    "open": "Apri il task",
+    "gone": "archiviato o eliminato",
+    "coordinates": "coordina",
+    "did": {
+      "message": "messaggio inviato",
+      "stop": "fermato"
+    }
   },
   "canvas": {
     "title": "Canvas",
@@ -1075,7 +1089,9 @@
     "notificationsHint": "Una notifica di sistema quando un agente finisce, si ferma per un errore o aspetta una tua conferma, se non stai guardando quella conversazione. Lo stesso quando un task finisce o si blocca. L'app deve essere aperta, anche ridotta a icona.",
     "notificationsUnavailable": "Non è possibile in questo browser a questo indirizzo: i browser permettono le notifiche solo in HTTPS o su localhost. Resta il numero nel titolo della pagina.",
     "notificationsDenied": "Questo browser blocca le notifiche da questo indirizzo. Permettile nelle sue impostazioni del sito.",
-    "notificationsAllow": "Permettile in questo browser"
+    "notificationsAllow": "Permettile in questo browser",
+    "chatCycles": "Task avviati dalle chat: quanti insieme",
+    "chatCyclesHint": "Quanti agenti lavorano insieme ai task avviati dalle chat. Gli altri aspettano. Vuoto: 2."
   },
   "server": {
     "task": {
@@ -1139,6 +1155,7 @@
       "saveConfig": "Salvataggio della configurazione non riuscito:",
       "providerMissing": "Il provider «{{provider}}» dell'agente «{{agent}}» manca in caretaker.json.",
       "noAgent": "Nessun agente selezionato. Scegline uno dall'elenco.",
+      "coordinatorNoProject": "Solo una conversazione nella cartella di un progetto può coordinare i task.",
       "chatFolderGone": "La cartella di questa conversazione non esiste più:",
       "noFolder": "Apri una cartella per usare Caretaker: l'agente lavora nella radice del workspace.",
       "loadHistory": "Lettura della conversazione non riuscita",

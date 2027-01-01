@@ -56,6 +56,8 @@ export interface SessionSummary {
   dir?: string;
   /** Key of the ChatFolder it is listed under. */
   folder?: string;
+  /** Its agent starts tasks instead of working itself. */
+  coordinator?: true;
 }
 
 /** A conversation found by what was said in it: the words found and those around them. */
@@ -281,7 +283,8 @@ export type HostToView =
   /** By session id; the others have none. Web server only. */
   | { type: 'chatMarks'; marks: Record<string, ChatMark>; /** The user wants notifications. */ notify: boolean }
   /** Those of the chat list, in its order. Web server only. */
-  | { type: 'openTasks'; tasks: OpenTask[] }
+  /** `finished`: the done tasks that chats started. */
+  | { type: 'openTasks'; tasks: OpenTask[]; finished?: Pick<OpenTask, 'id' | 'projectId'>[] }
   /** The new conversation got its first message, and with it an id. */
   | { type: 'sessionCreated'; agentId: string; sessionId: string }
   /** Agent switch finished server-side (tools resolved, sessions sent). Web server only. */
@@ -392,7 +395,7 @@ export type ViewToHost =
   | { type: 'selectSession'; sessionId: string; agentId?: string }
   | { type: 'deleteSession'; sessionId: string; agentId?: string }
   /** `workingDir`: '' for no folder, absent for the agent's own. */
-  | { type: 'createSession'; agentId?: string; workingDir?: string }
+  | { type: 'createSession'; agentId?: string; workingDir?: string; coordinator?: boolean }
   | { type: 'webviewReady' }
   | { type: 'getSettingsData' }
   | { type: 'saveConfig'; config: CaretakerConfig }
@@ -487,7 +490,7 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
         ? { type, sessionId: value.sessionId, ...optionalString(value, 'agentId') }
         : null;
     case 'createSession':
-      return { type, ...optionalString(value, 'agentId'), ...optionalString(value, 'workingDir') };
+      return { type, ...optionalString(value, 'agentId'), ...optionalString(value, 'workingDir'), ...(value.coordinator === true ? { coordinator: true } : {}) };
     case 'webviewReady':
       return { type };
     case 'getSettingsData':

@@ -32,6 +32,13 @@ test('planner denies mutating kinds, allows read/search/other', () => {
   for (const k of ['read', 'search', 'think', 'fetch', 'other', null]) assert.equal(decidePermission(req(k), p), 'allow');
 });
 
+test('a chat that coordinates refuses changes, reads freely and asks for the rest', () => {
+  const p = { mode: 'coordinator' as const };
+  for (const k of ['edit', 'delete', 'move', 'execute']) assert.equal(decidePermission(req(k), p), 'deny');
+  for (const k of ['read', 'search', 'think', 'fetch']) assert.equal(decidePermission(req(k), p), 'allow');
+  for (const k of ['other', null]) assert.equal(decidePermission(req(k), p), 'ask');
+});
+
 test('planner SDD allows edit only when every location is .md', () => {
   const sdd = { mode: 'planner' as const, sdd: true };
   assert.equal(decidePermission(req('edit', [{ path: '/w/spec.md' }]), sdd), 'allow');

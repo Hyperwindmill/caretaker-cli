@@ -3,25 +3,30 @@ import { useTranslation } from 'react-i18next';
 import type { AgentSummary, ChatFolder } from './bridge.js';
 import { FolderKindIcon } from './ChatSidebar.js';
 import { FolderDialog } from './FolderPicker.js';
-import { AgentIcon, ChevronDownIcon } from './icons.js';
+import { AgentIcon, ChevronDownIcon, TaskIcon } from './icons.js';
 import { dirLabel, folderOf } from './session_groups.js';
 import { useDismiss } from './use_dismiss.js';
 
-/** Where a new conversation works and with whom. Both are fixed once it starts. */
+/** Where a new conversation works, with whom, and whether the agent works itself
+ *  or coordinates tasks (in a project only). All fixed once it starts. */
 export function NewChatBar({
   agents,
   folders,
   agentId,
   dir,
+  coordinator,
   onAgent,
   onDir,
+  onCoordinator,
 }: {
   agents: AgentSummary[];
   folders: ChatFolder[];
   agentId: string;
   dir: string;
+  coordinator: boolean;
   onAgent: (agentId: string) => void;
   onDir: (dir: string) => void;
+  onCoordinator: (on: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -102,6 +107,15 @@ export function NewChatBar({
           ))}
         </select>
       </label>
+      {folderOf(dir, folders).project && (
+        <label className={`new-chat-bar__btn ${coordinator ? 'new-chat-bar__btn--on' : ''}`} title={t('chat.modeHint')}>
+          <TaskIcon size={14} />
+          <select aria-label={t('chat.mode')} value={coordinator ? 'tasks' : 'work'} onChange={(e) => onCoordinator(e.target.value === 'tasks')}>
+            <option value="work">{t('chat.modeWork')}</option>
+            <option value="tasks">{t('chat.modeCoordinate')}</option>
+          </select>
+        </label>
+      )}
       {browsing && <FolderDialog initial={dir} onSelect={onDir} onClose={() => setBrowsing(false)} />}
     </div>
   );

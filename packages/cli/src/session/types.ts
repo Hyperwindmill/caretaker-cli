@@ -52,6 +52,9 @@ export interface SessionMetaRecord {
   /** The reasoning level chosen in the chat, as the provider names it: '' =
    *  automatic, absent = none chosen, so the agent's default. Kept when the model in use does not have it. */
   reasoning?: string;
+  /** The agent does not work itself: it starts caretaker tasks in the project
+   *  `projectId` (`cli/web/coordinator/`). Set when it is created, for good. */
+  coordinator?: true;
 }
 
 export type Role = 'user' | 'assistant' | 'tool';

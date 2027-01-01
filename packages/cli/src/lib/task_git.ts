@@ -571,3 +571,15 @@ export async function discardWorktree(
   if (beforeRemove) await beforeRemove();
   await finalizeDone(worktreePath);
 }
+
+/** What `branch` changes that the checkout in `dir` does not have: commits and
+ *  files, with `full` the lines too. '' when there is nothing. */
+export async function branchChanges(dir: string, branch: string, full = false): Promise<string> {
+  const range = `${await git(dir, ['merge-base', 'HEAD', branch])}..${branch}`;
+  const parts = [
+    await git(dir, ['log', '--oneline', '-n', '20', range]),
+    await git(dir, ['diff', '--stat', range]),
+    ...(full ? [await git(dir, ['diff', range])] : []),
+  ];
+  return parts.filter(Boolean).join('\n\n');
+}

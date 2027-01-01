@@ -22,6 +22,9 @@ export interface TaskMessage {
   /** What `content` is translated by. */
   code?: string | null;
   params?: Record<string, string | number> | null;
+  /** What a chat that coordinates passed on: its agent's note, and the user's words. */
+  note?: string | null;
+  ownText?: string | null;
   createdAt: string;
 }
 
@@ -98,6 +101,12 @@ export function taskMessagesToChatItems(
       // Stored role is 'user' (replayed as agent feedback), but the reviewer agent
       // produced it — render as a labeled bubble so it's clear who reviewed.
       items.push({ kind: 'assistant', text: `**🔎 ${i18n.t('cycle.codeReview')}**\n\n${msg.content}`, streaming: false, label: msg.agentLabel || labels?.reviewer, createdAt: msg.createdAt });
+      continue;
+    }
+    if (msg.role === 'user' && typeof msg.ownText === 'string') {
+      if (msg.ownText) items.push({ kind: 'user', text: msg.ownText, createdAt: msg.createdAt });
+      const label = `${msg.agentLabel ?? ''} · ${i18n.t('taskCard.coordinates')}`;
+      if (msg.note) items.push({ kind: 'assistant', text: msg.note, streaming: false, label, createdAt: msg.createdAt });
       continue;
     }
     if (msg.role === 'user') {

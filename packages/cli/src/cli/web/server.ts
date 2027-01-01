@@ -21,7 +21,7 @@ import { validateRepositoryUrl } from '../../lib/repo_url.js';
 import { parseProjectFile, projectFileFromConfig, readOriginRemote, readProjectFile, sameProjectFile, writeProjectFile } from '../../lib/project_file.js';
 import type { ProjectFileSettings, ProjectInspect } from 'caretaker-types';
 import { validateProjectSlug, validateProjectIds } from '../../lib/project_slug.js';
-import { runningTasks, abortRunningTask, syncingProjects } from './scheduler/locks.js';
+import { runningTasks, syncingProjects } from './scheduler/locks.js';
 import { registerTaskBridge, setTaskBridgeUrl } from './mcp_bridge.js';
 import {
   loadAgents,
@@ -81,7 +81,10 @@ import { watchCycleStream } from './scheduler/cycle_events.js';
 import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNow } from './scheduler.js';
 import { activeServiceRun } from './scheduler/service_runs.js';
 import { fsRouter } from './fs.js';
-import { activationStatus, resolvePlanningEnabled } from './scheduler/task_roles.js';
+import { resolvePlanningEnabled } from './scheduler/task_roles.js';
+import { stopTask, wakeTask } from './task_actions.js';
+import { coordinatorTurn } from './coordinator/turn.js';
+import { resolveProjectIdForDir } from '../../lib/project_resolve.js';
 import {
   registerVoiceProxy,
   voiceClientConfig,
@@ -175,6 +178,7 @@ interface TurnInput extends harness.ChatInput {
   plugins?: { choices?: Record<string, string>; instructions?: PageInstructions[] };
   /** Of a new conversation: a saved one says it itself. */
   reasoning?: string;
+  coordinator?: boolean;
 }
 
 const idsOf = (batch: TurnInput[]): string[] => batch.flatMap((i) => i.id ?? []);
@@ -223,8 +227,9 @@ export class WebSessionController {
     plugins: TurnInput['plugins'] = {},
     queueId?: string,
     reasoning?: string,
+    coordinator?: boolean,
   ): Promise<void> {
-    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins, reasoning };
+    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins, reasoning, coordinator };
     if (this.inflight) {
       if (queueId) this.queue.add(input);
       else cb.onError('A turn is already in progress.');
@@ -267,6 +272,11 @@ export class WebSessionController {
         this.history = sessionData.messages;
       } else {
         await requireFolder(this.opts.workingDir);
+        const { coordinator } = batch[0];
+        const projectId = coordinator
+          ? resolveProjectIdForDir(this.opts.workingDir, (await loadConfig()).projects ?? [])
+          : undefined;
+        if (coordinator && !projectId) throw new CodedError('error.coordinatorNoProject');
         const prompt = batch[0].text;
         const title = prompt.length > 50 ? `${prompt.slice(0, 50)}…` : prompt;
         const metaRec = await createSession({
@@ -275,6 +285,7 @@ export class WebSessionController {
           workingDir: this.opts.workingDir,
           pluginChoices: plugins.choices,
           reasoning: batch[0].reasoning,
+          ...(coordinator ? { coordinator, projectId } : {}),
         });
         this.metaRecord = metaRec;
         cb.onSessionCreated?.(metaRec.id);
@@ -339,17 +350,32 @@ export class WebSessionController {
     const canvas = canvasTurnExtras(this.opts.agent, this.opts.provider.type, meta.id, this.confirmGate, (id, name, args) =>
       decide(id, log.pending(id, name, args)),
     );
-    const servers = { ...fromPlugins.servers, ...canvas.servers };
+    const coordinator = meta.coordinator
+      ? await coordinatorTurn(
+          {
+            sessionId: meta.id,
+            agent: this.opts.agent,
+            projectId: meta.projectId ?? '',
+            userMessages: () => this.history.flatMap((m) => (m.role === 'user' ? [m.ownText ?? m.content] : [])),
+          },
+          this.opts.provider.type,
+        )
+      : null;
+    const servers = { ...fromPlugins.servers, ...canvas.servers, ...coordinator?.servers };
     const external = externalExtras(servers);
-    const approved = new Set([...fromPlugins.approved, ...canvas.approved]);
+    const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...(coordinator?.approved ?? [])]);
+    const tools = [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools];
     await harness.run(
       {
         agent: this.opts.agent,
         provider: this.opts.provider,
-        tools: [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools],
+        tools: coordinator ? coordinator.tools(tools) : tools,
         ...external,
         acp: { ...external.acp, supervised },
-        pluginInstructions: await pluginInstructionsBlock(plugins.instructions ?? []),
+        ...coordinator?.run(servers),
+        pluginInstructions: [coordinator?.instructions, await pluginInstructionsBlock(plugins.instructions ?? [])]
+          .filter(Boolean)
+          .join('\n\n'),
         prompt: userMsg.expanded ?? userMsg.content,
         typedPrompt: userMsg.content,
         history: priorHistory,
@@ -881,15 +907,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
 
     // Wake up/unpause/unblock the task so it runs on next scheduler tick
     const task = await getTaskById(taskId);
-    if (task) {
-      const config = await loadConfig();
-      const project = (config.projects || []).find((p) => p.id === task.projectId);
-      task.status = await activationStatus(task, project);
-      task.blockedReason = null;
-      task.noProgressCount = 0;
-      task.updatedAt = new Date().toISOString();
-      await saveTask(task);
-    }
+    if (task) await wakeTask(task);
 
     return c.json({ ok: true });
   });
@@ -901,20 +919,8 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
 
     const task = await getTaskById(taskId);
     if (task) {
-      if (status === 'active') {
-        const config = await loadConfig();
-        const project = (config.projects || []).find((p) => p.id === task.projectId);
-        task.status = await activationStatus(task, project);
-        task.noProgressCount = 0;
-        task.blockedReason = null;
-      } else {
-        task.status = status;
-        // Pausing/blocking must abort the in-flight run, not just skip the next
-        // tick — an off-the-rails agent has to stop now.
-        abortRunningTask(taskId);
-      }
-      task.updatedAt = new Date().toISOString();
-      await saveTask(task);
+      if (status === 'active') await wakeTask(task);
+      else await stopTask(task, status);
     }
 
     return c.json({ ok: true });
@@ -1295,6 +1301,7 @@ export async function startServer(
     let currentSessionId: string | null = null;
     // Chosen for the conversation not yet started; a saved one has its own.
     let newReasoning: string | undefined;
+    let newCoordinator = false;
     let agents: AgentConfig[] = [];
     let providers: ProviderConfig[] = [];
     // The plugins' menus: what the open session has chosen, or a new one will.
@@ -1457,8 +1464,8 @@ export async function startServer(
     };
 
     /** Leave the open conversation, whose run goes on, for a saved one or for a
-     *  new one in `folder`. */
-    const leaveConversation = (sessionId: string | null, folder?: string) => {
+     *  new one in `folder`, where it may coordinate tasks. */
+    const leaveConversation = (sessionId: string | null, folder?: string, coordinator = false) => {
       chat.leave(follow);
       chat = sessionId ? liveChat(sessionId) : new LiveChat();
       chat.join(follow);
@@ -1466,6 +1473,7 @@ export async function startServer(
       currentSessionId = sessionId;
       newFolder = folder;
       newReasoning = undefined;
+      newCoordinator = coordinator;
       void sendReasoning();
       post({ type: 'contextUsage', usage: null });
     };
@@ -1479,9 +1487,9 @@ export async function startServer(
       return session ? sessionDir(session.meta, agent) : '';
     };
 
-    const startConversation = async (agent: AgentConfig, folder?: string) => {
+    const startConversation = async (agent: AgentConfig, folder?: string, coordinator?: boolean) => {
       const changed = switchAgent(agent);
-      leaveConversation(null, folder);
+      leaveConversation(null, folder, coordinator);
       if (!currentProvider) {
         post({
           type: 'error',
@@ -1618,7 +1626,7 @@ export async function startServer(
           case 'webviewReady':
             post({ type: 'ready' });
             void sendMarks();
-            stopOpenTasks ??= onOpenTasks((tasks) => post({ type: 'openTasks', tasks }));
+            stopOpenTasks ??= onOpenTasks((tasks, finished) => post({ type: 'openTasks', tasks, finished }));
             await resetPluginChoices();
             void sendPluginPages();
             await loadAgentsAndSend();
@@ -1666,6 +1674,7 @@ export async function startServer(
                 plugins: { choices: pluginChoices, instructions: msg.pluginInstructions },
                 queueId: msg.queueId,
                 reasoning: newReasoning,
+                coordinator: newCoordinator,
               },
               follow,
             );
@@ -1709,7 +1718,7 @@ export async function startServer(
           }
           case 'createSession': {
             const agent = msg.agentId ? agents.find((a) => a.id === msg.agentId) : currentAgent;
-            if (agent) await startConversation(agent, msg.workingDir);
+            if (agent) await startConversation(agent, msg.workingDir, msg.coordinator);
             return;
           }
           case 'deleteSession': {

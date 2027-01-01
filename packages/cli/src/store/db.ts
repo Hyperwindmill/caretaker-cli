@@ -59,6 +59,9 @@ export interface Task {
   /** Name of the docker container isolating this task's runs (set when the
    *  project has a dockerImage). Parallel to branch/worktreePath. */
   dockerContainer?: string | null;
+  /** The chat that started it: its title and objective are that agent's words,
+   *  the user's are in the thread (`TaskMessage.ownText`). */
+  origin?: { agentId: string; sessionId: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,6 +97,11 @@ export interface TaskMessage {
   /** Notes caretaker writes: what the GUI translates `content` by (`lib/coded.ts`). */
   code?: string | null;
   params?: Record<string, string | number> | null;
+  /** What a chat that coordinates passed on, which `content` holds in full: its
+   *  agent's note, and the user's messages as they wrote them ('' = none). The
+   *  supervisor takes permission from the second only. */
+  note?: string | null;
+  ownText?: string | null;
   createdAt: string;
 }
 

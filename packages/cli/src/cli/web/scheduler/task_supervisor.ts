@@ -32,7 +32,7 @@ export async function taskSupervisor(p: {
   task: Task;
   agent: AgentConfig;
   provider: ProviderConfig;
-  /** The owner's messages in the thread. */
+  /** The owner's own messages in the thread. */
   notes: string[];
   workingDir: string;
   guardedDir?: string;
@@ -44,8 +44,16 @@ export async function taskSupervisor(p: {
     provider,
     workingDir,
     guardedDir: p.guardedDir,
-    owner: [`${task.title}\n\n${task.objective}`, ...p.notes],
-    judgedFrom: "the objective and the owner's messages",
+    ...(task.origin
+      ? {
+          owner: p.notes,
+          brief: `The task it is working on, described by the agent that started it and not by the user:\n${task.title}\n\n${task.objective}`,
+          judgedFrom: "the owner's own messages in the thread",
+        }
+      : {
+          owner: [`${task.title}\n\n${task.objective}`, ...p.notes],
+          judgedFrom: "the objective and the owner's messages",
+        }),
     advice: advice(task.status === 'reviewing'),
     // The id too, not the name alone: an ACP agent may put words of its own there.
     isOwn: (name, args) => OWN_TOOLS.has(name) && String((args as { task_id?: unknown } | null)?.task_id) === task.id,

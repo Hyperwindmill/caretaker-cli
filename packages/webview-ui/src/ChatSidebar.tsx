@@ -29,7 +29,7 @@ export function FolderKindIcon({ folder, size }: { folder: ChatFolder; size: num
   return <Icon size={size} />;
 }
 
-function Mark({ mark }: { mark: ChatMark | undefined }) {
+export function Mark({ mark }: { mark: ChatMark | undefined }) {
   const { t } = useTranslation();
   if (!mark) return null;
   const label = t(`chat.marks.${mark}`);
@@ -54,7 +54,7 @@ export interface SidebarActions {
   /** With a match, at that message. */
   open: (session: SessionSummary, match?: ChatMatch) => void;
   /** On the page of its project, not as a chat. */
-  openTask: (task: OpenTask) => void;
+  openTask: (task: Pick<OpenTask, 'id' | 'projectId'>) => void;
   /** Without a directory, the one in use. */
   create: (dir?: string) => void;
   remove: (session: SessionSummary) => void;

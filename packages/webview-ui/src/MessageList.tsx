@@ -4,11 +4,13 @@ import type { ChatItem, CycleItem } from './chat_state.js';
 import { cycleOutcomeLabel, cycleRoleLabel } from './task_timeline.js';
 import type { CanvasSummary, ChatMatch, ToolDraft } from './bridge.js';
 import { canvasCall, writesCanvas, type CanvasCall } from './canvas_state.js';
+import { taskCall, taskNow, type TaskCall, type TaskCards } from './task_card.js';
+import { Mark } from './ChatSidebar.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
 import { daySeparators, fullDateTime, shortTime } from './message_time.js';
 import { draftText, prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
-import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, SupervisorIcon, WarningIcon, SettingsIcon } from './icons.js';
+import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, SupervisorIcon, WarningIcon, SettingsIcon, TaskIcon } from './icons.js';
 import { rememberThinking, thinkingOpenByDefault } from './thinking_default.js';
 import logo from './caretaker_cli.png';
 import { dateLocale } from './i18n/index.js';
@@ -30,6 +32,9 @@ export interface MessageListProps {
    *  cards that open them. Reference-stable, both. */
   canvases?: CanvasSummary[];
   onOpenCanvas?: (id: string) => void;
+  /** With these, the calls that started a task or wrote to it are cards that
+   *  say how it is going. Reference-stable. */
+  taskCards?: TaskCards;
   /** What keeps the chat still: a call being written, or the supervisor judging one. */
   activity?: 'canvas' | 'tool' | 'supervisor';
   /** Tool calls that have not begun. Reference-stable, like `items`. */
@@ -57,6 +62,7 @@ export const MessageList = memo(function MessageList({
   onOpenCycle,
   canvases,
   onOpenCanvas,
+  taskCards,
   activity,
   drafts,
   goTo,
@@ -158,6 +164,7 @@ export const MessageList = memo(function MessageList({
               onOpenCycle={onOpenCycle}
               canvases={g.item.kind === 'tool' ? canvases : undefined}
               onOpenCanvas={onOpenCanvas}
+              taskCards={g.item.kind === 'tool' ? taskCards : undefined}
             />
           )}
         </Fragment>
@@ -208,6 +215,25 @@ function CanvasCard({ call, canvases, onOpen }: { call: CanvasCall; canvases: Ca
       {running ? <SpinnerIcon className="tool__spinner" size={15} /> : <CanvasIcon size={15} />}
       <span className="canvas-card__name">{canvas?.name ?? (call.name || t('canvas.title'))}</span>
       {state && <span className="canvas-card__state">{state}</span>}
+    </button>
+  );
+}
+
+/** A call that started a task or wrote to it: how the task is going now. */
+function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
+  const { t } = useTranslation();
+  const running = call.id === null;
+  const task = taskNow(call, cards);
+  const steps = task?.mark === 'working' && task.steps > 0 && t('chat.taskSteps', { done: task.stepsDone, count: task.steps });
+  const state = task ? [t(`tasks.status.${task.status}`), steps || task.reason].filter(Boolean).join(' · ') : t('taskCard.gone');
+  return (
+    <button className="canvas-card task-card" disabled={!task} title={task ? t('taskCard.open') : undefined} onClick={() => cards.open(call.id!)}>
+      {running ? <SpinnerIcon className="tool__spinner" size={15} /> : task?.mark ? <Mark mark={task.mark} /> : <TaskIcon size={15} />}
+      <span className="task-card__text">
+        <span className="canvas-card__name">{task?.title ?? (call.title || t('taskCard.task'))}</span>
+        {!running && <span className="canvas-card__state task-card__state" title={task?.reason}>{state}</span>}
+      </span>
+      {!running && call.action !== 'start' && <span className="canvas-card__state">{t(`taskCard.did.${call.action}`)}</span>}
     </button>
   );
 }
@@ -467,6 +493,7 @@ const Item = memo(function Item({
   onOpenCycle,
   canvases,
   onOpenCanvas,
+  taskCards,
 }: {
   item: ChatItem;
   agentName?: string;
@@ -475,6 +502,7 @@ const Item = memo(function Item({
   onOpenCycle?: (item: CycleItem) => void;
   canvases?: CanvasSummary[];
   onOpenCanvas?: (id: string) => void;
+  taskCards?: TaskCards;
 }) {
   const { t } = useTranslation();
   switch (item.kind) {
@@ -543,6 +571,8 @@ const Item = memo(function Item({
     case 'tool': {
       const call = canvases && onOpenCanvas ? canvasCall(item) : null;
       if (call) return <CanvasCard call={call} canvases={canvases!} onOpen={onOpenCanvas!} />;
+      const ofTask = taskCards ? taskCall(item) : null;
+      if (ofTask) return <TaskCard call={ofTask} cards={taskCards!} />;
       return compact ? <ToolBubble item={item} /> : <ToolBlock item={item} />;
     }
     case 'notice':

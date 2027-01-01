@@ -26,6 +26,11 @@ export function ownerNotes(messages: { role: string; messageType: string; conten
   return messages.filter((m) => m.role === 'user' && m.messageType === 'chat').map((m) => m.content);
 }
 
+/** Of those, what the owner wrote: a chat that coordinates adds a note of its own. */
+export function ownerWords(messages: { role: string; messageType: string; content: string; ownText?: string | null }[]): string[] {
+  return ownerNotes(messages.map((m) => ({ ...m, content: m.ownText ?? m.content }))).filter(Boolean);
+}
+
 export function reviewPrompt(objective: string, branch: string, round: number, notes: string[] = []): string {
   const notesBlock = notes.length
     ? `

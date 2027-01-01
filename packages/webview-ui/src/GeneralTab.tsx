@@ -68,6 +68,24 @@ export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProp
             )}
           </div>
         )}
+        {showNotifications && (
+          <div className="form-group">
+            <label htmlFor="general-chat-cycles">{t('general.chatCycles')}</label>
+            <input
+              id="general-chat-cycles"
+              type="number"
+              min={1}
+              placeholder="2"
+              defaultValue={config.coordinator?.maxCycles ?? ''}
+              onBlur={(e) => {
+                const n = Math.floor(Number(e.target.value));
+                const { coordinator, ...rest } = config;
+                if ((n >= 1 ? n : undefined) !== coordinator?.maxCycles) onSave(n >= 1 ? { ...rest, coordinator: { maxCycles: n } } : rest);
+              }}
+            />
+            <small>{t('general.chatCyclesHint')}</small>
+          </div>
+        )}
       </div>
     </div>
   );

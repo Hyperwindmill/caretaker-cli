@@ -49,9 +49,11 @@ export function openTasks(
 /** The last status seen of each. A task is rewritten by deleting it first, so
  *  one that is missing for a moment keeps its own. */
 const statuses = new Map<string, Task['status']>();
-const listeners = new Set<(tasks: OpenTask[]) => void>();
+type Finished = Pick<OpenTask, 'id' | 'projectId'>[];
+type Listener = (tasks: OpenTask[], finished: Finished) => void;
+const listeners = new Set<Listener>();
 /** Null until they are read: an empty list would make the old ones look new. */
-let current: OpenTask[] | null = null;
+let current: { tasks: OpenTask[]; finished: Finished } | null = null;
 
 export async function refreshOpenTasks(): Promise<void> {
   const [tasks, config, agents] = await Promise.all([runQuery('SELECT * FROM tasks') as Promise<Task[]>, loadConfig(), loadAgents()]);
@@ -62,20 +64,26 @@ export async function refreshOpenTasks(): Promise<void> {
     else if (before && before !== 'done') setUnread(t.id, 'unread', 'tasks');
     statuses.set(t.id, t.status);
   }
-  const next = openTasks(tasks, config.projects ?? [], agents, unreadTasks());
+  const next = {
+    tasks: openTasks(tasks, config.projects ?? [], agents, unreadTasks()),
+    finished: tasks
+      .filter((t) => t.origin && !t.archived && t.status === 'done')
+      .map(({ id, projectId }) => ({ id, projectId }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  };
   if (JSON.stringify(next) === JSON.stringify(current)) return;
   current = next;
-  listeners.forEach((listener) => listener(next));
+  listeners.forEach((listener) => listener(next.tasks, next.finished));
 }
 
 export async function readTask(id: string): Promise<void> {
   if (setUnread(id, null, 'tasks')) await refreshOpenTasks();
 }
 
-/** Told as soon as they are known, then at every change. */
-export function onOpenTasks(listener: (tasks: OpenTask[]) => void): () => void {
+/** `finished`: those a chat started, for its cards. Told as soon as they are known, then at every change. */
+export function onOpenTasks(listener: Listener): () => void {
   listeners.add(listener);
-  if (current) listener(current);
+  if (current) listener(current.tasks, current.finished);
   return () => void listeners.delete(listener);
 }
 

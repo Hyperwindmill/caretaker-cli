@@ -64,6 +64,7 @@ export default defineConfig({
         text: 'Autonomous work',
         items: [
           { text: 'Projects & tasks', link: guide('autonomous', 'projects-and-tasks') },
+          { text: 'Coordinate from a chat', link: guide('autonomous', 'coordinating') },
           { text: 'Docker isolation', link: guide('autonomous', 'docker') },
           { text: 'Shared project file', link: guide('autonomous', 'project-file') },
           { text: 'Services & scheduler', link: guide('autonomous', 'services') },

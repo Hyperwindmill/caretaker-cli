@@ -32,8 +32,8 @@ type TokenInfo = {
   only?: string[];
   /** Serve ONLY the plugins' tools, bound to this chat session. */
   pluginTools?: { sessionId: string };
-  /** Serve ONLY the canvas tools of this chat session, as its last turn set them. */
-  canvasTools?: { sessionId: string; tools: Tool[] };
+  /** Serve ONLY these tools, bound to a chat session, as its last turn set them. */
+  sessionTools?: { server: string; sessionId: string; tools: Tool[] };
 };
 /** token → token info (agent id, exec binding, exec-only mode). */
 const activeTokens = new Map<string, TokenInfo>();
@@ -67,17 +67,17 @@ export function pluginToolsToken(agentId: string, sessionId: string): string {
   return token;
 }
 
-/** Same life as the token above; the tools follow the agent's policy, which may
+/** Same life as the token above, one for each server of ours; the tools may
  *  change between two turns. */
-export function canvasToolsToken(agentId: string, sessionId: string, tools: Tool[]): string {
+export function sessionToolsToken(server: string, agentId: string, sessionId: string, tools: Tool[]): string {
   for (const [token, info] of activeTokens) {
-    if (info.canvasTools?.sessionId === sessionId && info.agentId === agentId) {
-      info.canvasTools.tools = tools;
+    if (info.sessionTools?.server === server && info.sessionTools.sessionId === sessionId && info.agentId === agentId) {
+      info.sessionTools.tools = tools;
       return token;
     }
   }
   const token = randomBytes(24).toString('hex');
-  activeTokens.set(token, { agentId, canvasTools: { sessionId, tools } });
+  activeTokens.set(token, { agentId, sessionTools: { server, sessionId, tools } });
   return token;
 }
 
@@ -110,8 +110,8 @@ export function registerTaskBridge(app: Hono): void {
     const extraTools = tokenInfo.exec ? [makeRunCommandTool(tokenInfo.exec)] : [];
     const tools = tokenInfo.pluginTools
       ? await pluginTools(tokenInfo.pluginTools.sessionId)
-      : tokenInfo.canvasTools
-      ? tokenInfo.canvasTools.tools
+      : tokenInfo.sessionTools
+      ? tokenInfo.sessionTools.tools
       : tokenInfo.only
       ? builtinMcpTools().filter((t) => tokenInfo.only!.includes(t.name))
       : tokenInfo.execOnly

@@ -12,7 +12,7 @@ import { __resetConnector, __setConnector } from '../../../harness/acp_pool.js';
 import * as harness from '../../../harness/index.js';
 import { __resetFetch, __setFetch } from '../../../harness/loop.js';
 import { saveAgents, saveConfig } from '../../../store/json.js';
-import { addTaskMessage, createTask, getTaskById, runQuery, type TaskMessage } from '../../../store/db.js';
+import { addTaskMessage, createTask, getTaskById, runQuery, saveTask, type TaskMessage } from '../../../store/db.js';
 import { runDoneReview } from './task_review.js';
 import { runTaskHeartbeatTick } from './task_strategy.js';
 import { runBudget } from './run_budget.js';
@@ -102,6 +102,19 @@ test('a call the supervisor approves runs, judged on the objective and the owner
   assert.doesNotMatch(seen.judge[0], /AGENT NOTE/);
   assert.equal(task.status, 'active');
   assert.ok(!messages.some((m) => m.code === 'task.supervisorRefused'));
+});
+
+test('of a task a chat started, only the user’s own words are the owner’s', async () => {
+  const t = await cycle();
+  await saveTask({ ...(await getTaskById(t.id))!, origin: { agentId: 'a', sessionId: 's' } });
+  await addTaskMessage({ taskId: t.id, role: 'user', messageType: 'chat', content: 'AGENT NOTE and OWN WORDS', note: 'AGENT NOTE', ownText: 'OWN WORDS' });
+  const seen = model([touch('coordinated'), 'Done.'], yes);
+  await t.run();
+  const user = /<user_messages>\\n.*?<\/user_messages>/s.exec(seen.judge[0])![0];
+  assert.match(user, /OWN WORDS/);
+  assert.doesNotMatch(user, /AGENT NOTE|OBJECTIVE/);
+  assert.match(/<agent_instructions>\\n.*?<\/agent_instructions>/s.exec(seen.judge[0])![0], /OBJECTIVE/);
+  assert.match(JSON.stringify(seen.agent[0]), /AGENT NOTE/, 'the developer reads it all');
 });
 
 test('a refused call does not run; the agent gets the reason and the thread the list', async () => {

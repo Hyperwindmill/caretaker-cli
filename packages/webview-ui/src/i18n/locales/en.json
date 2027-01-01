@@ -52,6 +52,10 @@
     "conversations": "Conversations",
     "conversationsFor": "Conversations for {{agent}}",
     "viewConversations": "View conversations",
+    "mode": "How the agent works",
+    "modeWork": "Work here",
+    "modeCoordinate": "Coordinate tasks",
+    "modeHint": "Work here: the agent does the work itself. Coordinate tasks: it reads the project and talks with you, and starts an autonomous task for every change.",
     "newChat": "New Chat",
     "new": "+ New",
     "noConversations": "No conversations yet",
@@ -88,6 +92,16 @@
     "cycleRecap": "Cycle recap",
     "pluginInstructions": "Adds instructions for the agent: {{plugins}}",
     "pluginInstructionsFrom": "From {{plugin}}"
+  },
+  "taskCard": {
+    "task": "Task",
+    "open": "Open the task",
+    "gone": "archived or deleted",
+    "coordinates": "coordinates",
+    "did": {
+      "message": "message sent",
+      "stop": "stopped"
+    }
   },
   "canvas": {
     "title": "Canvas",
@@ -1075,7 +1089,9 @@
     "notificationsHint": "A system notification when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation. The same when a task finishes or is blocked. The app must be open, even if minimized.",
     "notificationsUnavailable": "Not possible in this browser at this address: browsers allow notifications only over HTTPS or on localhost. The number in the page title still tells you.",
     "notificationsDenied": "This browser blocks notifications from this address. Allow them in its site settings.",
-    "notificationsAllow": "Allow them in this browser"
+    "notificationsAllow": "Allow them in this browser",
+    "chatCycles": "Tasks started by chats: how many at once",
+    "chatCyclesHint": "How many agents work together on the tasks that chats start. The others wait. Empty: 2."
   },
   "server": {
     "task": {
@@ -1139,6 +1155,7 @@
       "saveConfig": "Failed to save config:",
       "providerMissing": "Provider \"{{provider}}\" for agent \"{{agent}}\" is missing from caretaker.json.",
       "noAgent": "Agent not selected. Please select an agent from the dropdown.",
+      "coordinatorNoProject": "Only a conversation in the folder of a project can coordinate tasks.",
       "chatFolderGone": "The folder of this conversation no longer exists:",
       "noFolder": "Open a folder to use Caretaker — the agent runs against the workspace root.",
       "loadHistory": "Failed to load conversation history",

@@ -117,6 +117,7 @@ export interface CreateSessionInput {
   taskRole?: SessionMetaRecord['taskRole'];
   pluginChoices?: Record<string, string>;
   reasoning?: string;
+  coordinator?: true;
 }
 
 /** Create a new session: writes the initial meta line. Returns the meta. */
@@ -134,6 +135,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionM
     ...(input.taskRole !== undefined ? { taskRole: input.taskRole } : {}),
     ...(input.pluginChoices ? { pluginChoices: input.pluginChoices } : {}),
     ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
+    ...(input.coordinator ? { coordinator: true as const } : {}),
   };
   await ensureDir(agentDir(input.agentId));
   const path = sessionFile(input.agentId, meta.id);

@@ -47,6 +47,7 @@ Every tool is off on a new agent until you turn it on in the tool picker, except
 
 | Tool | When |
 |---|---|
+| `task_start`, `task_message`, `task_read`, `task_list`, `task_stop` | In a chat that [coordinates tasks](../autonomous/coordinating), for its project only. |
 | `get_agent_context` | Always: the agent's own token usage and context-window percentage. Read-only. |
 | `list_skills` / `read_skill` | When the agent has at least one active plugin. |
 | `list_commands` / `invoke_command` | Same condition. |

@@ -6,7 +6,8 @@ import { getDb, Task, Project, TaskMessage, getTaskById, saveTask, addTaskMessag
 import { runningTasks, runningTaskControllers, syncingProjects } from './locks.js';
 import { isGitRepo, ensureWorktree, BranchDivergedError, agentDirIn, commitWip, runBootstrap, gitCommonDir, mainCheckout, syncProjectRepo, projectWorkingDir, pushBranch } from '../../../lib/task_git.js';
 import { reachableAgentDir } from '../../../harness/agent_dir.js';
-import { runDoneReview, ownerNotes, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
+import { runDoneReview, ownerNotes, ownerWords, MAX_REVIEW_ROUNDS, reviewTransition, reviewRoundLabel } from './task_review.js';
+import { chatCycles, kickTasks, pickTask, runningCycles, sharedDirs } from './task_queue.js';
 import { runBudget } from './run_budget.js';
 import { taskSupervisor } from './task_supervisor.js';
 import { finalizeTaskWorktree } from './task_teardown.js';
@@ -132,25 +133,26 @@ TITLE: ${taskTitle}`;
 }
 
 
-export async function runTaskHeartbeatTick(now: Date): Promise<void> {
-  // 1. Pick one active, unlocked task (oldest updatedAt first). Archived tasks
-  //    are excluded from the heartbeat — they are deliberately parked.
+export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boolean = () => true): Promise<void> {
+  // 1. Pick one active, unlocked task (oldest updatedAt first) among those that
+  //    may run with the cycles in flight (task_queue.ts). Archived tasks are
+  //    excluded from the heartbeat — they are deliberately parked.
   const taskRows = (await runQuery(`SELECT * FROM tasks WHERE (status = 'active' OR status = 'reviewing' OR status = 'planning') AND lockedAt IS NULL`)) as Task[];
-  const eligible = taskRows.filter((t) => !t.archived);
+  const eligible = taskRows.filter((t) => !t.archived && only(t));
   if (eligible.length === 0) {
     return;
   }
 
-  // Sort by updatedAt asc to find the oldest
-  eligible.sort((a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
-  const task = eligible[0]!;
+  const queueConfig = await loadConfig();
+  const dirs = await sharedDirs(eligible, queueConfig, await loadAgents());
+  // Nothing is awaited between the choice and the claim.
+  const free = eligible.filter((t) => !runningTasks.has(`task_db_${t.id}`));
+  const task = pickTask(free, runningCycles, (t) => dirs.get(t.id) ?? null, chatCycles(queueConfig));
+  if (!task) return;
 
   const lockKey = `task_db_${task.id}`;
-  if (runningTasks.has(lockKey)) {
-    return;
-  }
-
   runningTasks.add(lockKey);
+  runningCycles.set(task.id, { fromChat: !!task.origin, dir: dirs.get(task.id) ?? null });
   // Register an abort handle so Pause/block can kill this run mid-cycle.
   const abortController = new AbortController();
   runningTaskControllers.set(task.id, abortController);
@@ -161,6 +163,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
   task.updatedAt = new Date().toISOString();
   await saveTask(task);
 
+  let ran = false;
   try {
     // 2. Load Config & Project
     const config = await loadConfig();
@@ -363,6 +366,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     // in reviewing finalizes the task directly on the next tick.
     if (task.status === 'reviewing') {
       await runReviewCycle({ task, project, agent: effectiveAgent, provider, tools, workingDir, guardedDir, signal: abortController.signal, dockerContainer, dockerHasGit });
+      ran = true;
       return; // the finally{} block still runs and releases the lock
     }
 
@@ -409,7 +413,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     const historyMessages = (await runQuery(`SELECT * FROM task_messages WHERE taskId = '${task.id}'`)) as TaskMessage[];
     historyMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-    const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(historyMessages), workingDir, guardedDir });
+    const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerWords(historyMessages), workingDir, guardedDir });
     if (supervisor) effectivePrompt += supervisor.promptNote;
 
     // Map history to loop-compatible message records
@@ -547,6 +551,7 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
       await supervisor?.saveRefusals();
     }
 
+    ran = true;
     // 6. Reload task to evaluate checklist progress
     const refreshedTask = await getTaskById(task.id);
     if (refreshedTask && (refreshedTask.status === 'active' || refreshedTask.status === 'planning')) {
@@ -630,7 +635,11 @@ export async function runTaskHeartbeatTick(now: Date): Promise<void> {
     }
     runningTasks.delete(lockKey);
     runningTaskControllers.delete(task.id);
+    runningCycles.delete(task.id);
     console.log(`[task_heartbeat] Lock released for task #${task.id}`);
+    // The next step of a chat's task, or the one that waited for its place. Not
+    // after a cycle that could not run: that one is tried again at the next tick.
+    if (task.origin && ran) kickTasks();
   }
 }
 
@@ -706,7 +715,7 @@ async function runReviewCycle(opts: {
   let reviewText = '';
   let reviewError: string | null = null;
   let cycle: CycleRecorder | undefined;
-  const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerNotes(taskMessages), workingDir, guardedDir });
+  const supervisor = await taskSupervisor({ task, agent, provider, notes: ownerWords(taskMessages), workingDir, guardedDir });
   try {
     const review = await runDoneReview({
       agent,
