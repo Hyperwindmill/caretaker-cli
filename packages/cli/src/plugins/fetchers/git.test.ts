@@ -1,6 +1,9 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import type { GitHttpRequest, GitHttpResponse, HttpClient } from 'isomorphic-git';
@@ -39,6 +42,9 @@ function makeMock(opts: { sha?: string; cloneThrows?: Error; fetchThrows?: Error
     async resolveRef(args) {
       calls.push({ op: 'resolveRef', args: args as unknown as Record<string, unknown> });
       return sha;
+    },
+    async writeRef(args) {
+      calls.push({ op: 'writeRef', args: args as unknown as Record<string, unknown> });
     },
     async currentBranch(args) {
       calls.push({ op: 'currentBranch', args: args as unknown as Record<string, unknown> });
@@ -405,6 +411,123 @@ test('fetchGit hands isomorphic-git a redirect-aware transport', async () => {
     assert.notEqual(cloneCall.args.http, rawHttp);
     assert.equal(typeof (cloneCall.args.http as HttpClient).request, 'function');
   } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
+});
+
+/** A real repository served over HTTP, the only transport isomorphic-git has. */
+async function servedRepo() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'plug-remote-'));
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  git('init', '-q', '-b', 'main');
+
+  const server = createServer((req, res) => {
+    const discovery = req.url?.endsWith('/info/refs?service=git-upload-pack');
+    const kind = discovery ? 'advertisement' : 'result';
+    res.setHeader('content-type', `application/x-git-upload-pack-${kind}`);
+    if (discovery) res.write('001e# service=git-upload-pack\n0000');
+    const args = ['upload-pack', '--stateless-rpc', dir];
+    if (discovery) args.splice(2, 0, '--advertise-refs');
+    const child = spawn('git', args, { stdio: ['pipe', 'pipe', 'ignore'] });
+    req.pipe(child.stdin);
+    child.stdout.pipe(res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/repo.git`,
+    git,
+    /** Commit exactly these files and return the new sha. */
+    commit(files: Record<string, string>, ...flags: string[]): string {
+      git('rm', '-rq', '--ignore-unmatch', '.');
+      for (const [name, content] of Object.entries(files)) {
+        writeFileSync(path.join(dir, name), content);
+      }
+      git('add', '-A');
+      git('commit', '-q', '-m', 'c', ...flags);
+      return git('rev-parse', 'HEAD');
+    },
+    async close() {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+for (const ref of [null, 'main', 'refs/heads/main']) {
+  test(`fetchGit follows a real repository that moves on (ref: ${ref})`, async () => {
+    const remote = await servedRepo();
+    const cache = mkdtempSync(path.join(tmpdir(), 'plug-cache-'));
+    const sync = () => fetchGit({ url: remote.url, ref, authToken: null }, cache);
+    const read = (name: string) => readFileSync(path.join(cache, name), 'utf8');
+    try {
+      const first = remote.commit({ 'a.txt': 'one', 'gone.txt': 'x' });
+      assert.equal((await sync()).sha, first);
+      // Untracked: it survives an update in place, not a new clone.
+      writeFileSync(path.join(cache, '.git', 'same-clone'), '');
+
+      const second = remote.commit({ 'a.txt': 'two, longer', 'new.txt': 'y' });
+      assert.equal((await sync()).sha, second);
+      assert.equal(read('a.txt'), 'two, longer');
+      assert.equal(read('new.txt'), 'y');
+      assert.equal(existsSync(path.join(cache, 'gone.txt')), false);
+
+      // Nothing new: same commit, no error.
+      assert.equal((await sync()).sha, second);
+
+      // History rewritten on the remote.
+      const rewritten = remote.commit({ 'a.txt': 'three' }, '--amend');
+      assert.equal((await sync()).sha, rewritten);
+      assert.equal(read('a.txt'), 'three');
+
+      assert.ok(existsSync(path.join(cache, '.git', 'same-clone')), 'updated in place');
+    } finally {
+      await remote.close();
+      rmSync(cache, { recursive: true, force: true });
+    }
+  });
+}
+
+test('fetchGit returns to a branch that moved on while another was in use', async () => {
+  const remote = await servedRepo();
+  const cache = mkdtempSync(path.join(tmpdir(), 'plug-cache-'));
+  const sync = (ref: string) => fetchGit({ url: remote.url, ref, authToken: null }, cache);
+  try {
+    const main = remote.commit({ 'a.txt': 'main' });
+    remote.git('checkout', '-q', '-b', 'develop');
+    const develop = remote.commit({ 'a.txt': 'develop' });
+    assert.equal((await sync('main')).sha, main);
+    assert.equal((await sync('develop')).sha, develop);
+
+    remote.git('checkout', '-q', 'main');
+    const newer = remote.commit({ 'a.txt': 'main again' });
+    assert.equal((await sync('main')).sha, newer);
+    assert.equal(readFileSync(path.join(cache, 'a.txt'), 'utf8'), 'main again');
+  } finally {
+    await remote.close();
+    rmSync(cache, { recursive: true, force: true });
+  }
+});
+
+test('fetchGit syncs a tag again without making a branch of it', async () => {
+  const remote = await servedRepo();
+  const cache = mkdtempSync(path.join(tmpdir(), 'plug-cache-'));
+  const sync = () => fetchGit({ url: remote.url, ref: 'v1', authToken: null }, cache);
+  try {
+    const tagged = remote.commit({ 'a.txt': 'one' });
+    remote.git('tag', 'v1');
+    assert.equal((await sync()).sha, tagged);
+    remote.commit({ 'a.txt': 'two' });
+    assert.equal((await sync()).sha, tagged);
+    assert.equal(existsSync(path.join(cache, '.git', 'refs', 'heads', 'v1')), false);
+  } finally {
+    await remote.close();
     rmSync(cache, { recursive: true, force: true });
   }
 });
