@@ -100,8 +100,25 @@ function isPluginPageLoad(req: Request): boolean {
   );
 }
 
+/** What a phone asks for when the page is put on its home screen. iOS does it
+ *  outside the page, without the headers that tell a browser, so over a public
+ *  name it would be refused and the app left with no icon. They are the same
+ *  files for everyone, in the public repository: nothing to protect. */
+const INSTALL_FILES = new Set([
+  '/manifest.webmanifest',
+  '/apple-touch-icon.png',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable.png',
+]);
+
+function isInstallFile(req: Request): boolean {
+  return (req.method === 'GET' || req.method === 'HEAD') && INSTALL_FILES.has(new URL(req.url).pathname);
+}
+
 export function guardWebFetch(appFetch: Fetch, allowedHosts?: string[]): Fetch {
   return (req, ...rest) => {
+    if (isInstallFile(req)) return appFetch(req, ...rest);
     const refusal = originRefusal(
       {
         host: req.headers.get('host'),
