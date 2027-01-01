@@ -1,5 +1,20 @@
 # caretaker-desktop
 
+## 0.66.0
+
+### Minor Changes
+
+- 6b566bd: The Caretaker inside the desktop app can be opened from a phone. **Settings → Desktop → From your phone** gives the app a port that stays the same, in place of a new one at every start, so that `tailscale serve` or a proxy of yours can point to it. The app still answers only on its own computer.
+
+### Patch Changes
+
+- Updated dependencies [6b566bd]
+- Updated dependencies [3809a45]
+- Updated dependencies [30cfc1d]
+- Updated dependencies [82f09b3]
+  - webview-ui@0.66.0
+  - @hyperwindmill/caretaker-cli@0.66.0
+
 ## 0.65.1
 
 ### Patch Changes

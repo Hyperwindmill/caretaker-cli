@@ -1,5 +1,18 @@
 # caretaker-cli
 
+## 0.66.0
+
+### Minor Changes
+
+- 6b566bd: The Caretaker inside the desktop app can be opened from a phone. **Settings → Desktop → From your phone** gives the app a port that stays the same, in place of a new one at every start, so that `tailscale serve` or a proxy of yours can point to it. The app still answers only on its own computer.
+- 3809a45: The web app can be installed on a phone, and notifications can arrive also with it closed (Settings → General → On this device also when Caretaker is closed). It needs HTTPS.
+- 82f09b3: The web app can be used from a phone. On a small screen the sections and the lists beside them (chats, saved canvases, settings) are a menu that opens from a button and closes once you choose, instead of taking most of the width. A task's checklist opens at a tap, and the rows of buttons that went out of the screen, Send included, go on a second line. Under the message box the choices (voice, supervisor, reasoning) share one line, with the buttons on the next.
+
+### Patch Changes
+
+- 30cfc1d: On a new chat, the folder button and the agent, mode and branch selectors beside it have the same height.
+- @hyperwindmill/caretaker-protocol@0.66.0
+
 ## 0.65.1
 
 ### Patch Changes

@@ -1,5 +1,9 @@
 # @hyperwindmill/caretaker-protocol
 
+## 0.66.0
+
+No changes in this release.
+
 ## 0.65.1
 
 No changes in this release.

@@ -1,5 +1,11 @@
 # caretaker-types
 
+## 0.66.0
+
+### Minor Changes
+
+- 6b566bd: The Caretaker inside the desktop app can be opened from a phone. **Settings → Desktop → From your phone** gives the app a port that stays the same, in place of a new one at every start, so that `tailscale serve` or a proxy of yours can point to it. The app still answers only on its own computer.
+
 ## 0.65.1
 
 No changes in this release.
