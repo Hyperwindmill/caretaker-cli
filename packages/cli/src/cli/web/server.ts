@@ -22,7 +22,7 @@ import { parseProjectFile, projectFileFromConfig, readOriginRemote, readProjectF
 import type { ProjectFileSettings, ProjectInspect } from 'caretaker-types';
 import { validateProjectSlug, validateProjectIds } from '../../lib/project_slug.js';
 import { runningTasks, syncingProjects } from './scheduler/locks.js';
-import { registerTaskBridge, setTaskBridgeUrl } from './mcp_bridge.js';
+import { registerTaskBridge, setTaskBridgeUrl, subAgentExec } from './mcp_bridge.js';
 import {
   loadAgents,
   loadConfig,
@@ -75,6 +75,7 @@ import { stat } from 'node:fs/promises';
 import { pageInLanguage, pageInTheme } from './page_language.js';
 import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
+import { chatContainer, removeChatContainer, startChatContainers, stopChatContainers } from './chat_container.js';
 import { applyRetention, removeChat, startRetention, stopRetention } from './chat_retention.js';
 import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
@@ -400,12 +401,17 @@ export class WebSessionController {
     const tools = [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
     const confined = coordinator?.run(servers);
     const answers = servedAnswers(meta.id);
+    const container = await chatContainer(this.opts.agent, meta.id, scope.workingDir);
+    const subExec = container && subAgentExec({ container: container.name, workdir: scope.workingDir }, 'interactive');
     await harness.run(
       {
         agent: this.opts.agent,
         provider: this.opts.provider,
         tools: coordinator ? coordinator.tools(tools) : tools,
         ...external,
+        subAgents: subExec?.limits,
+        dockerContainer: container?.name,
+        containerSetup: container?.setup,
         ...confined,
         acp: { ...(confined?.acp ?? { ...external.acp, supervised }), ownAnswer: answers.take },
         pluginInstructions: [coordinator?.instructions, await pluginInstructionsBlock(plugins.instructions ?? [])]
@@ -450,7 +456,11 @@ export class WebSessionController {
           if (msg.usage) void this.getContextUsage().then(cb.onContext);
         },
       },
-    ).finally(answers.close);
+    ).finally(() => {
+      answers.close();
+      subExec?.close();
+      container?.release();
+    });
   }
 
   /** Take a queued message back. False when it has already been sent. */
@@ -1411,6 +1421,7 @@ export async function startServer(
     startFollowingRequests();
     startWakes({ running: chatRunning, prepare: prepareWake }, chatsChanged);
     startRetention();
+    startChatContainers();
     startOrchestrator(app);
 
     // Opt-in: start the managed local speech backend if configured to. Never
@@ -1536,6 +1547,7 @@ export async function startServer(
           model: a.model,
           provider: a.provider,
           workingDir: a.workingDir?.trim() || undefined,
+          ...(a.chatDocker?.enabled ? { docker: a.chatDocker.image?.trim() ?? '' } : {}),
           ...supervisorChoice(configRes, a),
         }));
         post({ type: 'agentsLoaded', agents: agentSummaries });
@@ -1889,7 +1901,10 @@ export async function startServer(
           case 'archiveSession': {
             try {
               await setSessionArchived({ agentId: msg.agentId, id: msg.sessionId }, msg.archived);
-              if (msg.archived) setUnread(msg.sessionId, null);
+              if (msg.archived) {
+                setUnread(msg.sessionId, null);
+                if (!chatRunning(msg.sessionId)) void removeChatContainer(msg.sessionId);
+              }
             } catch (err) {
               post({ type: 'error', ...codedMessage('error.archiveConversation', undefined, ` ${err}`) });
             }
@@ -2250,6 +2265,7 @@ export async function startServer(
     connections: () => wss.clients.size,
     close: () => {
       stopRetention();
+      stopChatContainers();
       stopAllChats();
       for (const ws of wss.clients) ws.terminate();
       nodeServer.close();

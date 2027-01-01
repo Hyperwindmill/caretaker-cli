@@ -49,6 +49,15 @@ export interface SubAgentLimits {
   acp?: import('../acp_policy.js').AcpRunExtras;
 }
 
+/** A container made only when a command needs it. */
+export interface ContainerSetup {
+  /** To be awaited before each command: makes the container ready for `dir`.
+   *  Throws when it cannot, and then the command must not run. */
+  prepare(dir: string): Promise<void>;
+  /** What the agent is told of its shell. */
+  note: string;
+}
+
 export interface ToolContext {
   /** Aborted when the run is cancelled (Esc) or the chat unmounts. Tools
    *  that spawn subprocesses or open network connections MUST honor it. */
@@ -102,6 +111,10 @@ export interface ToolContext {
    *  (`docker exec`) instead of on the host. A run-level isolation property —
    *  the caller decides; the tool only honors it. */
   dockerContainer?: string;
+  /** With `dockerContainer`, when it may not be there yet. */
+  containerSetup?: ContainerSetup;
+  /** The project of a task says where its shell runs, not the agent's `chatDocker`. */
+  taskShell?: boolean;
 }
 
 export interface ToolAttachment {

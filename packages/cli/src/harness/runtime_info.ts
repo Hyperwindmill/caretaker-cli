@@ -12,6 +12,8 @@ export function formatRuntimeInfoBlock(input: {
   workingDir: string;
   /** The agent's own folder, when it is not the working directory. */
   agentDir?: string;
+  /** Where its shell runs, when not on the host. */
+  shell?: string;
 }): string {
   const lines = [
     `agent_name: ${input.agentName || '(unnamed)'}`,
@@ -19,6 +21,7 @@ export function formatRuntimeInfoBlock(input: {
     `provider: ${input.provider || '(unset)'}`,
     `working_dir: ${input.workingDir}`,
     ...(input.agentDir ? [`agent_dir: ${input.agentDir} (your own files; the file tools reach it by absolute path)`] : []),
+    ...(input.shell ? [`shell: ${input.shell}`] : []),
   ];
   return `<runtime-info>\n${lines.join('\n')}\n</runtime-info>`;
 }

@@ -23,6 +23,9 @@
     "settings": "Impostazioni"
   },
   "chat": {
+    "inDocker": "In Docker",
+    "dockerHint": "I comandi dell'agente girano in un container di questa chat, creato da {{image}}.",
+    "dockerNoImage": "I comandi dell'agente girano in Docker, ma manca l'immagine: indicala nell'agente o nel progetto.",
     "agent": "Agente",
     "allAgents": "Tutti gli agenti",
     "filterByAgent": "Filtra per agente",
@@ -816,6 +819,13 @@
     }
   },
   "agents": {
+    "docker": "Chat in Docker",
+    "dockerHint": "I comandi dell'agente girano in un container, uno per chat, che vede solo la cartella della chat e quella dell'agente. Gli strumenti sui file, le richieste web e i server MCP restano su questo computer. Non vale per i task autonomi, che seguono il loro progetto. Nel terminale, negli editor, nei servizi e su Telegram per ora l'agente viene rifiutato.",
+    "dockerExternal": "Non funziona con questo provider, e l'agente viene rifiutato finché non la spegni.",
+    "dockerImage": "Immagine delle chat",
+    "dockerImageHint": "Un nome da scaricare, o il percorso di un Dockerfile se inizia con <code>.</code>, <code>/</code> o <code>\\</code> (a partire dalla cartella dell'agente). In un progetto che ha una sua immagine si usa quella. Il primo comando aspetta lo scaricamento.",
+    "dockerNetwork": "Accesso alla rete",
+    "dockerNetworkHint": "Serve per installare pacchetti. Con la rete, il container raggiunge anche i servizi che questo computer offre su tutti i suoi indirizzi.",
     "fetchFailed": "Lettura dei modelli non riuscita: {{error}}",
     "nameTaken": "Esiste già un agente con il nome «{{name}}».",
     "editTitle": "Modifica agente: {{name}}",

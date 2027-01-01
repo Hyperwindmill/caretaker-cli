@@ -190,6 +190,7 @@ export async function runDoneReview(opts: {
         memoryProjectId: opts.projectId,
         signal,
         dockerContainer: opts.dockerContainer,
+        taskShell: true,
         ...(claudeCode ? { claudeCode } : {}),
         ...(acp ? { acp } : {}),
         subAgents: opts.supervisor

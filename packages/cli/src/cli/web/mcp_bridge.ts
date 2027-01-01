@@ -93,12 +93,12 @@ export function revokeBridgeToken(token: string): void {
 
 /** For the sub-agents of a run in a container: an ACP one may only use the shell
  *  this gives it (`run_command`), or none when there is no bridge. */
-export function subAgentExec(exec: { container: string; workdir: string }): { limits: SubAgentLimits; close: () => void } {
+export function subAgentExec(exec: { container: string; workdir: string }, mode: 'unattended' | 'interactive' = 'unattended'): { limits: SubAgentLimits; close: () => void } {
   const token = bridgeUrl ? issueBridgeToken('', { exec, execOnly: true }) : undefined;
   return {
     limits: {
       acp: {
-        mode: 'unattended',
+        mode,
         docker: exec,
         ...(bridgeUrl && token
           ? { extraMcpServers: { task: { type: 'http', url: bridgeUrl, headers: { Authorization: `Bearer ${token}` } } } }

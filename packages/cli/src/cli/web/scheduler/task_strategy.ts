@@ -530,6 +530,7 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
           subAgents: supervisor ? { ...limits, acp: { mode: 'unattended', ...limits?.acp, supervised: true } } : limits,
           takeQueued: supervisor?.takeQueued,
           dockerContainer,
+          taskShell: true,
           signal,
         },
         supervisor?.watch(callbacks, { signal, budget, stop: () => abortController.abort() }) ?? callbacks,

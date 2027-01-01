@@ -22,6 +22,8 @@ export interface AgentSummary {
   provider: string;
   /** Whether a supervisor answers its confirmations. Absent where it cannot. */
   supervisor?: boolean;
+  /** Its commands run in Docker: its own image, '' when it has none. */
+  docker?: string;
   /** The agent's own folder. Web server only, like the chats' folders below. */
   workingDir?: string;
 }
@@ -83,6 +85,8 @@ export interface ChatFolder {
   project?: true;
   /** The directory is no longer on disk. */
   missing?: true;
+  /** Of a project: its Docker image, which goes before the agent's. */
+  dockerImage?: string;
 }
 
 /** A task in the chat list. */
