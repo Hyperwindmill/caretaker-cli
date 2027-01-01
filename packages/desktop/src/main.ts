@@ -175,6 +175,10 @@ if (!gotTheLock) {
     const appIcon = loadAppIcon();
 
     mainWindow = new BrowserWindow({
+      // Electron keeps size, position and maximized state under this name, and
+      // brings the window back on a screen that is still there.
+      name: "main",
+      windowStatePersistence: true,
       width: 1280,
       height: 800,
       minWidth: 960,
