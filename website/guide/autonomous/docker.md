@@ -30,6 +30,20 @@ The container has its own copy of the repository's `.git/hooks`: a hook installe
 
 The container is not a complete sandbox. It shares the repository's git configuration with your computer, and the files an agent changed run on your computer if you run them there: review them first.
 
+## Keep the web port out of the container's reach
+
+The container has network access, and caretaker's web port has no password. An authenticating proxy in front of it protects only who goes through the proxy, so what matters is where the port itself listens:
+
+| How caretaker runs | Can a task's container reach it directly? |
+| --- | --- |
+| `caretaker web` or the desktop app, on `127.0.0.1` (the default) | No |
+| `docker-compose.web.yml` as it ships (port published on `127.0.0.1`, own network) | No |
+| `caretaker web --host 0.0.0.0` | **Yes** |
+| In Docker with the port published without `127.0.0.1:` | **Yes** |
+| In Docker with a plain `docker run`, on Docker's default network | **Yes**, even with no port published |
+
+In the last three cases go back to `127.0.0.1`, or put caretaker on a Docker network of its own (`docker network create`, then `--network`) together with its proxy. This was checked with Docker 29 on Linux; Docker Desktop handles host addresses differently and was not tried.
+
 ## Put the package manager in the image
 
 Because the container runs as a non-root user, a global install such as `npm install -g pnpm` fails with `EACCES`. Install the package manager in the image, and use bootstrap commands only for dependencies:

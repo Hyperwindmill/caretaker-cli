@@ -4,7 +4,7 @@
 
 import { lstat, rmdir, unlink } from 'node:fs/promises';
 import type { Tool } from '../types.js';
-import { isRoot, OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
+import { isRoot, OR_AGENT_DIR, resolveToolEntry, OutsideRootError } from '../sandbox.js';
 
 export const deleteTool: Tool = {
   name: 'delete',
@@ -28,7 +28,7 @@ export const deleteTool: Tool = {
 
     let abs: string;
     try {
-      abs = resolveToolPath(ctx, a.path);
+      abs = resolveToolEntry(ctx, a.path);
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };
       throw err;

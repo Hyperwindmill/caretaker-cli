@@ -48,4 +48,4 @@ Type `/` in the chat to choose among the commands the agent offers, such as `/co
 
 ## In autonomous tasks
 
-ACP agents can be developer, planner or reviewer of a task. When a task runs in a Docker container, caretaker refuses the agent's own command execution and gives it a `run_command` tool bound to the container instead. This works only with agents that ask permission before running commands, which is why an agent that runs commands without asking is not suitable for Docker-isolated tasks.
+ACP agents can be developer, planner or reviewer of a task. When a task runs in a Docker container, caretaker refuses the agent's own command execution and gives it a `run_command` tool bound to the container instead. caretaker switches the agent to a mode that asks before running commands, whatever mode you chose for it. This works only with agents that have such a mode, which is why an agent that runs commands without asking is not suitable for Docker-isolated tasks.

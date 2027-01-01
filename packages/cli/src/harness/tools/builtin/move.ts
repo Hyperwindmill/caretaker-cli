@@ -5,7 +5,7 @@
 import { lstat, mkdir, rename } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { Tool } from '../types.js';
-import { isRoot, OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
+import { isRoot, OR_AGENT_DIR, resolveToolEntry, OutsideRootError } from '../sandbox.js';
 
 export const moveTool: Tool = {
   name: 'move',
@@ -34,8 +34,8 @@ export const moveTool: Tool = {
     let from: string;
     let to: string;
     try {
-      from = resolveToolPath(ctx, a.from);
-      to = resolveToolPath(ctx, a.to);
+      from = resolveToolEntry(ctx, a.from);
+      to = resolveToolEntry(ctx, a.to);
     } catch (err) {
       if (err instanceof OutsideRootError) return { content: `Error: ${err.message}` };
       throw err;
