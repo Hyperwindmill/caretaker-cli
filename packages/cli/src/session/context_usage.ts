@@ -1,5 +1,5 @@
-import { resolveContextWindow } from '../harness/model_limits.js';
-import type { AssistantUsage } from './types.js';
+import { contextWindow, type WindowProvider } from '../harness/context_window.js';
+import type { AssistantUsage, ReportedContext } from './types.js';
 
 export type ContextUsage = {
   lastTokens: number;
@@ -7,27 +7,34 @@ export type ContextUsage = {
   percent: number | null;
 };
 
-type Row = { role: string; usage?: AssistantUsage | null };
+type Row = { role: string; model?: string; usage?: AssistantUsage | null; context?: ReportedContext };
 
-export function computeContextUsage(rows: Row[], model: string | null): ContextUsage | null {
+/** The tokens of one request and its answer. `reasoning` is part of `output`. */
+export const tokensOf = (u: AssistantUsage): number => u.input + u.output + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
+
+export function contextUsage(lastTokens: number, window: number | null): ContextUsage {
+  return { lastTokens, contextWindow: window, percent: window ? Math.round((lastTokens / window) * 100) : null };
+}
+
+/** How full the context is after the last answer. Null when nothing says it. */
+export async function computeContextUsage(
+  rows: Row[],
+  model: string | null,
+  provider: WindowProvider | null,
+): Promise<ContextUsage | null> {
+  // An ACP agent's `usage` adds up every request of the turn: only what it
+  // reports of its context counts.
+  const acp = provider?.type === 'acp';
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i]!;
     if (r.role !== 'assistant') continue;
-    const u = r.usage;
-    if (!u || typeof u !== 'object') continue;
-    const total =
-      (u.input ?? 0) +
-      (u.output ?? 0) +
-      (u.cacheRead ?? 0) +
-      (u.cacheWrite ?? 0) +
-      (u.reasoning ?? 0);
+    if (r.context) return contextUsage(r.context.used, r.context.size || null);
+    if (acp || !r.usage) continue;
+    const total = tokensOf(r.usage);
     if (total <= 0) continue;
-    const window = model ? resolveContextWindow(model) : null;
-    return {
-      lastTokens: total,
-      contextWindow: window,
-      percent: window ? Math.round((total / window) * 100) : null,
-    };
+    // Claude Code can be set to no model, or to an alias of one.
+    const used = provider?.type === 'claude-code' ? (r.model ?? model) : model;
+    return contextUsage(total, await contextWindow(provider, used));
   }
   return null;
 }

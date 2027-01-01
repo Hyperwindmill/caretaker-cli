@@ -24,6 +24,9 @@ export type AssistantUsage = {
   reasoning?: number;
 };
 
+/** What an ACP agent says of its own context (`usage_update`). */
+export type ReportedContext = { used: number; size: number };
+
 export interface SessionMetaRecord {
   v: 1;
   type: 'session_meta';
@@ -98,6 +101,8 @@ export interface MessageRecord {
   model?: string;
   /** Assistant only, openai-style only. */
   usage?: AssistantUsage;
+  /** Assistant only, ACP agents that report it. */
+  context?: ReportedContext;
   attachments?: ToolAttachmentRecord[];
   /** Task cycle closing notice (handoff recap). Feeds the memory sweep for
    *  task sessions; rendered as a notice in the cycle viewer. */

@@ -10,7 +10,7 @@ import { apiUrl, wireFor } from './wire.js';
 
 /** Null: the model has no levels. Undefined: they could not be read. */
 type Answer = ReasoningMenu | null | undefined;
-type Endpoint = Pick<ProviderConfig, 'type' | 'endpoint' | 'apiKey'>;
+export type Endpoint = Pick<ProviderConfig, 'type' | 'endpoint' | 'apiKey'>;
 
 /** What a model that only switches its reasoning on and off is offered. */
 export const ON = 'on';
@@ -22,7 +22,7 @@ export const effortOf = (level: string): string => (level === ON ? 'high' : leve
 const menuOf = (values: string[], current = ''): ReasoningMenu | null =>
   values.length > 0 ? { levels: values.map((value) => ({ value, name: value })), current } : null;
 
-const isHost = (endpoint: string, host: RegExp): boolean => {
+export const isHost = (endpoint: string, host: RegExp): boolean => {
   try {
     return host.test(new URL(endpoint.trim()).hostname);
   } catch {
@@ -31,7 +31,7 @@ const isHost = (endpoint: string, host: RegExp): boolean => {
 };
 
 /** Null when the server does not know the address or the model. */
-async function getJson(url: string, provider: Endpoint, body?: unknown): Promise<any> {
+export async function getJson(url: string, provider: Endpoint, body?: unknown): Promise<any> {
   const res = await fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...wireFor(provider.type).headers(provider) },

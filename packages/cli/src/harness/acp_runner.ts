@@ -27,7 +27,7 @@ import type {
 } from '@agentclientprotocol/sdk/unstable';
 import type { RunOptions, RunCallbacks, RunResult } from './loop.js';
 import type { AssistantUsage } from './provider.js';
-import type { AssistantPart, MessageRecord } from '../session/types.js';
+import type { AssistantPart, MessageRecord, ReportedContext } from '../session/types.js';
 import { loadContextFiles, formatContextBlock, resolveFileReferences } from './context_files.js';
 import { buildMemoriesBlock } from './memory_recall.js';
 import { VOICE_CONVERSATION_PRELUDE } from './prelude.js';
@@ -417,11 +417,12 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     return wrappedMcpCall(all, serverNames);
   };
   const serverNames = [...(agent.mcpServers ?? []), ...Object.keys(extras.extraMcpServers ?? {}), MEMORY_SERVER];
+  let context: ReportedContext | undefined;
   const persistSoFar = async (usage?: AssistantUsage) => {
     const [p, t] = [parts, toolMessages];
     parts = [];
     toolMessages = [];
-    if (p.length > 0) await safeEmit(() => cb.onMessage?.(assistantMessage(p, usage, { model: modelInUse(handle.models) })));
+    if (p.length > 0) await safeEmit(() => cb.onMessage?.(assistantMessage(p, usage, { model: modelInUse(handle.models), context })));
     for (const m of t) await safeEmit(() => cb.onMessage?.(m));
   };
 
@@ -556,8 +557,12 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         }
         break;
       }
+      case 'usage_update':
+        context = { used: u.used, size: u.size };
+        await safeEmit(() => cb.onContext?.(context!));
+        break;
       default:
-        break; // plan / usage_update / mode updates: not rendered in v1
+        break; // plan / mode updates: not rendered in v1
     }
   };
 

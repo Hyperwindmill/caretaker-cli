@@ -29,6 +29,7 @@ import {
 import { existsSync } from 'node:fs';
 import type { WakeEvent } from '../types.js';
 import type {
+  ReportedContext,
   AssistantPart,
   AssistantUsage,
   MessageRecord,
@@ -422,7 +423,7 @@ export function userMessage(
 export function assistantMessage(
   parts: AssistantPart[],
   usage?: AssistantUsage,
-  opts?: { id?: string; createdAt?: string; model?: string },
+  opts?: { id?: string; createdAt?: string; model?: string; context?: ReportedContext },
 ): MessageRecord {
   const content = textConcat(parts);
   return {
@@ -434,6 +435,7 @@ export function assistantMessage(
     parts,
     ...(opts?.model ? { model: opts.model } : {}),
     ...(usage ? { usage } : {}),
+    ...(opts?.context ? { context: opts.context } : {}),
     createdAt: opts?.createdAt ?? nowIso(),
   };
 }

@@ -429,8 +429,8 @@ export function createAcpAgent(
         },
         onMessage: async (msg) => {
           await appendMessage(meta, approvals.mark(msg));
-          const usage = msg.usage && computeContextUsage([msg], agent.model);
-          if (usage?.contextWindow) {
+          const usage = msg.role === 'assistant' && (await computeContextUsage([msg], agent.model, provider));
+          if (usage && usage.contextWindow) {
             send({
               sessionUpdate: 'usage_update',
               used: usage.lastTokens,

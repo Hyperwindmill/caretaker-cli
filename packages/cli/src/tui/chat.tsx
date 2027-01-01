@@ -20,7 +20,7 @@ import {
 } from '../session/store.js';
 import { sessionDir } from '../session/folders.js';
 import { generateTitle } from '../harness/title.js';
-import { computeContextUsage } from '../session/context_usage.js';
+import { computeContextUsage, type ContextUsage } from '../session/context_usage.js';
 import type { AssistantPart, MessageRecord, SessionMetaRecord } from '../session/types.js';
 import type { AgentConfig, ProviderConfig, SlashEntry } from '../types.js';
 
@@ -431,7 +431,7 @@ export default function ChatScreen({
         </Box>
       )}
 
-      <ContextBar messages={messages} model={agent.model} />
+      <ContextBar messages={messages} model={agent.model} provider={provider} />
     </Box>
   );
 }
@@ -460,8 +460,15 @@ function formatTokens(n: number): string {
   return k < 10 ? `${k.toFixed(1)}k` : `${Math.round(k)}k`;
 }
 
-function ContextBar({ messages, model }: { messages: MessageRecord[]; model: string }) {
-  const usage = computeContextUsage(messages, model);
+function ContextBar({ messages, model, provider }: { messages: MessageRecord[]; model: string; provider: ProviderConfig }) {
+  const [usage, setUsage] = useState<ContextUsage | null>(null);
+  useEffect(() => {
+    let current = true;
+    void computeContextUsage(messages, model, provider).then((u) => current && setUsage(u));
+    return () => {
+      current = false;
+    };
+  }, [messages, model, provider]);
   if (!usage) return null;
   const { lastTokens, contextWindow, percent } = usage;
   if (contextWindow === null || percent === null) {

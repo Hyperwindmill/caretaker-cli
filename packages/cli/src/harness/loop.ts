@@ -17,11 +17,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 import { assistantMessage, toolMessage, saveAttachment, attachmentsDir } from '../session/store.js';
-import type { AssistantPart, MessageRecord, ToolAttachmentRecord } from '../session/types.js';
+import type { AssistantPart, MessageRecord, ReportedContext, ToolAttachmentRecord } from '../session/types.js';
 import { readStream, type AssistantUsage, type ChatMessage } from './provider.js';
 import { apiUrl, wireFor } from './wire.js';
 import { refusesLevel, usableLevel } from './api_reasoning.js';
 import { reasoningChanged } from './reasoning.js';
+import { contextWindow } from './context_window.js';
 import { mapMessagesToChat } from './history.js';
 import { retryDelay, sleep } from './retry.js';
 import {
@@ -90,6 +91,8 @@ export interface RunCallbacks {
   onToolResult?: (id: string, content: string) => void;
   /** Per-turn usage breakdown from the provider. */
   onUsage?: (usage: AssistantUsage) => void;
+  /** How full an ACP agent says its context is, whenever it says it. */
+  onContext?: (context: ReportedContext) => void;
   /**
    * Emitted for each persistable MessageRecord produced by the loop:
    * one assistant message per turn (with parts + usage), plus one tool
@@ -325,9 +328,10 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
   // Shared object — the loop mutates `lastTurn` and `cumulative` in place
   // each turn, and `get_agent_context` reads from this same reference at
   // tool execution time so it always sees the latest values.
-  const liveUsage: { lastTurn?: AssistantUsage; cumulative: AssistantUsage } = {
+  const liveUsage: NonNullable<ToolContext['liveUsage']> = {
     lastTurn: undefined,
     cumulative,
+    contextWindow: () => contextWindow(provider, agent.model),
   };
   toolCtx.liveUsage = liveUsage;
 
