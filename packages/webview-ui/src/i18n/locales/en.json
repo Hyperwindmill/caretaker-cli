@@ -390,7 +390,15 @@
     "stop": "Stop",
     "queueTitle": "Sent at the next step of the agent",
     "queue": "Queue",
-    "send": "Send"
+    "send": "Send",
+    "listeningWith": {
+      "device": "Listening: this device",
+      "caretaker": "Listening: caretaker"
+    },
+    "speakingWith": {
+      "device": "Speaking: this device",
+      "caretaker": "Speaking: caretaker"
+    }
   },
   "update": {
     "terminalCli": "Terminal CLI {{version}}: <code>{{command}}</code>",
@@ -925,7 +933,8 @@
       "recognition": "This device's speech recognition does not work here ({{error}}).",
       "recognitionReplaced": "This device's speech recognition did not start ({{error}}): caretaker's transcription is listening instead. Say it again.",
       "recognitionSilent": "This device's speech recognition heard nothing. Press the microphone again: caretaker's transcription will listen.",
-      "deviceVoiceReplaced": "This device's voice did not speak ({{error}}): the configured one is reading."
+      "deviceVoiceReplaced": "This device's voice did not speak ({{error}}): the configured one is reading.",
+      "recognitionDeaf": "This device's speech recognition heard nothing: caretaker's transcription is listening instead. Say it again."
     },
     "device": {
       "title": "Voices of this device",

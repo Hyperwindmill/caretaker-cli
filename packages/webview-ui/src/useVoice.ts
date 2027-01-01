@@ -14,8 +14,8 @@ import {
   type VoicePhase,
 } from './voice_utils.js';
 import { toWav16k } from './pcm_wav.js';
-import { playSpeech } from './speech_player.js';
-import { deviceLanguage, DeviceSpeechFailed, speakOnDevice, unlockSpeech, useDeviceSpeech } from './device_speech.js';
+import { playSpeech, unlockPlayback } from './speech_player.js';
+import { deviceLanguage, DeviceSpeechFailed, speakOnDevice, unlockSpeechAtFirstTap, useDeviceSpeech } from './device_speech.js';
 import { devicePlatform, listenOnDevice, newRecognizer, type Heard } from './device_listen.js';
 import i18n from './i18n/index.js';
 
@@ -23,6 +23,11 @@ export type UseVoiceResult = {
   available: boolean;
   /** Something can read the answers aloud, so conversation is offered. */
   canSpeak: boolean;
+  /** What the device's recognition has understood so far, while it listens. */
+  hearing: string;
+  /** Who listens or speaks now: this device, or what caretaker is set to use. Null where the
+   *  browser has nothing of its own, so there is nothing to tell apart. */
+  engine: 'device' | 'caretaker' | null;
   phase: VoicePhase;
   mode: VoiceMode;
   setMode: (mode: VoiceMode) => void;
@@ -41,6 +46,9 @@ function canCapture(): boolean {
   );
 }
 
+/** An iPhone before iOS 18.4 records only the second one. */
+const RECORDED_AS = ['audio/webm;codecs=opus', 'audio/mp4'];
+
 /** When the browser's recognition may be tried again. `Infinity`: it refused to work, which
  *  a new page may change. A session that heard nothing counts for two minutes only: on an
  *  iPhone it may have been deaf, and that passes by itself. */
@@ -48,6 +56,15 @@ let recognitionRestsUntil = 0;
 const DEAF_REST_MS = 120_000;
 /** Less than this with nothing heard is a button pressed by mistake. */
 const MIN_LISTEN_MS = 3000;
+
+/** The context in which the end of a phrase is looked for. An iPhone may not start one made
+ *  outside a tap, and then the end never comes: there it is made in the tap, and kept. */
+let micContext: AudioContext | null = null;
+function unlockMicContext(): void {
+  if (devicePlatform() !== 'apple') return;
+  micContext ??= new AudioContext();
+  void micContext.resume().catch(() => {});
+}
 
 type VadInstance = { start: () => void; pause: () => void; destroy: () => void };
 
@@ -89,6 +106,8 @@ export function useVoice(opts: {
   const [phase, setPhase] = useState<VoicePhase>('idle');
   const [mode, setMode] = useState<VoiceMode>('dictate');
   const [error, setError] = useState<string | null>(null);
+  const [hearing, setHearing] = useState('');
+  const [engine, setEngine] = useState<'device' | 'caretaker'>('caretaker');
 
   // Latest-value refs so async callbacks never read stale state.
   const voiceRef = useRef(voice);
@@ -145,12 +164,14 @@ export function useVoice(opts: {
     clearIdleTimer();
     listeningRef.current?.cancel();
     listeningRef.current = null;
+    setHearing('');
     try {
       vadRef.current?.destroy();
     } catch {
       /* the library throws if already destroyed; nothing to do */
     }
     vadRef.current = null;
+    void micContext?.suspend().catch(() => {});
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
       recorderRef.current.onstop = null;
       recorderRef.current.stop();
@@ -204,12 +225,12 @@ export function useVoice(opts: {
     const recorder = recorderRef.current;
     if (!recorder || recorder.state === 'inactive') return;
     recorder.onstop = async () => {
-      const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+      const blob = new Blob(chunksRef.current, { type: recorder.mimeType.split(';')[0] || 'audio/webm' });
       teardownCapture();
       try {
         const form = new FormData();
         if (voiceRef.current?.sttEngine === 'builtin') form.set('file', await toWav16k(blob), 'audio.wav');
-        else form.set('file', blob, 'turn.webm');
+        else form.set('file', blob, blob.type === 'audio/mp4' ? 'turn.mp4' : 'turn.webm');
         const res = await fetch('/api/voice/transcribe', { method: 'POST', body: form });
         if (!res.ok) return fail(await refusalOf(res));
         const { text } = (await res.json()) as { text?: string };
@@ -225,12 +246,13 @@ export function useVoice(opts: {
    *  dictation the user does, because dictating involves pauses. */
   const recordForServer = useCallback(async () => {
     setError(null);
+    setEngine('caretaker');
     chunksRef.current = [];
     heardSpeechRef.current = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+      const recorder = new MediaRecorder(stream, { mimeType: RECORDED_AS.find((type) => MediaRecorder.isTypeSupported(type)) });
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
@@ -239,8 +261,11 @@ export function useVoice(opts: {
 
       if (modeRef.current === 'conversation') {
         const lib = await loadVadLibrary();
+        await micContext?.resume();
         const vad = await lib.MicVAD.new({
-          stream,
+          // The one being recorded: an iPhone mutes it when the microphone is opened twice.
+          getStream: async () => stream,
+          ...(micContext ? { audioContext: micContext } : {}),
           baseAssetPath: '/vad/',
           onnxWASMBasePath: '/vad/',
           // `redemptionMs`, not `redemptionFrames`: this version derives the frame
@@ -277,10 +302,12 @@ export function useVoice(opts: {
   /** Listen with the browser's recognition; the configured engine takes over if it cannot. */
   const listen = useCallback(() => {
     setError(null);
+    setEngine('device');
     const handsFree = modeRef.current === 'conversation';
     const began = Date.now();
     const onEnd = ({ text, heard, failed }: Heard) => {
       listeningRef.current = null;
+      setHearing('');
       if (failed) recognitionRestsUntil = Infinity;
       const silent = !text && !heard && (handsFree || Date.now() - began >= MIN_LISTEN_MS);
       const { canRecord } = deviceRef.current;
@@ -294,7 +321,9 @@ export function useVoice(opts: {
       if (failed && !canRecord) return fail(i18n.t('voice.error.recognition', { error: failed }));
       if (phaseRef.current === 'recording' && (failed || (handsFree && silent && canRecord))) {
         void recordForServer();
-        if (failed) setError(i18n.t('voice.error.recognitionReplaced', { error: failed }));
+        setError(
+          failed ? i18n.t('voice.error.recognitionReplaced', { error: failed }) : i18n.t('voice.error.recognitionDeaf'),
+        );
         return;
       }
       if (handsFree) {
@@ -312,6 +341,7 @@ export function useVoice(opts: {
       platform: devicePlatform(),
       lang: deviceLanguage(voiceRef.current?.lang, navigator.languages),
       handsFree,
+      onText: setHearing,
       onEnd,
     });
   }, [apply, deliver, fail, recordForServer]);
@@ -346,6 +376,7 @@ export function useVoice(opts: {
     try {
       let toSay = stripMarkdownForSpeech(text);
       if (deviceRef.current.speaks && !voiceFailedRef.current) {
+        setEngine('device');
         try {
           await speakOnDevice(toSay, deviceLanguage(voiceRef.current?.lang, navigator.languages), ac.signal);
           toSay = '';
@@ -359,6 +390,7 @@ export function useVoice(opts: {
         }
       }
       if (toSay) {
+        setEngine('caretaker');
         const res = await fetch('/api/voice/speak', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -453,6 +485,8 @@ export function useVoice(opts: {
     }
   }, [phase, startRecording, speakReply, teardownCapture, stopPlayback]);
 
+  useEffect(() => (deviceSpeaks ? unlockSpeechAtFirstTap() : undefined), [deviceSpeaks]);
+
   // Release the mic and stop audio if the component unmounts mid-loop.
   useEffect(
     () => () => {
@@ -466,10 +500,10 @@ export function useVoice(opts: {
     if (!available) return;
     const current = phaseRef.current;
     if (current === 'idle') {
-      // An iPhone lets a page speak and listen only from inside a tap, not from the effect
-      // that follows it.
+      // An iPhone lets a page listen only from inside a tap, not from the effect that follows it.
       voiceFailedRef.current = false;
-      if (modeRef.current === 'conversation' && deviceRef.current.speaks) unlockSpeech();
+      if (modeRef.current === 'conversation' && voiceRef.current?.canSpeak) unlockPlayback();
+      if (modeRef.current === 'conversation' && deviceRef.current.canRecord) unlockMicContext();
       if (deviceRef.current.listens) startRecording();
       apply({ kind: 'micClick', mode: modeRef.current });
       return;
@@ -490,5 +524,15 @@ export function useVoice(opts: {
     [apply],
   );
 
-  return { available, canSpeak, phase, mode, setMode: changeMode, toggle, error };
+  return {
+    available,
+    canSpeak,
+    hearing,
+    engine: device.canListen || device.voices.length > 0 ? engine : null,
+    phase,
+    mode,
+    setMode: changeMode,
+    toggle,
+    error,
+  };
 }

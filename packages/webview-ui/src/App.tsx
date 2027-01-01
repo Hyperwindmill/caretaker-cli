@@ -1428,6 +1428,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                           phase: voice.phase,
                           mode: voice.mode,
                           canSpeak: voice.canSpeak,
+                          hearing: voice.hearing,
+                          engine: voice.engine,
                           setMode: voice.setMode,
                           toggle: voice.toggle,
                         }
@@ -1635,6 +1637,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                 phase: voice.phase,
                 mode: voice.mode,
                 canSpeak: voice.canSpeak,
+                hearing: voice.hearing,
+                engine: voice.engine,
                 setMode: voice.setMode,
                 toggle: voice.toggle,
               }

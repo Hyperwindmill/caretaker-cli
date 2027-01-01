@@ -6,6 +6,7 @@ function setup(t: TestContext, platform: Platform, handsFree: boolean, onStart?:
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const made: (Recognizer & { calls: string[] })[] = [];
   const ends: Heard[] = [];
+  const texts: string[] = [];
   const handle = listenOnDevice({
     create: () => {
       const r: any = { calls: [] };
@@ -18,10 +19,11 @@ function setup(t: TestContext, platform: Platform, handsFree: boolean, onStart?:
     platform,
     lang: 'it-IT',
     handsFree,
+    onText: (text) => texts.push(text),
     onEnd: (e) => ends.push(e),
   });
   const say = (...texts: string[]) => made.at(-1)!.onresult!({ results: texts.map((transcript) => [{ transcript }]) });
-  return { made, ends, handle, say, tick: (ms: number) => t.mock.timers.tick(ms) };
+  return { made, ends, texts, handle, say, tick: (ms: number) => t.mock.timers.tick(ms) };
 }
 
 test('dictation goes on through pauses until it is stopped', (t) => {
@@ -66,10 +68,37 @@ test('on an iPhone a phrase never marked as final is taken after a while, even w
   const s = setup(t, 'apple', true);
   s.made[0].onstart!();
   s.say('ciao');
-  s.tick(3000);
+  // The same text again and again, as an iPhone does while nobody speaks.
+  for (let i = 0; i < 24; i++) {
+    s.tick(100);
+    s.say('ciao');
+  }
+  assert.deepEqual(s.made[0].calls, ['start']);
+  s.tick(100);
   assert.deepEqual(s.made[0].calls, ['start', 'stop']);
-  s.tick(3000);
+  s.tick(1000);
   assert.deepEqual(s.ends, [{ text: 'ciao', heard: true }]);
+});
+
+test('an iPhone that begins again after a pause loses nothing, and repeats nothing', (t) => {
+  const s = setup(t, 'apple', false);
+  s.say('Apri il progetto e');
+  s.say('guarda');
+  s.say('guarda i test');
+  assert.equal(s.texts.at(-1), 'Apri il progetto e guarda i test');
+  s.say('Apri il progetto e guarda i test.');
+  s.handle.stop();
+  s.made[0].onend!();
+  assert.equal(s.ends[0].text, 'Apri il progetto e guarda i test.');
+});
+
+test('a correction is not taken for a new beginning', (t) => {
+  const s = setup(t, 'apple', true);
+  s.say('ciao a');
+  s.say('Ciao Ada');
+  s.say('Ciao');
+  s.made[0].onend!();
+  assert.equal(s.ends[0].text, 'Ciao');
 });
 
 test('a refusal is reported, once', (t) => {

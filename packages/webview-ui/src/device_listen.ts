@@ -31,13 +31,26 @@ export type Platform = 'apple' | 'android' | 'other';
 
 /** It may be waiting for the user to allow the microphone. */
 const START_MS = 12_000;
-/** Apple does not always mark a phrase as final: this long without a new word ends it. */
-const SETTLED_MS = 3000;
+/** This long without a new word ends a phrase, when the browser has not ended it: Apple's may
+ *  never do it (WebKit lets a session last an hour), and noise can keep Chrome's open. Apple's
+ *  has more time, because ending it ourselves may leave the next session deaf. */
+const TURN_MS = { apple: 2500, android: 1800, other: 1800 };
+const DICTATION_MS = 3000;
+/** How long the last word on a stopped session is waited for: with some text, and without. */
+const LAST_WORD_MS = 1000;
 const STOP_MS = 3000;
 const AGAIN_MS = 150;
 /** Sessions in a row that close at once: it is refused without an error. */
 const MAX_SHORT = 3;
 const SHORT_MS = 1000;
+
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** After a pause Apple forgets what it had written and begins again from the next word. */
+function restarted(before: string, now: string): boolean {
+  const [a, b] = [words(before), words(now)];
+  return b.length < a.length / 2 && a.split(' ')[0] !== b.split(' ')[0];
+}
 
 export function devicePlatform(): Platform {
   if (/Android/.test(navigator.userAgent)) return 'android';
@@ -55,6 +68,8 @@ export function listenOnDevice(opts: {
   lang: string;
   /** Conversation: the first phrase ends the turn, and so do 10 s of silence. */
   handsFree: boolean;
+  /** What was understood so far, as it changes. */
+  onText?: (text: string) => void;
   onEnd: (result: Heard) => void;
 }): { stop: () => void; cancel: () => void } {
   const { platform, handsFree } = opts;
@@ -75,6 +90,7 @@ export function listenOnDevice(opts: {
     timers[name] = setTimeout(run, ms);
   };
 
+  const soFar = () => [...kept, piece].join(' ').replace(/\s+/g, ' ').trim();
   const close = () => {
     over = true;
     for (const t of Object.values(timers)) clearTimeout(t);
@@ -83,7 +99,7 @@ export function listenOnDevice(opts: {
   const finish = (failed?: string) => {
     if (over) return;
     close();
-    const text = [...kept, piece].join(' ').replace(/\s+/g, ' ').trim();
+    const text = soFar();
     opts.onEnd({ text, heard: heard || !!text, ...(failed ? { failed } : {}) });
   };
   const abort = () => {
@@ -96,7 +112,7 @@ export function listenOnDevice(opts: {
   const stop = () => {
     if (over || stopping) return;
     stopping = true;
-    after('stop', STOP_MS, () => {
+    after('stop', soFar() ? LAST_WORD_MS : STOP_MS, () => {
       finish();
       abort();
     });
@@ -114,7 +130,7 @@ export function listenOnDevice(opts: {
     r.lang = opts.lang;
     // Chrome on Android repeats phrases in a continuous session.
     r.continuous = !onePhrase && platform === 'other';
-    r.interimResults = platform === 'apple';
+    r.interimResults = onePhrase;
     after('start', START_MS, () => {
       finish('no-start');
       abort();
@@ -125,9 +141,17 @@ export function listenOnDevice(opts: {
     };
     r.onresult = (e) => {
       const said = Array.from(e.results, (alternatives) => alternatives[0]?.transcript ?? '').filter((s) => s.trim());
-      piece = (r.continuous ? said.join(' ') : said.at(-1)) ?? '';
-      if (piece) heard = true;
-      if (piece && platform === 'apple') after('settled', SETTLED_MS, stop);
+      const now = (platform === 'android' ? said.at(-1) : said.join(' '))?.replace(/\s+/g, ' ').trim() ?? '';
+      // Apple sends the same text again and again while nobody speaks: only a new one counts.
+      if (!now || now === piece) return;
+      if (platform === 'apple') {
+        if (kept.length > 0 && words(now).startsWith(words(kept.join(' ')))) kept.length = 0;
+        else if (restarted(piece, now)) kept.push(piece);
+      }
+      piece = now;
+      heard = true;
+      opts.onText?.(soFar());
+      if (onePhrase && !stopping) after('settled', handsFree ? TURN_MS[platform] : DICTATION_MS, stop);
     };
     r.onerror = (e) => {
       if (e.error !== 'no-speech' && e.error !== 'aborted') failed = e.error;

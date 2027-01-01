@@ -390,7 +390,15 @@
     "stop": "Ferma",
     "queueTitle": "Inviato al prossimo passo dell'agente",
     "queue": "In coda",
-    "send": "Invia"
+    "send": "Invia",
+    "listeningWith": {
+      "device": "In ascolto: dispositivo",
+      "caretaker": "In ascolto: caretaker"
+    },
+    "speakingWith": {
+      "device": "Parla: dispositivo",
+      "caretaker": "Parla: caretaker"
+    }
   },
   "update": {
     "terminalCli": "CLI del terminale {{version}}: <code>{{command}}</code>",
@@ -925,7 +933,8 @@
       "recognition": "Il riconoscimento vocale di questo dispositivo qui non funziona ({{error}}).",
       "recognitionReplaced": "Il riconoscimento vocale di questo dispositivo non è partito ({{error}}): ora ascolta la trascrizione di caretaker. Ripeti pure.",
       "recognitionSilent": "Il riconoscimento vocale di questo dispositivo non ha sentito nulla. Premi di nuovo il microfono: ascolterà la trascrizione di caretaker.",
-      "deviceVoiceReplaced": "La voce di questo dispositivo non ha parlato ({{error}}): legge quella configurata."
+      "deviceVoiceReplaced": "La voce di questo dispositivo non ha parlato ({{error}}): legge quella configurata.",
+      "recognitionDeaf": "Il riconoscimento vocale di questo dispositivo non ha sentito nulla: ora ascolta la trascrizione di caretaker. Ripeti pure."
     },
     "device": {
       "title": "Voci di questo dispositivo",

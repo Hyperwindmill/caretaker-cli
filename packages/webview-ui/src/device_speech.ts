@@ -157,9 +157,18 @@ export async function speakOnDevice(text: string, lang: string, signal: AbortSig
   }
 }
 
-/** An iPhone lets a page speak only after it did so once inside a tap. */
-export function unlockSpeech(): void {
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+/** An iPhone lets a page speak only after it did so once inside a tap: the first one on the
+ *  page, whatever it is on, because a recognition opened right after speaking may hear
+ *  nothing. Cancelled at once, since there the empty text may never end. Returns the undo. */
+export function unlockSpeechAtFirstTap(): () => void {
+  const unlock = () => {
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) return;
+    synth.speak(new SpeechSynthesisUtterance(''));
+    synth.cancel();
+  };
+  document.addEventListener('click', unlock, { capture: true, once: true });
+  return () => document.removeEventListener('click', unlock, { capture: true });
 }
 
 // --- What this device has, and what was chosen on it -----------------------
