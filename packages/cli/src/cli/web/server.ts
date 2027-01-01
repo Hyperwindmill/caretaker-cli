@@ -77,6 +77,7 @@ import { pageInLanguage, pageInTheme } from './page_language.js';
 import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
 import { chatContainer, removeChatContainer, worktreeOrigin, startChatContainers, stopChatContainers } from './chat_container.js';
+import { registerChatMerge } from './chat_merge.js';
 import { WORKTREE_POLICY, closeWorktree, enterWorktree, openWorktree, registerChatWorktrees, removeLostWorktrees, worktreeNote, worktreeSettled } from './chat_worktree.js';
 import { applyRetention, removeChat, startRetention, stopRetention } from './chat_retention.js';
 import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
@@ -614,6 +615,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   registerUpdate(app);
   registerCanvases(app);
   registerChatWorktrees(app);
+  registerChatMerge(app);
   registerPluginUi(app, path.join(webviewDistPath, 'plugin-runtime'));
 
 

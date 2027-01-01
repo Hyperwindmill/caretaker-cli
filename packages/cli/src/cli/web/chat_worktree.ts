@@ -37,7 +37,7 @@ const PREFIX = 'chat-';
 
 const isDir = (path: string) => stat(path).then((s) => s.isDirectory(), () => false);
 
-async function projectOf(dir: string): Promise<ProjectConfig | undefined> {
+export async function projectOf(dir: string): Promise<ProjectConfig | undefined> {
   const projects = (await loadConfig()).projects ?? [];
   const id = resolveProjectIdForDir(dir, projects);
   return projects.find((p) => p.id === id);
@@ -141,7 +141,7 @@ const moving = new Map<string, Promise<unknown>>();
 export const worktreeSettled = (sessionId: string): Promise<unknown> | undefined => moving.get(sessionId)?.catch(() => {});
 
 /** One thing at a time, and never under a run. */
-function betweenTurns<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+export function betweenTurns<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
   if (chatRunning(sessionId)) return Promise.reject(new CodedError('error.worktreeBusy'));
   const done = (worktreeSettled(sessionId) ?? Promise.resolve()).then(fn);
   moving.set(sessionId, done);
@@ -262,7 +262,8 @@ export function worktreeTools(
   ];
 }
 
-const changesIn = (dir: string): Promise<number | undefined> =>
+/** How many files are not committed. */
+export const changesIn = (dir: string): Promise<number | undefined> =>
   git(dir, ['status', '--porcelain']).then((out) => out.split('\n').filter(Boolean).length, () => undefined);
 
 async function close(agentId: string, sessionId: string): Promise<ClosedWorktree | null> {

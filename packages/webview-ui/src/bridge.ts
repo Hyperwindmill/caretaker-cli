@@ -68,6 +68,8 @@ export interface SessionSummary {
   worktree?: { branch: string; dir: string };
   /** One it has gone back to its folder from, still there. */
   leftWorktree?: { branch: string };
+  /** The branch of the last one it had, closed since. */
+  closedBranch?: string;
   /** In the archive, until something is written in it. */
   archived?: true;
 }

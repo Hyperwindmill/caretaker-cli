@@ -45,6 +45,8 @@ export const TEXTS = {
     "The project's folder is not a git repository.",
   'error.mergeNoBranch':
     "The project's checkout is not on a branch: finish what is under way there, then try again.",
+  'error.mergeWorktreeNoBranch':
+    "The worktree is not on a branch: ask the agent to put its work on one, then try again.",
   'error.mergeBranchGone':
     "The branch {{branch}} no longer exists.",
   'error.mergeNotDone':
@@ -56,13 +58,13 @@ export const TEXTS = {
   'error.mergeDirty':
     "The project's folder has changes that are not committed. Commit them or set them aside, then try again:",
   'error.mergeConflicts':
-    "It conflicts with {{into}}, so nothing was merged. Ask in the chat to have the task solve it:",
+    "It conflicts with {{into}}, so nothing was merged. Ask in the chat to have it solved:",
   'error.mergeFailed':
     "Git could not merge, and everything is as it was:",
   'error.mergeSync':
     "The project's repository could not be updated, so nothing was merged:",
   'error.mergeRemoteAhead':
-    "Someone pushed to {{branch}} after the task finished. Ask in the chat to have the task take those commits, then merge.",
+    "Someone else pushed to {{branch}}. Ask in the chat to have those commits taken, then merge.",
   'error.mergePush':
     "The remote did not accept the push to {{into}}, so the merge was undone:",
   'error.requestNoRemote':

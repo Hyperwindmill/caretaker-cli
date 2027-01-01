@@ -14,7 +14,7 @@ import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
 import type { PlanAnswer } from './CanvasSteps.js';
 import { CanvasScreen } from './CanvasScreen.js';
 import { clampWidth } from './canvas_state.js';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { localSelectionFor, onAgentSelected, onSelectFailed, resolvePending, type Activation } from './assistant_activation.js';
 
 import type { 
@@ -80,6 +80,7 @@ import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import type { TaskCards } from './task_card.js';
 import { ChatBranch } from './ChatBranch.js';
+import { ChatWork } from './ChatWork.js';
 import { WorktreeControls } from './WorktreeControls.js';
 import { NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
@@ -206,6 +207,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [panelOpen, setPanelOpen] = useState(!narrow);
   const panelWanted = useRef(true);
   const [onDetails, setOnDetails] = useState(false);
+  /** Counts what the user did with the branch: git is asked again. */
+  const [branchWorks, setBranchWorks] = useState(0);
   useEffect(() => setPanelOpen(!narrow && panelWanted.current), [narrow]);
   const [canvasWidth, setCanvasWidth] = useState(38);
   const splitRef = useRef<HTMLDivElement>(null);
@@ -1194,7 +1197,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     // A new conversation still lets choose its folder and its agent.
     const started = selectedSessionId !== null || chatState.items.length > 0;
     const openFolder = folderOf(openDir, folders ?? NO_FOLDERS);
-    const gitRefresh = `${chatState.items.length} ${chatState.status}`;
+    const gitRefresh = `${chatState.items.length} ${chatState.status} ${branchWorks}`;
     const { contextUsage } = chatState;
     const details = (
       <>
@@ -1211,17 +1214,19 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           >
             {(head) =>
               openSession && (
-                <WorktreeControls
-                  // One dialog for each conversation.
-                  key={openSession.id}
-                  chat={openSession}
-                  head={head}
-                  busy={chatState.status === 'streaming'}
-                  next={wantsWorktree}
-                  onNext={
-                    coordinates || activeAgent?.external ? undefined : (on) => setWorktreeNext(on ? openSession.id : null)
-                  }
-                />
+                // One dialog, and one request being written, for each conversation.
+                <Fragment key={openSession.id}>
+                  <WorktreeControls
+                    chat={openSession}
+                    head={head}
+                    busy={chatState.status === 'streaming'}
+                    next={wantsWorktree}
+                    onNext={
+                      coordinates || activeAgent?.external ? undefined : (on) => setWorktreeNext(on ? openSession.id : null)
+                    }
+                  />
+                  <ChatWork chat={openSession} busy={chatState.status === 'streaming'} shown={panelShown} onDone={() => setBranchWorks((n) => n + 1)} />
+                </Fragment>
               )
             }
           </ChatPlace>

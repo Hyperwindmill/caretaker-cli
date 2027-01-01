@@ -5831,6 +5831,25 @@ button.app__sidebar-task {
   color: var(--vscode-inputValidation-errorForeground, #ff6b6b);
 }
 
+.chat-work:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-work .task-merge__ask {
+  padding-left: 0;
+}
+
+.chat-work .btn {
+  min-height: 32px;
+  flex: 1;
+}
+
+.chat-work .task-merge__size {
+  flex-basis: 100%;
+}
+
 .task-request {
   flex-basis: 100%;
   display: flex;
