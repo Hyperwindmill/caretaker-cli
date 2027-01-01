@@ -364,6 +364,7 @@ purpose. What keeps that affordable on a 200k-token session:
   is laid over a surface (never `oklch(1 0 0 / x)`), `--strong`, `--on-accent`, `--sink`,
   `var(--danger-text, <dark one>)`. Canvas frames get `?theme=`, plugin pages `theme` in their context
   (`useTheme()`); the desktop's window frame follows through `nativeTheme.themeSource`.
+  The logo's figure is white, so the stylesheet puts the round one in its place.
 - **Texts the server writes for people stay in English and carry a code.** `cli/src/lib/coded.ts`
   holds them (`TEXTS`): JSON errors (`codedError`, `errorFrom`), plain-text refusals (`textRefusal`,
   code in the `x-caretaker-message` header), and the `system`/`block` notes saved on a task

@@ -528,6 +528,10 @@ body {
   animation: pulseLight 3s ease-in-out infinite;
 }
 
+:is(body.vscode-light, [data-theme='light'] body) .app__empty-state::before {
+  background-image: url('./caretaker_round.png');
+}
+
 @keyframes pulseLight {
   0%, 100% {
     opacity: 0.7;
@@ -3886,6 +3890,18 @@ button.app__sidebar-task {
   width: 24px;
   height: 24px;
   margin-bottom: 14px;
+}
+
+/* The figure of the logo is white: on a light page the round one takes its
+   place, wherever the logo is. Here larger, in the same space. */
+:is(body.vscode-light, [data-theme='light'] body) :is(.app__logo, .messages__loading-logo) {
+  content: url('./caretaker_round.png');
+}
+
+:is(body.vscode-light, [data-theme='light'] body) .app__nav-logo {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 2px;
 }
 
 .app__nav-btn {
