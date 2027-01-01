@@ -5469,6 +5469,46 @@ body.vscode-light .composer__attachment {
   color: var(--vscode-inputValidation-errorForeground, #ff6b6b);
 }
 
+.task-request {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-request input,
+.task-request textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-input-border, rgba(255, 255, 255, 0.15));
+  border-radius: 6px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+}
+
+.task-request textarea {
+  resize: vertical;
+}
+
+.task-request__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.task-request__link {
+  color: var(--vscode-textLink-foreground, #3794ff);
+}
+
+.task-view__request:not(:empty) {
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 8px var(--chat-gutter, 14px);
+}
+
 .canvas-screen {
   display: flex;
   height: 100%;

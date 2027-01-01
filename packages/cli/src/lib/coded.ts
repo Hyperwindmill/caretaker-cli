@@ -34,6 +34,7 @@ export const TEXTS = {
   'task.teardownFailed': 'Teardown: {{failed}} of {{total}} command(s) failed — the worktree is removed anyway.',
   'task.teardownSkipped': 'Teardown skipped:',
   'task.merged': 'Merged into {{into}}.',
+  'task.requestOpened': 'Pull request opened: {{url}}',
   'error.taskRunning': 'Task is currently running. Wait for it to finish or pause it first.',
   'error.agentNotFound': 'Agent "{{id}}" not found.',
   'error.emptyTitle': 'Title cannot be empty.',
@@ -62,6 +63,18 @@ export const TEXTS = {
     "Someone pushed to {{branch}} after the task finished. Ask in the chat to have the task take those commits, then merge.",
   'error.mergePush':
     "The remote did not accept the push to {{into}}, so the merge was undone:",
+  'error.requestNoRemote':
+    "The project's repository has no remote where a request could be opened.",
+  'error.requestNoService':
+    "To open a request on {{host}}, choose in the project's settings whether it is GitHub or GitLab.",
+  'error.requestNoAccess':
+    "To open a request on {{host}}, run {{command}} where caretaker runs, or give the project an access token.",
+  'error.requestNotHttps':
+    "The project's access token is only sent over https. Correct the service's address in the project's settings.",
+  'error.requestPush':
+    "The branch {{branch}} could not be pushed, so no request was opened:",
+  'error.requestFailed':
+    "{{service}} refused:",
   'error.dirNotAbsolute': 'dir must be an absolute path',
   'error.dirMissing': 'dir is not an existing directory',
   'error.dirNotRepo': 'dir is not a git repository: the project file is meant to be committed',

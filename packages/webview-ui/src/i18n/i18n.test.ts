@@ -41,7 +41,7 @@ test('a text is found in the language asked for', () => {
 });
 
 const TEXT_ATTRIBUTES = new Set(['title', 'placeholder', 'aria-label', 'alt', 'label']);
-const NAMES = new Set(['Caretaker', 'SHA:', 'Ref:', 'npx', 'claude', '@agentclientprotocol/claude-agent-acp', '[Email Triage]']);
+const NAMES = new Set(['Caretaker', 'SHA:', 'Ref:', 'npx', 'claude', '@agentclientprotocol/claude-agent-acp', '[Email Triage]', 'GitHub', 'GitLab']);
 const isText = (s: string) => /[A-Za-z]{2}/.test(s.replace(/\b(IMAP|SMTP|MCP)\b/g, '')) && !/^(https?:\/\/\S+$|pnpm |sh )/.test(s) && !NAMES.has(s.trim());
 
 /** Texts written in the JSX: between tags, in an attribute people read, or as

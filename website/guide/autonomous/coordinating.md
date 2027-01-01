@@ -34,6 +34,10 @@ In a git project a finished task leaves its work on [its own branch](./projects-
 
 You can still merge by hand: the card then says that the work is already there.
 
+### With a pull or merge request
+
+When the project's remote is on GitHub or GitLab, the card has a second button, **Open a pull request…** (or **merge request**). It shows the title and description the agent wrote; change them as you like, then confirm. Only then is the branch pushed and the request opened, and the card links to it. What you need for it, and how to do the same without a chat, is in [Pull and merge requests](./projects-and-tasks#pull-and-merge-requests).
+
 ## When a task ends or stops
 
 You can close the page. When a task of the conversation finishes, is blocked, or is paused by caretaker because it makes no progress, the chat goes on by itself: a line says what happened, the agent reads the task and tells you what changed. If a task is blocked on a question you already answered in the chat, the agent passes the answer on; otherwise it asks you. What happens in a few seconds comes in one turn, and while the agent is working it waits.

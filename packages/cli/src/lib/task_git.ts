@@ -108,6 +108,19 @@ export async function pushBranch(
   await netGit(worktreePath, ['push', repo.url, `${branch}:${branch}`], repo.token);
 }
 
+/** One commit to the branch of that name, with the user's own git sign-in where
+ *  there is no token; `helper` is one more to ask after it. */
+export async function pushCommit(
+  dir: string,
+  commit: string,
+  branch: string,
+  repo: { url: string; token?: string | null; helper?: string },
+): Promise<void> {
+  assertCleanRemoteUrl(repo.url);
+  const helper = !repo.token && repo.helper ? ['-c', `credential.helper=${repo.helper}`] : [];
+  await netGit(dir, [...helper, 'push', repo.url, `${commit}:refs/heads/${branch}`], repo.token);
+}
+
 export function projectWorkingDir(project: {
   id: string;
   workingDir?: string | null;

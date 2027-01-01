@@ -127,6 +127,9 @@ export type ServiceConfig = {
  *  re-exported from the published CLI's `./types` entry point. */
 export type ScheduledTaskConfig = ServiceConfig;
 
+/** The services caretaker can open a pull request or a merge request on. */
+export type ForgeKind = 'github' | 'gitlab';
+
 export type ProjectConfig = {
   /** Opaque slug (see lib/project_slug.ts). Immutable after creation; embedded in container/image names, git refs, and paths under ~/.caretaker/. */
   id: string;
@@ -188,6 +191,10 @@ export type ProjectConfig = {
    * Encrypted at rest by saveConfig (encrypt() blob, see lib/encryption.ts).
    */
   repositoryToken?: string | null;
+  /** Which service the repository is on. Unset = found by its host. */
+  forge?: ForgeKind | null;
+  /** Address of the service's web pages, when the repository's own does not give it. */
+  forgeUrl?: string | null;
   /** Rewrite `<workingDir>/.caretaker/project.json` when this project is saved from the GUI. */
   syncProjectFile?: boolean | null;
 };

@@ -7,6 +7,7 @@ import { StepMark } from './CanvasSteps.js';
 import { canvasCall, stepsOver, writesCanvas, type CanvasCall } from './canvas_state.js';
 import { taskCall, taskNow, type TaskCall, type TaskCards } from './task_card.js';
 import { TaskMerge } from './TaskMerge.js';
+import { TaskRequest } from './TaskRequest.js';
 import { Mark } from './ChatSidebar.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
@@ -263,6 +264,7 @@ function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
     <div className="task-merge">
       {card}
       <TaskMerge taskId={call.id} />
+      <TaskRequest taskId={call.id} request={task.request} />
     </div>
   );
 }

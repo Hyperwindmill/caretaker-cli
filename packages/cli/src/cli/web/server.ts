@@ -82,7 +82,7 @@ import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNo
 import { activeServiceRun } from './scheduler/service_runs.js';
 import { fsRouter } from './fs.js';
 import { resolvePlanningEnabled } from './scheduler/task_roles.js';
-import { mergeTask, stopTask, taskMergePreview, wakeTask } from './task_actions.js';
+import { mergeTask, openTaskRequest, stopTask, taskMergePreview, taskRequestPreview, wakeTask } from './task_actions.js';
 import { coordinatorTurn } from './coordinator/turn.js';
 import { resolveProjectIdForDir } from '../../lib/project_resolve.js';
 import {
@@ -1007,6 +1007,30 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     try {
       await mergeTask(task, { into: body.into, commit: body.commit });
       return c.json({ ok: true });
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
+  });
+
+  // The same for a pull or merge request on the project's remote; null when it has none.
+  app.get('/api/tasks/:id/request', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    try {
+      return c.json({ preview: await taskRequestPreview(task) });
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
+  });
+  app.post('/api/tasks/:id/request', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    const { base, commit, title, body } = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    if (typeof base !== 'string' || typeof commit !== 'string' || typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
+      return c.json({ error: 'base, commit, title and body are required' }, 400);
+    }
+    try {
+      return c.json(await openTaskRequest(task, { base, commit }, { title: title.trim(), body }));
     } catch (err) {
       return c.json(mergeRefused(err), 409);
     }

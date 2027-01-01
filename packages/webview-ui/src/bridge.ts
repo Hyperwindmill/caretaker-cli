@@ -107,7 +107,17 @@ export interface OpenTask {
 export type FinishedTask = Pick<OpenTask, 'id' | 'projectId'> & {
   /** The branch its work was merged into, once it was. */
   merged?: string;
+  request?: TaskRequestInfo;
 };
+
+/** The pull request (GitLab: merge request) of a task's branch. */
+export interface TaskRequestInfo {
+  service: ForgeKind;
+  number: number;
+  url: string;
+  /** The commit it was last given. */
+  commit: string;
+}
 
 export interface ToolAttachmentRecord {
   mime: string;
@@ -158,7 +168,7 @@ export interface ContextUsage {
   percent: number | null;
 }
 
-import type { AcpAgentPreset, PronunciationEntry, PendingWake, ProviderConfig, SlashEntry, SupervisedCall, WakeEvent } from 'caretaker-types';
+import type { AcpAgentPreset, ForgeKind, PronunciationEntry, PendingWake, ProviderConfig, SlashEntry, SupervisedCall, WakeEvent } from 'caretaker-types';
 
 export type ModelsResult =
   | {

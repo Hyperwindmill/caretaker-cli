@@ -1,6 +1,7 @@
 import { errorOf } from './server_text.js';
 import React, { useCallback, useEffect, useState, useRef, useMemo } from 'react';
-import type { AgentSummary, SessionSummary, ViewToHost } from './bridge.js';
+import type { AgentSummary, SessionSummary, TaskRequestInfo, ViewToHost } from './bridge.js';
+import { TaskRequest } from './TaskRequest.js';
 import { DeleteIcon, WarningIcon, ToolIcon, PauseIcon, ActivateIcon, GitIcon, ArchiveIcon, EditIcon, BackIcon, ChatIcon, DocIcon } from './icons.js';
 import { MarkdownText } from './MarkdownText.js';
 import { MessageList } from './MessageList.js';
@@ -46,6 +47,8 @@ interface Task {
   archived?: boolean;
   /** The chat that started it. */
   origin?: { agentId: string; sessionId: string } | null;
+  merged?: { into: string } | null;
+  request?: TaskRequestInfo | null;
   agentId?: string | null;
   plannerAgentId?: string | null;
   reviewerAgentId?: string | null;
@@ -1441,6 +1444,12 @@ function TaskLogView({
             <div className="messages messages--empty">{t('tasks.log.noMessages')}</div>
           ) : (
             <MessageList items={chatItems} sessionId={null} compact onOpenCycle={openCycleItem} />
+          )}
+
+          {task.status === 'done' && task.branch && !task.merged && !task.archived && !liveCycle && (
+            <div className="task-view__request">
+              <TaskRequest taskId={task.id} request={task.request} />
+            </div>
           )}
 
           {/* Messages queue for the next cycle; Stop is the Pause control. */}

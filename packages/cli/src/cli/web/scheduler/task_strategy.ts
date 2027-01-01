@@ -161,6 +161,7 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
   // Update lockedAt in DB
   task.lockedAt = new Date().toISOString();
   task.merged = null; // what it does now is not merged
+  task.proposal = null;
   task.updatedAt = new Date().toISOString();
   await saveTask(task);
 

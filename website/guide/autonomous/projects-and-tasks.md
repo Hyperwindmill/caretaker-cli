@@ -86,6 +86,21 @@ The task thread is a timeline. Each cycle (planner, developer or review) is a ca
 
 Set a **repository URL** (`https://…`, optionally with an access token) and caretaker clones the repository itself, into the working directory or into a managed folder under `~/.caretaker/repos/`. It pulls before each new task worktree and pushes task branches back after every cycle. Before a worktree is removed, the push must succeed. At the end of a task, a failed push blocks it and keeps the worktree so you can fix the remote and unblock; a manual discard just reports the error and keeps the worktree. The token is stored encrypted and handed to git through an inline credential helper, never on the command line or in `.git/config`. The project in **Settings → Projects** has a **Clone now / Sync now** button with live progress.
 
+## Pull and merge requests
+
+A finished task of a project on GitHub or GitLab has a button that opens a pull request (a merge request on GitLab) for its branch: on the task's page, and on the card in [a chat that coordinates](./coordinating#merging-the-work). You see the title and description first and can change them. In a chat the agent writes them; otherwise caretaker prepares them from the title, the objective and the last note of the agent. When the repository has a template, it is added there too. Nothing is pushed or opened before you confirm, and no agent can do it for you.
+
+If the task works again afterwards, the button becomes **Send the new commits**, for the same request. A request that is already open for the branch is used as it is, and its text is left alone.
+
+**Which service it is.** `github.com` and `gitlab.com` are recognised by themselves, and so is your own server when `gh` or `glab` is signed in to it. Otherwise choose GitHub or GitLab in the project's settings, and give the web address if it is not the one of the remote.
+
+**With which account.** One of these is enough:
+
+- the project's **repository URL and token**, which is used first. The token needs to write to the repository and to its pull requests; on GitLab it needs the `api` scope. This is the way with the Docker image, which has neither `gh` nor `glab`.
+- `gh` or `glab`, installed and signed in where caretaker runs.
+
+The request goes to the branch your project folder is on, if the remote has it, otherwise to the remote's default branch. Opening a request from a fork is not supported.
+
 ## Tools agents use
 
 Agents drive the task system through the `mcp__task__*` tools: `task_create`, `task_get_state`, `task_update_checklist_item`, `task_add_message`, `task_complete`, `task_block`, `task_yield`, `task_submit_plan` and others (see [Built-in tools](../reference/built-in-tools)). The same tools are available to other programs through `caretaker mcp` ([Use from Claude Code](../integrations/claude-code-mcp)) and the [REST API](../integrations/api).

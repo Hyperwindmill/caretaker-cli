@@ -40,12 +40,12 @@ export interface TaskCards {
   open: (taskId: string) => void;
 }
 
-export type TaskNow = Pick<OpenTask, 'title' | 'status' | 'mark' | 'reason' | 'steps' | 'stepsDone'> & Pick<FinishedTask, 'merged'>;
+export type TaskNow = Pick<OpenTask, 'title' | 'status' | 'mark' | 'reason' | 'steps' | 'stepsDone'> & Pick<FinishedTask, 'merged' | 'request'>;
 
 /** How the task of a call is going; null when it was archived or deleted. */
 export function taskNow(call: TaskCall, { tasks, finished }: Pick<TaskCards, 'tasks' | 'finished'>): TaskNow | null {
   const open = tasks.find((t) => t.id === call.id);
   if (open) return open;
   const done = finished.find((t) => t.id === call.id);
-  return done ? { title: call.title, status: 'done', steps: 0, stepsDone: 0, ...(done.merged ? { merged: done.merged } : {}) } : null;
+  return done ? { title: call.title, status: 'done', steps: 0, stepsDone: 0, ...(done.merged ? { merged: done.merged } : {}), ...(done.request ? { request: done.request } : {}) } : null;
 }

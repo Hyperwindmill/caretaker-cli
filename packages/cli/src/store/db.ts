@@ -1,4 +1,5 @@
 import { codedNote } from '../lib/coded.js';
+import type { ForgeKind } from '../types.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -64,6 +65,10 @@ export interface Task {
   origin?: { agentId: string; sessionId: string } | null;
   /** Its work was merged from the GUI, into this branch. Cleared when it goes on. */
   merged?: { into: string; commit: string } | null;
+  /** The pull request (GitLab: merge request) of its branch, and the commit it was last given. */
+  request?: { service: ForgeKind; number: number; url: string; base: string; commit: string } | null;
+  /** The words its chat proposes for one. Cleared when it goes on. */
+  proposal?: { title: string; body: string } | null;
   createdAt: string;
   updatedAt: string;
 }

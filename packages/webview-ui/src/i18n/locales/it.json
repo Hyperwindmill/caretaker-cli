@@ -113,6 +113,20 @@
       "files_other": "{{count}} file",
       "pushes": "poi push sul repository remoto",
       "already": "Già in {{into}}."
+    },
+    "request": {
+      "button": "Apri una pull request…",
+      "button_gitlab": "Apri una merge request…",
+      "where": "su {{host}}, verso {{base}}",
+      "title": "Titolo",
+      "body": "Descrizione",
+      "send": "Apri la pull request verso {{base}}",
+      "send_gitlab": "Apri la merge request verso {{base}}",
+      "running": "Apertura in corso…",
+      "pushes": "Prima viene fatto il push del branch su {{host}}.",
+      "link": "Pull request #{{number}}",
+      "link_gitlab": "Merge request !{{number}}",
+      "update": "Invia i nuovi commit"
     }
   },
   "wake": {
@@ -515,7 +529,11 @@
       "https": "L'URL del repository deve iniziare con https://",
       "invalid": "L'URL del repository non è valido.",
       "credentials": "Non mettere credenziali nell'URL del repository: finirebbero in .git/config e nell'elenco dei processi. Usa il campo del token di accesso."
-    }
+    },
+    "forge": "GitHub o GitLab",
+    "forgeAuto": "Riconosciuto da solo",
+    "forgeUrl": "https://git.example.com (solo se il sito non è all'indirizzo del repository)",
+    "forgeHint": "Dove un task finito può aprire una pull request o una merge request. github.com, gitlab.com e i server a cui <code>gh</code> o <code>glab</code> sono collegati si riconoscono da soli; per gli altri sceglilo qui. Si usa il token di accesso del progetto, se c'è, altrimenti <code>gh</code> o <code>glab</code>."
   },
   "repoSync": {
     "clonedAt": "clonato: {{branch}} @ {{commit}}",
@@ -1174,7 +1192,8 @@
       "teardownSkipped": "Teardown saltato:",
       "merged": "Unito in {{into}}.",
       "supervisorRefused": "Chiamate rifiutate dal supervisore nell'ultimo ciclo. Per consentirne una, scrivilo qui in un messaggio:",
-      "supervisorStopped": "Il supervisore ha rifiutato {{count}} chiamate in un ciclo, quindi il task è bloccato. L'elenco è nel task: scrivi in un messaggio che cosa consenti, poi sbloccalo."
+      "supervisorStopped": "Il supervisore ha rifiutato {{count}} chiamate in un ciclo, quindi il task è bloccato. L'elenco è nel task: scrivi in un messaggio che cosa consenti, poi sbloccalo.",
+      "requestOpened": "Richiesta aperta: {{url}}"
     },
     "error": {
       "taskRunning": "Il task è in esecuzione. Aspetta che finisca o mettilo in pausa.",
@@ -1235,7 +1254,13 @@
       "saveMcpServer": "Salvataggio del server MCP non riuscito:",
       "deleteMcpServer": "Eliminazione del server MCP non riuscita:",
       "serviceNotRunnable": "Il servizio «{{id}}» non si può eseguire a mano",
-      "loadTaskRuns": "Lettura delle esecuzioni non riuscita:"
+      "loadTaskRuns": "Lettura delle esecuzioni non riuscita:",
+      "requestNoRemote": "Il repository del progetto non ha un remoto su cui aprire una richiesta.",
+      "requestNoService": "Per aprire una richiesta su {{host}}, scegli nelle impostazioni del progetto se è GitHub o GitLab.",
+      "requestNoAccess": "Per aprire una richiesta su {{host}}, esegui {{command}} dove gira caretaker, oppure dai al progetto un token di accesso.",
+      "requestNotHttps": "Il token di accesso del progetto viene inviato solo via https. Correggi l'indirizzo del servizio nelle impostazioni del progetto.",
+      "requestPush": "Non è stato possibile fare il push del branch {{branch}}, quindi non è stata aperta nessuna richiesta:",
+      "requestFailed": "{{service}} ha rifiutato:"
     }
   }
 }
