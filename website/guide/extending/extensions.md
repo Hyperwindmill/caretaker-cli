@@ -101,6 +101,7 @@ Commit the compiled file: caretaker does not build plugins.
 | `useToolCall(tool, handler)` | Calls `handler(args)` when the agent uses one of the plugin's tools. |
 | `useFilesVersion()` | A number that changes when the files may have changed. |
 | `useLanguage()` | The language of the interface, such as `en` or `it`. |
+| `useTheme()` | `light` or `dark`. |
 | `caretaker` | The object below, for everything that is not a hook. |
 
 ### A page without React
@@ -119,7 +120,7 @@ export function mount(element, caretaker) {
 
 | `caretaker` | What it does |
 | --- | --- |
-| `getContext()` | What the page knows now: `session` (`{ state }`), `choices` (by menu id), `files` (the number of `useFilesVersion`), `language` (such as `en` or `it`). |
+| `getContext()` | What the page knows now: `session` (`{ state }`), `choices` (by menu id), `files` (the number of `useFilesVersion`), `language` (such as `en` or `it`), `theme` (`light` or `dark`). |
 | `subscribe(listener)` | Calls back when any of that changes. Returns the way to stop. |
 | `setOptions(menu, options)` | The options of a menu: a list of `{ value, label }`. |
 | `setInstructions(text)` | [Instructions for the agent](#instructions-for-the-agent). |
@@ -128,7 +129,7 @@ export function mount(element, caretaker) {
 
 ### Look
 
-Pages start with caretaker's font and text colour on a transparent background. These CSS variables hold its colours: `--caretaker-text`, `--caretaker-muted`, `--caretaker-accent`, `--caretaker-button`, `--caretaker-danger`, `--caretaker-surface` and `--caretaker-border`.
+Pages start with caretaker's font and text colour on a transparent background. These CSS variables hold its colours: `--caretaker-text`, `--caretaker-muted`, `--caretaker-accent`, `--caretaker-button`, `--caretaker-danger`, `--caretaker-surface` and `--caretaker-border`. They change with the theme: a page that uses them, and no colours of its own for text, is right in both.
 
 ## Permissions
 

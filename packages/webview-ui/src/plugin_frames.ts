@@ -3,6 +3,7 @@
 
 import type { PluginPage } from './bridge.js';
 import type { State } from './chat_state.js';
+import type { Theme } from './theme.js';
 
 export type SessionState = 'idle' | 'working' | 'waiting' | 'error';
 
@@ -18,6 +19,7 @@ export interface PageContext {
   files: number;
   /** The language of the GUI, such as `en` or `it`. */
   language: string;
+  theme: Theme;
 }
 
 /** A call of the agent to one of the plugin's tools. */
@@ -89,7 +91,7 @@ export function sessionStateOf(chat: Pick<State, 'status' | 'pendingConfirms'>):
 
 export function pageContext(
   page: Pick<PluginPage, 'permissions' | 'selects'>,
-  now: { state: SessionState; options: Record<string, SelectOption[]>; choices: Record<string, string>; files: number; language: string },
+  now: { state: SessionState; options: Record<string, SelectOption[]>; choices: Record<string, string>; files: number; language: string; theme: Theme },
 ): PageContext {
   const choices: Record<string, string> = {};
   for (const { id, key } of page.selects) {
@@ -103,6 +105,7 @@ export function pageContext(
     choices,
     files: now.files,
     language: now.language,
+    theme: now.theme,
   };
 }
 

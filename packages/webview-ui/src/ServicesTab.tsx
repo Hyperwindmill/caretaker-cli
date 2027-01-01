@@ -780,8 +780,8 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               </div>
 
               <div className="glass-form__help-card" style={{
-                background: 'rgba(255, 255, 255, 0.03)',
-                border: '1px solid rgba(255, 255, 255, 0.05)',
+                background: 'oklch(var(--ink) / 0.03)',
+                border: '1px solid oklch(var(--ink) / 0.05)',
                 borderRadius: 'var(--radius-md)',
                 padding: '10px 12px',
                 fontSize: 'var(--text-sm)',
@@ -978,8 +978,8 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
               </div>
 
               <div className="glass-form__help-card" style={{
-                background: 'rgba(255, 255, 255, 0.03)',
-                border: '1px solid rgba(255, 255, 255, 0.05)',
+                background: 'oklch(var(--ink) / 0.03)',
+                border: '1px solid oklch(var(--ink) / 0.05)',
                 borderRadius: 'var(--radius-md)',
                 padding: '10px 12px',
                 fontSize: 'var(--text-sm)',
@@ -1024,9 +1024,9 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                           padding: '1px 6px',
                           borderRadius: '10px',
                           cursor: 'pointer',
-                          background: task.enabled ? 'oklch(0.72 0.18 140 / 0.12)' : 'oklch(1 0 0 / 0.08)',
-                          color: task.enabled ? 'oklch(0.72 0.18 140)' : 'var(--vscode-descriptionForeground)',
-                          border: `1px solid ${task.enabled ? 'oklch(0.72 0.18 140 / 0.3)' : 'oklch(1 0 0 / 0.08)'}`,
+                          background: task.enabled ? 'oklch(0.72 0.18 140 / 0.12)' : 'oklch(var(--ink) / 0.08)',
+                          color: task.enabled ? 'var(--success-text, oklch(0.72 0.18 140))' : 'var(--vscode-descriptionForeground)',
+                          border: `1px solid ${task.enabled ? 'oklch(0.72 0.18 140 / 0.3)' : 'oklch(var(--ink) / 0.08)'}`,
                           userSelect: 'none',
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -1160,7 +1160,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                         padding: '1px 5px',
                         borderRadius: '10px',
                         background: 'oklch(0.72 0.14 230 / 0.12)',
-                        color: 'oklch(0.72 0.14 230)',
+                        color: 'var(--muted-blue, oklch(0.72 0.14 230))',
                         border: '1px solid oklch(0.72 0.14 230 / 0.3)'
                       }}>
                         {liveUnsaved.finished ? t('services.ended') : t('services.running')}
@@ -1196,7 +1196,7 @@ export function ServicesTab({ config, agents, postMessage, taskRuns = {} }: Serv
                             padding: '1px 5px',
                             borderRadius: '10px',
                             background: isSuccess ? 'oklch(0.72 0.18 140 / 0.12)' : 'oklch(0.6 0.18 20 / 0.12)',
-                            color: isSuccess ? 'oklch(0.72 0.18 140)' : 'oklch(0.6 0.18 20)',
+                            color: isSuccess ? 'var(--success-text, oklch(0.72 0.18 140))' : 'var(--danger-text, oklch(0.6 0.18 20))',
                             border: `1px solid ${isSuccess ? 'oklch(0.72 0.18 140 / 0.3)' : 'oklch(0.6 0.18 20 / 0.3)'}`
                           }}>
                             {isSuccess ? t('services.success') : t('services.failure')}

@@ -355,6 +355,15 @@ purpose. What keeps that affordable on a 200k-token session:
   says itself (`scheduler/telegram_texts.ts`) follow the choice, English when unset; the VSCode
   extension's own messages use `vscode.l10n` (`l10n/`, `package.nls*.json`). Prompts, tool
   descriptions, logs, the TUI and what agents write stay in English.
+- **Light and dark theme.** `theme` in `caretaker.json` (`light`/`dark`, unset = the system's), picked in
+  Settings → General, web and desktop only. `pageInTheme` writes the choice on `<html data-chosen-theme>`,
+  a script in `index.html` sets `data-theme` before the first paint, and `theme.ts` keeps it up to date.
+  The dark colours are the fallbacks of the `--vscode-*` variables; the light ones are those variables given
+  a value under `:root[data-theme='light']`, and a test fails for one without it. What is not a variable of
+  VSCode's is a token that turns over, also under `body.vscode-light`: `oklch(var(--ink) / x)` for what
+  is laid over a surface (never `oklch(1 0 0 / x)`), `--strong`, `--on-accent`, `--sink`,
+  `var(--danger-text, <dark one>)`. Canvas frames get `?theme=`, plugin pages `theme` in their context
+  (`useTheme()`); the desktop's window frame follows through `nativeTheme.themeSource`.
 - **Texts the server writes for people stay in English and carry a code.** `cli/src/lib/coded.ts`
   holds them (`TEXTS`): JSON errors (`codedError`, `errorFrom`), plain-text refusals (`textRefusal`,
   code in the `x-caretaker-message` header), and the `system`/`block` notes saved on a task

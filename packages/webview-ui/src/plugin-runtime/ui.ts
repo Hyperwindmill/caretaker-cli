@@ -32,6 +32,11 @@ export function useLanguage(): string {
   return useContext().language;
 }
 
+/** `light` or `dark`. The `--caretaker-*` colours follow it by themselves. */
+export function useTheme(): 'light' | 'dark' {
+  return useContext().theme;
+}
+
 /** Hear the agent's calls to one of the plugin's tools. */
 export function useToolCall(tool: string, handler: (args: any) => void): void {
   const latest = useRef(handler);

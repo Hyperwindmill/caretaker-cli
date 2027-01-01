@@ -85,6 +85,7 @@ const escapeHtml = (s: string): string =>
 export function canvasDocument(
   canvas: Pick<Canvas, 'name' | 'format' | 'content' | 'kind' | 'steps'>,
   mode: 'app' | 'file',
+  theme: 'light' | 'dark' = 'dark',
 ): string {
   const body =
     canvas.format === 'markdown'
@@ -93,7 +94,7 @@ export function canvasDocument(
   const policy =
     mode === 'file' ? `<meta http-equiv="Content-Security-Policy" content="${CSP}">\n` : '';
   return `<!DOCTYPE html>
-<html${mode === 'app' ? ' data-theme="dark"' : ''}>
+<html${mode === 'app' && theme === 'dark' ? ' data-theme="dark"' : ''}>
 <head>
 <meta charset="utf-8">
 ${policy}<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -140,7 +141,7 @@ export function registerCanvases(app: Hono): void {
     c.header('Content-Security-Policy', `sandbox ${sandbox}; ${CSP}`);
     c.header('Cache-Control', 'no-store');
     c.header('X-DNS-Prefetch-Control', 'off');
-    return c.html(canvasDocument(canvas, 'app'));
+    return c.html(canvasDocument(canvas, 'app', c.req.query('theme') === 'light' ? 'light' : 'dark'));
   });
 
   app.get(`${CANVAS_BASE}/:id/export`, async (c) => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CaretakerConfig } from 'caretaker-types';
 import { useTranslation } from 'react-i18next';
 import { askNoticePermission, noticePermission } from './chat_notices.js';
+import { canChooseTheme, chosenTheme, setTheme } from './theme.js';
 import { chosenLanguage, LANGUAGES, setLanguage } from './i18n/index.js';
 
 export interface GeneralTabProps {
@@ -20,6 +21,13 @@ export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProp
     const { language: _previous, ...rest } = config;
     onSave(id ? { ...rest, language: id } : rest);
     setLanguage(id || undefined);
+  };
+
+  const pickTheme = (value: string) => {
+    const { theme: _previous, ...rest } = config;
+    const theme = chosenTheme(value);
+    onSave(theme ? { ...rest, theme } : rest);
+    setTheme(theme);
   };
 
   // Its own copy: the saved one comes back a moment after the click.
@@ -48,6 +56,17 @@ export function GeneralTab({ config, showNotifications, onSave }: GeneralTabProp
           </select>
           <small>{t('general.languageHint')}</small>
         </div>
+        {canChooseTheme && (
+          <div className="form-group">
+            <label htmlFor="general-theme">{t('general.theme')}</label>
+            <select id="general-theme" value={chosenTheme(config.theme) ?? ''} onChange={(e) => pickTheme(e.target.value)}>
+              <option value="">{t('general.themeAutomatic')}</option>
+              <option value="light">{t('general.themeLight')}</option>
+              <option value="dark">{t('general.themeDark')}</option>
+            </select>
+            <small>{t('general.themeHint')}</small>
+          </div>
+        )}
         {showNotifications && (
           <div className="form-group form-group--checkbox">
             <label htmlFor="general-notifications">

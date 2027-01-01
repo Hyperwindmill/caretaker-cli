@@ -17,6 +17,15 @@
   /* Glassmorphism properties */
   --glass-bg: oklch(0.24 0.03 240 / 0.55);
   --glass-border: oklch(1 0 0 / 0.08);
+
+  /* What turns over in the light theme. --ink is what is laid over a surface to
+     set something apart, as oklch(var(--ink) / 0.08): white here, dark there.
+     --sink scales the black of the sunken boxes. Never write a white or a light
+     text of your own: use these, or a --vscode variable. */
+  --ink: 1 0 0;
+  --sink: 1;
+  --strong: #ffffff;
+  --on-accent: #0b1418;
   --glow-shadow: 0 8px 32px 0 oklch(0.12 0.03 240 / 0.35);
   
   /* Modern organic curves */
@@ -65,12 +74,62 @@
   --text-chat: 16px;
 }
 
-/* Dynamic styling adjustments for VSCode Light themes */
-body.vscode-light {
+/* The light theme: VSCode's, or the one of the web GUI and the desktop app, where
+   theme.ts puts `data-theme` on <html>. */
+:root:has(body.vscode-light),
+:root[data-theme='light'] {
+  --accent-cyan: #0b7285;
+  --on-accent: #ffffff;
+  --ink: 0.25 0.03 250;
+  --strong: #0f172a;
+  --sink: 0.3;
+  --danger-text: #c92a2a;
+  --success-text: #2b7a3d;
+  --muted-blue: #3a5f8a;
+  --raised: oklch(0.96 0.01 240);
   --glass-bg: oklch(0.98 0.01 240 / 0.7);
   --glass-border: oklch(0 0 0 / 0.08);
   --glow-shadow: 0 8px 24px 0 oklch(0 0 0 / 0.08);
   --blue-glow: 0 0 10px oklch(0.55 0.22 250 / 0.2);
+  --cyan-glow: 0 0 10px oklch(0.55 0.1 215 / 0.2);
+}
+
+/* Outside VSCode nobody gives its variables: in the dark theme the fallbacks
+   next to each use are the colours, in the light one these are. */
+:root[data-theme='light'] {
+  --vscode-foreground: #1f2937;
+  --vscode-descriptionForeground: #5b6675;
+  --vscode-errorForeground: #c92a2a;
+  --vscode-editor-background: #ffffff;
+  --vscode-sideBar-background: #f4f6f9;
+  --vscode-editorWidget-background: #ffffff;
+  --vscode-editorHoverWidget-background: #ffffff;
+  --vscode-editorWarning-foreground: #a65300;
+  --vscode-notificationsWarningIcon-foreground: #a65300;
+  --vscode-panel-border: #d9dee6;
+  --vscode-widget-border: #d9dee6;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-secondaryBackground: #e4e8ee;
+  --vscode-button-secondaryForeground: #1f2937;
+  --vscode-button-secondaryHoverBackground: #d6dce4;
+  --vscode-button-secondary-background: #e4e8ee;
+  --vscode-button-secondary-hoverBackground: #d6dce4;
+  --vscode-dropdown-background: #ffffff;
+  --vscode-dropdown-foreground: #1f2937;
+  --vscode-dropdown-border: #c5ccd6;
+  --vscode-input-background: #ffffff;
+  --vscode-input-foreground: #1f2937;
+  --vscode-input-border: #c5ccd6;
+  --vscode-input-placeholderForeground: #7b8594;
+  --vscode-inputValidation-errorBackground: #fdecec;
+  --vscode-inputValidation-errorBorder: #e5a3a3;
+  --vscode-inputValidation-errorForeground: #b42323;
+  --vscode-inputValidation-warningBorder: #d9930a;
+  --vscode-list-hoverBackground: #e9edf2;
+  --vscode-list-activeSelectionBackground: #d6e6fb;
+  --vscode-list-activeSelectionForeground: #0f172a;
+  --vscode-textLink-foreground: #0b62c4;
+  --vscode-textLink-activeForeground: #084a94;
 }
 
 /* ==========================================================================
@@ -79,6 +138,10 @@ body.vscode-light {
 
 * {
   box-sizing: border-box;
+}
+
+:root[data-switching] * {
+  transition: none !important;
 }
 
 /* The open list of any select takes its colours from the options, not from the
@@ -123,7 +186,7 @@ body {
 
 .app__header {
   padding: 10px 14px;
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.1));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.1));
   background: var(--vscode-sideBarHeader-background, var(--vscode-sideBar-background));
   box-shadow: 0 1px 3px oklch(0 0 0 / 0.1);
   z-index: 10;
@@ -399,7 +462,7 @@ body {
   background: transparent;
   border: none;
   border-radius: var(--radius-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
   cursor: pointer;
   opacity: 0;
   transition: var(--transition-fast);
@@ -415,7 +478,7 @@ body {
 }
 
 .app__session-item:hover {
-  background: var(--vscode-list-hoverBackground, oklch(1 0 0 / 0.05));
+  background: var(--vscode-list-hoverBackground, oklch(var(--ink) / 0.05));
   border-color: var(--glass-border);
 }
 
@@ -557,7 +620,7 @@ body {
   max-width: 100%;
   padding: 6px 10px;
   background: transparent;
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-md);
   font: inherit;
   font-size: var(--text-md);
@@ -601,7 +664,7 @@ body {
   overflow-y: auto;
   padding: 8px;
   background: var(--vscode-dropdown-background, #252526);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-md);
   box-shadow: 0 12px 32px oklch(0 0 0 / 0.5);
 }
@@ -609,7 +672,7 @@ body {
 .new-chat-bar__label {
   padding: 8px 8px 4px;
   font-size: var(--text-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
 }
 
 .new-chat-bar__item {
@@ -634,7 +697,7 @@ body {
 
 .new-chat-bar__item:hover,
 .new-chat-bar__item:focus-visible {
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
 }
 
 .new-chat-bar__item--active {
@@ -660,7 +723,7 @@ body {
   text-align: right;
   font-family: monospace;
   font-size: var(--text-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
 }
 
 .plugin-menus__note {
@@ -708,12 +771,12 @@ body {
 }
 
 .messages::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.12);
+  background: oklch(var(--ink) / 0.12);
   border-radius: 10px;
 }
 
 .messages::-webkit-scrollbar-thumb:hover {
-  background: oklch(1 0 0 / 0.25);
+  background: oklch(var(--ink) / 0.25);
 }
 
 .messages--empty {
@@ -833,7 +896,7 @@ body {
 }
 
 /* Light Theme User Bubble adjustment */
-body.vscode-light .bubble--user .bubble__text {
+:is(body.vscode-light, [data-theme='light'] body) .bubble--user .bubble__text {
   background: linear-gradient(135deg, oklch(0.92 0.04 240), oklch(0.88 0.05 250));
   border-color: oklch(0.55 0.22 250 / 0.15);
   color: oklch(0.2 0.04 250);
@@ -854,8 +917,8 @@ body.vscode-light .bubble--user .bubble__text {
 }
 
 .bubble--assistant .bubble__text {
-  background: oklch(1 0 0 / 0.02);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.06));
+  background: oklch(var(--ink) / 0.02);
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.06));
   padding: 10px 14px;
   border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 2px;
 }
@@ -899,7 +962,7 @@ body.vscode-light .bubble--user .bubble__text {
   animation: fadeInUp 0.24s ease forwards;
 }
 
-body.vscode-light .tool {
+:is(body.vscode-light, [data-theme='light'] body) .tool {
   background: oklch(0.96 0.01 240);
   border-color: oklch(0 0 0 / 0.06);
 }
@@ -938,7 +1001,7 @@ body.vscode-light .tool {
 .tool__args {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
   padding: 2px 6px;
   border-radius: var(--radius-xs);
   color: var(--vscode-descriptionForeground, #8c8c8c);
@@ -1023,7 +1086,7 @@ body.vscode-light .tool {
 .tool__args-full {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
   padding: 8px;
   border-radius: var(--radius-xs);
   color: var(--vscode-descriptionForeground, #8c8c8c);
@@ -1038,7 +1101,7 @@ body.vscode-light .tool {
   display: flex;
   gap: 8px;
   padding-top: 4px;
-  border-top: 1px dashed oklch(1 0 0 / 0.06);
+  border-top: 1px dashed oklch(var(--ink) / 0.06);
 }
 
 .tool__arrow {
@@ -1166,16 +1229,16 @@ body.vscode-light .tool {
 .tool-bubble__result {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px dashed oklch(1 0 0 / 0.08);
+  border-top: 1px dashed oklch(var(--ink) / 0.08);
   font-size: var(--text-sm);
 }
 
-body.vscode-light .tool-bubble {
+:is(body.vscode-light, [data-theme='light'] body) .tool-bubble {
   background: oklch(0.96 0.01 240);
   border-color: oklch(0 0 0 / 0.08);
 }
 
-body.vscode-light .tool-bubble__popover {
+:is(body.vscode-light, [data-theme='light'] body) .tool-bubble__popover {
   background: #fff;
 }
 
@@ -1197,7 +1260,7 @@ body.vscode-light .tool-bubble__popover {
   animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-body.vscode-light .confirm {
+:is(body.vscode-light, [data-theme='light'] body) .confirm {
   background: linear-gradient(to bottom right, oklch(0.99 0.01 50), oklch(0.97 0.02 55));
 }
 
@@ -1230,7 +1293,7 @@ body.vscode-light .confirm {
 
 .confirm__tool {
   font-family: var(--font-mono);
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
   padding: 2px 6px;
   border-radius: var(--radius-xs);
   color: var(--accent-cyan);
@@ -1247,9 +1310,9 @@ body.vscode-light .confirm {
   padding: 8px 10px;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  background: oklch(0 0 0 / 0.25);
+  background: oklch(0 0 0 / calc(0.25 * var(--sink)));
   border-radius: var(--radius-sm);
-  border: 1px solid oklch(1 0 0 / 0.05);
+  border: 1px solid oklch(var(--ink) / 0.05);
   max-height: 140px;
   overflow-y: auto;
   white-space: pre-wrap;
@@ -1257,7 +1320,7 @@ body.vscode-light .confirm {
   color: #cbd5e1;
 }
 
-body.vscode-light .confirm__args {
+:is(body.vscode-light, [data-theme='light'] body) .confirm__args {
   background: oklch(0 0 0 / 0.05);
   color: #334155;
 }
@@ -1318,7 +1381,7 @@ body.vscode-light .confirm__args {
   flex-direction: column;
   gap: 8px;
   padding: 12px var(--chat-gutter);
-  border-top: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-top: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   background: var(--vscode-sideBar-background, var(--vscode-editor-background));
   position: relative;
   z-index: 9;
@@ -1335,7 +1398,7 @@ body.vscode-light .confirm__args {
   padding: 4px;
   background: var(--vscode-editorWidget-background, #252526);
   color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-md);
   box-shadow: 0 6px 20px oklch(0 0 0 / 0.35);
   container-type: inline-size;
@@ -1360,7 +1423,7 @@ body.vscode-light .confirm__args {
 }
 
 .composer__slash-item:hover {
-  background: var(--vscode-list-hoverBackground, oklch(1 0 0 / 0.05));
+  background: var(--vscode-list-hoverBackground, oklch(var(--ink) / 0.05));
 }
 
 .composer__slash-item--active,
@@ -1409,7 +1472,7 @@ body.vscode-light .confirm__args {
   line-height: 1.5;
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background, #252526);
-  border: 1px solid var(--vscode-input-border, oklch(1 0 0 / 0.08));
+  border: 1px solid var(--vscode-input-border, oklch(var(--ink) / 0.08));
   border-radius: var(--radius-md);
   padding: 8px 10px;
   min-height: 52px;
@@ -1423,7 +1486,7 @@ body.vscode-light .confirm__args {
 }
 
 .composer__input::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
   border-radius: 4px;
 }
 
@@ -1433,7 +1496,7 @@ body.vscode-light .confirm__args {
 }
 
 .composer__input::placeholder {
-  color: var(--vscode-input-placeholderForeground, oklch(1 0 0 / 0.35));
+  color: var(--vscode-input-placeholderForeground, oklch(var(--ink) / 0.35));
 }
 
 .composer__input:disabled {
@@ -1524,12 +1587,12 @@ body.vscode-light .confirm__args {
 .composer__usage-bar {
   width: 100%;
   height: 3px;
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
   border-radius: 2px;
   overflow: hidden;
 }
 
-body.vscode-light .composer__usage-bar {
+:is(body.vscode-light, [data-theme='light'] body) .composer__usage-bar {
   background: oklch(0 0 0 / 0.08);
 }
 
@@ -1611,7 +1674,7 @@ body.vscode-light .composer__usage-bar {
 .markdown-body h1 {
   font-size: 1.25em;
   padding-bottom: 0.2em;
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
 }
 
 .markdown-body h2 {
@@ -1642,7 +1705,7 @@ body.vscode-light .composer__usage-bar {
   margin: 0.4em 0;
   padding: 6px 12px;
   border-left: 3px solid var(--primary-blue);
-  background: oklch(1 0 0 / 0.03);
+  background: oklch(var(--ink) / 0.03);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   color: var(--vscode-descriptionForeground);
 }
@@ -1652,12 +1715,12 @@ body.vscode-light .composer__usage-bar {
   font-size: 0.9em;
   padding: 1.5px 4px;
   margin: 0;
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
   border-radius: var(--radius-xs);
   color: var(--accent-cyan);
 }
 
-body.vscode-light .markdown-body code {
+:is(body.vscode-light, [data-theme='light'] body) .markdown-body code {
   color: var(--vscode-textLink-foreground);
 }
 
@@ -1665,13 +1728,13 @@ body.vscode-light .markdown-body code {
   margin: 0.5em 0;
   padding: 10px;
   overflow: auto;
-  background: oklch(0 0 0 / 0.2);
+  background: oklch(0 0 0 / calc(0.2 * var(--sink)));
   border-radius: var(--radius-md);
   border: 1px solid var(--glass-border);
   white-space: pre;
 }
 
-body.vscode-light .markdown-body pre {
+:is(body.vscode-light, [data-theme='light'] body) .markdown-body pre {
   background: oklch(0 0 0 / 0.03);
 }
 
@@ -1710,24 +1773,24 @@ body.vscode-light .markdown-body pre {
 .markdown-body th,
 .markdown-body td {
   padding: 6px 10px;
-  border: 1px solid var(--vscode-widget-border, oklch(1 0 0 / 0.05));
+  border: 1px solid var(--vscode-widget-border, oklch(var(--ink) / 0.05));
   text-align: left;
 }
 
 .markdown-body th {
-  background: oklch(1 0 0 / 0.04);
+  background: oklch(var(--ink) / 0.04);
   font-weight: 700;
 }
 
 .markdown-body tr:nth-child(even) {
-  background: oklch(1 0 0 / 0.02);
+  background: oklch(var(--ink) / 0.02);
 }
 
 .markdown-body hr {
   height: 1px;
   padding: 0;
   margin: 1.2em 0;
-  background-color: var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  background-color: var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   border: 0;
 }
 
@@ -1775,13 +1838,13 @@ body.vscode-light .markdown-body pre {
   background: oklch(0.2 0.03 260 / 0.55);
 }
 
-body.vscode-light .thinking {
+:is(body.vscode-light, [data-theme='light'] body) .thinking {
   background: oklch(0.97 0.005 240);
   border-color: oklch(0 0 0 / 0.05);
   border-left-color: oklch(0.55 0.15 250 / 0.4);
 }
 
-body.vscode-light .thinking[open] {
+:is(body.vscode-light, [data-theme='light'] body) .thinking[open] {
   background: oklch(0.95 0.008 240);
   border-color: oklch(0 0 0 / 0.08);
 }
@@ -1831,7 +1894,7 @@ body.vscode-light .thinking[open] {
 .thinking__content {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed oklch(1 0 0 / 0.06);
+  border-top: 1px dashed oklch(var(--ink) / 0.06);
   font-style: italic;
   line-height: 1.5;
   /* Unbroken text (a comma-separated tool list) wraps; what cannot wrap (a wide
@@ -1841,7 +1904,7 @@ body.vscode-light .thinking[open] {
   color: var(--vscode-descriptionForeground, #8c8c8c);
 }
 
-body.vscode-light .thinking__content {
+:is(body.vscode-light, [data-theme='light'] body) .thinking__content {
   border-top-color: oklch(0 0 0 / 0.06);
 }
 
@@ -1974,8 +2037,8 @@ body.vscode-light .thinking__content {
   max-width: 1440px !important;
   height: 100% !important;
   margin: 0 auto !important;
-  border-left: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
-  border-right: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-left: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   box-shadow: var(--glow-shadow), 0 0 60px oklch(0 0 0 / 0.35) !important;
 }
 
@@ -2018,7 +2081,7 @@ body.vscode-light .thinking__content {
 .spinner {
   width: 24px;
   height: 24px;
-  border: 2px solid oklch(1 0 0 / 0.1);
+  border: 2px solid oklch(var(--ink) / 0.1);
   border-top-color: var(--accent-cyan);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -2034,7 +2097,7 @@ body.vscode-light .thinking__content {
   align-items: center;
   gap: var(--spacing-md);
   padding: 10px 14px;
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.1));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.1));
   background: var(--vscode-sideBarHeader-background, var(--vscode-sideBar-background));
 }
 
@@ -2069,8 +2132,8 @@ body.vscode-light .thinking__content {
 
 .settings-panel__tabs {
   display: flex;
-  background: oklch(1 0 0 / 0.03);
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  background: oklch(var(--ink) / 0.03);
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   padding: 4px 6px;
   gap: 2px;
 }
@@ -2091,9 +2154,9 @@ body.vscode-light .thinking__content {
   outline: none;
 }
 
-.settings-panel__tab-btn:hover {
+.settings-panel__tab-btn:hover:not(.settings-panel__tab-btn--active) {
   color: var(--vscode-foreground);
-  background: oklch(1 0 0 / 0.04);
+  background: oklch(var(--ink) / 0.04);
 }
 
 .settings-panel__tab-btn--active {
@@ -2101,10 +2164,6 @@ body.vscode-light .thinking__content {
   background: var(--primary-blue) !important;
   font-weight: 600;
   box-shadow: var(--blue-glow);
-}
-
-body.vscode-light .settings-panel__tab-btn--active {
-  color: #ffffff;
 }
 
 .settings-panel__content {
@@ -2130,7 +2189,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   flex-direction: column;
   width: 160px;
   border-bottom: none;
-  border-right: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   padding: 8px 6px;
   gap: 2px;
   overflow-y: auto;
@@ -2167,7 +2226,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .settings-panel__tab-btn--active .settings-panel__badge {
-  background: oklch(1 0 0 / 0.25);
+  background: oklch(var(--ink) / 0.25);
 }
 
 .app__nav-btn {
@@ -2227,7 +2286,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 .orchestration-tab__section {
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-top: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
 }
 
 .orchestration-tab__section h5 {
@@ -2272,8 +2331,8 @@ body.vscode-light .settings-panel__tab-btn--active {
 .orchestration-tab__pending-row {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  background: oklch(1 0 0 / 0.03);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  background: oklch(var(--ink) / 0.03);
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
 }
 
 .orchestration-tab__pending-main {
@@ -2298,7 +2357,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   margin: 4px 0 0 0;
   padding: 6px;
   border-radius: var(--radius-sm);
-  background: oklch(0 0 0 / 0.25);
+  background: oklch(0 0 0 / calc(0.25 * var(--sink)));
   overflow-x: auto;
 }
 
@@ -2332,7 +2391,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .settings-panel__content::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
   border-radius: 4px;
 }
 
@@ -2439,13 +2498,13 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .icon-btn:hover {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
   color: var(--vscode-foreground, #f1f1f1);
 }
 
 .icon-btn--danger:hover {
   background: oklch(0.55 0.22 20 / 0.15);
-  color: oklch(0.68 0.22 20);
+  color: var(--danger-text, oklch(0.68 0.22 20));
 }
 
 /* Validation & Banner alerts */
@@ -2472,13 +2531,13 @@ body.vscode-light .settings-panel__tab-btn--active {
 .sync-banner--success {
   background: oklch(0.45 0.15 140 / 0.15);
   border-color: oklch(0.45 0.15 140 / 0.3);
-  color: oklch(0.8 0.15 140);
+  color: var(--success-text, oklch(0.8 0.15 140));
 }
 
 .sync-banner--error {
   background: oklch(0.55 0.22 20 / 0.15);
   border-color: oklch(0.55 0.22 20 / 0.3);
-  color: oklch(0.85 0.15 30);
+  color: var(--danger-text, oklch(0.85 0.15 30));
 }
 
 .sync-banner__title {
@@ -2502,7 +2561,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 
 .sha-text {
   font-family: var(--font-mono);
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
   padding: 1px 4px;
   border-radius: var(--radius-xs);
   font-size: var(--text-xs);
@@ -2597,7 +2656,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   font-weight: 600;
   padding: 1px 5px;
   background: oklch(0.65 0.1 240 / 0.15);
-  color: oklch(0.75 0.1 240);
+  color: var(--muted-blue, oklch(0.75 0.1 240));
   border-radius: 10px;
   margin-left: 6px;
   text-transform: uppercase;
@@ -2692,7 +2751,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .glass-form__body::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
   border-radius: 4px;
 }
 
@@ -2737,7 +2796,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   font-size: var(--text-md);
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background, #252526);
-  border: 1px solid var(--vscode-input-border, oklch(1 0 0 / 0.08));
+  border: 1px solid var(--vscode-input-border, oklch(var(--ink) / 0.08));
   border-radius: var(--radius-sm);
   padding: 6px 8px;
   outline: none;
@@ -2820,7 +2879,7 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .form-error {
-  color: var(--danger-red, #f87171);
+  color: var(--danger-text, #f87171);
   font-size: var(--text-sm);
   line-height: 1.4;
   margin: 4px 0 0;
@@ -2833,7 +2892,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   font-size: var(--text-sm);
   white-space: pre-wrap;
   word-break: break-all;
-  background: rgba(0, 0, 0, 0.2);
+  background: oklch(0 0 0 / calc(0.2 * var(--sink)));
   border-radius: 4px;
   max-height: 150px;
   overflow-y: auto;
@@ -2856,7 +2915,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   flex-direction: column;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: oklch(0 0 0 / 0.12);
+  background: oklch(0 0 0 / calc(0.12 * var(--sink)));
   overflow: hidden;
   max-height: 200px;
   overflow-y: auto;
@@ -2867,13 +2926,13 @@ body.vscode-light .settings-panel__tab-btn--active {
 }
 
 .chips-container-vertical::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
   border-radius: 4px;
 }
 
 .chips-header-row {
   display: flex;
-  background: oklch(1 0 0 / 0.04);
+  background: oklch(var(--ink) / 0.04);
   border-bottom: 1px solid var(--glass-border);
   padding: 6px 10px;
   font-weight: 700;
@@ -2889,7 +2948,7 @@ body.vscode-light .settings-panel__tab-btn--active {
   display: flex;
   align-items: center;
   padding: 6px 10px;
-  border-bottom: 1px solid oklch(1 0 0 / 0.03);
+  border-bottom: 1px solid oklch(var(--ink) / 0.03);
 }
 
 .chip-row:last-child {
@@ -3011,13 +3070,13 @@ button.tool-policy__group--server:hover {
   padding: 4px 6px 4px 10px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: oklch(0 0 0 / 0.12);
+  background: oklch(0 0 0 / calc(0.12 * var(--sink)));
   transition: var(--transition-fast);
 }
 
 .tool-cell:hover {
   border-color: var(--primary-blue);
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
 }
 
 .tool-cell--all {
@@ -3071,7 +3130,7 @@ button.tool-policy__group--server:hover {
 
 .tri-seg__btn:hover:not(:disabled) {
   color: var(--vscode-foreground);
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .tri-seg__btn:disabled {
@@ -3079,7 +3138,7 @@ button.tool-policy__group--server:hover {
 }
 
 .tri-seg__btn--off {
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
   color: var(--vscode-foreground);
 }
 
@@ -3106,7 +3165,7 @@ button.tool-policy__group--server:hover {
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  background: oklch(1 0 0 / 0.04);
+  background: oklch(var(--ink) / 0.04);
   border: 1px solid var(--glass-border);
   border-radius: 20px;
   font-size: var(--text-sm);
@@ -3116,7 +3175,7 @@ button.tool-policy__group--server:hover {
 
 .chip-item:hover {
   border-color: var(--primary-blue);
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .chip-item input {
@@ -3135,7 +3194,7 @@ button.tool-policy__group--server:hover {
   width: 28px;
   height: 16px;
   border-radius: 12px;
-  background: oklch(1 0 0 / 0.12);
+  background: oklch(var(--ink) / 0.12);
   border: none;
   cursor: pointer;
   position: relative;
@@ -3169,8 +3228,8 @@ button.tool-policy__group--server:hover {
 .discovered-plugins {
   margin-top: 8px;
   padding: var(--spacing-sm);
-  background: oklch(0 0 0 / 0.1);
-  border: 1px solid oklch(1 0 0 / 0.03);
+  background: oklch(0 0 0 / calc(0.1 * var(--sink)));
+  border: 1px solid oklch(var(--ink) / 0.03);
   border-radius: var(--radius-md);
 }
 
@@ -3234,8 +3293,8 @@ button.tool-policy__group--server:hover {
 
 .plugin-manifest-badge {
   font-size: var(--text-2xs);
-  background: oklch(1 0 0 / 0.05);
-  border: 1px solid oklch(1 0 0 / 0.03);
+  background: oklch(var(--ink) / 0.05);
+  border: 1px solid oklch(var(--ink) / 0.03);
   color: var(--vscode-descriptionForeground);
   padding: 1px 5px;
   border-radius: var(--radius-xs);
@@ -3267,7 +3326,7 @@ button.tool-policy__group--server:hover {
   min-width: 280px;
   max-width: 280px;
   background: var(--vscode-sideBar-background, oklch(0.15 0.01 240 / 0.9)) !important;
-  border-right: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -3294,11 +3353,11 @@ button.tool-policy__group--server:hover {
   background: transparent;
 }
 .app__sidebar-content::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
   border-radius: 10px;
 }
 .app__sidebar-content::-webkit-scrollbar-thumb:hover {
-  background: oklch(1 0 0 / 0.15);
+  background: oklch(var(--ink) / 0.15);
 }
 
 .app__sidebar-section {
@@ -3319,7 +3378,7 @@ button.tool-policy__group--server:hover {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.45));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.45));
   padding-left: 6px;
 }
 
@@ -3362,7 +3421,7 @@ button.tool-policy__group--server:hover {
   font-size: var(--text-sm);
   font-weight: 600;
   text-align: left;
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
   cursor: pointer;
 }
 
@@ -3395,15 +3454,15 @@ button.tool-policy__group--server:hover {
 }
 
 .app__sidebar-session-item:hover {
-  background: oklch(1 0 0 / 0.04);
-  border-color: oklch(1 0 0 / 0.05);
-  color: #ffffff;
+  background: oklch(var(--ink) / 0.04);
+  border-color: oklch(var(--ink) / 0.05);
+  color: var(--strong);
 }
 
 .app__sidebar-session-item--active {
   background: oklch(0.55 0.22 250 / 0.15) !important;
   border-color: oklch(0.55 0.22 250 / 0.3) !important;
-  color: #ffffff !important;
+  color: var(--strong) !important;
   font-weight: 600;
   box-shadow: 0 4px 12px oklch(0 0 0 / 0.1);
 }
@@ -3455,7 +3514,7 @@ button.app__sidebar-task {
   gap: 5px;
   font-size: var(--text-sm);
   font-weight: 400;
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
 }
 
 .app__sidebar-session-folder > svg {
@@ -3481,7 +3540,7 @@ button.app__sidebar-task {
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
   font-weight: 400;
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
 }
 
 .app__sidebar-session-match mark {
@@ -3497,7 +3556,7 @@ button.app__sidebar-task {
   padding: 12px 12px 4px;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
 }
 
 /* The message a search result opened. */
@@ -3527,7 +3586,7 @@ button.app__sidebar-task {
   white-space: nowrap;
   font-size: var(--text-sm);
   font-weight: 400;
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
 }
 
 /* What the agent of a conversation is doing, or left to read. */
@@ -3564,7 +3623,7 @@ button.app__sidebar-task {
 
 .app__sidebar-session-item--unread .app__sidebar-session-title {
   font-weight: 600;
-  color: #ffffff;
+  color: var(--strong);
 }
 
 .app__sidebar-session-item:hover .app__sidebar-session-agent,
@@ -3578,9 +3637,9 @@ button.app__sidebar-task {
   gap: 8px;
   padding: 0 10px;
   margin-bottom: 4px;
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.12));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.12));
   border-radius: var(--radius-md);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
 }
 
 .app__sidebar-filter select,
@@ -3628,9 +3687,9 @@ button.app__sidebar-task {
   height: 100%;
   padding: 0;
   background: transparent;
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.12));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.12));
   border-radius: var(--radius-md);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
   cursor: pointer;
 }
 
@@ -3653,7 +3712,7 @@ button.app__sidebar-task {
   font-size: var(--text-md);
   color: var(--vscode-foreground, #cbd5e1);
   background: var(--vscode-dropdown-background, #252526);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-md);
   box-shadow: 0 12px 32px oklch(0 0 0 / 0.5);
 }
@@ -3686,7 +3745,7 @@ button.app__sidebar-task {
   padding: 0;
   margin-bottom: 8px;
   font-size: var(--text-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
 }
 
 .app__sidebar-filter:focus-within {
@@ -3746,7 +3805,7 @@ button.app__sidebar-task {
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
   cursor: pointer;
 }
 
@@ -3773,7 +3832,7 @@ button.app__sidebar-task {
   background: transparent;
   border: none;
   border-radius: var(--radius-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.5));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.5));
   cursor: pointer;
   opacity: 0;
   transition: var(--transition-fast);
@@ -3794,7 +3853,7 @@ button.app__sidebar-task {
 
 .app__sidebar-session-pin:hover {
   color: var(--vscode-foreground, #cbd5e1);
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .app__sidebar-session-delete:hover {
@@ -3804,7 +3863,7 @@ button.app__sidebar-task {
 
 .app__sidebar-empty-text {
   font-size: var(--text-md);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.4));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.4));
   font-style: italic;
   padding: 8px 12px;
   text-align: center;
@@ -3819,7 +3878,7 @@ button.app__sidebar-task {
   gap: 4px;
   padding: 14px 0;
   background: var(--vscode-sideBar-background, oklch(0.15 0.01 240 / 0.9));
-  border-right: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   z-index: 16;
 }
 
@@ -3842,7 +3901,7 @@ button.app__sidebar-task {
   background: transparent;
   border: none;
   border-radius: var(--radius-md);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.55));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.55));
   cursor: pointer;
   transition: var(--transition-smooth);
 }
@@ -3878,7 +3937,7 @@ button.app__sidebar-task {
   height: 8px;
   min-width: 8px;
   border-radius: 50%;
-  background: oklch(1 0 0 / 0.15);
+  background: oklch(var(--ink) / 0.15);
   transition: var(--transition-smooth);
 }
 
@@ -3916,7 +3975,7 @@ button.app__sidebar-task {
 
 .app__chat-header {
   padding: 16px 24px;
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.05));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.05));
   background: var(--vscode-sideBarHeader-background, var(--vscode-editor-background, #161618)) !important;
 }
 
@@ -3936,7 +3995,7 @@ button.app__sidebar-task {
 
 .app__chat-header-status {
   font-size: var(--text-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.45));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.45));
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3975,7 +4034,7 @@ button.app__sidebar-task {
   background: var(--vscode-editor-background, #161618);
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-left: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   box-shadow: -10px 0 40px oklch(0 0 0 / 0.35);
   animation: slideInFromRight 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -3998,11 +4057,11 @@ button.app__sidebar-task {
 
 .execution-console__header {
   padding: 16px 20px;
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.05));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.05));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: oklch(0 0 0 / 0.05);
+  background: oklch(0 0 0 / calc(0.05 * var(--sink)));
 }
 
 .execution-console__close-btn {
@@ -4020,7 +4079,7 @@ button.app__sidebar-task {
 
 .execution-console__close-btn:hover {
   opacity: 1;
-  background: oklch(1 0 0 / 0.05);
+  background: oklch(var(--ink) / 0.05);
 }
 
 .execution-console__body {
@@ -4033,13 +4092,13 @@ button.app__sidebar-task {
 .execution-console__runs-list {
   width: 320px;
   min-width: 320px;
-  border-right: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.05));
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.05));
   display: flex;
   flex-direction: column;
   overflow-y: auto;
   padding: 16px 12px;
   gap: 8px;
-  background: oklch(0 0 0 / 0.12);
+  background: oklch(0 0 0 / calc(0.12 * var(--sink)));
 }
 
 /* Custom scrollbar for runs list */
@@ -4047,11 +4106,11 @@ button.app__sidebar-task {
   width: 4px;
 }
 .execution-console__runs-list::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
   border-radius: 4px;
 }
 .execution-console__runs-list::-webkit-scrollbar-thumb:hover {
-  background: oklch(1 0 0 / 0.12);
+  background: oklch(var(--ink) / 0.12);
 }
 
 .execution-console__run-item {
@@ -4071,15 +4130,15 @@ button.app__sidebar-task {
 }
 
 .execution-console__run-item:hover {
-  background: oklch(1 0 0 / 0.04);
-  border-color: oklch(1 0 0 / 0.05);
-  color: #ffffff;
+  background: oklch(var(--ink) / 0.04);
+  border-color: oklch(var(--ink) / 0.05);
+  color: var(--strong);
 }
 
 .execution-console__run-item--active {
   background: oklch(0.55 0.22 250 / 0.12) !important;
   border-color: oklch(0.55 0.22 250 / 0.3) !important;
-  color: #ffffff !important;
+  color: var(--strong) !important;
   font-weight: 600;
   box-shadow: 0 4px 12px oklch(0 0 0 / 0.1);
 }
@@ -4096,11 +4155,11 @@ button.app__sidebar-task {
 
 .execution-console__run-header {
   padding: 14px 24px;
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.05));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.05));
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: oklch(0 0 0 / 0.05);
+  background: oklch(0 0 0 / calc(0.05 * var(--sink)));
 }
 
 /* ==========================================================================
@@ -4166,7 +4225,7 @@ button.app__sidebar-task {
   flex-shrink: 0;
   padding: 4px 8px;
   font-size: var(--text-md);
-  border: 1px dashed var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px dashed var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-sm);
 }
 
@@ -4210,8 +4269,8 @@ button.app__sidebar-task {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: oklch(1 0 0 / 0.05);
-  border: 1px solid oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.05);
+  border: 1px solid oklch(var(--ink) / 0.08);
   border-radius: var(--radius-sm);
   padding: 4px 8px;
   font-size: var(--text-sm);
@@ -4220,7 +4279,7 @@ button.app__sidebar-task {
   animation: fadeInUp 0.2s ease forwards;
 }
 
-body.vscode-light .composer__attachment {
+:is(body.vscode-light, [data-theme='light'] body) .composer__attachment {
   background: oklch(0 0 0 / 0.03);
   border-color: oklch(0 0 0 / 0.06);
 }
@@ -4276,7 +4335,7 @@ body.vscode-light .composer__attachment {
 
 .composer__action-btn:hover:not(:disabled) {
   color: var(--vscode-foreground);
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 /* User Attachment Preview in Chat Bubbles */
@@ -4285,7 +4344,7 @@ body.vscode-light .composer__attachment {
   flex-direction: column;
   gap: 8px;
   margin-top: 8px;
-  border-top: 1px dashed oklch(1 0 0 / 0.08);
+  border-top: 1px dashed oklch(var(--ink) / 0.08);
   padding-top: 8px;
   align-self: flex-start;
   width: 100%;
@@ -4295,8 +4354,8 @@ body.vscode-light .composer__attachment {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: oklch(1 0 0 / 0.03);
-  border: 1px solid oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.03);
+  border: 1px solid oklch(var(--ink) / 0.06);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
   font-size: var(--text-md);
@@ -4308,7 +4367,7 @@ body.vscode-light .composer__attachment {
 }
 
 .bubble__attachment:hover {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
   border-color: var(--accent-cyan);
 }
 
@@ -4317,7 +4376,7 @@ body.vscode-light .composer__attachment {
   max-height: 180px;
   object-fit: contain;
   border-radius: var(--radius-sm);
-  border: 1px solid oklch(1 0 0 / 0.1);
+  border: 1px solid oklch(var(--ink) / 0.1);
   box-shadow: 0 4px 12px oklch(0 0 0 / 0.15);
   margin-top: 8px;
   transition: transform var(--transition-smooth);
@@ -4337,7 +4396,7 @@ body.vscode-light .composer__attachment {
   overflow: hidden;
   background: var(--vscode-editor-background, #1e1e1e);
   color: var(--vscode-foreground);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.15));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.15));
   border-radius: var(--radius-md, 8px);
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.4);
 }
@@ -4389,7 +4448,7 @@ body.vscode-light .composer__attachment {
 
 .app__confirm-dialog {
   background: var(--vscode-editor-background, #1e1e1e);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.15));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.15));
   border-radius: var(--radius-md, 8px);
   padding: var(--spacing-lg, 16px);
   max-width: 360px;
@@ -4406,7 +4465,7 @@ body.vscode-light .composer__attachment {
 
 .app__confirm-message {
   font-size: var(--text-md);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
   margin: 0 0 var(--spacing-md, 12px);
   line-height: 1.5;
 }
@@ -4421,7 +4480,7 @@ body.vscode-light .composer__attachment {
   font-family: var(--font-sans);
   font-size: var(--text-md);
   padding: 6px 14px;
-  background: var(--vscode-button-secondary-background, oklch(1 0 0 / 0.1));
+  background: var(--vscode-button-secondary-background, oklch(var(--ink) / 0.1));
   color: var(--vscode-button-secondary-foreground, var(--vscode-foreground));
   border: 1px solid transparent;
   border-radius: var(--radius-sm, 4px);
@@ -4430,7 +4489,7 @@ body.vscode-light .composer__attachment {
 }
 
 .app__confirm-btn:hover {
-  background: var(--vscode-button-secondary-hoverBackground, oklch(1 0 0 / 0.15));
+  background: var(--vscode-button-secondary-hoverBackground, oklch(var(--ink) / 0.15));
 }
 
 .app__confirm-btn--danger {
@@ -4469,12 +4528,12 @@ body.vscode-light .composer__attachment {
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--vscode-panel-border, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   flex-shrink: 0;
 }
 
 .task-view__sub-header {
-  border-bottom: 1px solid var(--vscode-panel-border, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
 }
 
 .task-view__archived-toggle {
@@ -4502,7 +4561,7 @@ body.vscode-light .composer__attachment {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   opacity: 0.55;
-  border-bottom: 1px solid var(--vscode-panel-border, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   position: sticky;
   top: 0;
   background: var(--vscode-editor-background, #1e1e1e);
@@ -4512,11 +4571,11 @@ body.vscode-light .composer__attachment {
 .task-table__row {
   cursor: pointer;
   transition: background 0.12s ease;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid oklch(var(--ink) / 0.04);
 }
 
 .task-table__row:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: oklch(var(--ink) / 0.03);
 }
 
 .task-table__row--archived {
@@ -4568,7 +4627,7 @@ body.vscode-light .composer__attachment {
   flex: 1;
   min-width: 40px;
   height: 4px;
-  background: rgba(255, 255, 255, 0.1);
+  background: oklch(var(--ink) / 0.1);
   border-radius: 2px;
   overflow: hidden;
   display: inline-block;
@@ -4613,8 +4672,8 @@ body.vscode-light .composer__attachment {
 }
 
 .task-table__edit-btn:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: oklch(var(--ink) / 0.06);
+  border-color: oklch(var(--ink) / 0.1);
   opacity: 1;
 }
 
@@ -4625,7 +4684,7 @@ body.vscode-light .composer__attachment {
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  border-top: 1px solid var(--vscode-panel-border, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   flex-shrink: 0;
 }
 
@@ -4795,7 +4854,7 @@ body.vscode-light .composer__attachment {
   justify-content: space-between;
   gap: var(--spacing-sm) var(--spacing-md);
   padding: var(--spacing-sm) var(--spacing-lg);
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.1));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.1));
   background: oklch(0.55 0.22 250 / 0.14);
   font-size: var(--text-md);
 }
@@ -4846,7 +4905,7 @@ body.vscode-light .composer__attachment {
 .app__nav-version {
   margin-top: auto;
   font-size: var(--text-xs);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.45));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.45));
   user-select: text;
 }
 
@@ -4870,7 +4929,7 @@ body.vscode-light .composer__attachment {
   position: relative;
   flex: none;
   min-width: 0;
-  border-left: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-left: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
 }
 
 .chat-split__grip {
@@ -4917,7 +4976,7 @@ body.vscode-light .composer__attachment {
   font-size: var(--text-sm);
   color: var(--vscode-foreground);
   background: transparent;
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-sm);
   padding: 6px 10px;
   cursor: pointer;
@@ -4925,7 +4984,7 @@ body.vscode-light .composer__attachment {
 
 .app__canvas-toggle:hover,
 .app__canvas-toggle[aria-pressed='true'] {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .canvas-panel {
@@ -4941,7 +5000,7 @@ body.vscode-light .composer__attachment {
   align-items: center;
   gap: 4px;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
 }
 
 .canvas-panel__tabs {
@@ -4960,16 +5019,16 @@ body.vscode-light .composer__attachment {
   display: flex;
   align-items: center;
   border-radius: var(--radius-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
 }
 
 .canvas-panel__tab:hover {
-  background: oklch(1 0 0 / 0.05);
+  background: oklch(var(--ink) / 0.05);
 }
 
 .canvas-panel__tab--active {
   color: var(--vscode-foreground);
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
 }
 
 .canvas-panel__bar button {
@@ -5002,7 +5061,7 @@ body.vscode-light .composer__attachment {
 
 .canvas-panel__close:hover {
   opacity: 1;
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
 }
 
 .canvas-panel__rename {
@@ -5010,7 +5069,7 @@ body.vscode-light .composer__attachment {
   font: inherit;
   font-size: var(--text-sm);
   color: var(--vscode-foreground);
-  background: oklch(1 0 0 / 0.06);
+  background: oklch(var(--ink) / 0.06);
   border: 1px solid var(--accent-cyan);
   border-radius: var(--radius-sm);
   padding: 5px 9px;
@@ -5022,7 +5081,7 @@ body.vscode-light .composer__attachment {
   right: 10px;
   z-index: 2;
   background: var(--vscode-editorWidget-background, #20232a);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   color: var(--vscode-foreground);
@@ -5034,12 +5093,12 @@ body.vscode-light .composer__attachment {
   display: flex;
   padding: 8px;
   border-radius: var(--radius-sm);
-  color: var(--vscode-descriptionForeground, oklch(1 0 0 / 0.6));
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
 }
 
 .canvas-panel__bar .canvas-panel__btn:hover {
   color: var(--vscode-foreground);
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .canvas-panel__bar .canvas-panel__btn--on {
@@ -5059,8 +5118,8 @@ body.vscode-light .composer__attachment {
   display: flex;
   flex-direction: column;
   padding: 5px;
-  background: oklch(0.21 0.02 240);
-  border: 1px solid oklch(1 0 0 / 0.12);
+  background: var(--vscode-editorWidget-background, oklch(0.21 0.02 240));
+  border: 1px solid oklch(var(--ink) / 0.12);
   border-radius: var(--radius-md);
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.4);
 }
@@ -5074,11 +5133,11 @@ body.vscode-light .composer__attachment {
 
 .canvas-panel__menu button:hover,
 .canvas-panel__menu button:focus-visible {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .canvas-panel__bar .canvas-panel__menu .canvas-panel__menu-danger {
-  color: #f87171;
+  color: var(--danger-text, #f87171);
 }
 
 .canvas-panel__pages {
@@ -5154,7 +5213,7 @@ body.vscode-light .composer__attachment {
   border: 0;
   border-radius: 3px;
   overflow: hidden;
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
 }
 
 .canvas-steps__progress progress::-webkit-progress-bar {
@@ -5220,7 +5279,7 @@ body.vscode-light .composer__attachment {
   justify-content: flex-end;
   gap: 8px 10px;
   padding: 12px 28px;
-  border-top: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-top: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
@@ -5240,8 +5299,8 @@ body.vscode-light .composer__attachment {
   font: inherit;
   font-size: var(--text-md);
   color: var(--vscode-foreground);
-  background: oklch(1 0 0 / 0.06);
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  background: oklch(var(--ink) / 0.06);
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-sm);
   padding: 8px 10px;
 }
@@ -5256,23 +5315,23 @@ body.vscode-light .composer__attachment {
   font-size: var(--text-md);
   color: var(--vscode-foreground);
   background: transparent;
-  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.14));
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
   border-radius: var(--radius-sm);
   padding: 8px 16px;
   cursor: pointer;
 }
 
 .canvas-steps__button:hover:not(:disabled) {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .canvas-steps__button--danger {
-  color: #f87171;
+  color: var(--danger-text, #f87171);
 }
 
 .canvas-steps__button--main {
   font-weight: 600;
-  color: #0b1418;
+  color: var(--on-accent);
   background: var(--accent-cyan);
   border-color: transparent;
 }
@@ -5316,7 +5375,7 @@ body.vscode-light .composer__attachment {
   justify-content: flex-end;
   gap: 8px 10px;
   padding: 12px 28px;
-  border-top: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-top: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   font-size: var(--text-sm);
   color: var(--vscode-descriptionForeground);
 }
@@ -5333,7 +5392,7 @@ body.vscode-light .composer__attachment {
   font: inherit;
   font-size: var(--text-md);
   font-weight: 600;
-  color: #0b1418;
+  color: var(--on-accent);
   background: var(--accent-cyan);
   border: 0;
   border-radius: var(--radius-sm);
@@ -5395,7 +5454,7 @@ body.vscode-light .composer__attachment {
   font-size: var(--text-md);
   text-align: left;
   color: var(--vscode-foreground);
-  background: oklch(0.18 0.02 240 / 0.65);
+  background: var(--raised, oklch(0.18 0.02 240 / 0.65));
   border: 1px solid oklch(0.78 0.16 200 / 0.25);
   border-radius: var(--radius-md);
   padding: 10px 14px;
@@ -5481,7 +5540,7 @@ body.vscode-light .composer__attachment {
   box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
-  border: 1px solid var(--vscode-input-border, rgba(255, 255, 255, 0.15));
+  border: 1px solid var(--vscode-input-border, oklch(var(--ink) / 0.15));
   border-radius: 6px;
   background: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
@@ -5519,7 +5578,7 @@ body.vscode-light .composer__attachment {
   width: 300px;
   overflow-y: auto;
   padding: 20px 14px;
-  border-right: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.08));
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
   background: var(--vscode-sideBar-background, oklch(0.15 0.01 240 / 0.9));
   display: flex;
   flex-direction: column;
@@ -5550,11 +5609,11 @@ body.vscode-light .composer__attachment {
 }
 
 .canvas-screen__item:hover {
-  background: oklch(1 0 0 / 0.05);
+  background: oklch(var(--ink) / 0.05);
 }
 
 .canvas-screen__item--active {
-  background: oklch(1 0 0 / 0.1);
+  background: oklch(var(--ink) / 0.1);
 }
 
 .canvas-screen__name {

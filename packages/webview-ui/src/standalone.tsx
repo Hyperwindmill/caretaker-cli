@@ -92,8 +92,8 @@ function StandaloneApp() {
         justifyContent: 'center',
         height: '100vh',
         fontFamily: 'system-ui, sans-serif',
-        background: '#1e1e1e',
-        color: '#f1f1f1',
+        background: 'var(--vscode-editor-background, #1e1e1e)',
+        color: 'var(--vscode-foreground, #f1f1f1)',
         padding: '20px',
         textAlign: 'center'
       }}>
@@ -120,12 +120,12 @@ function StandaloneApp() {
         justifyContent: 'center',
         height: '100vh',
         fontFamily: 'system-ui, sans-serif',
-        background: '#1e1e1e',
-        color: '#f1f1f1',
+        background: 'var(--vscode-editor-background, #1e1e1e)',
+        color: 'var(--vscode-foreground, #f1f1f1)',
         padding: '20px',
         textAlign: 'center'
       }}>
-        <h3 style={{ color: '#ff6b6b' }}>{t('connection.failed')}</h3>
+        <h3 style={{ color: 'var(--vscode-errorForeground, #ff6b6b)' }}>{t('connection.failed')}</h3>
         <p>{error}</p>
         <button 
           onClick={() => setAttempt((n) => n + 1)}
@@ -154,11 +154,11 @@ function StandaloneApp() {
         justifyContent: 'center',
         height: '100vh',
         fontFamily: 'system-ui, sans-serif',
-        background: '#1e1e1e',
-        color: '#f1f1f1'
+        background: 'var(--vscode-editor-background, #1e1e1e)',
+        color: 'var(--vscode-foreground, #f1f1f1)'
       }}>
         <div style={{
-          border: '4px solid rgba(255,255,255,0.1)',
+          border: '4px solid oklch(var(--ink) / 0.1)',
           width: '36px',
           height: '36px',
           borderRadius: '50%',

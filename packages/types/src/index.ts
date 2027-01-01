@@ -384,6 +384,8 @@ export type CaretakerConfig = {
   chatRetention?: { days: number; action: 'archive' | 'delete' };
   /** Language of the GUI, e.g. 'it'. Unset, or one the GUI does not have: English. */
   language?: string;
+  /** Colours of the web GUI and the desktop app. Unset: the system's. */
+  theme?: 'light' | 'dark';
 };
 
 

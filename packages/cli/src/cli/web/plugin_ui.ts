@@ -77,6 +77,10 @@ const THEME = `:root{
 --caretaker-text:#cbd5e1;--caretaker-muted:#94a3b8;--caretaker-accent:oklch(0.78 0.16 200);
 --caretaker-button:oklch(0.55 0.22 250);--caretaker-danger:#f87171;
 --caretaker-surface:oklch(0.24 0.03 240 / 0.55);--caretaker-border:oklch(1 0 0 / 0.12)}
+:root[data-theme=light]{
+--caretaker-text:#1f2937;--caretaker-muted:#5b6675;--caretaker-accent:#0b7285;
+--caretaker-button:oklch(0.55 0.22 250);--caretaker-danger:#c92a2a;
+--caretaker-surface:oklch(0.98 0.01 240 / 0.7);--caretaker-border:oklch(0 0 0 / 0.12)}
 body{color:var(--caretaker-text);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 `;
 
