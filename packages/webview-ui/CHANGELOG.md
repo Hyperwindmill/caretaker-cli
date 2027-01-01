@@ -1,5 +1,18 @@
 # webview-ui
 
+## 0.62.0
+
+### Minor Changes
+
+- 0cfb2c3: "Coordinate tasks" can be turned on and off in an open conversation, from its title bar. With it off the agent works itself again, while the tasks it started go on and still wake the chat.
+
+### Patch Changes
+
+- 136531a: Antigravity reaches the tools of an MCP server through a tool of its own, `call_mcp_tool`. Those calls are now recognised as the tool they stand for: the task, merge and canvas cards, the pre-approval of Caretaker's own tools and `memory_read` work with it, in new conversations and in those saved before.
+- 868d927: Italian: the `planning` task status reads "pianificazione" instead of "in piano".
+- fa86c51: Links in chat messages and task notes open in the browser: in the desktop app they replaced the app in its own window, and in the web GUI they took over its tab.
+- 6cfcb4e: The open list of every menu is readable: "Work here / Coordinate tasks" in the title bar showed white text on white.
+
 ## 0.61.0
 
 ### Minor Changes

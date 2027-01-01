@@ -1,5 +1,28 @@
 # caretaker-cli
 
+## 0.62.0
+
+### Minor Changes
+
+- 52d1532: Images attached to a message now reach ACP agents that accept them, in chats, queued messages and Telegram. When an agent does not accept them, the answer says so and the agent gets the path of the file. Other attached files go to ACP agents as a path too, instead of being lost.
+- f5e76b1: Agents can show a plan and a checklist beside the chat. A plan is a canvas with phases and an **Approve and go ahead** button, which sends the agent your approval; if the plan changes afterwards, it asks again. You can also ask for changes with notes, or discard the plan. One plan at a time waits for an answer in a conversation. While the agent works, the phases of the plan, or the items of a checklist for work without one, show at once what is done and what is in progress. The tools (`plan_*`, `checklist_*`) come with the agent's Canvas setting, for native agents, ACP agents and Claude Code.
+- 799a748: Chats can go on by themselves. One that coordinates tasks wakes up when a task it started finishes, is blocked or makes no progress: the agent reads the result and tells you, or asks what is missing, also with no page open. Any agent can ask to be woken after some minutes (the `mcp__wake__*` tools, off by default): pending wake-ups are above the message box, can be cancelled, and survive a restart. After 10 turns in a row without a message of yours the agent stops and waits. Tasks started by a chat have no notification of their own: the chat's is enough.
+- e6288c8: A chat in a project can coordinate instead of working: choose **Coordinate tasks** when you start it, and the agent hands every change to autonomous tasks, passes them what you write, word for word, and reads you the results, without touching files or running commands. Each task has a card in the chat with its state. These tasks start at once, and at most two of their cycles run together (Settings → General). Tasks of a project that is not a git repository now run one at a time. In the protocol, a task has `origin` and a task message `note` and `ownText`.
+- 0cfb2c3: "Coordinate tasks" can be turned on and off in an open conversation, from its title bar. With it off the agent works itself again, while the tasks it started go on and still wake the chat.
+- aa55e20: A chat that coordinates tasks can propose to merge the work of a finished one: the card gets a button that merges its branch into the project's folder, and only that click does it. A conflict, uncommitted changes, a hook or a remote that refuses leave everything as it was, and the card says why. Once merged the chat goes on, so new tasks start from that work.
+- f74c5d5: The page of a task has a button that opens the chat it was started from, and one that shows its objective, formatted, without going into the edit page.
+
+### Patch Changes
+
+- 136531a: Antigravity reaches the tools of an MCP server through a tool of its own, `call_mcp_tool`. Those calls are now recognised as the tool they stand for: the task, merge and canvas cards, the pre-approval of Caretaker's own tools and `memory_read` work with it, in new conversations and in those saved before.
+- f89a125: External agents (ACP) can open the memories they are shown: with memory on, every new conversation gives them the `memory_read` tool, which is never asked for confirmation. Before, they only saw the titles.
+- d25575f: With Antigravity 1.3.0 the cards of tasks (with the button to merge), canvases and plans appear in the chat again. That version reports a one-line summary in place of a tool's answer; Caretaker now uses the answer its own tool gave.
+- 9a7e791: External agents (ACP): an MCP server that does not answer is left out of a new conversation, and the chat says so. Before, it was passed anyway, and an agent such as Antigravity waited for it and then refused to answer at all.
+- d26a404: In a chat that coordinates, an Antigravity agent can use Caretaker's own tools again: starting a task, writing to it or proposing a merge no longer goes to the supervisor or to a confirmation, nor is it refused as if it were a command. The same holds for canvases, plans, wake-ups and plugins, and for the planner of a task. A call is recognised by the agent's own wrapper, so another tool cannot pass for one of Caretaker's.
+- 6cfcb4e: The open list of every menu is readable: "Work here / Coordinate tasks" in the title bar showed white text on white.
+- Updated dependencies [e6288c8]
+  - @hyperwindmill/caretaker-protocol@0.62.0
+
 ## 0.61.0
 
 ### Minor Changes

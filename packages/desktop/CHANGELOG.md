@@ -1,5 +1,28 @@
 # caretaker-desktop
 
+## 0.62.0
+
+### Patch Changes
+
+- fa86c51: Links in chat messages and task notes open in the browser: in the desktop app they replaced the app in its own window, and in the web GUI they took over its tab.
+- Updated dependencies [52d1532]
+- Updated dependencies [136531a]
+- Updated dependencies [f89a125]
+- Updated dependencies [d25575f]
+- Updated dependencies [9a7e791]
+- Updated dependencies [d26a404]
+- Updated dependencies [f5e76b1]
+- Updated dependencies [799a748]
+- Updated dependencies [e6288c8]
+- Updated dependencies [0cfb2c3]
+- Updated dependencies [868d927]
+- Updated dependencies [fa86c51]
+- Updated dependencies [aa55e20]
+- Updated dependencies [6cfcb4e]
+- Updated dependencies [f74c5d5]
+  - @hyperwindmill/caretaker-cli@0.62.0
+  - webview-ui@0.62.0
+
 ## 0.61.0
 
 ### Patch Changes
