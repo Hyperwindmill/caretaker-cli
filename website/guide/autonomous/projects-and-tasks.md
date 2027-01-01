@@ -90,9 +90,13 @@ Set a **repository URL** (`https://…`, optionally with an access token) and ca
 
 A finished task of a project on GitHub or GitLab has a button that opens a pull request (a merge request on GitLab) for its branch: on the task's page, and on the card in [a chat that coordinates](./coordinating#merging-the-work). You see the title and description first and can change them. In a chat the agent writes them; otherwise caretaker prepares them from the title, the objective and the last note of the agent. When the repository has a template, it is added there too. Nothing is pushed or opened before you confirm, and no agent can do it for you.
 
-If the task works again afterwards, the button becomes **Send the new commits**, for the same request. A request that is already open for the branch is used as it is, and its text is left alone.
+A request that is already open for the branch is used as it is, and its text is left alone.
 
 **Afterwards** caretaker reads the request about once a minute while it is open. The card and the task's page show whether the checks are running, passed or failed, and whether it conflicts with its target. When it is merged on the site, the task counts as merged. If the project is a folder of yours without a repository URL, pull there: new tasks start from what that folder has.
+
+**When something comes back.** Failed checks, conflicts and new comments are shown with the request. **Send to the task**, on the task's page, gives them to the task, with the end of the failed logs: it starts again on the same branch, and when it is done the new commits are pushed to the request by themselves. In a chat that coordinates, its agent reads them and decides. This holds for whatever makes the task work again: while the request is open, it gets what the task commits.
+
+Only the comments of people who can write to the repository are read, and not those of bots without that access. Agents are told that they are the words of others: for the [supervisor](../introduction/supervisor) they are not your permission.
 
 **Which service it is.** `github.com` and `gitlab.com` are recognised by themselves, and so is your own server when `gh` or `glab` is signed in to it. Otherwise choose GitHub or GitLab in the project's settings, and give the web address if it is not the one of the remote.
 

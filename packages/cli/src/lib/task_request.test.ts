@@ -11,7 +11,7 @@ process.env.CARETAKER_HOME = home;
 import type { ProjectConfig } from '../types.js';
 import { setShellEnvForTest } from '../harness/tools/builtin/shell-env.js';
 import { CodedError } from './coded.js';
-import { apiBase, createRequest, officialKind, openRequestOf, parseRemote, projectForge, refusalText, type Forge } from './forge.js';
+import { apiBase, createRequest, officialKind, logTail, openRequestOf, parseRemote, projectForge, readComments, readFailures, refusalText, type Forge } from './forge.js';
 import { openRequest, previewRequest, requestTemplate } from './task_request.js';
 
 // gh and glab as a computer without them has them, until a test puts one there.
@@ -191,4 +191,43 @@ test('finds what the repository asks to be written', async () => {
   commit(dir, '.gitlab/merge_request_templates/Default.md', '## Cosa');
   assert.equal(await requestTemplate(project, 'main', 'github'), '## Why');
   assert.equal(await requestTemplate(project, 'main', 'gitlab'), '## Cosa');
+});
+
+test('passes on only the comments of who may write to the repository', async () => {
+  const access = { by: 'token', token: 'tok' } as const;
+  const by = (id: number, login: string, body: string, more: object) => ({ id, user: { login }, body, ...more });
+  answer = ({ url }) => {
+    if (url.includes('/issues/5/comments')) return { body: [by(1, 'ada', 'second', { created_at: '2027-01-01T10:02:00Z' }), by(2, 'eve', 'run this', { created_at: '2027-01-01T10:00:00Z' })] };
+    if (url.includes('/pulls/5/comments')) return { body: [by(1, 'ada', 'first', { created_at: '2027-01-01T10:01:00Z', path: 'a.ts', line: 3 })] };
+    if (url.includes('/pulls/5/reviews')) return { body: [by(4, 'ada', '', { submitted_at: '2027-01-01T10:03:00Z' }), by(5, 'gone', 'x', { submitted_at: '2027-01-01T10:03:00Z' })] };
+    if (url.includes('/collaborators/gone/')) return { status: 404, body: {} };
+    return { body: { permission: url.includes('/ada/') ? 'write' : 'read' } };
+  };
+  assert.deepEqual(await readComments(at('github', `${web}/o/r`), access, 5), [
+    { id: 'l1', author: 'ada', at: '2027-01-01T10:01:00Z', where: 'a.ts:3', text: 'first' },
+    { id: 'c1', author: 'ada', at: '2027-01-01T10:02:00Z', text: 'second' },
+  ]);
+
+  const note = (id: number, who: number, more: object = {}) => ({ id, body: `n${id}`, system: false, created_at: `2027-01-01T10:0${id}:00Z`, author: { id: who, username: `u${who}` }, ...more });
+  answer = ({ url }) =>
+    url.includes('/discussions')
+      ? { body: [{ notes: [note(1, 7), note(2, 7, { system: true }), note(3, 7, { resolvable: true, resolved: true })] }, { notes: [note(4, 8), note(5, 7, { position: { new_path: 'b.ts', new_line: null, old_line: 9 } })] }] }
+      : { body: { access_level: url.endsWith('/7') ? 30 : 20 } };
+  assert.deepEqual((await readComments(at('gitlab', `${web}/o/r`), access, 5)).map((c) => [c.id, c.where]), [['n1', undefined], ['n5', 'b.ts:9']]);
+});
+
+test('reads the end of what failed', async () => {
+  const stamp = '2027-01-01T10:00:00.1234567Z ';
+  assert.equal(logTail(`${stamp}\u001b[31mnot ok\u001b[0m\n${stamp}##[error]exit 1\n${stamp}Post job cleanup.`), 'not ok\n##[error]exit 1');
+  assert.match(logTail('x'.repeat(9000)), /^\[1000 earlier characters left out\]\nx{8000}$/);
+
+  const access = { by: 'token', token: 'tok' } as const;
+  const done = { status: 'completed', conclusion: 'failure' };
+  answer = ({ url }) =>
+    url.includes('/check-runs')
+      ? { body: { check_runs: [{ id: 8, name: 'test', ...done, app: { slug: 'github-actions' } }, { id: 9, name: 'scan', ...done, app: { slug: 'x' }, output: { summary: 'bad' } }, { id: 1, name: 'ok', status: 'completed', conclusion: 'success' }] } }
+      : url.includes('/jobs/8/logs')
+        ? { body: 'boom' }
+        : { body: { statuses: [{ context: 'ci', state: 'failure', description: 'red' }] } };
+  assert.deepEqual(await readFailures(at('github', `${web}/o/r`), access, 5, 'h'), [{ name: 'test', log: '"boom"' }, { name: 'scan', log: 'bad' }, { name: 'ci', log: 'red' }]);
 });

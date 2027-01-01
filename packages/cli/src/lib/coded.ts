@@ -75,6 +75,8 @@ export const TEXTS = {
     "The project's access token is only sent over https. Correct the service's address in the project's settings.",
   'error.requestPush':
     "The branch {{branch}} could not be pushed, so no request was opened:",
+  'error.requestNothing':
+    "The request has nothing new for the task: no failed checks, conflicts or comments it has not been sent.",
   'error.requestFailed':
     "{{service}} refused:",
   'error.dirNotAbsolute': 'dir must be an absolute path',

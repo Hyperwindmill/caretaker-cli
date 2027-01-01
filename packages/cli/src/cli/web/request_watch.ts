@@ -1,13 +1,14 @@
 // The pull and merge requests of the finished tasks, read again from their site
-// every minute while they are open: the site does not call caretaker, which may
+// every minute while they are open, and given what the task did since: the site does not call caretaker, which may
 // not be reachable from it. What changes goes on the task, and from there to its
 // card (open_tasks.ts) and to the chat that started it (wakes.ts).
 
 import { codedNote } from '../../lib/coded.js';
-import { branchCommit, requestNow } from '../../lib/task_request.js';
+import { branchCommit, requestNow, sendCommits } from '../../lib/task_request.js';
 import { addTaskMessage, getTaskById, runQuery, saveTask, type Task } from '../../store/db.js';
 import { loadConfig } from '../../store/json.js';
 import type { ProjectConfig } from '../../types.js';
+import { syncingProjects } from './scheduler/locks.js';
 
 const EVERY_MS = 60_000;
 const MAX_WAIT_MS = 30 * 60_000;
@@ -17,9 +18,26 @@ const followed = (task: Task): boolean =>
   task.status === 'done' && !task.lockedAt && !task.archived && !!task.request && (task.request.now?.state ?? 'open') === 'open';
 
 async function follow(task: Task, project: ProjectConfig): Promise<void> {
-  const now = await requestNow(project, task.request!.number);
-  // Commits it was not given yet are not in what was merged.
-  const merged = now.state === 'merged' && [task.request!.commit, ''].includes(await branchCommit(project, task.branch!));
+  const now = await requestNow(project, task.request!.number, task.request!.sent);
+  const commit = await branchCommit(project, task.branch!);
+  // What the task did since is for the request that is open.
+  const given = !commit || commit === task.request!.commit;
+  if (now.state === 'open' && !given && !syncingProjects.has(project.id)) {
+    syncingProjects.add(project.id);
+    try {
+      await sendCommits(project, task.branch!, commit);
+    } finally {
+      syncingProjects.delete(project.id);
+    }
+    const fresh = await getTaskById(task.id);
+    if (fresh?.request?.url !== task.request!.url) return;
+    // What the site says of the commit before no longer matters.
+    const { now: _, ...request } = fresh.request;
+    await saveTask({ ...fresh, request: { ...request, commit } });
+    return;
+  }
+  // Commits it was not given are not in what was merged.
+  const merged = now.state === 'merged' && given;
   const fresh = await getTaskById(task.id);
   if (!fresh || !followed(fresh) || fresh.request!.url !== task.request!.url) return;
   if (JSON.stringify(fresh.request!.now) === JSON.stringify(now)) return;

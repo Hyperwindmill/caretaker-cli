@@ -12,6 +12,7 @@ test('finds the task of a call, however the agent names the tool', () => {
     assert.deepEqual(taskCall(tool(name, said)), { action: 'start', id: 'web-3', title: 'Fix the "Export" button' });
   }
   assert.equal(taskCall(tool('mcp__caretaker-coordinator__task_propose_merge', 'Merge proposed. Task web-3: "Export". The user'))?.action, 'merge');
+  assert.equal(taskCall(tool('mcp__coordinator__task_send_feedback', 'Feedback sent. Task web-3: "Export". It is in'))?.action, 'message');
   // What follows is not part of the title.
   assert.equal(taskCall(tool('mcp__coordinator__task_message', 'Message sent. Task web-3: "Export". It was "paused".'))?.title, 'Export');
 });

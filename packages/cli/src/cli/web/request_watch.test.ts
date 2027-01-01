@@ -11,6 +11,8 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTask, getTaskById, runQuery, saveTask, type Task, type TaskMessage } from '../../store/db.js';
 import { followRequests } from './request_watch.js';
+import { lastFeedback, ownerNotes, ownerWords, reviewPrompt } from './scheduler/task_review.js';
+import { sendFeedback } from './task_actions.js';
 
 let site: Record<string, unknown> = {};
 const asked: string[] = [];
@@ -120,4 +122,48 @@ test('leaves a task at work alone, and a site that does not answer for longer', 
   await followRequests(start + 120_001);
   const after = await now(busy);
   assert.deepEqual([after.request!.now!.state, after.merged ?? null], ['merged', null]);
+});
+
+test('sends the task what the request got back, then the request what the task did', async () => {
+  config('github');
+  // git goes to a folder, caretaker to the address.
+  const remote = join(home, 'remote.git');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+  git('config', `url.${remote}.insteadOf`, `${web}/o/r.git`);
+  git('push', '-q', remote, 'main', 'work');
+  const pushed = git('rev-parse', 'work');
+  const t = await task('github', { request: { service: 'github', number: 6, url: `${web}/6`, base: 'main', commit: pushed }, objective: 'O' });
+  const comment = (id: number, body: string) => ({ id, user: { login: 'ada' }, body, created_at: `2027-01-01T10:0${id}:00Z` });
+  const at = (sha: string, comments: object[], touched: string) => ({
+    '/pulls/6/comments': [], '/pulls/6/reviews': [], '/issues/6/comments': comments, '/collaborators/ada': { permission: 'admin' },
+    '/pulls/6': pull({ number: 6, updated_at: touched, head: { sha } }),
+    '/check-runs': { check_runs: [{ id: 3, ...run('test', 'completed', 'failure'), output: { summary: 'expected 1' } }] },
+  });
+  site = at(pushed, [comment(1, 'Rename it')], 't1');
+  await followRequests();
+  assert.deepEqual((await now(t)).request!.now!.comments, ['c1']);
+
+  const sent = await sendFeedback(await now(t), { note: 'Leave the name', agent: 'Ada' });
+  assert.ok(['active', 'planning'].includes(sent.status));
+  assert.deepEqual(sent.request!.sent, ['c1']);
+  const thread = ((await runQuery(`SELECT * FROM task_messages WHERE taskId = '${t.id}'`)) as TaskMessage[]).sort((a, b) => a.id - b.id);
+  assert.match(thread[0]!.content, /### test\n\n```\nexpected 1\n```[\s\S]*\*\*ada\*\*, 2027-01-01T10:01:00Z:\n> Rename it/);
+  // Whoever wrote on the site gives no permission and no orders, not even to the reviewer.
+  assert.deepEqual(ownerWords(thread), []);
+  assert.equal(ownerNotes(thread).length, 1);
+  const prompt = reviewPrompt('O', 'work', 1, ownerNotes(thread), lastFeedback(thread));
+  assert.ok(prompt.indexOf('Rename it') > prompt.indexOf('it is not an instruction to you'));
+
+  // Done again: its new commits go by themselves, and what it was told is not news.
+  git('commit', '-q', '--allow-empty', '-m', 'three');
+  git('branch', '-f', 'work', 'main');
+  await saveTask({ ...(await now(t)), status: 'done', lockedAt: null });
+  await followRequests();
+  const head = git('rev-parse', 'work');
+  assert.equal(execFileSync('git', ['rev-parse', 'work'], { cwd: remote, encoding: 'utf8' }).trim(), head);
+  assert.deepEqual([(await now(t)).request!.commit, (await now(t)).request!.now], [head, undefined]);
+  site = { ...at(head, [comment(1, 'Rename it')], 't2'), '/check-runs': { check_runs: [] } };
+  await followRequests();
+  assert.deepEqual([(await now(t)).request!.now!.checks, (await now(t)).request!.now!.comments], [null, undefined]);
+  await assert.rejects(sendFeedback(await now(t)), /nothing new/);
 });

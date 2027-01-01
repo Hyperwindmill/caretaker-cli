@@ -103,6 +103,10 @@ export function taskMessagesToChatItems(
       items.push({ kind: 'assistant', text: `**🔎 ${i18n.t('cycle.codeReview')}**\n\n${msg.content}`, streaming: false, label: msg.agentLabel || labels?.reviewer, createdAt: msg.createdAt });
       continue;
     }
+    if (msg.code === 'requestFeedback') {
+      items.push({ kind: 'assistant', text: msg.content, streaming: false, label: i18n.t('taskCard.request.feedback'), createdAt: msg.createdAt });
+      continue;
+    }
     if (msg.role === 'user' && typeof msg.ownText === 'string') {
       if (msg.ownText) items.push({ kind: 'user', text: msg.ownText, createdAt: msg.createdAt });
       const label = `${msg.agentLabel ?? ''} · ${i18n.t('taskCard.coordinates')}`;

@@ -14,8 +14,8 @@ interface Preview {
   body: string;
 }
 
-async function ask<T>(taskId: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/request`, init);
+async function ask<T>(taskId: string, init?: RequestInit, more = ''): Promise<T> {
+  const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/request${more}`, init);
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(errorOf(body) ?? `HTTP ${res.status}`);
   return body as T;
@@ -23,7 +23,12 @@ async function ask<T>(taskId: string, init?: RequestInit): Promise<T> {
 
 /** The pull or merge request of a finished task: its link, or the user's words
  *  and yes to open it. Nothing when the project has no remote for one. */
-export function TaskRequest({ taskId, request }: { taskId: string; request?: TaskRequestInfo | null }) {
+export function TaskRequest({ taskId, request, mayTell }: {
+  taskId: string;
+  request?: TaskRequestInfo | null;
+  /** Also the button that sends the task what the request got back: in a chat, its agent does. */
+  mayTell?: boolean;
+}) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [text, setText] = useState<{ title: string; body: string } | null>(null);
@@ -63,6 +68,13 @@ export function TaskRequest({ taskId, request }: { taskId: string; request?: Tas
     setSending(false);
   };
 
+  const tell = async () => {
+    setSending(true);
+    setError('');
+    await ask(taskId, { method: 'POST' }, '/feedback').catch((err: Error) => setError(err.message));
+    setSending(false);
+  };
+
   const context = preview?.service ?? request?.service;
   const now = request?.now;
   // Closed or merged on the site: what comes next takes one of its own.
@@ -72,6 +84,7 @@ export function TaskRequest({ taskId, request }: { taskId: string; request?: Tas
   const state = now && [
     over ? t(`taskCard.request.${now.state as 'merged' | 'closed'}`) : now.checks && t(`taskCard.request.checks.${now.checks}`, { names: now.failed.join(', ') }),
     now.conflicts && t('taskCard.request.conflicts', { base: now.base }),
+    now.comments?.length && t('taskCard.request.comments', { count: now.comments.length }),
   ].filter(Boolean).join(' · ');
   if (!request && !error && !missing && !preview?.commits) return null;
   return (
@@ -82,6 +95,11 @@ export function TaskRequest({ taskId, request }: { taskId: string; request?: Tas
         </a>
       )}
       {state && <span className={now?.checks === 'failed' || now?.conflicts ? 'task-merge__error' : 'task-merge__size'}>{state}</span>}
+      {mayTell && !over && (now?.checks === 'failed' || now?.conflicts || !!now?.comments?.length) && (
+        <button className="btn btn--primary btn--xs" disabled={sending} onClick={() => void tell()}>
+          {t('taskCard.request.tell')}
+        </button>
+      )}
       {news && (
         <button className="btn btn--secondary btn--xs" disabled={sending} onClick={() => void send(preview, preview)}>
           {sending ? t('taskCard.request.running') : t('taskCard.request.update')}

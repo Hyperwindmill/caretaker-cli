@@ -66,8 +66,9 @@ export interface Task {
   /** Its work was merged into this branch: from the GUI, or on the site with its
    *  request, and then a user's own checkout has yet to `pull` it. Cleared when it goes on. */
   merged?: { into: string; commit: string; pull?: true } | null;
-  /** The pull request (GitLab: merge request) of its branch, and the commit it was last given. */
-  request?: { service: ForgeKind; number: number; url: string; base: string; commit: string; now?: RequestNow } | null;
+  /** The pull request (GitLab: merge request) of its branch, and the commit it was last given.
+   *  `sent`: the comments the task was sent, by id. */
+  request?: { service: ForgeKind; number: number; url: string; base: string; commit: string; now?: RequestNow; sent?: string[] } | null;
   /** The words its chat proposes for one. Cleared when it goes on. */
   proposal?: { title: string; body: string } | null;
   createdAt: string;

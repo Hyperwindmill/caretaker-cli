@@ -1448,7 +1448,7 @@ function TaskLogView({
 
           {task.status === 'done' && task.branch && !task.merged && !task.archived && !liveCycle && (
             <div className="task-view__request">
-              <TaskRequest taskId={task.id} request={task.request} />
+              <TaskRequest taskId={task.id} request={task.request} mayTell />
             </div>
           )}
 

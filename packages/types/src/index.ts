@@ -345,14 +345,18 @@ export interface RequestNow {
   /** The failed ones by name. */
   failed: string[];
   conflicts: boolean;
+  /** Ids of the comments its task has not been sent, the oldest first. Only of
+   *  people who may write to the repository. */
+  comments?: string[];
 }
 
 /** Why a conversation took the floor without a message of the user. */
 export type WakeEvent =
-  /** `pull`: merged on the site, so the project's own checkout does not have it yet. */
-  | { kind: 'task'; id: string; title: string; status: 'done' | 'merged' | 'blocked' | 'paused'; reason?: string; pull?: true }
+  /** `pull`: merged on the site, so the project's own checkout does not have it yet.
+   *  `request`: it has one open, which gets the new commits by itself. */
+  | { kind: 'task'; id: string; title: string; status: 'done' | 'merged' | 'blocked' | 'paused'; reason?: string; pull?: true; request?: true }
   /** Of a task, its pull request: what stands in its way. `failed`: the checks by name. */
-  | { kind: 'request'; id: string; title: string; service: ForgeKind; url: string; status: 'checks' | 'conflicts' | 'closed'; failed?: string[] }
+  | { kind: 'request'; id: string; title: string; service: ForgeKind; url: string; status: 'checks' | 'conflicts' | 'closed' | 'comments'; failed?: string[] }
   | { kind: 'timer'; note: string };
 
 /** A wake-up its agent asked for. */

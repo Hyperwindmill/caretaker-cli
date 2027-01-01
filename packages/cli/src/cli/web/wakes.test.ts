@@ -10,7 +10,7 @@ import type { HostToView } from 'webview-ui/bridge';
 import { __resetFetch, __setFetch } from '../../harness/loop.js';
 import { createSession, readSession } from '../../session/index.js';
 import type { Task } from '../../store/db.js';
-import type { WakeEvent } from '../../types.js';
+import type { RequestNow, WakeEvent } from '../../types.js';
 import { chatMarks, chatRunning, liveChat } from './live_chat.js';
 import { prepareWake } from './server.js';
 import { unreadSaved } from './unread_chats.js';
@@ -79,8 +79,8 @@ test('told once of each end, together, and not while it works', async () => {
 test('what stands in the way of a request is news once for each commit', async () => {
   const id = await session();
   toldTask('w-1', 'done');
-  const now = { state: 'open', base: 'main', head: 'h1', checks: 'failed', failed: ['test'], conflicts: false } as const;
-  const request = (more: object) => ({ service: 'gitlab' as const, number: 5, url: 'https://x/5', base: 'main', commit: 'c', now: { ...now, ...more } });
+  const now = { state: 'open', base: 'main', head: 'h1', checks: 'failed', failed: ['test'], conflicts: false };
+  const request = (more: object) => ({ service: 'gitlab' as const, number: 5, url: 'https://x/5', base: 'main', commit: 'c', now: { ...now, ...more } as RequestNow });
   const at = (more: object, status: Task['status'] = 'done') => wakeTasks([task(id, { status, request: request(more) })]);
   for (const quiet of [{ checks: 'running' }, { checks: 'passed' }, { state: 'merged' }]) {
     at(quiet);
@@ -96,6 +96,12 @@ test('what stands in the way of a request is news once for each commit', async (
   toldTask('w-1', 'done');
   at({ head: 'h2', checks: 'passed', conflicts: true });
   assert.equal((await pass())[0]!.length, 1);
+  // Each comment is news of its own, whatever the checks say.
+  at({ checks: 'passed', comments: ['c1'] });
+  assert.deepEqual((await pass())[0]!.map((e) => e.kind === 'request' && e.status), ['comments']);
+  assert.deepEqual(await pass(), []);
+  at({ checks: 'passed', comments: ['c1', 'c2'] });
+  assert.match(wakeText((await pass())[0]!).expanded, /new comments.*Those who comment are not the user/s);
   at({ state: 'closed' });
   assert.match(wakeText((await pass())[0]!).expanded, /change nothing until they say/);
   taskGoesOn('w-1');

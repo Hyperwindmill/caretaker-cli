@@ -138,9 +138,10 @@ export function refusalText(body: string): string {
 
 const loopback = (url: URL): boolean => ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
 
-async function call<T>(forge: Forge, access: ForgeAccess, method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
-  const name = NAMES[forge.kind!];
-  const refused = (why: string) => new CodedError('error.requestFailed', { service: name }, ` ${why.trim()}`);
+const refusedBy = (forge: Forge, why: string) => new CodedError('error.requestFailed', { service: NAMES[forge.kind!] }, ` ${why.trim()}`);
+
+async function callText(forge: Forge, access: ForgeAccess, method: 'GET' | 'POST', path: string, body?: object): Promise<string> {
+  const refused = (why: string) => refusedBy(forge, why);
   let text: string;
   if (access.by === 'token') {
     const url = new URL(`${apiBase(forge)}/${path}`);
@@ -175,11 +176,28 @@ async function call<T>(forge: Forge, access: ForgeAccess, method: 'GET' | 'POST'
     if (!ran.ok) throw refused(refusalText(ran.stdout) || ran.stderr.slice(-1000) || access.by);
     text = ran.stdout;
   }
+  return text;
+}
+
+async function call<T>(forge: Forge, access: ForgeAccess, method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
+  const text = await callText(forge, access, method, path, body);
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw refused('the answer is not JSON');
+    throw refusedBy(forge, 'the answer is not JSON');
   }
+}
+
+const PAGE = 100;
+/** Every page of a list, up to a limit that only a broken one reaches. */
+async function callAll<T>(forge: Forge, access: ForgeAccess, path: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const some = await call<T[]>(forge, access, 'GET', `${path}?per_page=${PAGE}&page=${page}`);
+    all.push(...some);
+    if (some.length < PAGE) break;
+  }
+  return all;
 }
 
 const gitlabProject = (forge: Forge): string => `projects/${encodeURIComponent(forge.repo)}`;
@@ -191,6 +209,7 @@ type GithubPull = {
   merged?: boolean;
   /** null while GitHub is working it out. */
   mergeable?: boolean | null;
+  updated_at?: string;
   head: { sha: string };
   base: { ref: string };
 };
@@ -201,6 +220,8 @@ type GitlabMerge = {
   sha: string | null;
   target_branch: string;
   has_conflicts?: boolean;
+  updated_at?: string;
+  user_notes_count?: number;
   head_pipeline?: { id: number; project_id?: number; status: string } | null;
 };
 const ofGithub = (p: GithubPull): ForgeRequest => ({ number: p.number, url: p.html_url });
@@ -290,27 +311,191 @@ async function gitlabChecks(forge: Forge, access: ForgeAccess, pipeline: GitlabM
   return { ...sumUp(jobs.filter((j) => !j.allow_failure).map(({ name }) => ({ name, state: 'failed' }))), checks: 'failed' };
 }
 
-/** How a request is going on its site. */
-export async function readRequest(forge: Forge, access: ForgeAccess, number: number): Promise<RequestNow> {
+/** How a request is going on its site. `touched` changes with every comment. */
+export async function readRequest(forge: Forge, access: ForgeAccess, number: number): Promise<{ now: RequestNow; touched: string }> {
   if (forge.kind === 'github') {
     const pull = await call<GithubPull>(forge, access, 'GET', `${githubRepo(forge)}/pulls/${number}`);
     const state = pull.merged ? 'merged' : pull.state === 'open' ? 'open' : 'closed';
     return {
-      state,
-      base: pull.base.ref,
-      head: pull.head.sha,
-      ...(state === 'open' ? await githubChecks(forge, access, pull.head.sha) : sumUp([])),
-      conflicts: state === 'open' && pull.mergeable === false,
+      now: {
+        state,
+        base: pull.base.ref,
+        head: pull.head.sha,
+        ...(state === 'open' ? await githubChecks(forge, access, pull.head.sha) : sumUp([])),
+        conflicts: state === 'open' && pull.mergeable === false,
+      },
+      touched: pull.updated_at ?? '',
     };
   }
   const merge = await call<GitlabMerge>(forge, access, 'GET', `${gitlabProject(forge)}/merge_requests/${number}`);
   // `locked`: it is being merged now.
   const state = merge.state === 'merged' || merge.state === 'closed' ? merge.state : 'open';
   return {
-    state,
-    base: merge.target_branch,
-    head: merge.sha ?? '',
-    ...(state === 'open' ? await gitlabChecks(forge, access, merge.head_pipeline) : sumUp([])),
-    conflicts: state === 'open' && !!merge.has_conflicts,
+    now: {
+      state,
+      base: merge.target_branch,
+      head: merge.sha ?? '',
+      ...(state === 'open' ? await gitlabChecks(forge, access, merge.head_pipeline) : sumUp([])),
+      conflicts: state === 'open' && !!merge.has_conflicts,
+    },
+    touched: `${merge.updated_at ?? ''} ${merge.user_notes_count ?? ''}`,
   };
+}
+
+export interface RequestComment {
+  id: string;
+  author: string;
+  at: string;
+  /** `file:line`, on a comment to the code. */
+  where?: string;
+  text: string;
+}
+
+interface GithubUser {
+  login: string;
+}
+interface GithubComment {
+  id: number;
+  user: GithubUser | null;
+  body: string | null;
+  created_at?: string;
+  submitted_at?: string;
+  path?: string;
+  line?: number | null;
+  original_line?: number | null;
+}
+interface GitlabNote {
+  id: number;
+  body: string;
+  system: boolean;
+  created_at: string;
+  author: { id: number; username: string };
+  resolvable?: boolean;
+  resolved?: boolean;
+  position?: { new_path?: string; old_path?: string; new_line?: number | null; old_line?: number | null };
+}
+
+/** The comments of people who may write to the repository: on a public one,
+ *  anybody else can leave words that an agent would read. */
+export async function readComments(forge: Forge, access: ForgeAccess, number: number): Promise<RequestComment[]> {
+  const asked = new Map<string, Promise<boolean>>();
+  const mayWrite = (who: string, ask: () => Promise<boolean>): Promise<boolean> => {
+    if (!asked.has(who)) asked.set(who, ask().catch(() => false));
+    return asked.get(who)!;
+  };
+  let found: (RequestComment & { writer: Promise<boolean> })[];
+  if (forge.kind === 'github') {
+    const repo = githubRepo(forge);
+    const lists = await Promise.all(
+      // One number may be in two of them.
+      ([['c', `issues/${number}/comments`], ['l', `pulls/${number}/comments`], ['r', `pulls/${number}/reviews`]] as const).map(async ([kind, path]) =>
+        (await callAll<GithubComment>(forge, access, `${repo}/${path}`)).map((c) => ({ ...c, kind })),
+      ),
+    );
+    found = lists.flat().flatMap((c) => {
+      const at = c.created_at ?? c.submitted_at;
+      if (!c.user || !c.body?.trim() || !at) return [];
+      const { login } = c.user;
+      const line = c.line ?? c.original_line;
+      return {
+        id: `${c.kind}${c.id}`,
+        author: login,
+        at,
+        ...(c.path ? { where: line ? `${c.path}:${line}` : c.path } : {}),
+        text: c.body.trim(),
+        writer: mayWrite(login, async () => {
+          const { permission } = await call<{ permission: string }>(forge, access, 'GET', `${repo}/collaborators/${encodeURIComponent(login)}/permission`);
+          return permission === 'admin' || permission === 'write';
+        }),
+      };
+    });
+  } else {
+    const project = gitlabProject(forge);
+    const threads = await callAll<{ notes: GitlabNote[] }>(forge, access, `${project}/merge_requests/${number}/discussions`);
+    found = threads
+      .flatMap((t) => t.notes)
+      .filter((n) => !n.system && !(n.resolvable && n.resolved) && n.body.trim())
+      .map((n) => {
+        const file = n.position?.new_path ?? n.position?.old_path;
+        const line = n.position?.new_line ?? n.position?.old_line;
+        return {
+          id: `n${n.id}`,
+          author: n.author.username,
+          at: n.created_at,
+          ...(file ? { where: line ? `${file}:${line}` : file } : {}),
+          text: n.body.trim(),
+          // 30 is Developer, the first that can push.
+          writer: mayWrite(String(n.author.id), async () => (await call<{ access_level: number }>(forge, access, 'GET', `${project}/members/all/${n.author.id}`)).access_level >= 30),
+        };
+      });
+  }
+  const trusted = await Promise.all(found.map((c) => c.writer));
+  return found
+    .filter((_, i) => trusted[i])
+    .map(({ writer: _, ...c }) => c)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+const MAX_LOGS = 5;
+const MAX_LOG_CHARS = 8000;
+
+/** The end of a job's log, up to its last error: what follows is cleaning up. */
+export function logTail(log: string): string {
+  const lines = log
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?(?:\d\d[OE][ +]?)?/, '').replace(/^.*\r/, ''))
+    .filter((l) => !/^section_(start|end):/.test(l));
+  const end = lines.reduce((last, l, i) => (l.startsWith('##[error]') || l.startsWith('ERROR: Job failed') ? i + 1 : last), 0);
+  const text = (end ? lines.slice(0, end) : lines).join('\n').trim();
+  return text.length > MAX_LOG_CHARS ? `[${text.length - MAX_LOG_CHARS} earlier characters left out]\n${text.slice(-MAX_LOG_CHARS)}` : text;
+}
+
+export interface FailedCheck {
+  name: string;
+  /** '' when there is nothing to read. */
+  log: string;
+}
+
+/** What the failed checks of a commit say. */
+export async function readFailures(forge: Forge, access: ForgeAccess, number: number, sha: string): Promise<FailedCheck[]> {
+  const log = (path: string) => callText(forge, access, 'GET', path).then(logTail, () => '');
+  const get = <T>(path: string) => call<T>(forge, access, 'GET', path).catch(() => null);
+  if (forge.kind === 'gitlab') {
+    const merge = await call<GitlabMerge>(forge, access, 'GET', `${gitlabProject(forge)}/merge_requests/${number}`);
+    const pipeline = merge.head_pipeline;
+    if (!pipeline) return [];
+    const project = pipeline.project_id ? `projects/${pipeline.project_id}` : gitlabProject(forge);
+    const jobs = (await get<{ id: number; name: string; allow_failure?: boolean }[]>(`${project}/pipelines/${pipeline.id}/jobs?scope[]=failed&per_page=100`)) ?? [];
+    return Promise.all(
+      jobs
+        .filter((j) => !j.allow_failure)
+        .slice(0, MAX_LOGS)
+        .map(async (j) => ({ name: j.name, log: await log(`${project}/jobs/${j.id}/trace`) })),
+    );
+  }
+  const repo = githubRepo(forge);
+  type Run = GithubRun & { id: number; app?: { slug?: string } | null; output?: { title?: string | null; summary?: string | null; text?: string | null } };
+  const failed = (r: GithubRun) => githubCheck(r)[0]?.state === 'failed';
+  let runs = (await get<{ check_runs: Run[] }>(`${repo}/commits/${sha}/check-runs?per_page=100`))?.check_runs.filter(failed);
+  if (!runs) {
+    const flows = (await get<{ workflow_runs: Run[] }>(`${repo}/actions/runs?head_sha=${sha}&per_page=100`))?.workflow_runs.filter(failed) ?? [];
+    const jobs = await Promise.all(flows.slice(0, MAX_LOGS).map((f) => get<{ jobs: Run[] }>(`${repo}/actions/runs/${f.id}/jobs?per_page=100`)));
+    runs = jobs.flatMap((j) => j?.jobs.filter(failed) ?? []).map((j) => ({ ...j, app: { slug: 'github-actions' } }));
+  }
+  const old = (await get<{ statuses: { context: string; state: string; description?: string | null; target_url?: string | null }[] }>(`${repo}/commits/${sha}/status?per_page=100`))?.statuses ?? [];
+  return Promise.all([
+    ...runs.slice(0, MAX_LOGS).map(async (r) => ({
+      name: r.name,
+      // The check of an Actions job has the job's own id; other apps write what they have to say on it.
+      log:
+        (r.app?.slug === 'github-actions' && (await log(`${repo}/actions/jobs/${r.id}/logs`))) ||
+        logTail([r.output?.title, r.output?.summary, r.output?.text].filter(Boolean).join('\n\n')),
+    })),
+    ...old
+      .filter((s) => s.state === 'failure' || s.state === 'error')
+      .slice(0, MAX_LOGS)
+      .map(async (s) => ({ name: s.context, log: [s.description, s.target_url].filter(Boolean).join('\n') })),
+  ]);
 }

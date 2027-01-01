@@ -135,7 +135,11 @@
         "passed": "checks passed",
         "failed": "checks failed: {{names}}",
         "unknown": "checks not readable with this access"
-      }
+      },
+      "comments_one": "{{count}} new comment",
+      "comments_other": "{{count}} new comments",
+      "tell": "Send to the task",
+      "feedback": "From the request"
     },
     "pull": "to be pulled into the project's folder"
   },
@@ -155,7 +159,9 @@
       "conflicts": "The pull request of task “{{title}}” has conflicts",
       "conflicts_gitlab": "The merge request of task “{{title}}” has conflicts",
       "closed": "The pull request of task “{{title}}” was closed without merging",
-      "closed_gitlab": "The merge request of task “{{title}}” was closed without merging"
+      "closed_gitlab": "The merge request of task “{{title}}” was closed without merging",
+      "comments": "New comments on the pull request of task “{{title}}”",
+      "comments_gitlab": "New comments on the merge request of task “{{title}}”"
     }
   },
   "canvas": {
@@ -1279,7 +1285,8 @@
       "requestNoAccess": "To open a request on {{host}}, run {{command}} where caretaker runs, or give the project an access token.",
       "requestNotHttps": "The project's access token is only sent over https. Correct the service's address in the project's settings.",
       "requestPush": "The branch {{branch}} could not be pushed, so no request was opened:",
-      "requestFailed": "{{service}} refused:"
+      "requestFailed": "{{service}} refused:",
+      "requestNothing": "The request has nothing new for the task: no failed checks, conflicts or comments it has not been sent."
     }
   }
 }

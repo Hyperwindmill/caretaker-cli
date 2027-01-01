@@ -83,7 +83,8 @@ import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNo
 import { activeServiceRun } from './scheduler/service_runs.js';
 import { fsRouter } from './fs.js';
 import { resolvePlanningEnabled } from './scheduler/task_roles.js';
-import { mergeTask, openTaskRequest, stopTask, taskMergePreview, taskRequestPreview, wakeTask } from './task_actions.js';
+import { kickTasks } from './scheduler/task_queue.js';
+import { mergeTask, openTaskRequest, sendFeedback, stopTask, taskMergePreview, taskRequestPreview, wakeTask } from './task_actions.js';
 import { coordinatorTurn } from './coordinator/turn.js';
 import { resolveProjectIdForDir } from '../../lib/project_resolve.js';
 import {
@@ -1032,6 +1033,17 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     }
     try {
       return c.json(await openTaskRequest(task, { base, commit }, { title: title.trim(), body }));
+    } catch (err) {
+      return c.json(mergeRefused(err), 409);
+    }
+  });
+
+  app.post('/api/tasks/:id/request/feedback', async (c) => {
+    const task = await getTaskById(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    try {
+      kickTasks((await sendFeedback(task)).id);
+      return c.json({ ok: true });
     } catch (err) {
       return c.json(mergeRefused(err), 409);
     }

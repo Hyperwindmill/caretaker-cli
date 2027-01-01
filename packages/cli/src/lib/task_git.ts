@@ -121,6 +121,22 @@ export async function pushCommit(
   await netGit(dir, [...helper, 'push', repo.url, `${commit}:refs/heads/${branch}`], repo.token);
 }
 
+/** The two branches of a request as its remote has them: what it goes into in
+ *  `origin/<base>`, and the task's own forward to what was added there. Each as
+ *  far as it goes: one that is checked out, or has gone another way, stays. */
+export async function fetchRequest(
+  dir: string,
+  branch: string,
+  base: string,
+  repo: { url: string; token?: string | null; helper?: string },
+): Promise<void> {
+  assertCleanRemoteUrl(repo.url);
+  const helper = !repo.token && repo.helper ? ['-c', `credential.helper=${repo.helper}`] : [];
+  for (const ref of [`+refs/heads/${base}:refs/remotes/origin/${base}`, `refs/heads/${branch}:refs/heads/${branch}`]) {
+    await netGit(dir, [...helper, 'fetch', '--no-tags', repo.url, ref], repo.token).catch(() => {});
+  }
+}
+
 export function projectWorkingDir(project: {
   id: string;
   workingDir?: string | null;
