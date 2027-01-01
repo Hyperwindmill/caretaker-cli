@@ -62,3 +62,12 @@ shared across packages: webview-ui does not import the CLI's runtime.
   `memory_read` never reaches `confirmTool`; an ordinary call is unchanged.
 - `task_card.test.ts`, `canvas_state.test.ts`: a saved wrapped item gives the card,
   running (title / name from `Arguments`) and finished.
+
+## Afterwards
+
+Tried with the real Antigravity 1.6.2, which differs from what is above: every
+wrapped call has `kind: "execute"`, so the policy refused caretaker's own tools
+in a chat that coordinates before the gate was asked. The policy now gets
+`other` for a wrapped call. The rule moved to `harness/acp_calls.ts`
+(`wrappedMcpCall`) and no longer looks at the input alone: the arguments of
+another tool could have passed for a call of ours, which needs no confirmation.

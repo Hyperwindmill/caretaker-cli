@@ -51,6 +51,7 @@ import { readSession, updateAcpSessionId, updateSessionReasoning, assistantMessa
 import { loadConfig, loadMcpServers } from '../store/json.js';
 import { probeServerRuntime, resolvedServerRuntime } from '../mcp/client.js';
 import { MEMORY_SERVER, isMemoryCall, memoryServer } from '../mcp/memory_server.js';
+import { wrappedMcpCall, type AnnouncedCall, type McpCall } from './acp_calls.js';
 
 /** Extension by which an agent takes a message into the turn it is running
  *  (claude-agent-acp, codex-acp), advertised in `_meta.steering.supported`. */
@@ -156,21 +157,6 @@ export function isAdapterNotice(text: string, meta?: unknown): boolean {
   const kind = (meta as { claudeCode?: { kind?: string } } | null | undefined)?.claudeCode?.kind;
   if (kind === 'informational') return true;
   return ADAPTER_NOTICE_RE.test(text);
-}
-
-/** Antigravity reaches the tools of an MCP server through a tool of its own,
- *  `call_mcp_tool`; its name may also be the call's summary, so the input's
- *  shape is what tells. Null for any other call. */
-export function unwrapMcpCall(rawInput: unknown): { name: string; args: unknown } | null {
-  const r = rawInput as { ServerName?: unknown; ToolName?: unknown; Arguments?: unknown } | null;
-  if (typeof r !== 'object' || r === null || Array.isArray(r)) return null;
-  if (typeof r.ServerName !== 'string' || !r.ServerName || typeof r.ToolName !== 'string' || !r.ToolName) return null;
-  let args = r.Arguments;
-  if (typeof args === 'string') {
-    try { args = JSON.parse(args); } catch { args = {}; }
-  }
-  const isObject = typeof args === 'object' && args !== null && !Array.isArray(args);
-  return { name: `mcp__${r.ServerName}__${r.ToolName}`, args: isObject ? args : {} };
 }
 
 function extractToolResultText(content: unknown): string {
@@ -411,9 +397,17 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   let toolMessages: ReturnType<typeof toolMessage>[] = [];
   const openTools = new Set<string>();
   const memoryCalls = new Set<string>();
-  // Calls unwrapped from Antigravity's `call_mcp_tool` this run, by id: a
-  // permission request may carry only the id of a call already announced.
-  const wrapped = new Map<string, { name: string; args: unknown }>();
+  // The MCP calls Antigravity wraps in a tool of its own, by id: a permission
+  // request may carry only the id of a call already announced.
+  const wrapped = new Map<string, McpCall>();
+  // How each call was announced: what comes later may leave out the name.
+  const announced = new Map<string, AnnouncedCall>();
+  const mcpCallOf = (c: AnnouncedCall & { toolCallId: string }): McpCall | null => {
+    const first = announced.get(c.toolCallId);
+    const all = { name: c.name ?? first?.name, title: c.title ?? first?.title, rawInput: c.rawInput ?? first?.rawInput };
+    return wrappedMcpCall(all, serverNames);
+  };
+  const serverNames = [...(agent.mcpServers ?? []), ...Object.keys(extras.extraMcpServers ?? {}), MEMORY_SERVER];
   const persistSoFar = async (usage?: AssistantUsage) => {
     const [p, t] = [parts, toolMessages];
     parts = [];
@@ -491,7 +485,8 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       case 'tool_call': {
         toolCalls += 1;
         openTools.add(u.toolCallId);
-        const mcp = unwrapMcpCall(u.rawInput);
+        announced.set(u.toolCallId, { name: u.name, title: u.title, rawInput: u.rawInput });
+        const mcp = mcpCallOf(u);
         if (mcp) wrapped.set(u.toolCallId, mcp);
         const name = mcp?.name ?? u.name ?? u.title;
         const args = mcp?.args ?? u.rawInput ?? {};
@@ -508,7 +503,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         // input that arrives late may be Antigravity's wrapper: then the
         // call's name changes too (kept even once the part was persisted).
         const part = parts.find((p) => p.type === 'tool_use' && p.id === u.toolCallId);
-        const mcp = unwrapMcpCall(u.rawInput);
+        const mcp = mcpCallOf(u);
         if (mcp) {
           wrapped.set(u.toolCallId, mcp);
           if (isMemoryCall({ name: mcp.name })) memoryCalls.add(u.toolCallId);
@@ -540,11 +535,13 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   const onPermission = async (req: Parameters<typeof decidePermission>[0]) => {
     // Reading a memory is never asked nor judged, as for native agents. A request
     // may carry only the id of a call already announced.
-    const mcp = unwrapMcpCall(req.toolCall.rawInput) ?? wrapped.get(req.toolCall.toolCallId);
+    const mcp = mcpCallOf(req.toolCall) ?? wrapped.get(req.toolCall.toolCallId);
     if (isMemoryCall(req.toolCall) || memoryCalls.has(req.toolCall.toolCallId) || (mcp && isMemoryCall({ name: mcp.name }))) {
       return buildPermissionResponse(req.options, 'once');
     }
-    const decision = decidePermission(req, extras);
+    // Some agents declare every MCP call as a command (Antigravity: `execute`),
+    // which the confined modes refuse before anyone is asked.
+    const decision = decidePermission(mcp ? { ...req, toolCall: { ...req.toolCall, kind: 'other' } } : req, extras);
     if (decision === 'allow') return buildPermissionResponse(req.options, 'once');
     if (decision === 'deny') return buildPermissionResponse(req.options, 'deny');
     // 'ask' → the ordinary confirm gate; no gate wired means allow (the caller
