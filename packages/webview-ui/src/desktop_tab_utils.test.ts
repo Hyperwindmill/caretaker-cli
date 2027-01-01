@@ -4,6 +4,7 @@ import {
   buildDesktopAssistantConfig,
   desktopAssistantSignature,
   DEFAULT_ASSISTANT_SHORTCUT,
+  parseDesktopPort,
 } from './desktop_tab_utils.js';
 
 test('disabled or no agent → undefined (feature off)', () => {
@@ -36,4 +37,10 @@ test('signature tracks the persisted shape', () => {
     desktopAssistantSignature({ agentId: 'a', shortcut: 'Alt+F1' }),
     desktopAssistantSignature({ agentId: 'a', shortcut: 'Alt+F2' }),
   );
+});
+
+test('port field: empty is none, only ports an ordinary program can take', () => {
+  assert.equal(parseDesktopPort('  '), undefined);
+  assert.equal(parseDesktopPort(' 3900 '), 3900);
+  for (const bad of ['0', '443', '65536', '39.5', '-3900', '1e4', 'abc']) assert.equal(parseDesktopPort(bad), null);
 });

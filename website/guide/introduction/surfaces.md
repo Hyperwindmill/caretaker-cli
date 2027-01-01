@@ -19,7 +19,7 @@ The scheduler, autonomous tasks, email triage and Telegram only run while a web 
 
 ## On a phone
 
-The web app fits a phone's screen: open its address in the phone's browser. The sections and the list beside them (chats, saved canvases, settings) become one menu, which the button at the top left opens. Choosing something closes it, and so does a tap outside. The number on the button counts what waits for you. To pin, archive or delete a chat, open it: its buttons are then in the list. In a task, tap **Checklist** to see its items.
+The web app fits a phone's screen, can be installed there and can notify you, and it can be the one inside your desktop app. See [On your phone](./phone).
 
 ## Access
 

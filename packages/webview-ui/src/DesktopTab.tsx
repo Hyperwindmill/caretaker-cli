@@ -4,6 +4,7 @@ import {
   buildDesktopAssistantConfig,
   desktopAssistantSignature,
   DEFAULT_ASSISTANT_SHORTCUT,
+  parseDesktopPort,
 } from './desktop_tab_utils.js';
 import { Trans, useTranslation } from 'react-i18next';
 import { TAGS } from './i18n/tags.js';
@@ -14,10 +15,72 @@ export interface DesktopTabProps {
   onSave: (config: CaretakerConfig) => void;
 }
 
+/** Both act in the Electron desktop app only. */
+export function DesktopTab(props: DesktopTabProps) {
+  return (
+    <>
+      <AssistantForm {...props} />
+      <PortForm config={props.config} onSave={props.onSave} />
+    </>
+  );
+}
+
+/** A port that stays, for a phone (`tailscale serve`, a proxy). The app takes
+ *  it when it starts, and another one when it cannot: this says which it has. */
+function PortForm({ config, onSave }: Pick<DesktopTabProps, 'config' | 'onSave'>) {
+  const { t } = useTranslation();
+  const saved = config.desktopPort;
+  const [text, setText] = useState(saved ? String(saved) : '');
+  const port = parseDesktopPort(text);
+  // Elsewhere the page's own address says nothing of the app's port.
+  const current = /\bElectron\//.test(navigator.userAgent) ? Number(location.port) : null;
+
+  const save = () => {
+    const { desktopPort: _previous, ...rest } = config;
+    onSave(port ? { ...rest, desktopPort: port } : rest);
+  };
+
+  return (
+    <div className="glass-form desktop-tab">
+      <h4>{t('desktop.phoneTitle')}</h4>
+      <div className="glass-form__body">
+        <div className="form-group">
+          <label htmlFor="desktop-port">{t('desktop.port')}</label>
+          <input
+            id="desktop-port"
+            type="text"
+            inputMode="numeric"
+            placeholder={t('desktop.portPlaceholder')}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <small>{t('desktop.portHint')}</small>
+          {port === null && <small className="form-error">{t('desktop.portInvalid')}</small>}
+          {saved && current !== null && current !== saved && (
+            <small role="status" className="general__warning">
+              {t('desktop.portOther', { current: String(current), saved: String(saved) })}
+            </small>
+          )}
+          {saved && (
+            <small>
+              <Trans t={t} i18nKey="desktop.portServe" values={{ port: String(saved) }} components={TAGS} />
+            </small>
+          )}
+        </div>
+      </div>
+      <div className="form-actions">
+        <button type="button" className="btn btn--primary" onClick={save} disabled={port === null || port === saved}>
+          {t('common.save')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Settings form for the desktop assistant (global shortcut → new
  *  conversation with this agent). Only the Electron desktop app acts on it;
  *  the tab is gated like Voice/Memory in SettingsPanel. */
-export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
+function AssistantForm({ config, agents, onSave }: DesktopTabProps) {
   const { t } = useTranslation();
   const current = config.desktopAssistant;
   const [enabled, setEnabled] = useState(!!current);
@@ -57,7 +120,7 @@ export function DesktopTab({ config, agents, onSave }: DesktopTabProps) {
   };
 
   return (
-    <div className="glass-form">
+    <div className="glass-form desktop-tab">
       <h4>{t('desktop.title')}</h4>
       <div className="glass-form__body">
         <div className="form-group form-group--checkbox">

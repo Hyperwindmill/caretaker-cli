@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import fs from "node:fs";
 import net from "node:net";
+import { pickPort } from "./port.js";
 import { activationScript, hasAssistantFlag, readAssistantConfig } from "./assistant.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -34,17 +35,6 @@ if (!gotTheLock) {
   const cliEntry = isPackaged
     ? path.resolve(appRoot, "packages", "cli", "dist", "index.js")
     : path.resolve(appRoot, "..", "cli", "dist", "index.js");
-
-  function getFreePort(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      const srv = net.createServer();
-      srv.listen(0, "127.0.0.1", () => {
-        const port = (srv.address() as net.AddressInfo).port;
-        srv.close(() => resolve(port));
-      });
-      srv.on("error", reject);
-    });
-  }
 
   const DATA_DIR = process.env.CARETAKER_HOME || path.join(os.homedir(), ".caretaker");
 
@@ -355,7 +345,7 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     if (PORT === 0) {
-      PORT = await getFreePort();
+      PORT = await pickPort(readSetting(DATA_DIR, "desktopPort"));
     }
 
     ensureDataDir();

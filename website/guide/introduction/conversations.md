@@ -180,19 +180,7 @@ The marks are the same: a spinner while the task runs, **!** when it is blocked.
 
 ### Notifications
 
-To be told while you do something else, turn on **Settings → General → Notify me about conversations and tasks**. A system notification comes when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation; a click opens it. The same happens when a [task](../autonomous/projects-and-tasks) finishes or is blocked, with the reason: a click opens its page; of a task started by a chat, the chat tells you. Caretaker must be open, but it can be minimized, or in the tray for the desktop app; to be told with the page closed, see [below](#install-it-on-your-phone). Browsers ask for your permission first, and allow notifications only over HTTPS or on `localhost`: from a plain `http://` address on your network there is only the number in the page title.
-
-### Install it on your phone
-
-The web app can be installed like any other app, with its own icon, and tell you when an agent wants you even while it is closed. The phone must reach it over **HTTPS**: with [Tailscale](https://tailscale.com/kb/1312/serve), for example, `tailscale serve --bg 3000` on the computer where `caretaker web` runs gives an `https://` address that only your own devices can open (HTTPS certificates have to be enabled in your Tailscale account).
-
-1. Open that address on the phone and install it. Android, in Chrome: menu → **Add to Home screen** → **Install**. iPhone and iPad, in Safari: **Share → Add to Home Screen**; only the app opened from there can have notifications.
-2. Open it from its icon, go to **Settings → General** and turn on **Notify me about conversations and tasks**, then **On this device also when Caretaker is closed**.
-3. **Send a test** tells you at once whether they arrive.
-
-Each device is turned on by itself, a computer's browser included. A click opens the conversation or the task. Nothing comes for a conversation you have before you on any device, nor for a confirmation answered within a few seconds.
-
-There is no Caretaker server in between: yours sends the notifications itself, through the push service of the browser's maker (Google, Apple, Mozilla or Microsoft). They are encrypted for your device, so that service does not see the title or the text. The computer where Caretaker runs must be on and able to reach the internet.
+To be told while you do something else, turn on **Settings → General → Notify me about conversations and tasks**. A system notification comes when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation; a click opens it. The same happens when a [task](../autonomous/projects-and-tasks) finishes or is blocked, with the reason: a click opens its page; of a task started by a chat, the chat tells you. Caretaker must be open, but it can be minimized, or in the tray for the desktop app; to be told with it closed, on a phone above all, see [On your phone](./phone#notifications). Browsers ask for your permission first, and allow notifications only over HTTPS or on `localhost`: from a plain `http://` address on your network there is only the number in the page title.
 
 Two windows can have the same conversation open: both follow it live, and a message sent from either joins the same run.
 

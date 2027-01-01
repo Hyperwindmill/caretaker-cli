@@ -1230,7 +1230,14 @@
     "enableHint": "Solo nell'app desktop. Premi la scorciatoia da qualsiasi programma per aprire caretaker su una nuova conversazione con questo agente, a voce se la voce è configurata.",
     "agent": "Agente dell'assistente",
     "agentHint": "Per permettergli di spostare la conversazione in uno dei tuoi progetti, attiva lo strumento set_workspace sull'agente. Serve un agente nativo: Claude Code e gli agenti ACP non hanno gli strumenti di caretaker.",
-    "shortcut": "Scorciatoia globale"
+    "shortcut": "Scorciatoia globale",
+    "phoneTitle": "Dal telefono",
+    "port": "Porta dell'app desktop",
+    "portPlaceholder": "Una libera a ogni avvio",
+    "portHint": "Solo nell'app desktop. Con una porta che resta la stessa, dal telefono puoi aprire proprio questo Caretaker attraverso Tailscale o un tuo proxy. L'app continua a rispondere solo su questo computer, e non ha una password: chi può aprire quell'indirizzo può usarla. La modifica vale dal prossimo avvio dell'app (Esci nel menu dell'icona di sistema, poi riaprila).",
+    "portInvalid": "Un numero tra 1024 e 65535, oppure niente.",
+    "portOther": "L'app ora è sulla porta {{current}}. Riavviala per passare alla {{saved}}. Se l'hai già riavviata, la {{saved}} è occupata da un altro programma o è una porta che i browser rifiutano: scegline un'altra.",
+    "portServe": "Con Tailscale su questo computer e sul telefono, esegui una volta sola: <code>tailscale serve --bg {{port}}</code>. Ti mostra l'indirizzo https da aprire sul telefono."
   },
   "apiAccess": {
     "portHint": "Una seconda porta che offre la REST API a script e altri programmi. Ogni richiesta deve contenere <code>Authorization: Bearer &lt;token&gt;</code>. Lascia vuoto per tenerla spenta. L'indirizzo che stai usando non cambia: resta senza autenticazione, quindi tienilo su questa macchina o dietro un proxy che autentica.",
