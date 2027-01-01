@@ -17,6 +17,15 @@ How the list of chats works, and what happens to an agent when you leave its cha
 The scheduler, autonomous tasks, email triage and Telegram only run while a web server process is up: `caretaker web` or the desktop app. The TUI and the VSCode sidebar never start it.
 :::
 
+## Install it from the browser
+
+On a computer, the web app can have its own window and icon without the desktop app. This is handy on a Mac, which has no desktop installer. Start `caretaker web`, open `http://localhost:3000` and then:
+
+- **Chrome or Edge**: click the **Install** icon in the address bar.
+- **Safari on a Mac**: **File → Add to Dock**.
+
+The icon only opens the window: `caretaker web` must be running, on the same port, and there is no tray icon. To hear from your agents when the window is closed, see [Notifications](./phone#notifications).
+
 ## On a phone
 
 The web app fits a phone's screen, can be installed there and can notify you, and it can be the one inside your desktop app. See [On your phone](./phone).

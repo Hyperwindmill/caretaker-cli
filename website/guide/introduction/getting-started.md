@@ -22,7 +22,7 @@ caretaker run "…" --agent <name>   # one-shot, headless
 
 The command was called `caretaker-cli` up to 0.49. That name still works and runs the same program, so existing scripts and MCP configurations need no change. If npm refuses the install with `EEXIST` because another program already owns the `caretaker` command, remove that program first (`npm ls -g` lists what npm installed).
 
-The **desktop app** (Linux `.deb`, Windows installer) and the **VSCode extension** (`.vsix`) are attached to every [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases). The desktop app is the web app in its own window, with a tray icon. See [Surfaces](./surfaces) for what each one can do.
+The **desktop app** (Linux `.deb`, Windows installer) and the **VSCode extension** (`.vsix`) are attached to every [GitHub Release](https://github.com/Hyperwindmill/caretaker-cli/releases). The desktop app is the web app in its own window, with a tray icon. On a Mac, [install the web app from the browser](./surfaces#install-it-from-the-browser) instead. See [Surfaces](./surfaces) for what each one can do.
 
 To talk to your agents from **Zed** or a **JetBrains IDE**, run `caretaker config zed` or `caretaker config jetbrains`. See [Use from Zed](../integrations/zed) and [Use from JetBrains IDEs](../integrations/jetbrains).
 
