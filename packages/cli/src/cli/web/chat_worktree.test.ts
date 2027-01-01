@@ -31,7 +31,7 @@ git(repo, 'commit', '-m', 'first');
 
 const posix = { skip: process.platform === 'win32' ? 'the commands are for sh' : false };
 const provider = { name: 'p', endpoint: 'http://x/v1' };
-const agent: AgentConfig = { id: 'a', name: 'A', systemPrompt: '', provider: 'p', model: 'm', workingDir: repo, allowedTools: ['bash', 'set_workspace'], maxTurns: 9 };
+const agent: AgentConfig = { id: 'a', name: 'A', systemPrompt: '', provider: 'p', model: 'm', workingDir: repo, allowedTools: ['bash', 'set_workspace', 'mcp__worktree__*'], maxTurns: 9 };
 const project = { id: 'web', name: 'Web', workingDir: repo } as ProjectConfig;
 const worktrees = () => (existsSync(join(home, 'worktrees')) ? readdirSync(join(home, 'worktrees')) : []);
 const branches = () => git(repo, 'branch', '--format', '%(refname:short)').split('\n').filter((b) => b.startsWith('caretaker/'));
@@ -58,15 +58,17 @@ function chat(workingDir: string, sessionId?: string) {
     workingDir,
     sessionId,
   });
-  const turn = async (command?: string, worktree = true, onStep?: (step: string | null) => void): Promise<Turn> => {
+  /** `command` is for the shell, or the name of a tool to call first and then a command. */
+  const turn = async (command?: string | [string, string], worktree = true, onStep?: (step: string | null) => void): Promise<Turn> => {
     const out: Turn = { errors: [], results: [], steps: [], system: '', offered: [], sessionId };
-    let left = command ? 1 : 0;
+    const calls = (Array.isArray(command) ? [[command[0], {}], ['bash', { command: command[1] }]] : command ? [['bash', { command }]] : []) as [string, object][];
     __setFetch(async (_url, init) => {
       const body = JSON.parse(String(init.body));
       out.system = body.messages[0].content;
       out.offered = body.tools?.map((t: { function: { name: string } }) => t.function.name) ?? [];
-      const delta = left-- > 0
-        ? { tool_calls: [{ index: 0, id: 'c', function: { name: 'bash', arguments: JSON.stringify({ command }) } }] }
+      const call = calls.shift();
+      const delta = call
+        ? { tool_calls: [{ index: 0, id: `c${calls.length}`, function: { name: call[0], arguments: JSON.stringify(call[1]) } }] }
         : { content: 'done' };
       return new Response(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: 'tool_calls' in delta ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`);
     });
@@ -132,7 +134,7 @@ test('a conversation works in a worktree of its own, and leaves it with its work
   assert.deepEqual([after.workingDir, after.worktree, after.closedBranch], [repo, undefined, branch]);
   assert.equal(await closeWorktree('a', id), null);
 
-  const next = await chat('', id).turn('pwd');
+  const next = await chat('', id).turn('pwd', false);
   assert.match(next.results[0]!, new RegExp(`${repo}\n`));
   assert.match(next.system, new RegExp(`that work is on the branch ${branch}`));
   assert.ok(next.offered.includes('set_workspace'));
@@ -232,4 +234,77 @@ test('the view reads what is checked out, and closes', posix, async () => {
   assert.equal((await close()).status, 200);
   const again = await close();
   assert.deepEqual([again.status, (await again.json()).code], [404, 'error.worktreeNone']);
+});
+
+const metaOf = async (id: string) => (await readSession('a', id)).meta;
+const url = (id: string, what: string) => `/api/chats/a/${id}/worktree/${what}`;
+
+test('a conversation that has begun moves into a worktree, back to its folder and into it again', posix, async () => {
+  save([{ ...project, bootstrapCommands: ['echo ready > ready.txt'] }]);
+  const app = new Hono();
+  registerChatWorktrees(app);
+  const { turn, sessionId } = await (async () => {
+    const c = chat(repo);
+    return { turn: c.turn, sessionId: (await c.turn('pwd', false)).sessionId! };
+  })();
+  assert.equal((await metaOf(sessionId)).worktree, undefined);
+
+  const moved = await turn('pwd; ls; echo one > one.txt');
+  const { worktree, workingDir, projectId } = await metaOf(sessionId);
+  assert.deepEqual([moved.errors, moved.steps, workingDir, projectId], [[], ['', 'echo ready > ready.txt', null], worktree!.path, 'web']);
+  assert.match(moved.results[0]!, new RegExp(`${worktree!.path}[^]*ready\\.txt`));
+  assert.match(moved.system, new RegExp(`on the branch ${worktree!.branch}`));
+
+  assert.deepEqual(await (await app.request(url(sessionId, 'leave'), { method: 'POST' })).json(), { dir: repo });
+  const back = await turn('pwd', false);
+  assert.match(back.results[0]!, new RegExp(`${repo}\n`));
+  assert.match(back.system, new RegExp(`is there, in ${worktree!.path}`));
+  assert.ok(!back.offered.includes('set_workspace'));
+  assert.deepEqual((await metaOf(sessionId)).leftWorktree, { ...worktree, workingDir });
+  const listed = (await listChats([agent], [project])).sessions.find((s) => s.id === sessionId)!;
+  assert.deepEqual([listed.worktree, listed.leftWorktree], [undefined, { branch: worktree!.branch }]);
+
+  assert.equal((await app.request(url(sessionId, 'enter'), { method: 'POST' })).status, 200);
+  const again = await turn('cat one.txt', false);
+  assert.match(again.results[0]!, /one/);
+  assert.deepEqual([again.steps, (await metaOf(sessionId)).leftWorktree], [[], undefined]);
+
+  // Closed from its folder too, and the next one leaves that work alone.
+  await app.request(url(sessionId, 'leave'), { method: 'POST' });
+  assert.equal((await app.request(url(sessionId, 'close'), { method: 'POST' })).status, 200);
+  const closed = await metaOf(sessionId);
+  assert.deepEqual([closed.workingDir, closed.leftWorktree, closed.closedBranch, existsSync(worktree!.path)], [repo, undefined, worktree!.branch, false]);
+  assert.equal((await app.request(url(sessionId, 'enter'), { method: 'POST' })).status, 404);
+  const second = await turn('ls');
+  assert.doesNotMatch(second.results[0]!, /one\.txt/);
+  assert.equal((await metaOf(sessionId)).worktree!.branch, `${worktree!.branch}-2`);
+  assert.equal(git(repo, 'show', `${worktree!.branch}:one.txt`), 'one');
+  await removeChat('a', sessionId);
+});
+
+test('the agent goes there by itself, and what it runs next is already there', posix, async () => {
+  const { turn } = chat(repo);
+  const entered = await turn(['mcp__worktree__worktree_enter', 'pwd'], false);
+  const { worktree } = await metaOf(entered.sessionId!);
+  assert.match(entered.results[0]!, new RegExp(`now work in ${worktree!.path}, on the branch ${worktree!.branch}`));
+  assert.match(entered.results[1]!, new RegExp(`${worktree!.path}\n`));
+  const left = await turn(['mcp__worktree__worktree_leave', 'pwd'], false);
+  assert.match(left.results[1]!, new RegExp(`${repo}\n`));
+
+  // Removed by hand meanwhile: another one is made.
+  rmSync(worktree!.path, { recursive: true });
+  const other = await turn(['mcp__worktree__worktree_enter', 'pwd'], false);
+  assert.match(other.results[1]!, new RegExp(`${worktree!.path}\n`));
+  await removeChat('a', entered.sessionId!);
+});
+
+test('a bootstrap that fails leaves the conversation in its folder, and tells the agent', posix, async () => {
+  const before = [worktrees(), branches()];
+  save([{ ...project, bootstrapCommands: ['echo broken; exit 1'] }]);
+  const { turn } = chat(repo);
+  const out = await turn(['mcp__worktree__worktree_enter', 'pwd'], false);
+  assert.match(out.results[0]!, /^Error: the project's bootstrap failed.*still in the folder.*broken/s);
+  assert.match(out.results[1]!, new RegExp(`${repo}\n`));
+  assert.deepEqual([(await metaOf(out.sessionId!)).worktree, [worktrees(), branches()]], [undefined, before]);
+  await removeChat('a', out.sessionId!);
 });

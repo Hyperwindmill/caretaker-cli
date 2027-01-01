@@ -11,6 +11,7 @@ import type { AgentConfig, ProviderConfig } from '../../types.js';
 import { getTaskBridgeUrl, sessionToolsToken } from './mcp_bridge.js';
 import { isExternalRunner, type ExternalServers } from './plugin_turn.js';
 import { WAKE_PREFIX, wakeTools } from './wakes.js';
+import { WORKTREE_PREFIX, worktreeTools } from './chat_worktree.js';
 
 /** A group of tools with one entry in the pickers, `<prefix>*`. */
 export interface OwnTools {
@@ -22,6 +23,8 @@ export interface OwnTools {
 
 export const canvasGroup = (sessionId: string): OwnTools => ({ prefix: CANVAS_PREFIX, server: 'caretaker-canvas', tools: canvasTools(sessionId) });
 export const wakeGroup = (sessionId: string, agentId: string): OwnTools => ({ prefix: WAKE_PREFIX, server: 'caretaker-wake', tools: wakeTools(sessionId, agentId) });
+/** Native agents only: an external one is bound to the directory it was opened in. */
+export const worktreeGroup = (...args: Parameters<typeof worktreeTools>): OwnTools => ({ prefix: WORKTREE_PREFIX, server: 'caretaker-worktree', tools: worktreeTools(...args) });
 
 const listed = (name: string, prefix: string, list: readonly string[] = []): boolean => list.includes(name) || list.includes(`${prefix}*`);
 

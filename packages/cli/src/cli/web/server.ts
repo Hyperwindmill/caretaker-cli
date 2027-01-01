@@ -77,7 +77,7 @@ import { pageInLanguage, pageInTheme } from './page_language.js';
 import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
 import { chatContainer, removeChatContainer, worktreeOrigin, startChatContainers, stopChatContainers } from './chat_container.js';
-import { closeWorktree, openWorktree, registerChatWorktrees, removeLostWorktrees, worktreeNote, worktreeSettled } from './chat_worktree.js';
+import { WORKTREE_POLICY, closeWorktree, enterWorktree, openWorktree, registerChatWorktrees, removeLostWorktrees, worktreeNote, worktreeSettled } from './chat_worktree.js';
 import { applyRetention, removeChat, startRetention, stopRetention } from './chat_retention.js';
 import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
@@ -107,9 +107,9 @@ import { pluginInstructionsBlock } from '../../plugins/extension_instructions.js
 import { onCanvasChange, sessionCanvases } from '../../canvas/store.js';
 import { CANVAS_POLICY } from '../../canvas/tools.js';
 import { registerCanvases } from './canvas_page.js';
-import { canvasGroup, ownToolsTurn, wakeGroup, type OwnTools } from './own_tools.js';
+import { canvasGroup, ownToolsTurn, wakeGroup, worktreeGroup, type OwnTools } from './own_tools.js';
 import { WAKE_POLICY, cancelWake, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
-import { externalExtras, pluginTurnExtras } from './plugin_turn.js';
+import { externalExtras, isExternalRunner, pluginTurnExtras } from './plugin_turn.js';
 import { servedAnswers } from './served_answers.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { rememberPluginChoice, startingPluginChoices } from './plugin_choices.js';
@@ -368,10 +368,23 @@ export class WebSessionController {
 
     const meta = this.metaRecord!;
     cb.onHistory?.(this.history.map(toChatMessage));
+    const native = !isExternalRunner(this.opts.provider.type);
+    if (batch.some((i) => i.worktree) && native && !meta.worktree && !meta.coordinator) {
+      const { workingDir, worktree } = await enterWorktree(this.opts.agent, meta.id, {
+        signal,
+        onStep: (command) => cb.onPreparing?.(command ?? ''),
+      }).finally(() => cb.onPreparing?.(null));
+      Object.assign(meta, { workingDir, worktree, leftWorktree: undefined });
+    }
     const folder = await sessionDir(meta, this.opts.agent);
     await requireFolder(folder);
     const scope = sessionRunScope(meta, folder || process.cwd());
-    const guardedDir = meta.worktree && (await worktreeOrigin(meta.worktree));
+    /** Where the run is: the agent may move in the middle of it. */
+    const place: Parameters<Parameters<typeof worktreeGroup>[2]['onMove']>[0] = {
+      workingDir: scope.workingDir,
+      worktree: meta.worktree,
+      guardedDir: meta.worktree && (await worktreeOrigin(meta.worktree)),
+    };
 
     const prepare = (inputs: TurnInput[]) =>
       harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
@@ -399,8 +412,8 @@ export class WebSessionController {
           provider: this.opts.provider,
           log,
           call,
-          workingDir: scope.workingDir,
-          guardedDir,
+          workingDir: place.workingDir,
+          guardedDir: place.guardedDir,
           signal,
           onStart: () => cb.onSupervising?.(call.name),
         });
@@ -429,6 +442,18 @@ export class WebSessionController {
     // Part of how a chat that coordinates works, whatever the agent's list says.
     // With that turned off it keeps both groups: its tasks go on, and an external
     // agent got their servers when its session was opened.
+    const moves =
+      native && !meta.coordinator
+        ? own(
+            worktreeGroup(meta.id, this.opts.agent, {
+              onStep: (command) => cb.onPreparing?.(command),
+              onMove: (to) => {
+                Object.assign(place, to);
+                if (exec) exec.workdir = to.workingDir;
+              },
+            }),
+          ).tools
+        : [];
     const hasTasks = meta.coordinator !== undefined;
     const wakes = own(wakeGroup(meta.id, this.opts.agent.id), hasTasks ? { ...this.opts.agent, allowedTools: [WAKE_POLICY] } : undefined);
     const coordinator = hasTasks
@@ -447,13 +472,14 @@ export class WebSessionController {
     const servers = { ...fromPlugins.servers, ...canvas.servers, ...wakes.servers, ...coordinator?.servers };
     const external = externalExtras(servers);
     const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...wakes.approved, ...(coordinator?.approved ?? [])]);
-    // One with a worktree leaves it only when that is closed.
-    const offered = (await this.opts.tools).filter((tool) => !meta.worktree || tool.name !== 'set_workspace');
-    const tools = [...offered, ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
+    // One with a worktree stays in its project until that is closed.
+    const offered = (await this.opts.tools).filter((tool) => !(meta.worktree || meta.leftWorktree) || tool.name !== 'set_workspace');
+    const tools = [...offered, ...moves, ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
     const confined = coordinator?.run(servers);
     const answers = servedAnswers(meta.id);
-    const container = await chatContainer(this.opts.agent, meta.id, scope.workingDir, meta.worktree);
-    const subExec = container && subAgentExec({ container: container.name, workdir: scope.workingDir }, 'interactive');
+    const container = await chatContainer(this.opts.agent, meta.id, scope.workingDir, () => place.worktree);
+    const exec = container && { container: container.name, workdir: scope.workingDir };
+    const subExec = exec && subAgentExec(exec, 'interactive');
     await harness.run(
       {
         agent: this.opts.agent,
@@ -473,7 +499,7 @@ export class WebSessionController {
         history: priorHistory,
         signal,
         workingDir: scope.workingDir,
-        guardedDir,
+        guardedDir: place.guardedDir,
         memoryProjectId: scope.memoryProjectId,
         sessionId: meta.id,
         promptAttachments: userMsg.attachments,
@@ -1607,6 +1633,7 @@ export async function startServer(
           provider: a.provider,
           workingDir: a.workingDir?.trim() || undefined,
           ...(a.chatDocker?.enabled ? { docker: a.chatDocker.image?.trim() ?? '' } : {}),
+          ...(isExternalRunner(configRes.providers.find((p) => p.name === a.provider)?.type) ? { external: true as const } : {}),
           ...supervisorChoice(configRes, a),
         }));
         post({ type: 'agentsLoaded', agents: agentSummaries });
@@ -1786,6 +1813,7 @@ export async function startServer(
           ...harness.pickerToolNames(harness.tools.list()),
           CANVAS_POLICY,
           WAKE_POLICY,
+          WORKTREE_POLICY,
           ...(await pluginTools('')).map((t) => t.name),
         ];
         const enrichedServers = mcpServersFile.servers.map((server) => {
@@ -1893,7 +1921,8 @@ export async function startServer(
                 queueId: msg.queueId,
                 reasoning: newReasoning,
                 coordinator: newCoordinator,
-                worktree: newWorktree,
+                // A saved one is asked each time, or closing it would make another.
+                worktree: currentSessionId ? msg.worktree : newWorktree,
               },
               follow,
             );

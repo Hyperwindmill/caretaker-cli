@@ -4050,6 +4050,10 @@ button.app__sidebar-task {
   margin-right: 6px;
 }
 
+.app__chat-header-place--failed {
+  color: var(--danger-text, #f87171);
+}
+
 .app__chat-header-branch {
   max-width: 320px;
   overflow: hidden;
