@@ -53,5 +53,8 @@ export {
   PanelsTopLeft as CanvasIcon,
   PanelRightClose as HidePanelIcon,
   Ellipsis as MoreIcon,
-
+  Circle as StepPendingIcon,
+  CircleDot as StepRunningIcon,
+  CircleCheck as StepDoneIcon,
+  CircleSlash as StepSkippedIcon,
 } from 'lucide-react';

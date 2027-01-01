@@ -3,7 +3,8 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } 
 import type { ChatItem, CycleItem } from './chat_state.js';
 import { cycleOutcomeLabel, cycleRoleLabel } from './task_timeline.js';
 import type { CanvasSummary, ChatMatch, ToolDraft } from './bridge.js';
-import { canvasCall, writesCanvas, type CanvasCall } from './canvas_state.js';
+import { StepMark } from './CanvasSteps.js';
+import { canvasCall, stepsOver, writesCanvas, type CanvasCall } from './canvas_state.js';
 import { taskCall, taskNow, type TaskCall, type TaskCards } from './task_card.js';
 import { Mark } from './ChatSidebar.js';
 import { MarkdownText } from './MarkdownText.js';
@@ -209,7 +210,27 @@ function CanvasCard({ call, canvases, onOpen }: { call: CanvasCall; canvases: Ca
   const { t } = useTranslation();
   const canvas = canvases.find((c) => c.id === call.id);
   const running = call.id === null;
-  const state = running ? null : canvas ? t(`canvas.did.${call.action}`) : t('canvas.gone');
+  const step = call.step && canvas?.steps?.find((s) => s.id === call.step!.id);
+  // One short line: there is one for each change while the agent works.
+  if (canvas && step) {
+    return (
+      <button className="canvas-step" onClick={() => onOpen(canvas.id)} title={t('canvas.openTab')}>
+        <StepMark status={call.step!.status} size={14} />
+        <span className="canvas-step__title"><MarkdownText content={step.title} inline /></span>
+      </button>
+    );
+  }
+  const state = running
+    ? null
+    : !canvas
+      ? t('canvas.gone')
+      : canvas.approval === 'waiting'
+        ? t('canvas.waiting')
+        : canvas.approval === 'discarded'
+          ? t('canvas.discarded')
+          : canvas.steps
+            ? t('canvas.stepsOver', { done: stepsOver(canvas), count: canvas.steps.length })
+            : t(`canvas.did.${call.action}`);
   return (
     <button className="canvas-card" disabled={!canvas} onClick={() => canvas && onOpen(canvas.id)} title={canvas ? t('canvas.openTab') : undefined}>
       {running ? <SpinnerIcon className="tool__spinner" size={15} /> : <CanvasIcon size={15} />}

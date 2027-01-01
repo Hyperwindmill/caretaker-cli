@@ -239,11 +239,26 @@ export interface PageInstructions {
   text: string;
 }
 
+export type StepStatus = 'pending' | 'in_progress' | 'done' | 'skipped';
+
+/** A phase of a plan, or an item of a checklist. */
+export interface CanvasStep {
+  id: string;
+  title: string;
+  details?: string;
+  status: StepStatus;
+}
+
 /** A canvas without its content, which the view loads as a page. */
 export interface CanvasSummary {
   id: string;
   name: string;
   format: 'markdown' | 'html';
+  /** One that the view draws itself: with its steps and, for a plan, its text. */
+  kind?: 'plan' | 'checklist';
+  content?: string;
+  steps?: CanvasStep[];
+  approval?: 'waiting' | 'given' | 'discarded';
   /** null when it belongs to no conversation: a copy, or one that outlived it. */
   sessionId: string | null;
   saved: boolean;
