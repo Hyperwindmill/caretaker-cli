@@ -121,6 +121,18 @@ export interface CreateSessionInput {
   coordinator?: true;
 }
 
+const writing = new Map<string, Promise<unknown>>();
+/** One change of a file at a time: a message added while the file is being
+ *  rewritten, or a meta line written from an older one, would lose something. */
+function inTurn<T>(path: string, change: () => Promise<T>): Promise<T> {
+  const done = (writing.get(path) ?? Promise.resolve()).then(change);
+  const settled = done.then(() => {}, () => {}).then(() => {
+    if (writing.get(path) === settled) writing.delete(path);
+  });
+  writing.set(path, settled);
+  return done;
+}
+
 /** Create a new session: writes the initial meta line. Returns the meta. */
 export async function createSession(input: CreateSessionInput): Promise<SessionMetaRecord> {
   const meta: SessionMetaRecord = {
@@ -155,7 +167,7 @@ export async function appendMessage(
   // atomic per-call on POSIX for payloads under PIPE_BUF (typically 4 KiB);
   // larger payloads can interleave between concurrent writers, but the store
   // is single-writer by design.
-  await appendFile(path, serialize(record), { mode: 0o600 });
+  await inTurn(path, () => appendFile(path, serialize(record), { mode: 0o600 }));
 }
 
 /**
@@ -255,12 +267,23 @@ export async function updateTitle(
 }
 
 /** Change every meta line of a file: the first is what the lists read, the last
- *  what readSession() returns. Atomic, see updateTitle. */
-async function patchMeta(
+ *  what readSession() returns. Atomic, see updateTitle. With `keepDate` the file
+ *  keeps its own, which is the conversation's in the lists. */
+function patchMeta(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   change: (m: SessionMetaRecord) => SessionMetaRecord,
+  keepDate = false,
 ): Promise<SessionMetaRecord> {
   const path = sessionFile(meta.agentId, meta.id);
+  return inTurn(path, () => rewriteMeta(path, change, keepDate));
+}
+
+async function rewriteMeta(
+  path: string,
+  change: (m: SessionMetaRecord) => SessionMetaRecord,
+  keepDate: boolean,
+): Promise<SessionMetaRecord> {
+  const { atime, mtime } = await stat(path);
   const lines = (await readFile(path, 'utf8')).split('\n');
   let last: SessionMetaRecord | null = null;
   for (let i = 0; i < lines.length; i++) {
@@ -269,12 +292,25 @@ async function patchMeta(
     last = change(parsed);
     lines[i] = JSON.stringify(last);
   }
-  if (!last) throw new Error(`session ${meta.id} has no meta to update`);
+  if (!last) throw new Error(`${path} has no meta to update`);
 
   const tmp = `${path}.tmp.${process.pid}.${Date.now()}`;
   await writeFile(tmp, lines.join('\n'), { mode: 0o600 });
+  if (keepDate) await utimes(tmp, atime, mtime);
   await rename(tmp, path);
   return last;
+}
+
+/** Add a meta line, which readSession() prefers to those before it. */
+function appendMeta(
+  { agentId, id }: Pick<SessionMetaRecord, 'agentId' | 'id'>,
+  change: (m: SessionMetaRecord) => SessionMetaRecord | null,
+): Promise<void> {
+  const path = sessionFile(agentId, id);
+  return inTurn(path, async () => {
+    const record = change((await readSession(agentId, id)).meta);
+    if (record) await appendFile(path, serialize(record), { mode: 0o600 });
+  });
 }
 
 /** Persist the Claude Code session id by appending a fresh meta line
@@ -283,10 +319,7 @@ export async function updateClaudeSessionId(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   claudeSessionId: string,
 ): Promise<void> {
-  const current = await readSession(meta.agentId, meta.id);
-  const record: SessionMetaRecord = { ...current.meta, claudeSessionId };
-  const path = sessionFile(meta.agentId, meta.id);
-  await appendFile(path, serialize(record), { mode: 0o600 });
+  await appendMeta(meta, (m) => ({ ...m, claudeSessionId }));
 }
 
 /** Move a session to another directory (`set_workspace`). Rewrites the first line
@@ -307,10 +340,16 @@ export async function settleFirstMeta(agentId: string, sessionId: string): Promi
   if (!first || first.taskId) return;
   const { workingDir, projectId } = (await readSession(agentId, sessionId)).meta;
   if (first.workingDir === workingDir && first.projectId === projectId) return;
-  const { atime, mtime } = await stat(path);
   // Undefined keys are left out of the JSON.
-  await patchMeta({ agentId, id: sessionId }, (m) => ({ ...m, workingDir, projectId }));
-  await utimes(path, atime, mtime);
+  await patchMeta({ agentId, id: sessionId }, (m) => ({ ...m, workingDir, projectId }), true);
+}
+
+/** Have a session coordinate the tasks of `projectId`, or no longer (null). */
+export async function updateSessionCoordinator(
+  meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
+  projectId: string | null,
+): Promise<void> {
+  await patchMeta(meta, (m) => ({ ...m, coordinator: projectId !== null, ...(projectId !== null ? { projectId } : {}) }), true);
 }
 
 /** Persist the choices made in the plugins' menus, same pattern. */
@@ -318,8 +357,7 @@ export async function updateSessionPluginChoices(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   pluginChoices: Record<string, string>,
 ): Promise<void> {
-  const current = await readSession(meta.agentId, meta.id);
-  await appendFile(sessionFile(meta.agentId, meta.id), serialize({ ...current.meta, pluginChoices }), { mode: 0o600 });
+  await appendMeta(meta, (m) => ({ ...m, pluginChoices }));
 }
 
 /** Persist the reasoning level, same pattern. With `from`, not over
@@ -329,19 +367,14 @@ export async function updateSessionReasoning(
   reasoning: string,
   from?: string,
 ): Promise<void> {
-  const current = await readSession(meta.agentId, meta.id);
-  if (from !== undefined && (current.meta.reasoning ?? from) !== from) return;
-  await appendFile(sessionFile(meta.agentId, meta.id), serialize({ ...current.meta, reasoning }), { mode: 0o600 });
+  await appendMeta(meta, (m) => (from !== undefined && (m.reasoning ?? from) !== from ? null : { ...m, reasoning }));
 }
 
 export async function updateAcpSessionId(
   meta: Pick<SessionMetaRecord, 'agentId' | 'id'>,
   acpSessionId: string,
 ): Promise<void> {
-  const current = await readSession(meta.agentId, meta.id);
-  const record: SessionMetaRecord = { ...current.meta, acpSessionId };
-  const path = sessionFile(meta.agentId, meta.id);
-  await appendFile(path, serialize(record), { mode: 0o600 });
+  await appendMeta(meta, (m) => ({ ...m, acpSessionId }));
 }
 
 export async function deleteSession(agentId: string, sessionId: string): Promise<void> {

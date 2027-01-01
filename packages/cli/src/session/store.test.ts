@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, appendFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, appendFile, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -237,4 +237,22 @@ test('recap flag round-trips', async () => {
   await appendTaskMessage(meta, { ...taskAssistant([{ type: 'text', text: 'r' }]), recap: true });
   const s = await readTaskSession('a3', meta.id);
   assert.equal(s.messages[0]!.recap, true);
+});
+
+test('a change of the meta made while messages are added loses none, and keeps the date', async () => {
+  const { mod } = await freshStore();
+  const meta = await mod.createSession({ agentId: 'a', title: 't' });
+  const old = new Date('2026-01-02T03:04:05Z');
+  await utimes(mod.sessionFile('a', meta.id), old, old);
+  await mod.updateSessionCoordinator(meta, 'web');
+  assert.equal((await mod.listForAgent('a'))[0]!.updatedAt.getTime(), old.getTime());
+  await Promise.all(
+    Array.from({ length: 30 }, (_, i) => [
+      mod.appendMessage(meta, mod.userMessage(`m${i}`)),
+      i % 2 ? mod.updateSessionReasoning(meta, `r${i}`) : mod.updateSessionCoordinator(meta, null),
+    ]).flat(),
+  );
+  const saved = await mod.readSession('a', meta.id);
+  assert.equal(saved.messages.length, 30);
+  assert.deepEqual([saved.meta.coordinator, saved.meta.projectId, saved.meta.reasoning], [false, 'web', 'r29']);
 });

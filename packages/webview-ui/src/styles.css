@@ -566,7 +566,13 @@ body {
   color: var(--accent-cyan);
 }
 
-.new-chat-bar__btn select {
+.app__chat-header-mode:hover,
+.app__chat-header-mode:focus-within {
+  text-decoration: underline;
+}
+
+.new-chat-bar__btn select,
+.app__chat-header-mode select {
   max-width: 220px;
   background: transparent;
   border: none;

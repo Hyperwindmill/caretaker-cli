@@ -8,7 +8,7 @@ import { dirLabel, folderOf } from './session_groups.js';
 import { useDismiss } from './use_dismiss.js';
 
 /** Where a new conversation works, with whom, and whether the agent works itself
- *  or coordinates tasks (in a project only). All fixed once it starts. */
+ *  or coordinates tasks (in a project only). Folder and agent are fixed once it starts. */
 export function NewChatBar({
   agents,
   folders,
@@ -108,15 +108,39 @@ export function NewChatBar({
         </select>
       </label>
       {folderOf(dir, folders).project && (
-        <label className={`new-chat-bar__btn ${coordinator ? 'new-chat-bar__btn--on' : ''}`} title={t('chat.modeHint')}>
-          <TaskIcon size={14} />
-          <select aria-label={t('chat.mode')} value={coordinator ? 'tasks' : 'work'} onChange={(e) => onCoordinator(e.target.value === 'tasks')}>
-            <option value="work">{t('chat.modeWork')}</option>
-            <option value="tasks">{t('chat.modeCoordinate')}</option>
-          </select>
-        </label>
+        <ModeSelect
+          className={`new-chat-bar__btn ${coordinator ? 'new-chat-bar__btn--on' : ''}`}
+          iconSize={14}
+          coordinator={coordinator}
+          onCoordinator={onCoordinator}
+        />
       )}
       {browsing && <FolderDialog initial={dir} onSelect={onDir} onClose={() => setBrowsing(false)} />}
     </div>
+  );
+}
+
+/** Whether the agent works itself or coordinates tasks. Changed in the middle of
+ *  a turn, it holds from the next one. */
+export function ModeSelect({
+  className,
+  iconSize,
+  coordinator,
+  onCoordinator,
+}: {
+  className: string;
+  iconSize: number;
+  coordinator: boolean;
+  onCoordinator: (on: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <label className={className} title={t('chat.modeHint')}>
+      <TaskIcon size={iconSize} />
+      <select aria-label={t('chat.mode')} value={coordinator ? 'tasks' : 'work'} onChange={(e) => onCoordinator(e.target.value === 'tasks')}>
+        <option value="work">{t('chat.modeWork')}</option>
+        <option value="tasks">{t('chat.modeCoordinate')}</option>
+      </select>
+    </label>
   );
 }

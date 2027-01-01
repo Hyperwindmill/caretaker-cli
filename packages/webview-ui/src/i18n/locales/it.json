@@ -55,7 +55,7 @@
     "mode": "Come lavora l'agente",
     "modeWork": "Lavora qui",
     "modeCoordinate": "Coordina i task",
-    "modeHint": "Lavora qui: l'agente fa il lavoro di persona. Coordina i task: legge il progetto e parla con te, e per ogni modifica avvia un task autonomo.",
+    "modeHint": "Lavora qui: l'agente fa il lavoro di persona. Coordina i task: legge il progetto e parla con te, e per ogni modifica avvia un task autonomo. Puoi cambiare quando vuoi: vale dal turno successivo.",
     "newChat": "Nuova chat",
     "new": "+ Nuova",
     "noConversations": "Ancora nessuna conversazione",

@@ -55,7 +55,7 @@
     "mode": "How the agent works",
     "modeWork": "Work here",
     "modeCoordinate": "Coordinate tasks",
-    "modeHint": "Work here: the agent does the work itself. Coordinate tasks: it reads the project and talks with you, and starts an autonomous task for every change.",
+    "modeHint": "Work here: the agent does the work itself. Coordinate tasks: it reads the project and talks with you, and starts an autonomous task for every change. You can change it whenever you want: it holds from the next turn.",
     "newChat": "New Chat",
     "new": "+ New",
     "noConversations": "No conversations yet",

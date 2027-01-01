@@ -46,7 +46,7 @@ import { applyModel, modelInUse, modelsOf } from './acp_models.js';
 import { anyAgentOf, applyReasoning, movedLevel, reasoningOf, saveAcpReasoning } from './acp_reasoning.js';
 import { reasoningChanged, type ReasoningMenu } from './reasoning.js';
 import type { ModelsResult } from './models.js';
-import { acquireAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
+import { acquireAcpAgent, dropAcpAgent, releaseAcpAgent, type AcpAgentHandle } from './acp_pool.js';
 import { readSession, updateAcpSessionId, updateSessionReasoning, assistantMessage, toolMessage } from '../session/store.js';
 import { loadConfig, loadMcpServers } from '../store/json.js';
 import { probeServerRuntime, resolvedServerRuntime } from '../mcp/client.js';
@@ -378,6 +378,14 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   let handle: AcpAgentHandle;
   try {
     handle = extras.judge ?? (await acquireAcpAgent(provider, poolKey, onCommands));
+    // The user has made a chat coordinate: its session may lack the tools for
+    // that, and the agent may remember what it was allowed "always", which it
+    // would no longer ask about. Both are settled when a session is opened.
+    if (poolKey && handle.acpSessionId && extras.mode === 'coordinator' && !handle.coordinates) {
+      dropAcpAgent(poolKey);
+      handle = await acquireAcpAgent(provider, poolKey, onCommands);
+    }
+    handle.coordinates = extras.mode === 'coordinator';
   } catch (err: any) {
     throw new Error(
       `acp runner failed to start the agent for provider "${provider.name}": ${err?.message ?? err} ` +

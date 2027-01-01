@@ -4,7 +4,16 @@ A conversation in a project can work in two ways. In the usual one the agent doe
 
 ## Starting one
 
-Press **New**, choose a folder that is a project, and pick **Coordinate tasks** in the menu beside the agent. The choice is made with the first message and stays with that conversation; the title bar shows it. In a folder that is not a project the menu is not there. Any agent can coordinate: nothing has to be set on it.
+Press **New**, choose a folder that is a project, and pick **Coordinate tasks** in the menu beside the agent. In a folder that is not a project the menu is not there. Any agent can coordinate: nothing has to be set on it.
+
+## Turning it on and off
+
+The same menu stays in the title bar of the conversation, so you can change your mind at any time. Pick **Work here** when you need something done on the spot, and **Coordinate tasks** when it is done. An ordinary conversation in a project can start to coordinate in the same way. The choice is saved with the conversation.
+
+- **It holds from the next turn.** If the agent is working when you change it, it ends that turn as it began; what you write meanwhile waits for the next one.
+- **With it off, the tasks already started go on.** Their cards stay live, and the chat still [goes on by itself](#when-a-task-ends-or-stops) when one ends or stops. The agent starts a new task only if you ask for one.
+- **What the agent changes here is in the project folder, not in a branch.** Commit it if a task needs it, or before you merge a task's work: uncommitted changes stop the merge.
+- **With an [ACP agent](../providers/acp)**, turning it on opens the agent's session again. An agent that cannot resume one gets the conversation as text, and no longer has what it kept for itself.
 
 ## What it does
 

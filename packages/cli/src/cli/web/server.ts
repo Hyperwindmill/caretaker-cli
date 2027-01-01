@@ -63,7 +63,7 @@ import {
   type MessageRecord,
   type SessionMetaRecord,
 } from '../../session/index.js';
-import { updateSessionPluginChoices, updateSessionReasoning, userMessage } from '../../session/store.js';
+import { updateSessionCoordinator, updateSessionPluginChoices, updateSessionReasoning, userMessage } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
 import { listChats } from './chat_list.js';
@@ -200,6 +200,8 @@ export class WebSessionController {
   private readonly confirmGate: harness.ConfirmGateState;
   private readonly sessionId?: string;
   private readonly queue: harness.MessageQueue<TurnInput>;
+  /** What is queued is for the next turn, not for the one that is running. */
+  private queueHeld = false;
 
   constructor(
     private readonly opts: {
@@ -277,6 +279,7 @@ export class WebSessionController {
 
   private async runTurn(batch: TurnInput[], signal: AbortSignal, cb: ChatCallbacks): Promise<void> {
     const { voice, plugins = {} } = batch[batch.length - 1];
+    this.queueHeld = false;
     if (!this.metaRecord) {
       if (this.sessionId) {
         const sessionData = await readSession(this.opts.agent.id, this.sessionId);
@@ -366,8 +369,11 @@ export class WebSessionController {
       ownToolsTurn(group, agent, this.opts.provider.type, meta.id, this.confirmGate, (id, name, args) => decide(id, log.pending(id, name, args)));
     const canvas = own(canvasGroup(meta.id));
     // Part of how a chat that coordinates works, whatever the agent's list says.
-    const wakes = own(wakeGroup(meta.id, this.opts.agent.id), meta.coordinator ? { ...this.opts.agent, allowedTools: [WAKE_POLICY] } : undefined);
-    const coordinator = meta.coordinator
+    // With that turned off it keeps both groups: its tasks go on, and an external
+    // agent got their servers when its session was opened.
+    const hasTasks = meta.coordinator !== undefined;
+    const wakes = own(wakeGroup(meta.id, this.opts.agent.id), hasTasks ? { ...this.opts.agent, allowedTools: [WAKE_POLICY] } : undefined);
+    const coordinator = hasTasks
       ? await coordinatorTurn(
           {
             sessionId: meta.id,
@@ -376,8 +382,10 @@ export class WebSessionController {
             userMessages: () => this.history.flatMap((m) => (m.role === 'user' ? [m.ownText ?? m.content] : [])),
           },
           this.opts.provider.type,
+          meta.coordinator,
         )
       : null;
+    const take = harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b)));
     const servers = { ...fromPlugins.servers, ...canvas.servers, ...wakes.servers, ...coordinator?.servers };
     const external = externalExtras(servers);
     const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...wakes.approved, ...(coordinator?.approved ?? [])]);
@@ -403,7 +411,7 @@ export class WebSessionController {
         promptAttachments: userMsg.attachments,
         voiceConversation: voice,
         reasoning: meta.reasoning,
-        takeQueued: harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b))),
+        takeQueued: async () => (this.queueHeld ? null : take()),
       },
       {
         onModel: cb.onModel,
@@ -436,6 +444,12 @@ export class WebSessionController {
   /** Take a queued message back. False when it has already been sent. */
   unqueue(id: string): boolean {
     return this.queue.remove(id);
+  }
+
+  /** How the agent works has changed: what the user writes now is for the turn
+   *  in which that holds. */
+  holdQueue(): void {
+    this.queueHeld = true;
   }
 
   /** Stop the run. Returns the ids of the queued messages, which are not sent. */
@@ -1372,6 +1386,8 @@ export async function startServer(
     // Chosen for the conversation not yet started; a saved one has its own.
     let newReasoning: string | undefined;
     let newCoordinator = false;
+    /** A message sent right after a change of it must find it saved. */
+    let modeSaved: Promise<void> = Promise.resolve();
     let agents: AgentConfig[] = [];
     let providers: ProviderConfig[] = [];
     // The plugins' menus: what the open session has chosen, or a new one will.
@@ -1740,7 +1756,9 @@ export async function startServer(
             }
 
             void sendSupervisorStatus(true);
-            await chat.start(
+            const into = chat;
+            await modeSaved;
+            await into.start(
               {
                 prompt: msg.prompt,
                 attachments: msg.attachments,
@@ -1928,6 +1946,26 @@ export async function startServer(
             else newReasoning = msg.value;
             harness.reasoningChanged(currentAgent.id);
             return;
+          case 'setCoordinator': {
+            if (!currentAgent) return;
+            if (!currentSessionId) {
+              newCoordinator = msg.on;
+              return;
+            }
+            chat.holdQueue();
+            const [agent, id] = [currentAgent, currentSessionId];
+            modeSaved = modeSaved
+              .then(async () => {
+                const { meta } = await readSession(agent.id, id);
+                const projectId = msg.on ? resolveProjectIdForDir(await sessionDir(meta, agent), (await loadConfig()).projects ?? []) : null;
+                if (projectId === undefined) post({ type: 'error', ...codedMessage('error.coordinatorNoProject') });
+                else if (!!meta.coordinator !== msg.on) await updateSessionCoordinator(meta, projectId);
+              })
+              .catch((err) => console.warn('[web] how the conversation works was not saved:', err))
+              // Every window shows what was saved.
+              .finally(() => chatsChanged(true));
+            return;
+          }
           case 'setPluginExtensions':
             // The plugins.json watcher sends the new pages to every open window.
             try {

@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import type { AgentConfig } from '../../../types.js';
 import { __resetFetch, __setFetch } from '../../../harness/loop.js';
 import { tools as registry } from '../../../harness/tools/instance.js';
-import { listForAgent, readSession } from '../../../session/index.js';
+import { createSession, listForAgent, readSession, updateSessionCoordinator } from '../../../session/index.js';
 import { createTask, deleteTask, getTaskById, runQuery, saveTask, type Task, type TaskMessage } from '../../../store/db.js';
 import { ownerNotes, ownerWords } from '../scheduler/task_review.js';
 import { runningCycles, setTaskKick } from '../scheduler/task_queue.js';
@@ -206,6 +206,54 @@ test('a whole turn: no tool that writes, and the mode stays with the chat', asyn
   const last = bodies.find((b) => JSON.stringify(b).includes('and now?'));
   assert.match(JSON.stringify(last.messages[0]), /tasks_of_this_conversation>\\n\S+ \\"T\\": active/);
   assert.equal((await readSession('a', meta.id)).messages.length, 6);
+});
+
+test('turned on and off in an open conversation, from the next turn', async () => {
+  const meta = await createSession({ agentId: 'a', title: 't', workingDir: dir });
+  const bodies: any[] = [];
+  let during: (() => Promise<void>) | null = null;
+  __setFetch(async (_url, init) => {
+    bodies.push(JSON.parse(String(init.body)));
+    await during?.();
+    during = null;
+    return reply({ content: 'ok' }, 'stop');
+  });
+  const errors: string[] = [];
+  const tools = registry.list().filter((t) => agent.allowedTools.includes(t.name));
+  const controller = new WebSessionController({ agent, provider, tools, workingDir: '', sessionId: meta.id });
+  const names = (body: any) => body.tools.map((t: any) => t.function.name);
+  const system = (body: any) => JSON.stringify(body.messages[0]);
+
+  await controller.start('one', silent(errors));
+  assert.ok(names(bodies[0]).includes('write') && !names(bodies[0]).includes('mcp__coordinator__task_start'));
+
+  await updateSessionCoordinator(meta, 'web');
+  await controller.start('two', silent(errors));
+  assert.ok(!names(bodies[1]).includes('write') && names(bodies[1]).includes('mcp__coordinator__task_start'));
+  assert.match(system(bodies[1]), /you coordinate the work on the project/);
+
+  // Turned off in the middle of a turn: what is written then waits for its end.
+  during = async () => {
+    controller.holdQueue();
+    await updateSessionCoordinator(meta, null);
+    await controller.start('do it yourself', silent(errors), undefined, false, {}, 'q1');
+  };
+  await controller.start('three', silent(errors));
+  assert.ok(!names(bodies[2]).includes('write'));
+  assert.equal(bodies.length, 4);
+  for (const has of ['write', 'bash', 'mcp__coordinator__task_read', 'mcp__wake__wake_schedule']) assert.ok(names(bodies[3]).includes(has), has);
+  assert.ok(!names(bodies[3]).includes('set_workspace')); // its tasks are of this project
+  assert.match(system(bodies[3]), /The user has turned that off/);
+  assert.match(JSON.stringify(bodies[3].messages.at(-1)), /do it yourself/);
+  assert.deepEqual(errors, []);
+
+  const saved = await readSession('a', meta.id);
+  assert.deepEqual([saved.meta.coordinator, saved.meta.projectId, saved.messages.length], [false, 'web', 8]);
+
+  setTaskBridgeUrl('http://127.0.0.1:1/api/mcp/task');
+  const off = await coordinatorTurn(scope, 'acp', false);
+  assert.deepEqual(off.run(off.servers), {});
+  assert.ok(off.servers['caretaker-coordinator']);
 });
 
 test('only in a project', async () => {

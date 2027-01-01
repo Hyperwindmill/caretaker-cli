@@ -56,8 +56,8 @@ export interface SessionSummary {
   dir?: string;
   /** Key of the ChatFolder it is listed under. */
   folder?: string;
-  /** Its agent starts tasks instead of working itself. */
-  coordinator?: true;
+  /** Its agent starts tasks instead of working itself. False = it did before. */
+  coordinator?: boolean;
 }
 
 /** A conversation found by what was said in it: the words found and those around them. */
@@ -441,6 +441,8 @@ export type ViewToHost =
   | { type: 'setPluginChoice'; key: string; value: string }
   /** Of the open conversation, from its next message; '' = automatic. */
   | { type: 'setReasoning'; value: string }
+  /** Whether the agent of the open conversation coordinates tasks, from its next turn. */
+  | { type: 'setCoordinator'; on: boolean }
   /** Of a saved provider; an external agent is started for it. */
   | { type: 'fetchReasoning'; provider: string; model: string }
   | { type: 'saveMcpServer'; server: any }
@@ -549,6 +551,8 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
         : null;
     case 'setReasoning':
       return typeof value.value === 'string' ? { type, value: value.value } : null;
+    case 'setCoordinator':
+      return typeof value.on === 'boolean' ? { type, on: value.on } : null;
     case 'fetchReasoning':
       return typeof value.provider === 'string' && typeof value.model === 'string'
         ? { type, provider: value.provider, model: value.model }

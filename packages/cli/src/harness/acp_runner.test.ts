@@ -349,6 +349,40 @@ test('the supervisor puts an agent with an automatic mode on `default`, and give
   __shutdownAcpPool();
 });
 
+test('a chat that starts to coordinate gets another session, and its own mode back when it stops', async () => {
+  const opened: string[][] = [];
+  const setModes: string[] = [];
+  let killed = 0;
+  const modes = { currentModeId: 'auto', availableModes: ['auto', 'default'].map((id) => ({ id, name: id })) };
+  const open = (how: string) => (ctx: any) => {
+    opened.push([how, ...ctx.params.mcpServers.map((s: any) => s.name)]);
+    return { sessionId: 'acp-1', modes };
+  };
+  const app = acpAgent({ name: 'fake' })
+    .onRequest('initialize', () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: true } }))
+    .onRequest('session/new', open('new'))
+    .onRequest('session/load', open('load'))
+    .onRequest('session/set_mode', (ctx: any) => (setModes.push(ctx.params.modeId), {}))
+    .onRequest('session/prompt', async () => ({ stopReason: 'end_turn' }));
+  __setConnector((_p, clientApp) => {
+    const conn = clientApp.connect(app);
+    return { conn, kill: () => (killed++, conn.close()) };
+  });
+  const meta = await createSession({ agentId: agentCfg.id, title: 'chat' });
+  const extraMcpServers = { 'caretaker-coordinator': { type: 'http' as const, url: 'http://127.0.0.1:1/x' } };
+  const turn = (acp: object) => runAcp({ agent: agentCfg, provider, tools: [], prompt: 'x', sessionId: meta.id, acp }, {});
+  await turn({});
+  await turn({ mode: 'coordinator', extraMcpServers });
+  await turn({ mode: 'coordinator', extraMcpServers });
+  assert.deepEqual(opened, [['new'], ['load', 'caretaker-coordinator']]);
+  assert.deepEqual([killed, setModes], [1, ['default']]);
+  await turn({ extraMcpServers });
+  assert.deepEqual([killed, setModes], [1, ['default', 'auto']]);
+  // What was allowed "always" in between is forgotten with the session.
+  await turn({ mode: 'coordinator', extraMcpServers });
+  assert.deepEqual([killed, opened.length, setModes.at(-1)], [2, 3, 'default']);
+});
+
 test('chatModeId: only an automatic mode gives way to the supervisor', () => {
   const modes = { availableModes: [{ id: 'auto' }, { id: 'default' }, { id: 'acceptEdits' }] };
   assert.equal(chatModeId('auto', true, modes), 'default');

@@ -51,6 +51,8 @@ export type AcpAgentHandle = {
   /** Set while the session has not received the context block: how many messages
    *  of the caretaker history it has not seen either. */
   contextOwed?: number;
+  /** Whether the last turn was that of a chat that coordinates. */
+  coordinates?: boolean;
   /** The modes the session was created with, and the one last asked for. */
   modes?: SessionModeState | null;
   modeId?: string;
@@ -238,6 +240,15 @@ export async function acquireAcpAgent(
 export function peekAcpAgent(poolKey: string): AcpAgentHandle | undefined {
   const handle = pool.get(poolKey);
   return handle?.conn.signal.aborted ? undefined : handle;
+}
+
+/** The next turn of a conversation starts another child. */
+export function dropAcpAgent(poolKey: string): void {
+  const handle = pool.get(poolKey);
+  if (!handle) return;
+  pool.delete(poolKey);
+  handle.kill();
+  handle.conn.close();
 }
 
 export function releaseAcpAgent(poolKey: string | null, handle: AcpAgentHandle): void {
