@@ -1,5 +1,5 @@
 // The tools plugins give to agents (`agent.tool`). A call has no effect on the
-// computer: its arguments go to the plugin's page, in the windows that show the
+// computer: its arguments go to the plugin's pages, in the windows that show the
 // session. Only the web server's chat offers them, since only it has pages.
 
 import type { Tool } from '../harness/tools/index.js';
@@ -8,7 +8,7 @@ import { extensionsActive } from './extensions.js';
 
 export interface PluginToolCall {
   sessionId: string;
-  /** Page that gets the call: `<plugin id>/<page id>`. */
+  /** The page the tool names, `<plugin id>/<page id>`: all its plugin's get the call. */
   page: string;
   tool: string;
   args: unknown;

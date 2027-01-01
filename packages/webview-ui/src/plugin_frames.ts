@@ -174,14 +174,19 @@ export function installFrameGate(): void {
 
 const pages = new Map<string, Set<(call: PageToolCall) => void>>();
 
-/** Take the tool calls for a page that is on screen; returns the way to stop. */
+/** Take the tool calls for a page that is loaded; returns the way to stop. */
 export function takeToolCalls(key: string, deliver: (call: PageToolCall) => void): () => void {
   const takers = pages.get(key) ?? new Set();
   pages.set(key, takers.add(deliver));
   return () => takers.delete(deliver);
 }
 
-/** A page that is not on screen misses the call: it is for what is seen now. */
+/** `key` is the page the tool names. Every page of its plugin hears the call: a
+ *  backdrop and a panel page can take turns at drawing it, and pages cannot
+ *  speak to each other. One that is not loaded misses it. */
 export function deliverToolCall(key: string, tool: string, args: unknown): void {
-  pages.get(key)?.forEach((deliver) => deliver({ caretaker: 1, type: 'tool', tool, args }));
+  const plugin = pluginOf({ key });
+  for (const [page, takers] of pages) {
+    if (pluginOf({ key: page }) === plugin) takers.forEach((deliver) => deliver({ caretaker: 1, type: 'tool', tool, args }));
+  }
 }
