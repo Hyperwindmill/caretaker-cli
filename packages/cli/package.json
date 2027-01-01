@@ -1,6 +1,6 @@
 {
   "name": "@hyperwindmill/caretaker-cli",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "type": "module",
   "description": "AI agents that plan a task, work on it in its own git branch and have it reviewed before calling it done, with the models you choose.",
   "license": "MIT",
