@@ -1,5 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { guardWebFetch, originRefusal, parseAllowedHosts, upgradeRefusal } from './origin_guard.js';
 
 const passes = (facts: Parameters<typeof originRefusal>[0], allowed?: string[]) =>
@@ -81,4 +82,18 @@ test('guardWebFetch answers 403 without calling the app; upgradeRefusal agrees',
 
   assert.notEqual(upgradeRefusal({ host: '127.0.0.1:3000', origin: 'https://evil.com' }), null);
   assert.equal(upgradeRefusal({ host: '127.0.0.1:3000', origin: 'http://127.0.0.1:3000' }), null);
+});
+
+test('the files of the home screen icon pass without a browser’s headers, and nothing else does', async () => {
+  const fetch = guardWebFetch(() => new Response('ok'));
+  const status = async (path: string, method = 'GET') =>
+    (await fetch(new Request(`http://pc.example.ts.net${path}`, { method, headers: { host: 'pc.example.ts.net' } }))).status;
+  const pwa = new URL('../../../../webview-ui/src/', import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL('pwa/manifest.webmanifest', pwa), 'utf-8'));
+  const page = await readFile(new URL('index.html', pwa), 'utf-8');
+  const linked = [...page.matchAll(/<link rel="(?:manifest|icon|apple-touch-icon)" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(linked.length, 3);
+  for (const path of [...linked, ...manifest.icons.map((i: { src: string }) => i.src)]) assert.equal(await status(path), 200, path);
+  for (const path of ['/', '/api/projects', '/sw.js', '/icon-192.png/../api/projects']) assert.equal(await status(path), 403, path);
+  assert.equal(await status('/icon-192.png', 'POST'), 403);
 });
