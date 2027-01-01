@@ -62,7 +62,7 @@ export function matchInSession(raw: string, words: string[]): Omit<ChatMatch, 'a
     } catch {
       continue;
     }
-    if (record?.type !== 'message' || (record.role !== 'user' && record.role !== 'assistant')) continue;
+    if (record?.type !== 'message' || (record.role !== 'user' && record.role !== 'assistant') || record.wake) continue;
     const found = typeof record.content === 'string' ? excerpt(record.content, words) : null;
     if (found) return { ...found, at: record.createdAt };
   }

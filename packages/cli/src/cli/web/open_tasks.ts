@@ -8,13 +8,19 @@ import type { AgentConfig, ProjectConfig } from '../../types.js';
 import type { OpenTask } from 'webview-ui/bridge';
 import { resolveRoleAgent } from './scheduler/task_roles.js';
 import { setUnread, unreadTasks } from './unread_chats.js';
+import { existsSync } from 'node:fs';
+import { sessionFile } from '../../session/store.js';
+import { wakeTasks } from './wakes.js';
 
 /** What asks for the user first, then what goes on by itself. */
 const ORDER: Task['status'][] = ['blocked', 'done', 'active', 'planning', 'reviewing', 'draft', 'paused'];
 const RUNNING = ['active', 'planning', 'reviewing'];
 const rank = (t: OpenTask) => (t.mark === 'working' ? ORDER.indexOf('active') : ORDER.indexOf(t.status));
 
-/** Pure. A task of a project that is gone is left out. */
+/** The chat that started it is still there, and tells the user how it goes. */
+const hasChat = (t: Task): boolean => !!t.origin && existsSync(sessionFile(t.origin.agentId, t.origin.sessionId));
+
+/** A task of a project that is gone is left out. */
 export function openTasks(
   tasks: Task[],
   projects: ProjectConfig[],
@@ -40,6 +46,7 @@ export function openTasks(
           createdAt: t.createdAt,
           ...(t.status === 'blocked' && t.blockedReason ? { reason: t.blockedReason.slice(0, 300) } : {}),
           ...(mark ? { mark } : {}),
+          ...(hasChat(t) ? { fromChat: true as const } : {}),
         },
       ];
     })
@@ -60,10 +67,11 @@ export async function refreshOpenTasks(): Promise<void> {
   for (const t of tasks) {
     const before = statuses.get(t.id);
     if (t.status !== 'done') setUnread(t.id, null, 'tasks');
-    // Not those that were done before this server started.
-    else if (before && before !== 'done') setUnread(t.id, 'unread', 'tasks');
+    // Not those that were done before this server started, nor those whose chat tells it.
+    else if (before && before !== 'done' && !hasChat(t)) setUnread(t.id, 'unread', 'tasks');
     statuses.set(t.id, t.status);
   }
+  wakeTasks(tasks);
   const next = {
     tasks: openTasks(tasks, config.projects ?? [], agents, unreadTasks()),
     finished: tasks

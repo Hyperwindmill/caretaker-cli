@@ -17,7 +17,7 @@ import { CANVAS_POLICY } from '../../canvas/tools.js';
 import { ConfirmGateState, type ConfirmDecision } from '../../harness/index.js';
 import type { AgentConfig } from '../../types.js';
 import { attachmentHeader, canvasDocument, registerCanvases } from './canvas_page.js';
-import { canvasTurnExtras } from './canvas_turn.js';
+import { canvasGroup, ownToolsTurn } from './own_tools.js';
 import { registerTaskBridge, setTaskBridgeUrl } from './mcp_bridge.js';
 
 const previousHome = process.env.CARETAKER_HOME;
@@ -137,7 +137,8 @@ const never = () => Promise.reject(new Error('asked'));
 test('off means no tools, for any kind of agent', () => {
   for (const provider of ['openai', 'acp', 'claude-code'] as const) {
     assert.deepEqual(
-      canvasTurnExtras(
+      ownToolsTurn(
+        canvasGroup('s'),
         agent([]),
         provider as never,
         's',
@@ -147,7 +148,8 @@ test('off means no tools, for any kind of agent', () => {
       { tools: [], servers: {}, approved: [] },
     );
   }
-  const native = canvasTurnExtras(
+  const native = ownToolsTurn(
+    canvasGroup('s'),
     agent([CANVAS_POLICY]),
     'openai' as never,
     's',
@@ -162,7 +164,8 @@ test('an ACP agent makes a canvas through the bridge, and "ask" is asked here', 
   const gate = new ConfirmGateState('acp', []);
   const answers: ConfirmDecision[] = ['reject', 'always'];
   const asked: string[] = [];
-  const extras = canvasTurnExtras(
+  const extras = ownToolsTurn(
+    canvasGroup('acp-1'),
     agent([CANVAS_POLICY], [CANVAS_POLICY]),
     'acp',
     'acp-1',
@@ -206,7 +209,7 @@ test('an ACP agent makes a canvas through the bridge, and "ask" is asked here', 
   );
 
   // The next turn no longer asks: the same token serves the new policy.
-  canvasTurnExtras(agent([CANVAS_POLICY]), 'acp', 'acp-1', gate, never);
+  ownToolsTurn(canvasGroup('acp-1'), agent([CANVAS_POLICY]), 'acp', 'acp-1', gate, never);
   await create();
   await mcp.close();
 });

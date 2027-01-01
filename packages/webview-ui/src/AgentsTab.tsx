@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { CaretakerConfig, AgentConfig, PluginsFile, McpServerConfig } from 'caretaker-types';
 import type { ViewToHost, HostToView, ModelsResult } from './bridge.js';
 import { ModeControl, ToolPolicyPicker, type ServerToolsState } from './ToolPolicyPicker.js';
-import { CANVAS_POLICY, externalRunnerFields, stateFromAgent, toAgentFields, withCanvasMode, type Mode, type PolicyState } from './tool_policy.js';
+import { CANVAS_POLICY, WAKE_POLICY, chatToolModes, externalRunnerFields, stateFromAgent, toAgentFields, withChatTools, type ChatToolModes, type PolicyState } from './tool_policy.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { Trans, useTranslation } from 'react-i18next';
@@ -88,7 +88,8 @@ export function AgentsTab({
   );
 
   const [fetchingModels, setFetchingModels] = useState(false);
-  const [externalCanvas, setExternalCanvas] = useState<Mode>('off');
+  // Of an external agent: a native one has them in the picker.
+  const [chatTools, setChatTools] = useState<ChatToolModes>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const providerType = config.providers.find(p => p.name === provider)?.type ?? 'openai';
@@ -142,7 +143,7 @@ export function AgentsTab({
 
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
     // and the canvases. An external agent starts without them.
-    setExternalCanvas('off');
+    setChatTools({});
     setPolicy(stateFromAgent(availableTools.filter(tool => tool === 'read_file' || tool === 'grep_search' || tool === CANVAS_POLICY), []));
     setSelectedPlugins({});
     setSelectedMcpServers({});
@@ -166,7 +167,7 @@ export function AgentsTab({
     setSupervisor(ownChoice(agent.supervisor));
 
     setPolicy(stateFromAgent(agent.allowedTools, agent.confirmTools ?? []));
-    setExternalCanvas(stateFromAgent(agent.allowedTools, agent.confirmTools ?? [])[CANVAS_POLICY] ?? 'off');
+    setChatTools(chatToolModes(agent.allowedTools, agent.confirmTools ?? []));
 
     const initialPlugins: Record<string, boolean> = {};
     pluginsFile.plugins.forEach(p => {
@@ -267,9 +268,9 @@ export function AgentsTab({
       // are kept verbatim minus the entries of servers they no longer mount.
       const mcpServers = Object.keys(selectedMcpServers).filter(s => selectedMcpServers[s]);
       toolFields = {
-        ...withCanvasMode(
+        ...withChatTools(
           externalRunnerFields(previous, mcpServers, mcpServersFile.servers.map(s => s.id)),
-          externalCanvas,
+          chatTools,
         ),
         mcpServers,
       };
@@ -625,19 +626,20 @@ export function AgentsTab({
             </div>
           )}
 
-          {/* An external agent has its own tools, but the canvases are caretaker's.
+          {/* An external agent has its own tools, but these are caretaker's.
               Offered where they exist (not in VSCode). */}
-          {isExternalRunner && availableTools.includes(CANVAS_POLICY) && (
-            <div className="form-group">
-              <label>{t('agents.canvas')}</label>
-              <div style={{ display: 'flex' }}>
-                <ModeControl value={externalCanvas} disabled={false} label={t('agents.canvas')} onSet={setExternalCanvas} />
-              </div>
-              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
-                {t('agents.canvasHint')}
-              </p>
-            </div>
-          )}
+          {isExternalRunner &&
+            ([[CANVAS_POLICY, t('agents.canvas'), t('agents.canvasHint')], [WAKE_POLICY, t('agents.wake'), t('agents.wakeHint')]] as const)
+              .filter(([policy]) => availableTools.includes(policy))
+              .map(([policy, label, hint]) => (
+                <div key={policy} className="form-group">
+                  <label>{label}</label>
+                  <div style={{ display: 'flex' }}>
+                    <ModeControl value={chatTools[policy] ?? 'off'} disabled={false} label={label} onSet={(mode) => setChatTools((prev) => ({ ...prev, [policy]: mode }))} />
+                  </div>
+                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>{hint}</p>
+                </div>
+              ))}
 
           {/* MCP Servers Selection — external runners only; native agents pick
               server tools in the Tools picker above. */}

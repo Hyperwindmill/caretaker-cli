@@ -63,7 +63,7 @@ import {
   type MessageRecord,
   type SessionMetaRecord,
 } from '../../session/index.js';
-import { updateSessionPluginChoices, updateSessionReasoning } from '../../session/store.js';
+import { updateSessionPluginChoices, updateSessionReasoning, userMessage } from '../../session/store.js';
 
 import { sessionRunScope } from './session_scope.js';
 import { listChats } from './chat_list.js';
@@ -72,8 +72,8 @@ import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
 import { pageInLanguage } from './page_language.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
-import { LiveChat, chatMarks, chatsChanged, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
-import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall } from '../../types.js';
+import { LiveChat, chatMarks, chatRunning, chatsChanged, endChat, liveChat, onChatsChange, stopAllChats, type Watcher } from './live_chat.js';
+import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
 import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
 import type { ChatMessage, ConfirmDecision, HostToView, PageInstructions, SupervisorDoubt, ViewToHost } from 'webview-ui/bridge';
@@ -99,7 +99,8 @@ import { pluginInstructionsBlock } from '../../plugins/extension_instructions.js
 import { onCanvasChange, sessionCanvases } from '../../canvas/store.js';
 import { CANVAS_POLICY } from '../../canvas/tools.js';
 import { registerCanvases } from './canvas_page.js';
-import { canvasTurnExtras } from './canvas_turn.js';
+import { canvasGroup, ownToolsTurn, wakeGroup, type OwnTools } from './own_tools.js';
+import { WAKE_POLICY, cancelWake, forgetWakes, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
 import { externalExtras, pluginTurnExtras } from './plugin_turn.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { rememberPluginChoice, startingPluginChoices } from './plugin_choices.js';
@@ -125,6 +126,7 @@ function toChatMessage(m: MessageRecord): ChatMessage {
     toolCallId: m.toolCallId,
     ...(m.model ? { model: m.model } : {}),
     ...(m.recap ? { recap: true as const } : {}),
+    ...(m.wake ? { wake: m.wake } : {}),
     ...(m.supervised ? { supervised: m.supervised } : {}),
     createdAt: m.createdAt,
   };
@@ -179,6 +181,8 @@ interface TurnInput extends harness.ChatInput {
   /** Of a new conversation: a saved one says it itself. */
   reasoning?: string;
   coordinator?: boolean;
+  /** Written by caretaker, always alone. */
+  wake?: WakeEvent[];
 }
 
 const idsOf = (batch: TurnInput[]): string[] => batch.flatMap((i) => i.id ?? []);
@@ -235,7 +239,15 @@ export class WebSessionController {
       else cb.onError('A turn is already in progress.');
       return;
     }
+    await this.runFrom(input, cb);
+  }
 
+  /** A turn that begins by itself, in a saved conversation with no run on. */
+  async wake(events: WakeEvent[], cb: ChatCallbacks): Promise<void> {
+    await this.runFrom({ text: '', wake: events }, cb);
+  }
+
+  private async runFrom(input: TurnInput, cb: ChatCallbacks): Promise<void> {
     let batch = [input];
     let ac = new AbortController();
     try {
@@ -305,7 +317,10 @@ export class WebSessionController {
 
     const prepare = (inputs: TurnInput[]) =>
       harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
-    const userMsg = await prepare(batch);
+    const { wake } = batch[0];
+    const event = wake && wakeText(wake);
+    // Its words are nobody's permission.
+    const userMsg = event ? userMessage(event.content, { expanded: event.expanded, ownText: '', wake }) : await prepare(batch);
     const sent = idsOf(batch);
     if (sent.length > 0) cb.onQueueSent?.(sent);
     await appendMessage(meta, userMsg);
@@ -347,9 +362,11 @@ export class WebSessionController {
     const supervised = await isSupervised(this.opts.agent, this.opts.provider);
 
     const fromPlugins = await pluginTurnExtras(this.opts.agent, this.opts.provider.type, meta.id);
-    const canvas = canvasTurnExtras(this.opts.agent, this.opts.provider.type, meta.id, this.confirmGate, (id, name, args) =>
-      decide(id, log.pending(id, name, args)),
-    );
+    const own = (group: OwnTools, agent = this.opts.agent) =>
+      ownToolsTurn(group, agent, this.opts.provider.type, meta.id, this.confirmGate, (id, name, args) => decide(id, log.pending(id, name, args)));
+    const canvas = own(canvasGroup(meta.id));
+    // Part of how a chat that coordinates works, whatever the agent's list says.
+    const wakes = own(wakeGroup(meta.id, this.opts.agent.id), meta.coordinator ? { ...this.opts.agent, allowedTools: [WAKE_POLICY] } : undefined);
     const coordinator = meta.coordinator
       ? await coordinatorTurn(
           {
@@ -361,10 +378,10 @@ export class WebSessionController {
           this.opts.provider.type,
         )
       : null;
-    const servers = { ...fromPlugins.servers, ...canvas.servers, ...coordinator?.servers };
+    const servers = { ...fromPlugins.servers, ...canvas.servers, ...wakes.servers, ...coordinator?.servers };
     const external = externalExtras(servers);
-    const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...(coordinator?.approved ?? [])]);
-    const tools = [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools];
+    const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...wakes.approved, ...(coordinator?.approved ?? [])]);
+    const tools = [...(await this.opts.tools), ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
     await harness.run(
       {
         agent: this.opts.agent,
@@ -428,6 +445,31 @@ export class WebSessionController {
     return returned;
   }
 }
+
+/** The controller holds the config it was built with: another one is needed
+ *  when that changed on disk. A running turn is never cut. */
+function needsController(chat: LiveChat, agent: AgentConfig, provider: ProviderConfig): boolean {
+  const fresh = chat.runtime && harness.refreshAgentRuntime(chat.runtime, agent, [provider]);
+  return !chat.running && !(fresh?.ok && !fresh.changed);
+}
+
+/** What a window does when the user writes, with no window. */
+export const prepareWake: Prepare = async (agentId, sessionId) => {
+  const [agents, config] = await Promise.all([loadAgents(), loadConfig()]);
+  const agent = agents.find((a) => a.id === agentId);
+  const provider = config.providers.find((p) => p.name === agent?.provider);
+  if (!agent || !provider) return null;
+  return (events) => {
+    const chat = liveChat(sessionId);
+    if (needsController(chat, agent, provider)) {
+      const tools = harness.resolveAgentTools(agent, harness.tools);
+      // The turn that needs them reports the failure.
+      tools.catch(() => {});
+      chat.use(new WebSessionController({ agent, provider, tools, workingDir: '', sessionId }), agent, provider);
+    }
+    void chat.wake(events);
+  };
+};
 
 /** `after` + `limit` query parameters of the paged list routes, so a list of
  *  any length can be read in bounded responses (an orchestrator caps a result
@@ -1277,6 +1319,7 @@ export async function startServer(
     // Start the background scheduler trigger daemon
     startBackgroundScheduler();
     startOpenTasks();
+    startWakes({ running: chatRunning, prepare: prepareWake }, chatsChanged);
     startOrchestrator(app);
 
     // Opt-in: start the managed local speech backend if configured to. Never
@@ -1476,6 +1519,7 @@ export async function startServer(
       newCoordinator = coordinator;
       void sendReasoning();
       post({ type: 'contextUsage', usage: null });
+      sendWakes();
     };
 
     /** Where the open conversation works, or the new one will. */
@@ -1540,6 +1584,10 @@ export async function startServer(
       post({ type: 'chatMarks', marks: chatMarks(), notify });
     };
     let stopOpenTasks: (() => void) | undefined;
+    const sendWakes = () => post({ type: 'wakes', ...(currentSessionId ? pendingWakes(currentSessionId) : { wakes: [], held: false }) });
+    const stopWakesChange = onWakesChange((sessionId) => {
+      if (sessionId === currentSessionId) sendWakes();
+    });
     const stopChatsChange = onChatsChange((list) => {
       void sendMarks();
       if (list) void sendSessions();
@@ -1556,6 +1604,7 @@ export async function startServer(
         const availableTools = [
           ...harness.pickerToolNames(harness.tools.list()),
           CANVAS_POLICY,
+          WAKE_POLICY,
           ...(await pluginTools('')).map((t) => t.name),
         ];
         const enrichedServers = mcpServersFile.servers.map((server) => {
@@ -1609,6 +1658,7 @@ export async function startServer(
     ws.on('close', () => {
       chat.leave(follow);
       stopChatsChange();
+      stopWakesChange();
       stopOpenTasks?.();
       watcher.close();
       stopPluginToolCalls();
@@ -1647,11 +1697,8 @@ export async function startServer(
               return;
             }
 
-            // The controller holds the config it was built with: another one is
-            // needed when that changed on disk. A running turn is never cut.
-            const builtFor = chat.runtime;
-            const fresh = builtFor && harness.refreshAgentRuntime(builtFor, currentAgent, [currentProvider]);
-            if (!chat.running && !(fresh?.ok && !fresh.changed)) {
+            if (currentSessionId) userWrote(currentSessionId);
+            if (needsController(chat, currentAgent, currentProvider)) {
               chat.use(
                 new WebSessionController({
                   agent: currentAgent,
@@ -1693,6 +1740,9 @@ export async function startServer(
           case 'unqueue':
             chat.unqueue(msg.id);
             return;
+          case 'cancelWake':
+            if (currentSessionId) cancelWake(currentSessionId, msg.id);
+            return;
           case 'permission_response':
             chat.answer(msg.id, msg.decision);
             return;
@@ -1727,6 +1777,7 @@ export async function startServer(
               if (agentId) {
                 // Before anything is awaited: the view opens another one at once.
                 if (currentSessionId === msg.sessionId) leaveConversation(null);
+                forgetWakes(msg.sessionId);
                 await endChat(msg.sessionId);
                 await deleteSession(agentId, msg.sessionId);
                 await setSessionPinned(agentId, msg.sessionId, false);

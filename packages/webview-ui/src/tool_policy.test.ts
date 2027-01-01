@@ -6,7 +6,7 @@ import {
   setMode,
   stateFromAgent,
   toAgentFields,
-  type PolicyState, CANVAS_POLICY, withCanvasMode } from './tool_policy.js';
+  type PolicyState, CANVAS_POLICY, chatToolModes, WAKE_POLICY, withChatTools } from './tool_policy.js';
 
 const A = '0b12b0d0-7c15-4177-8544-9960a72ca8cc';
 const B = 'bfa8ce11-84ba-4b17-8415-66105b602b32';
@@ -134,6 +134,9 @@ test('the canvases: kept where they cannot be offered, one mode for an external 
   assert.deepEqual([saved.allowedTools, saved.confirmTools], [[CANVAS_POLICY], [CANVAS_POLICY]]);
 
   const external = { allowedTools: ['read_file', 'mcp__canvas__canvas_read'], confirmTools: [] };
-  assert.deepEqual(withCanvasMode(external, 'off').allowedTools, ['read_file']);
-  assert.deepEqual(withCanvasMode(external, 'ask'), { allowedTools: ['read_file', CANVAS_POLICY], confirmTools: [CANVAS_POLICY] });
+  assert.deepEqual(withChatTools(external, {}).allowedTools, ['read_file']);
+  const modes = { [CANVAS_POLICY]: 'ask', [WAKE_POLICY]: 'allow' } as const;
+  const both = withChatTools(external, modes);
+  assert.deepEqual(both, { allowedTools: ['read_file', CANVAS_POLICY, WAKE_POLICY], confirmTools: [CANVAS_POLICY] });
+  assert.deepEqual(chatToolModes(both.allowedTools, both.confirmTools), modes);
 });
