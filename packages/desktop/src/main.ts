@@ -8,8 +8,8 @@
  * 4. Implement a clean System Tray experience matching the old sister repository
  */
 
-import { readLanguage, trayTexts } from "./tray_texts.js";
-import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, shell, utilityProcess } from "electron";
+import { readSetting, trayTexts } from "./tray_texts.js";
+import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, nativeTheme, shell, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -171,6 +171,13 @@ if (!gotTheLock) {
     });
   }
 
+  /** The window's frame and menus follow the theme chosen in Settings → General,
+   *  like the page; the system's while it is automatic. */
+  function applyTheme() {
+    const theme = readSetting(DATA_DIR, "theme");
+    nativeTheme.themeSource = theme === "light" || theme === "dark" ? theme : "system";
+  }
+
   function createWindow() {
     const appIcon = loadAppIcon();
 
@@ -185,6 +192,8 @@ if (!gotTheLock) {
       minHeight: 640,
       title: "CareTaker",
       icon: appIcon,
+      // What is seen until the page is there.
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#f4f6f9",
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
@@ -255,7 +264,7 @@ if (!gotTheLock) {
   function updateTrayMenu() {
     if (!tray) return;
     const visible = mainWindow?.isVisible() ?? false;
-    const texts = trayTexts(readLanguage(DATA_DIR));
+    const texts = trayTexts(readSetting(DATA_DIR, "language"));
     const menu = Menu.buildFromTemplate([
       {
         label: visible ? texts.hide : texts.show,
@@ -362,6 +371,7 @@ if (!gotTheLock) {
     await startBackend();
 
     // 3. Create the BrowserWindow
+    applyTheme();
     createWindow();
 
     // 4. Desktop assistant: shortcut from config, re-read when the settings
@@ -371,6 +381,7 @@ if (!gotTheLock) {
     fs.watchFile(CONFIG_FILE, { interval: 2000 }, () => {
       registerAssistantShortcut();
       updateTrayMenu();
+      applyTheme();
     });
     if (hasAssistantFlag(process.argv) || activateWhenReady) {
       activateWhenReady = false;

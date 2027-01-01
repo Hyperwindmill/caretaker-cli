@@ -79,6 +79,7 @@ import type { TaskCards } from './task_card.js';
 import { ModeSelect, NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
+import { setTheme } from './theme.js';
 import { loadThinkingFromBrowser, loadThinkingFromServer } from './thinking_default.js';
 
 interface AppState {
@@ -159,7 +160,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     availableTools: string[];
   } | null>(null);
   useEffect(() => {
-    if (settingsData) setLanguage(settingsData.config.language);
+    if (!settingsData) return;
+    setLanguage(settingsData.config.language);
+    setTheme(settingsData.config.theme);
   }, [settingsData]);
   const [modelsResult, setModelsResult] = useState<ModelsResult | null>(null);
   const [acpRegistry, setAcpRegistry] = useState<AcpRegistryResult | null>(null);

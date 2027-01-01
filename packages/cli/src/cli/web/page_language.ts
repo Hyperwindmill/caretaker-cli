@@ -5,3 +5,9 @@ export function pageInLanguage(html: string, language: unknown): string {
   if (typeof language !== 'string' || !/^[a-z]{2,3}$/.test(language)) return html;
   return html.replace('<html ', `<html data-language="${language}" `);
 }
+
+/** The same for the theme (webview-ui `index.html` and `theme.ts`); without one
+ *  the page follows the system. Not for VSCode, where the editor decides. */
+export function pageInTheme(html: string, theme: unknown): string {
+  return theme === 'light' || theme === 'dark' ? html.replace('<html ', `<html data-chosen-theme="${theme}" `) : html;
+}

@@ -10,6 +10,7 @@ import {
   type SelectOption,
   type SessionState,
 } from './plugin_frames.js';
+import { useTheme } from './theme.js';
 
 export interface PluginFrameProps {
   page: PluginPage;
@@ -54,10 +55,11 @@ export const PluginFrame = memo(function PluginFrame({
 }: PluginFrameProps) {
   const ref = useRef<HTMLIFrameElement>(null);
   const { language } = useTranslation().i18n;
+  const theme = useTheme();
   const isScene = page.point === 'ui.backdrop';
   const context = useMemo(
-    () => pageContext(page, { state: sessionState, options, choices, files: filesVersion, language }),
-    [language, page, sessionState, options, choices, filesVersion],
+    () => pageContext(page, { state: sessionState, options, choices, files: filesVersion, language, theme }),
+    [language, theme, page, sessionState, options, choices, filesVersion],
   );
   const latest = useRef(context);
 

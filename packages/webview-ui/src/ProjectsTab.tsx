@@ -754,7 +754,7 @@ export function ProjectsTab({ agents, sessions, onOpenChat, open, onShowTask, on
             className="confirm"
             style={{
               width: '420px',
-              border: '1px solid var(--vscode-panel-border, rgba(255,255,255,0.1))',
+              border: '1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.1))',
               background: 'var(--vscode-sideBar-background)',
             }}
           >
@@ -1375,14 +1375,14 @@ function TaskLogView({
           style={{
             width: '240px',
             minWidth: '200px',
-            borderRight: '1px solid var(--vscode-panel-border, rgba(255,255,255,0.08))',
+            borderRight: '1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08))',
             display: 'flex',
             flexDirection: 'column',
             overflowY: 'auto',
             background: 'var(--vscode-sideBar-background, rgba(0,0,0,0.1))',
           }}
         >
-          <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--vscode-panel-border, rgba(255,255,255,0.05))' }}>
+          <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.05))' }}>
             <h4 style={{ margin: 0, fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6 }}>
               {t('tasks.checklist')}
             </h4>
@@ -1864,8 +1864,8 @@ function TaskEditView({
                     gap: '8px',
                     fontSize: 'var(--text-md)',
                     padding: '6px 8px',
-                    background: 'rgba(255,255,255,0.01)',
-                    border: '1px solid rgba(255,255,255,0.03)',
+                    background: 'oklch(var(--ink) / 0.01)',
+                    border: '1px solid oklch(var(--ink) / 0.03)',
                     borderRadius: '6px',
                     cursor: 'pointer',
                     textDecoration: isDone ? 'line-through' : 'none',

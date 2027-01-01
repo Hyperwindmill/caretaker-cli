@@ -3,7 +3,7 @@
 
 import type { PageContext, PageReply, PageToolCall, SelectOption } from '../plugin_frames.js';
 
-let told: PageContext = { caretaker: 1, type: 'context', choices: {}, files: 0, language: 'en' };
+let told: PageContext = { caretaker: 1, type: 'context', choices: {}, files: 0, language: 'en', theme: 'dark' };
 let returns = 0;
 let context = told;
 const listeners = new Set<() => void>();
@@ -23,6 +23,7 @@ window.addEventListener('message', (e) => {
   if (e.source !== window.parent || msg?.caretaker !== 1) return;
   if (msg.type === 'context') {
     told = msg;
+    document.documentElement.dataset.theme = msg.theme;
     update();
   } else if (msg.type === 'tool') {
     for (const listener of [...toolListeners]) listener(msg.tool, msg.args);

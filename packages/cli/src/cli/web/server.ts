@@ -70,7 +70,7 @@ import { listChats } from './chat_list.js';
 import { searchMessages } from '../../session/search.js';
 import { sessionDir } from '../../session/folders.js';
 import { stat } from 'node:fs/promises';
-import { pageInLanguage } from './page_language.js';
+import { pageInLanguage, pageInTheme } from './page_language.js';
 import { startFollowingRequests } from './request_watch.js';
 import { onOpenTasks, readTask, startOpenTasks } from './open_tasks.js';
 import { applyRetention, removeChat, startRetention, stopRetention } from './chat_retention.js';
@@ -520,9 +520,10 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
 
   // Pure-Node static serving with absolute path validation and fallback
   app.get('/', async (c) => {
-    const language = await loadConfig().then((config) => config.language, () => undefined);
+    const { language, theme } = await loadConfig().catch(() => ({ language: undefined, theme: undefined }));
     try {
-      const html = pageInLanguage(fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8'), language);
+      const page = fs.readFileSync(path.join(webviewDistPath, 'index.html'), 'utf-8');
+      const html = pageInTheme(pageInLanguage(page, language), theme);
       c.header('Content-Security-Policy', appPageCsp(c.req.raw.headers));
       return c.html(html);
     } catch {

@@ -7,10 +7,10 @@ import path from "node:path";
 const en = { show: "Show", hide: "Hide", quit: "Quit" };
 const it: typeof en = { show: "Mostra", hide: "Nascondi", quit: "Esci" };
 
-/** `language` of `<dataDir>/caretaker.json`. Never throws. */
-export function readLanguage(dataDir: string): unknown {
+/** One setting of `<dataDir>/caretaker.json`. Never throws. */
+export function readSetting(dataDir: string, key: "language" | "theme"): unknown {
   try {
-    return JSON.parse(fs.readFileSync(path.join(dataDir, "caretaker.json"), "utf-8"))?.language;
+    return JSON.parse(fs.readFileSync(path.join(dataDir, "caretaker.json"), "utf-8"))?.[key];
   } catch {
     return undefined;
   }

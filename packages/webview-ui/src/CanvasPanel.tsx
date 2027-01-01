@@ -8,6 +8,7 @@ import { CanvasSteps, type PlanAnswer } from './CanvasSteps.js';
 import { activeTab, linkToOpen, scrollOf } from './canvas_state.js';
 import { CloseIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
 import { listenToFrame } from './plugin_frames.js';
+import { useTheme } from './theme.js';
 
 export async function canvasRequest(id: string, method: 'PATCH' | 'DELETE' | 'POST', body?: unknown): Promise<boolean> {
   const url = `/api/canvases/${id}${method === 'POST' ? '/copy' : ''}`;
@@ -20,10 +21,11 @@ export async function canvasRequest(id: string, method: 'PATCH' | 'DELETE' | 'PO
 }
 
 /** The sandbox gives the page no origin, hence the "*" target. The address
- *  changes with the content only, so nothing else reloads it. */
+ *  changes with the content and the theme only, so nothing else reloads it. */
 function CanvasFrame({ canvas, hidden }: { canvas: CanvasSummary; hidden: boolean }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const scroll = useRef(0);
+  const theme = useTheme();
   useEffect(() => {
     const frame = ref.current?.contentWindow;
     if (!frame) return;
@@ -40,7 +42,7 @@ function CanvasFrame({ canvas, hidden }: { canvas: CanvasSummary; hidden: boolea
       className="canvas-panel__frame"
       hidden={hidden}
       title={canvas.name}
-      src={`/canvas/${canvas.id}?r=${canvas.revision}`}
+      src={`/canvas/${canvas.id}?r=${canvas.revision}&theme=${theme}`}
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
       onLoad={() => ref.current?.contentWindow?.postMessage({ caretaker: 1, type: 'scroll', y: scroll.current }, '*')}

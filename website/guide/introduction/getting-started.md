@@ -34,6 +34,10 @@ To talk to your agents from **Zed** or a **JetBrains IDE**, run `caretaker confi
 
 A new agent has no tools at all until you turn them on. That is on purpose: see [Core concepts](./core-concepts). How chats are kept and followed is in [Conversations](./conversations).
 
+## Theme
+
+The web app and the desktop app can be light or dark. **Settings → General** picks the theme, and the change is immediate. **Automatic**, the default, follows your system, also when it changes during the day. Canvases follow the theme too, unless the agent gave them fixed colours. The VSCode sidebar uses the editor's own theme.
+
 ## Language
 
 The web app, the desktop app and the VSCode sidebar are in English and Italian. **Settings → General** picks the language, and the change is immediate. **Automatic** follows your browser, or VSCode's display language in its sidebar. The desktop app's tray menu and the messages of the Telegram bot itself use the language you pick there, and English while it is on Automatic.

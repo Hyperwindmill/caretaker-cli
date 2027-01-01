@@ -4,13 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Caretaker</title>
+  <script>
+    // Before the first paint; src/theme.ts takes over from here.
+    (({ dataset }) => {
+      dataset.theme = dataset.chosenTheme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    })(document.documentElement);
+  </script>
   <link rel="stylesheet" href="./standalone.css">
   <style>
     body {
       margin: 0;
       padding: 0;
-      background-color: #1e1e1e;
-      color: #f1f1f1;
+      background-color: var(--vscode-sideBar-background, #1e1e1e);
+      color: var(--vscode-foreground, #f1f1f1);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
   </style>

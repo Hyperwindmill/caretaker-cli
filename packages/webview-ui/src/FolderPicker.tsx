@@ -131,15 +131,15 @@ export function FolderDialog({
   const modalContentStyle: React.CSSProperties = {
     width: '100%',
     maxWidth: '460px',
-    background: 'rgba(20, 20, 26, 0.85)',
-    border: '1px solid rgba(255, 255, 255, 0.08)',
+    background: 'var(--vscode-editorWidget-background, rgba(20, 20, 26, 0.85))',
+    border: '1px solid oklch(var(--ink) / 0.08)',
     borderRadius: '16px',
-    boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05)',
+    boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px oklch(var(--ink) / 0.05)',
     display: 'flex',
     flexDirection: 'column',
     maxHeight: '50vh',
     overflow: 'hidden',
-    color: '#e4e4e7',
+    color: 'var(--vscode-foreground, #e4e4e7)',
     fontFamily: 'system-ui, -apple-system, sans-serif',
     animation: 'slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards',
   };
@@ -148,19 +148,19 @@ export function FolderDialog({
     <div style={modalOverlayStyle} onClick={onClose}>
       <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
         {/* Header */}
-        <div style={{ padding: '16px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '16px', borderBottom: '1px solid oklch(var(--ink) / 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontWeight: 600, fontSize: 'var(--text-lg)', letterSpacing: '0.02em' }}>{t('folders.title')}</span>
           <button
             onClick={onClose}
             aria-label={t('common.close')}
-            style={{ background: 'transparent', border: 'none', color: '#a1a1aa', cursor: 'pointer', fontSize: 'var(--text-2xl)', display: 'flex', alignItems: 'center' }}
+            style={{ background: 'transparent', border: 'none', color: 'var(--vscode-descriptionForeground, #a1a1aa)', cursor: 'pointer', fontSize: 'var(--text-2xl)', display: 'flex', alignItems: 'center' }}
           >
             <CloseIcon size={16} />
           </button>
         </div>
 
         {/* Navigation Path Header */}
-        <div style={{ padding: '10px 16px', background: 'rgba(0, 0, 0, 0.2)', borderBottom: '1px solid rgba(255, 255, 255, 0.06)', display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ padding: '10px 16px', background: 'oklch(0 0 0 / calc(0.2 * var(--sink)))', borderBottom: '1px solid oklch(var(--ink) / 0.06)', display: 'flex', gap: '8px', alignItems: 'center' }}>
           <button
             type="button"
             onClick={traverseUp}
@@ -178,10 +178,10 @@ export function FolderDialog({
               overflow: 'hidden', 
               textOverflow: 'ellipsis', 
               padding: '5px 8px', 
-              background: 'rgba(255, 255, 255, 0.04)', 
-              border: '1px solid rgba(255, 255, 255, 0.05)', 
+              background: 'oklch(var(--ink) / 0.04)', 
+              border: '1px solid oklch(var(--ink) / 0.05)', 
               borderRadius: '4px',
-              color: '#38bdf8'
+              color: 'var(--vscode-textLink-foreground, #38bdf8)'
             }}
           >
             {currentPath || t('folders.loadingDir')}
@@ -191,7 +191,7 @@ export function FolderDialog({
         {/* List Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px', minHeight: 0 }}>
           {loading ? (
-            <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#a1a1aa' }}>
+            <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: 'var(--vscode-descriptionForeground, #a1a1aa)' }}>
               {t('folders.loading')}
             </div>
           ) : error ? (
@@ -199,7 +199,7 @@ export function FolderDialog({
               <WarningIcon size={14} /> {error}
             </div>
           ) : directories.length === 0 ? (
-            <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: '#71717a', fontStyle: 'italic' }}>
+            <div style={{ padding: '24px', textAlign: 'center', fontSize: 'var(--text-md)', color: 'var(--vscode-descriptionForeground, #71717a)', fontStyle: 'italic' }}>
               {t('folders.empty')}
             </div>
           ) : (
@@ -217,7 +217,7 @@ export function FolderDialog({
                     background: 'transparent',
                     border: 'none',
                     borderRadius: '6px',
-                    color: '#d4d4d8',
+                    color: 'var(--vscode-foreground, #d4d4d8)',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -238,7 +238,7 @@ export function FolderDialog({
         </div>
 
         {/* Actions Footer */}
-        <div style={{ padding: '12px 16px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'flex-end', gap: '8px', background: 'rgba(0, 0, 0, 0.15)' }}>
+        <div style={{ padding: '12px 16px', borderTop: '1px solid oklch(var(--ink) / 0.08)', display: 'flex', justifyContent: 'flex-end', gap: '8px', background: 'oklch(0 0 0 / calc(0.15 * var(--sink)))' }}>
           <button
             type="button"
             className="btn btn--secondary"

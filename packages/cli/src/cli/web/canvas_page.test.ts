@@ -99,6 +99,13 @@ test('on paper: margins of its own, and backgrounds kept', () => {
   }
 });
 
+test('a canvas follows the theme of the app; a file is light', () => {
+  const canvas = { name: 'x', format: 'html' as const, content: '' };
+  assert.match(canvasDocument(canvas, 'app'), /<html data-theme="dark">/);
+  assert.match(canvasDocument(canvas, 'app', 'light'), /<html>/);
+  assert.match(canvasDocument(canvas, 'file', 'dark'), /<html>/);
+});
+
 test('the name cannot break out of the title', () => {
   assert.match(
     canvasDocument({ name: '</title><script>x', format: 'html', content: '<p>c' }, 'app'),
