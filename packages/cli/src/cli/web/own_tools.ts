@@ -1,24 +1,31 @@
-// How a chat turn gets the canvas tools. The agent's own policy decides (Off,
+// How a chat turn gets tools of caretaker's own that are bound to one
+// conversation: the canvases and the wake-ups. The agent's policy decides (Off,
 // Allow, Ask), whatever runs it: a native agent has them in its tool list, an
 // external runner through the MCP bridge. There the question is asked here,
 // when the call arrives, because not every external agent asks for permission.
 
 import { randomUUID } from 'node:crypto';
-import { CANVAS_POLICY, CANVAS_PREFIX, canvasTools } from '../../canvas/tools.js';
+import { CANVAS_PREFIX, canvasTools } from '../../canvas/tools.js';
 import type { ConfirmDecision, ConfirmGateState, Tool } from '../../harness/index.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
 import { getTaskBridgeUrl, sessionToolsToken } from './mcp_bridge.js';
 import { isExternalRunner, type ExternalServers } from './plugin_turn.js';
+import { WAKE_PREFIX, wakeTools } from './wakes.js';
 
-export const CANVAS_SERVER = 'caretaker-canvas';
+/** A group of tools with one entry in the pickers, `<prefix>*`. */
+export interface OwnTools {
+  prefix: string;
+  /** As external runners name the group. */
+  server: string;
+  tools: Tool[];
+}
 
-const listed = (name: string, list: readonly string[] = []): boolean =>
-  list.includes(name) || list.includes(CANVAS_POLICY);
+export const canvasGroup = (sessionId: string): OwnTools => ({ prefix: CANVAS_PREFIX, server: 'caretaker-canvas', tools: canvasTools(sessionId) });
+export const wakeGroup = (sessionId: string, agentId: string): OwnTools => ({ prefix: WAKE_PREFIX, server: 'caretaker-wake', tools: wakeTools(sessionId, agentId) });
 
-export const allowedCanvasTools = (agent: AgentConfig, sessionId: string): Tool[] =>
-  canvasTools(sessionId).filter((t) => listed(t.name, agent.allowedTools));
+const listed = (name: string, prefix: string, list: readonly string[] = []): boolean => list.includes(name) || list.includes(`${prefix}*`);
 
-export interface CanvasTurnExtras {
+export interface OwnToolsTurn {
   /** For a native agent. */
   tools: Tool[];
   /** For an external one. */
@@ -28,19 +35,20 @@ export interface CanvasTurnExtras {
   approved: string[];
 }
 
-export function canvasTurnExtras(
+export function ownToolsTurn(
+  { prefix, server, tools: all }: OwnTools,
   agent: AgentConfig,
   provider: ProviderConfig['type'],
   sessionId: string,
   gate: ConfirmGateState,
   askConfirm: (id: string, name: string, args: unknown) => Promise<ConfirmDecision>,
-): CanvasTurnExtras {
-  const tools = allowedCanvasTools(agent, sessionId);
+): OwnToolsTurn {
+  const tools = all.filter((t) => listed(t.name, prefix, agent.allowedTools));
   if (!isExternalRunner(provider)) return { tools, servers: {}, approved: [] };
   const url = getTaskBridgeUrl();
   if (tools.length === 0 || !url) return { tools: [], servers: {}, approved: [] };
   const guarded = tools.map((tool): Tool =>
-    listed(tool.name, agent.confirmTools)
+    listed(tool.name, prefix, agent.confirmTools)
       ? {
           ...tool,
           execute: async (args, ctx) => {
@@ -57,12 +65,12 @@ export function canvasTurnExtras(
   return {
     tools: [],
     servers: {
-      [CANVAS_SERVER]: {
+      [server]: {
         type: 'http',
         url,
-        headers: { Authorization: `Bearer ${sessionToolsToken(CANVAS_SERVER, agent.id, sessionId, guarded)}` },
+        headers: { Authorization: `Bearer ${sessionToolsToken(server, agent.id, sessionId, guarded)}` },
       },
     },
-    approved: tools.map((t) => `mcp__${CANVAS_SERVER}__${t.name.slice(CANVAS_PREFIX.length)}`),
+    approved: tools.map((t) => `mcp__${server}__${t.name.slice(prefix.length)}`),
   };
 }

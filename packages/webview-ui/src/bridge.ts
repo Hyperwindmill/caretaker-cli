@@ -99,6 +99,8 @@ export interface OpenTask {
   /** Why it is blocked. */
   reason?: string;
   mark?: ChatMark;
+  /** A chat started it and tells the user how it goes: no notice of its own. */
+  fromChat?: true;
 }
 
 export interface ToolAttachmentRecord {
@@ -123,6 +125,8 @@ export interface ChatMessage {
   model?: string;
   /** Task cycle closing notice (handoff recap); rendered as a notice. */
   recap?: true;
+  /** Of a user message that caretaker wrote: what made the agent go on by itself. */
+  wake?: WakeEvent[];
   /** Of a tool result: what the supervisor approved in the user's place. */
   supervised?: SupervisedCall[];
   createdAt: string;
@@ -148,7 +152,7 @@ export interface ContextUsage {
   percent: number | null;
 }
 
-import type { AcpAgentPreset, PronunciationEntry, ProviderConfig, SlashEntry, SupervisedCall } from 'caretaker-types';
+import type { AcpAgentPreset, PronunciationEntry, PendingWake, ProviderConfig, SlashEntry, SupervisedCall, WakeEvent } from 'caretaker-types';
 
 export type ModelsResult =
   | {
@@ -314,6 +318,11 @@ export type HostToView =
   /** Sent from another window on the same conversation, like `queued`. */
   | ({ type: 'userMessage' } & Omit<QueuedInput, 'id'>)
   | { type: 'queued'; message: QueuedInput }
+  /** The agent of the open conversation goes on by itself. */
+  | { type: 'wake'; events: WakeEvent[] }
+  /** What the open conversation waits for. `held`: it went on by itself too many
+   *  times, and waits for the user. */
+  | { type: 'wakes'; wakes: PendingWake[]; held: boolean }
   /** The model that answers from here on. */
   | { type: 'model'; model: string }
   | { type: 'chunk'; text: string }
@@ -404,6 +413,7 @@ export type ViewToHost =
   /** The user has a finished task open. Web server only. */
   | { type: 'readTask'; taskId: string }
   | { type: 'unqueue'; id: string }
+  | { type: 'cancelWake'; id: string }
   | { type: 'permission_response'; id: string; decision: ConfirmDecision }
   | { type: 'selectAgent'; agentId: string }
   /** Without `agentId`, the agent in use. */
@@ -490,6 +500,7 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
     case 'abort':
       return { type };
     case 'unqueue':
+    case 'cancelWake':
       return typeof value.id === 'string' ? { type, id: value.id } : null;
     case 'permission_response': {
       const { id, decision } = value;

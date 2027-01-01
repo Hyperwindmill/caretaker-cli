@@ -147,3 +147,17 @@ test('each answer keeps the model that wrote it, saved or live', () => {
   state = chatReducer(state, { kind: 'done' });
   assert.deepEqual(state.items.map((i) => (i.kind === 'assistant' ? i.model : null)), ['a', undefined, 'b']);
 });
+
+test('a wake-up is a line of caretaker, live and reloaded, never a message of the user', () => {
+  const events = [{ kind: 'task', id: 'w-1', title: 'Export', status: 'blocked', reason: 'no key' }, { kind: 'timer', note: 'look at the build' }] as const;
+  const live = chatReducer(initialChatState, { kind: 'wake', events: [...events] });
+  assert.equal(live.status, 'streaming');
+  const saved = chatReducer(initialChatState, {
+    kind: 'load-history',
+    messages: [{ id: '1', role: 'user', content: 'x', wake: [...events], createdAt: '2026-01-01T00:00:00Z' }],
+  });
+  for (const { items } of [live, saved]) {
+    assert.deepEqual(items.map((i) => i.kind), ['notice', 'notice']);
+    assert.match((items[0] as { text: string }).text, /Export.*no key/);
+  }
+});

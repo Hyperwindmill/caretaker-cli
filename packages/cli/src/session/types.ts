@@ -9,7 +9,7 @@
 // schema (role + content + optional parts/toolCallId/usage), so the server's
 // `mapRowsToChatMessages` logic can be ported here with minimal adaptation.
 
-import type { SupervisedCall } from '../types.js';
+import type { SupervisedCall, WakeEvent } from '../types.js';
 
 export type AssistantPart =
   | { type: 'text'; text: string }
@@ -81,6 +81,8 @@ export interface MessageRecord {
    *  theirs (Telegram: other people, forwarded messages). The supervisor takes
    *  permission from nothing else. */
   ownText?: string;
+  /** User only: caretaker wrote it, for the agent to go on by itself (`cli/web/wakes.ts`). */
+  wake?: WakeEvent[];
   /** Structured assistant blocks (text / thinking / tool_use). Assistant only. */
   parts?: AssistantPart[];
   /** Tool only — links the result back to its assistant tool_use id. */

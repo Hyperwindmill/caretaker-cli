@@ -103,6 +103,16 @@
       "stop": "stopped"
     }
   },
+  "wake": {
+    "done": "Task “{{title}}” finished",
+    "blocked": "Task “{{title}}” blocked",
+    "paused": "Task “{{title}}” paused: it was making no progress",
+    "timer": "Scheduled wake-up: {{note}}",
+    "pending": "When the agent goes on by itself",
+    "at": "Wake-up: {{time}}",
+    "cancel": "Cancel this wake-up",
+    "held": "The agent went on by itself 10 times in a row and has stopped. Write something to let it continue."
+  },
   "canvas": {
     "title": "Canvas",
     "section": "Saved canvases",
@@ -798,7 +808,9 @@
     "edit": "Edit agent",
     "delete": "Delete agent",
     "canvas": "Canvases",
-    "canvasHint": "Lets the agent show plans, reports and pages in a panel beside the chat. A change applies from the next conversation."
+    "canvasHint": "Lets the agent show plans, reports and pages in a panel beside the chat. A change applies from the next conversation.",
+    "wake": "Wake-ups",
+    "wakeHint": "Lets the agent set a time at which the chat goes on by itself, for example to check whether a build is over. You see each one in the chat and can cancel it. A change applies from the next conversation."
   },
   "supervisor": {
     "title": "Supervisor",

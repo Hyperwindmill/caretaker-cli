@@ -83,6 +83,18 @@ All the queued messages go out together, as one message, at the agent's next ste
 
 A message that is a `/command` of an ACP or Claude Code agent always waits for the end of the turn and goes alone. If you press **Stop**, or the turn fails, the queued messages go back into the message box, unsent. If you move to another conversation, the messages are still sent to the one you left.
 
+## Wake-ups
+
+In the web and desktop app an agent can ask to be woken: "in 20 minutes, check whether the build is over". At that time the conversation goes on by itself, also with no page open, and a line shows the note the agent left.
+
+Turn it on in the agent's settings: **mcp__wake__\*** among the tools or, for a Claude Code or ACP agent, **Wake-ups**. Chats that [coordinate tasks](../autonomous/coordinating) always have it.
+
+- The pending ones are above the message box, with their time and a × to cancel them: up to 5 for each conversation, within 30 days.
+- They are saved. If caretaker was closed at that time, the conversation goes on when it opens again.
+- After 10 turns in a row without a message of yours the agent stops, and waits for you to write.
+
+What caretaker tells the agent this way is not a message of yours: the [supervisor](./supervisor) never takes permission from it.
+
 ## Leaving a conversation while the agent works
 
 In the web and desktop app the agent goes on working when you open another conversation, close or reload the page, or lose the connection. Open the conversation again and you find what it did meanwhile, then the rest live, with the messages still in the queue. If the agent needs a confirmation, it waits until you answer.
@@ -102,11 +114,11 @@ A closed folder or date shows the most pressing mark among its conversations. Th
 
 Each project also shows its open [tasks](../autonomous/projects-and-tasks), above its conversations: blocked, running, drafts and paused. A click opens the task's own page, where a draft can be started. A draft that an agent creates from a conversation appears at once.
 
-The marks are the same: a spinner while the task runs, **!** when it is blocked. A finished task stays, with the blue dot, until you open it. Blocked and finished ones count in the number on **Chat**. The search finds tasks by title and project, and the agent filter keeps those that agent carries on. With grouping by project off, the tasks of all projects are in one group on top.
+The marks are the same: a spinner while the task runs, **!** when it is blocked. A finished task stays, with the blue dot, until you open it, unless the [chat that started it](../autonomous/coordinating) tells you about it. Blocked and finished ones count in the number on **Chat**. The search finds tasks by title and project, and the agent filter keeps those that agent carries on. With grouping by project off, the tasks of all projects are in one group on top.
 
 ### Notifications
 
-To be told while you do something else, turn on **Settings → General → Notify me about conversations and tasks**. A system notification comes when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation; a click opens it. The same happens when a [task](../autonomous/projects-and-tasks) finishes or is blocked, with the reason: a click opens its page. Caretaker must be open, but it can be minimized, or in the tray for the desktop app. Browsers ask for your permission first, and allow notifications only over HTTPS or on `localhost`: from a plain `http://` address on your network there is only the number in the page title.
+To be told while you do something else, turn on **Settings → General → Notify me about conversations and tasks**. A system notification comes when an agent finishes, stops with an error or waits for your confirmation, unless you are looking at that conversation; a click opens it. The same happens when a [task](../autonomous/projects-and-tasks) finishes or is blocked, with the reason: a click opens its page; of a task started by a chat, the chat tells you. Caretaker must be open, but it can be minimized, or in the tray for the desktop app. Browsers ask for your permission first, and allow notifications only over HTTPS or on `localhost`: from a plain `http://` address on your network there is only the number in the page title.
 
 Two windows can have the same conversation open: both follow it live, and a message sent from either joins the same run.
 

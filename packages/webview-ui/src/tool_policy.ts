@@ -26,9 +26,13 @@ export const isWildcard = (key: string): boolean => key.startsWith('mcp__') && k
 /** Prefix shared by every entry of a server (`mcp__<id>__`). */
 export const serverPrefix = (serverId: string): string => `mcp__${serverId}__`;
 
-const CANVAS_PREFIX = 'mcp__canvas__';
 /** The canvas tools' entry (packages/cli/src/canvas/tools.ts). */
-export const CANVAS_POLICY = `${CANVAS_PREFIX}*`;
+export const CANVAS_POLICY = 'mcp__canvas__*';
+/** The wake-ups' (packages/cli/src/cli/web/wakes.ts). */
+export const WAKE_POLICY = 'mcp__wake__*';
+/** Tools of ours that only web chats have, whoever runs the agent. */
+const CHAT_POLICIES = [CANVAS_POLICY, WAKE_POLICY];
+const under = (entry: string, policy: string): boolean => entry.startsWith(policy.slice(0, -1));
 
 function clearUnder(state: PolicyState, wildcard: string): PolicyState {
   const prefix = wildcard.slice(0, -1);
@@ -91,8 +95,9 @@ export function toAgentFields(
   const hidden = (e: string) => {
     // A plugin's tool, where it cannot be offered (VSCode) or while it is off.
     if (e.startsWith('ext__')) return !builtinTools.includes(e);
-    // The canvases, in VSCode.
-    if (e.startsWith(CANVAS_PREFIX)) return !builtinTools.includes(CANVAS_POLICY);
+    // Those of web chats, in VSCode.
+    const ofChats = CHAT_POLICIES.find((policy) => under(e, policy));
+    if (ofChats) return !builtinTools.includes(ofChats);
     const id = serverOf(e);
     return id !== null && !shown.has(id);
   };
@@ -137,12 +142,20 @@ export function externalRunnerFields(
   };
 }
 
-/** The one thing of ours an external runner's tool lists decide: the canvases. */
-export function withCanvasMode<T extends Pick<AgentToolFields, 'allowedTools' | 'confirmTools'>>(fields: T, mode: Mode): T {
-  const others = (list: string[]) => list.filter((e) => !e.startsWith(CANVAS_PREFIX));
+/** What an external runner's tool lists decide: the tools of ours in web chats. */
+export type ChatToolModes = Record<string, Mode>;
+
+export const chatToolModes = (allowed: readonly string[], confirm: readonly string[]): ChatToolModes => {
+  const state = stateFromAgent(allowed, confirm);
+  return Object.fromEntries(CHAT_POLICIES.map((policy) => [policy, state[policy] ?? 'off']));
+};
+
+export function withChatTools<T extends Pick<AgentToolFields, 'allowedTools' | 'confirmTools'>>(fields: T, modes: ChatToolModes): T {
+  const others = (list: string[]) => list.filter((e) => !CHAT_POLICIES.some((policy) => under(e, policy)));
+  const on = CHAT_POLICIES.filter((policy) => (modes[policy] ?? 'off') !== 'off');
   return {
     ...fields,
-    allowedTools: [...others(fields.allowedTools), ...(mode === 'off' ? [] : [CANVAS_POLICY])],
-    confirmTools: [...others(fields.confirmTools), ...(mode === 'ask' ? [CANVAS_POLICY] : [])],
+    allowedTools: [...others(fields.allowedTools), ...on],
+    confirmTools: [...others(fields.confirmTools), ...on.filter((policy) => modes[policy] === 'ask')],
   };
 }

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const home = mkdtempSync(join(tmpdir(), 'ct-open-tasks-'));
@@ -46,6 +46,14 @@ test('lists what is open, what asks for the user first', () => {
   );
   assert.equal(list[0].reason, 'no key');
   assert.deepEqual([list[2].stepsDone, list[2].steps], [1, 2]);
+});
+
+test('a task whose chat is still there has no notice of its own', () => {
+  mkdirSync(join(home, 'sessions', 'dev'), { recursive: true });
+  writeFileSync(join(home, 'sessions', 'dev', 'here.jsonl'), '');
+  const by = (sessionId: string) => ({ origin: { agentId: 'dev', sessionId } });
+  const list = openTasks([task(1, 'blocked', by('here')), task(2, 'blocked', by('deleted')), task(3, 'blocked')], [project], [agent('dev')], {});
+  assert.deepEqual(Object.fromEntries(list.map((t) => [t.id, t.fromChat])), { 'p-1': true, 'p-2': undefined, 'p-3': undefined });
 });
 
 test('follows the tasks, and keeps a finished one until it is opened', async () => {

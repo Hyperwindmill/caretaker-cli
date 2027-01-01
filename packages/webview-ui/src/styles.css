@@ -4161,6 +4161,15 @@ button.app__sidebar-task {
   border-radius: var(--radius-sm);
 }
 
+.composer__queued--held {
+  border-style: solid;
+}
+
+.composer__queued--held svg {
+  flex-shrink: 0;
+  color: var(--vscode-editorWarning-foreground, oklch(0.78 0.15 75));
+}
+
 .composer__queued-tag {
   font-size: var(--text-sm);
   opacity: 0.65;

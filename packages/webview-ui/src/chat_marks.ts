@@ -17,13 +17,14 @@ export function waitingChats(sessions: SessionSummary[], marks: Marks, seen: str
   return sessions.filter((s) => s.id !== seen && marks[s.id] && marks[s.id] !== 'working').length;
 }
 
+/** Not those a chat started: it is the chat that wants the user. */
 export function waitingTasks(tasks: OpenTask[]): number {
-  return tasks.filter((t) => t.mark && t.mark !== 'working').length;
+  return tasks.filter((t) => !t.fromChat && t.mark && t.mark !== 'working').length;
 }
 
-/** A task among the marks of the conversations. */
+/** A task among the marks of the conversations, for the notices. */
 export const taskKey = (id: string): string => `task:${id}`;
 
 export function taskMarks(tasks: OpenTask[]): Marks {
-  return Object.fromEntries(tasks.flatMap((t) => (t.mark ? [[taskKey(t.id), t.mark]] : [])));
+  return Object.fromEntries(tasks.flatMap((t) => (t.mark && !t.fromChat ? [[taskKey(t.id), t.mark]] : [])));
 }

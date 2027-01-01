@@ -87,7 +87,7 @@ export function formatMessage(m: MessageRecord): string {
     }
     return `assistant: ${parts.join('\n')}`;
   }
-  return `${m.role}: ${m.content}`;
+  return `${m.wake ? 'caretaker' : m.role}: ${m.content}`;
 }
 
 /** Index of the cursor message; -1 when lastMessageId is '' or not found

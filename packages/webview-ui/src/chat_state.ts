@@ -2,10 +2,11 @@
 // reducer, so a cycle replayed from disk and a cycle streamed live fold into
 // the same ChatItem[] the chat renders. Pure TypeScript: no React imports.
 
-import type { SupervisedCall } from 'caretaker-types';
+import type { SupervisedCall, WakeEvent } from 'caretaker-types';
 import type { ChatMessage, ContextUsage, SupervisorDoubt, ToolAttachmentRecord, ToolDraft } from './bridge.js';
 import { writesCanvas } from './canvas_state.js';
 import i18n from './i18n/index.js';
+import { wakeLine } from './wake_state.js';
 
 export interface UserItem {
   kind: 'user';
@@ -102,6 +103,7 @@ export type Action =
   | { kind: 'queue-returned'; ids: string[] }
   | { kind: 'returned-taken' }
   | { kind: 'send-user'; text: string; attachments?: ToolAttachmentRecord[] }
+  | { kind: 'wake'; events: WakeEvent[] }
   | { kind: 'model'; model: string }
   | { kind: 'append-chunk'; text: string }
   | { kind: 'append-thinking'; text: string }
@@ -127,6 +129,10 @@ function closeStreamingAssistant(items: ChatItem[]): ChatItem[] {
   return [...items.slice(0, -1), { ...last, streaming: false }];
 }
 
+/** Why the agent goes on by itself: a line of caretaker's, never the user's. */
+const wakeItems = (events: WakeEvent[], createdAt?: string): ChatItem[] =>
+  events.map((event) => ({ kind: 'notice', text: wakeLine(event), variant: 'system', createdAt }));
+
 function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
   let items: ChatItem[] = [];
 
@@ -136,6 +142,8 @@ function reconstructChatItems(messages: ChatMessage[]): ChatItem[] {
       // long and structured, which the centered plain-text notice mangles.
       items = closeStreamingAssistant(items);
       items.push({ kind: 'assistant', text: msg.content, streaming: false, label: i18n.t('chat.cycleRecap'), createdAt: msg.createdAt });
+    } else if (msg.wake) {
+      items = [...closeStreamingAssistant(items), ...wakeItems(msg.wake, msg.createdAt)];
     } else if (msg.role === 'user') {
       items = closeStreamingAssistant(items);
       items.push({ kind: 'user', text: msg.content, attachments: msg.attachments, createdAt: msg.createdAt });
@@ -209,6 +217,9 @@ export function chatReducer(state: State, action: Action & { at?: string }): Sta
         errorText: null,
         items: [...state.items, { kind: 'user', text: action.text, attachments: action.attachments, createdAt: now() }],
       };
+
+    case 'wake':
+      return { ...state, status: 'streaming', errorText: null, items: [...closeStreamingAssistant(state.items), ...wakeItems(action.events, now())] };
 
     case 'queue-add':
       if (state.queue.some((m) => m.id === action.message.id)) return state;
