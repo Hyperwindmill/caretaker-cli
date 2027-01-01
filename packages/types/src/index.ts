@@ -325,6 +325,14 @@ export type DesktopAssistantConfig = {
   shortcut: string;
 };
 
+/** Why a conversation took the floor without a message of the user. */
+export type WakeEvent =
+  | { kind: 'task'; id: string; title: string; status: 'done' | 'blocked' | 'paused'; reason?: string }
+  | { kind: 'timer'; note: string };
+
+/** A wake-up its agent asked for. */
+export type PendingWake = { id: string; at: string; note: string };
+
 export type CaretakerConfig = {
   port: number;
   providers: ProviderConfig[];

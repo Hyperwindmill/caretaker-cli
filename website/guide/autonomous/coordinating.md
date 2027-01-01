@@ -16,7 +16,15 @@ Write what you want done. The agent looks at the code, then starts a task for ea
 
 A finished task leaves its work on its own branch, and [you merge it](./projects-and-tasks#git-worktrees). Until then a new task does not see that work.
 
-The agent knows how its tasks are doing when you write: it does not speak first when one finishes. For that there are the marks in the [list of conversations](../introduction/conversations#tasks-in-the-list) and the [notifications](../introduction/conversations#notifications).
+## When a task ends or stops
+
+You can close the page. When a task of the conversation finishes, is blocked, or is paused by caretaker because it makes no progress, the chat goes on by itself: a line says what happened, the agent reads the task and tells you what changed. If a task is blocked on a question you already answered in the chat, the agent passes the answer on; otherwise it asks you. What happens in a few seconds comes in one turn, and while the agent is working it waits.
+
+The chat does not speak for a plan that is ready, the end of a cycle or a review that asks for changes: you see those on the card. Nor for a task you stop yourself.
+
+The [notification](../introduction/conversations#notifications) is the conversation's. The tasks it started have none of their own, and when they finish they leave the [list](../introduction/conversations#tasks-in-the-list).
+
+The agent can also set a time to come back to something: see [wake-ups](../introduction/conversations#wake-ups). In this mode it always can.
 
 ## What it cannot do
 
@@ -27,6 +35,7 @@ With a [Claude Code or ACP agent](../providers/acp) the same limits are asked of
 ## Limits
 
 - **Two cycles at a time**, among the tasks started by chats; the others wait their turn. Change it in **Settings → General → Tasks started by chats: how many at once**. Tasks you start yourself are not counted.
+- **Ten turns of its own in a row.** After that the agent stops and says so above the message box, until you write something. Nothing is lost: what happened meanwhile reaches it then.
 - **In a project that is not a git repository**, one task at a time, whoever started it, because they all work in the same folder.
 
 Those tasks follow the project's settings like any other: roles, planning, review, time per cycle. For a small change the agent can skip the planning.

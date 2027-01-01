@@ -103,6 +103,16 @@
       "stop": "fermato"
     }
   },
+  "wake": {
+    "done": "Task «{{title}}» finito",
+    "blocked": "Task «{{title}}» bloccato",
+    "paused": "Task «{{title}}» in pausa: non faceva progressi",
+    "timer": "Risveglio programmato: {{note}}",
+    "pending": "Quando l'agente riprende da solo",
+    "at": "Risveglio: {{time}}",
+    "cancel": "Annulla il risveglio",
+    "held": "L'agente è andato avanti da solo 10 volte di fila e si è fermato. Scrivi qualcosa per farlo continuare."
+  },
   "canvas": {
     "title": "Canvas",
     "section": "Canvas salvati",
@@ -773,7 +783,9 @@
     "edit": "Modifica l'agente",
     "delete": "Elimina l'agente",
     "canvas": "Canvas",
-    "canvasHint": "Permette all'agente di mostrare piani, report e pagine in un pannello accanto alla chat. Una modifica vale dalla prossima conversazione."
+    "canvasHint": "Permette all'agente di mostrare piani, report e pagine in un pannello accanto alla chat. Una modifica vale dalla prossima conversazione.",
+    "wake": "Risvegli",
+    "wakeHint": "Permette all'agente di fissare un'ora in cui la chat riprende da sola, per esempio per controllare se una build è finita. Li vedi nella chat e puoi annullarli. Una modifica vale dalla prossima conversazione."
   },
   "supervisor": {
     "title": "Supervisore",

@@ -10,6 +10,7 @@ import type { ProjectConfig } from '../../../types.js';
 import { chatCycles, kickTasks, runningCycles } from '../scheduler/task_queue.js';
 import { resolvePlanningEnabled } from '../scheduler/task_roles.js';
 import { stopTask, wakeTask } from '../task_actions.js';
+import { taskEvent, toldTask } from '../wakes.js';
 
 export const COORDINATOR_PREFIX = 'mcp__coordinator__';
 
@@ -209,6 +210,8 @@ export function coordinatorTools(scope: CoordinatorScope): Tool[] {
           config && task.branch
             ? await branchChanges(projectWorkingDir(config), task.branch, args.diff === true).catch((err) => `Not readable: ${err instanceof Error ? err.message : err}`)
             : null;
+        // Read in full, so there is nothing left to wake the chat for.
+        if (task.origin?.sessionId === sessionId && taskEvent(task)) toldTask(task.id, task.status);
         const steps = task.checklist.map((i) => `- [${i.status}] ${i.text}`).join('\n');
         return {
           content: [

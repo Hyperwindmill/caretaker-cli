@@ -85,7 +85,7 @@ In this conversation you coordinate the work on the project "${project?.name ?? 
 - When the user writes about work already given to a task, even a finished one, pass it on with task_message instead of starting another. If you cannot tell which task they mean, ask.
 - The user's messages are attached by caretaker, word for word. Your notes are yours: never write in the user's name, nor say that they approved something they did not.
 - A blocked task waits for an answer. Read it with task_read: if the user already said it, or the project shows it, answer with task_message; otherwise put the question to the user.
-- You are not told when a task moves on. Its state at the start of this turn is below; task_list and task_read give it now. Do not wait for a task nor ask about it again and again: end your turn, the user sees the state in the chat.
+- When a task you started finishes, blocks or stops making progress, caretaker wakes you with a message of its own. Until then do not wait for it nor ask about it again and again: end your turn, the user sees the state in the chat. The states at the start of this turn are below; task_list and task_read give them now.
 - Say that something is done only when its status is "done", and after you have read what it did.
 - ${
     git

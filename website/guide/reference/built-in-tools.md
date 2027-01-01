@@ -36,6 +36,12 @@ Every tool is off on a new agent until you turn it on in the tool picker, except
 |---|---|
 | `mcp__canvas__*` | `canvas_create`, `canvas_update`, `canvas_read`, `canvas_open`, `canvas_close`, `canvas_rename`: content shown beside the chat (web and desktop chats only). On for new agents. See [Canvas](../introduction/canvas). |
 
+## Wake-ups
+
+| Group | Tools |
+|---|---|
+| `mcp__wake__*` | `wake_schedule`, `wake_cancel`: the conversation goes on by itself after some minutes (web and desktop chats only). Off for new agents. See [Wake-ups](../introduction/conversations#wake-ups). |
+
 ## Tasks, email, memory
 
 | Group | Tools |

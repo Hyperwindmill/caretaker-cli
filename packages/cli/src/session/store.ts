@@ -27,6 +27,7 @@ import {
   utimes,
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import type { WakeEvent } from '../types.js';
 import type {
   AssistantPart,
   AssistantUsage,
@@ -355,7 +356,7 @@ export async function deleteSession(agentId: string, sessionId: string): Promise
 
 export function userMessage(
   content: string,
-  opts?: { id?: string; createdAt?: string; attachments?: ToolAttachmentRecord[]; expanded?: string; ownText?: string },
+  opts?: { id?: string; createdAt?: string; attachments?: ToolAttachmentRecord[]; expanded?: string; ownText?: string; wake?: WakeEvent[] },
 ): MessageRecord {
   return {
     v: 1,
@@ -365,6 +366,7 @@ export function userMessage(
     content,
     ...(opts?.expanded != null ? { expanded: opts.expanded } : {}),
     ...(opts?.ownText != null ? { ownText: opts.ownText } : {}),
+    ...(opts?.wake ? { wake: opts.wake } : {}),
     ...(opts?.attachments ? { attachments: opts.attachments } : {}),
     createdAt: opts?.createdAt ?? nowIso(),
   };

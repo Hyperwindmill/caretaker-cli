@@ -1,7 +1,7 @@
 // The agent's side of the canvases (store.ts). The tools are bound to one chat
 // conversation: they change its canvases only, and also read the saved ones of
 // any other (what the user keeps as a reference, such as a style). So they are
-// not in the registry: a web chat turn adds them (cli/web/canvas_turn.ts), the
+// not in the registry: a web chat turn adds them (cli/web/own_tools.ts), the
 // only surface with a panel to show them in.
 
 import type { Tool, ToolResult } from '../harness/tools/index.js';

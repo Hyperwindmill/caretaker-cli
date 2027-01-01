@@ -192,6 +192,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // What the `/` menu offers, with the agent it belongs to.
   const [reasoning, setReasoning] = useState<Omit<Extract<HostToView, { type: 'reasoning' }>, 'type'> | null>(null);
   const [slash, setSlash] = useState<{ agentId: string; entries: SlashEntry[] } | null>(null);
+  // What the open conversation waits for to go on by itself.
+  const [wakes, setWakes] = useState<Pick<Extract<HostToView, { type: 'wakes' }>, 'wakes' | 'held'> | null>(null);
   const [composerDraft, setComposerDraft] = useState('');
   const [composerFiles, setComposerFiles] = useState<ComposerAttachment[]>([]);
   // Desktop assistant activation in flight (see assistant_activation.ts).
@@ -247,6 +249,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           return;
         case 'userMessage':
           put({ kind: 'send-user', text: msg.prompt, attachments: localAttachments(msg.attachments) });
+          return;
+        case 'wake':
+          put({ kind: 'wake', events: msg.events });
+          return;
+        case 'wakes':
+          setWakes(msg);
           return;
         case 'queued': {
           const { id, prompt, attachments } = msg.message;
@@ -1207,6 +1215,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                   onAttachmentsChange={setComposerFiles}
                   queued={chatState.queue}
                   onUnqueue={onUnqueue}
+                  wakes={wakes}
+                  onCancelWake={(id) => postMessage({ type: 'cancelWake', id })}
                 />
               </>
             ) : (

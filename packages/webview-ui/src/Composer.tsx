@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect, type Dispatch, type SetStateAction, type KeyboardEvent, type ClipboardEvent, type DragEvent } from 'react';
-import type { SlashEntry } from 'caretaker-types';
+import type { PendingWake, SlashEntry } from 'caretaker-types';
 import type { ContextUsage, SupervisorStatus } from './bridge.js';
 import type { QueuedMessage } from './chat_state.js';
-import { DocIcon, CloseIcon, AttachIcon, MicIcon } from './icons.js';
+import { DocIcon, CloseIcon, AttachIcon, MicIcon, WarningIcon } from './icons.js';
 import { SupervisorLight } from './SupervisorLight.js';
 import { ReasoningSelect, type ReasoningChoice } from './ReasoningSelect.js';
 import { shouldFocusComposer } from './composer_utils.js';
 import { filterSlashEntries, slashQuery } from './slash_menu.js';
+import { wakeTime } from './wake_state.js';
 import { dateLocale } from './i18n/index.js';
 import { useTranslation } from 'react-i18next';
 
@@ -46,6 +47,9 @@ export interface ComposerProps {
   /** Messages waiting for the agent, each with a way to take it back. */
   queued?: QueuedMessage[];
   onUnqueue?: (id: string) => void;
+  /** When the agent goes on by itself, and whether it waits for the user to do so. */
+  wakes?: { wakes: PendingWake[]; held: boolean } | null;
+  onCancelWake?: (id: string) => void;
 }
 
 export function Composer({
@@ -66,6 +70,8 @@ export function Composer({
   onAttachmentsChange,
   queued = [],
   onUnqueue,
+  wakes = null,
+  onCancelWake,
 }: ComposerProps) {
   const { t } = useTranslation();
   const num = (n: number) => n.toLocaleString(dateLocale());
@@ -238,6 +244,31 @@ export function Composer({
       <div className="composer__dropzone-overlay">
         {t('composer.drop')}
       </div>
+      {wakes && (wakes.held || wakes.wakes.length > 0) && (
+        <ul className="composer__queue" aria-label={t('wake.pending')}>
+          {wakes.held && (
+            <li className="composer__queued composer__queued--held">
+              <WarningIcon size={13} />
+              {t('wake.held')}
+            </li>
+          )}
+          {wakes.wakes.map((w) => (
+            <li key={w.id} className="composer__queued">
+              <span className="composer__queued-tag">{t('wake.at', { time: wakeTime(w) })}</span>
+              <span className="composer__queued-text" title={w.note}>{w.note}</span>
+              <button
+                type="button"
+                className="composer__attachment-remove"
+                title={t('wake.cancel')}
+                aria-label={t('wake.cancel')}
+                onClick={() => onCancelWake?.(w.id)}
+              >
+                <CloseIcon size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {queued.length > 0 && (
         <ul className="composer__queue" aria-label={t('composer.queuedMessages')}>
           {queued.map((m) => (

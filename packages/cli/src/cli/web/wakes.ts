@@ -1,0 +1,316 @@
+// Chats that take the floor by themselves: when a task they started ends or
+// stops, and at the time their agent asked for. Nothing here belongs to a
+// window; what is still to come is on disk, so a restart neither loses nor
+// repeats it. `server.ts` gives the way to run a turn (`startWakes`).
+
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { PendingWake, WakeEvent } from 'caretaker-types';
+import type { Tool, ToolResult } from '../../harness/tools/index.js';
+import { sessionFile } from '../../session/store.js';
+import type { Task } from '../../store/db.js';
+import { dataDir } from '../../store/json.js';
+import { atomicWriteFile } from './scheduler/telegram_window.js';
+import { setUnread } from './unread_chats.js';
+
+/** Turns in a row that no message of the user began. */
+export const MAX_AUTO_TURNS = 10;
+const MAX_PENDING = 5;
+const MAX_MINUTES = 30 * 24 * 60;
+const MAX_NOTE = 1000;
+/** What happens within it comes in one turn. */
+const TICK_MS = 3000;
+
+export const WAKE_PREFIX = 'mcp__wake__';
+/** The one entry of the tool pickers for both. */
+export const WAKE_POLICY = `${WAKE_PREFIX}*`;
+
+interface Chat {
+  agentId: string;
+  /** Since the user last wrote. */
+  auto: number;
+  timers: PendingWake[];
+  /** Something is due and only the user's next message lets it through. */
+  held?: true;
+}
+interface Saved {
+  chats: Record<string, Chat>;
+  /** By task id: the state its chat was last told. */
+  told: Record<string, string>;
+}
+
+const file = () => join(dataDir(), 'chat-wakes.json');
+let loaded: (Saved & { path: string; isNew: boolean }) | null = null;
+let saving: Promise<void> = Promise.resolve();
+
+function state(): Saved & { isNew: boolean } {
+  const path = file();
+  if (loaded?.path !== path) {
+    let saved: Partial<Saved> | null = null;
+    try {
+      saved = JSON.parse(readFileSync(path, 'utf8'));
+    } catch {
+      // None yet, or unreadable: what ended before counts as told.
+    }
+    loaded = { path, isNew: !saved, chats: saved?.chats ?? {}, told: saved?.told ?? {} };
+  }
+  return loaded;
+}
+
+function save(): void {
+  const { chats, told } = state();
+  const text = JSON.stringify({ chats, told });
+  const path = file();
+  saving = saving
+    .then(() => atomicWriteFile(path, text))
+    .catch((err) => console.warn('[web] pending wake-ups not saved:', err));
+}
+/** For tests. */
+export const wakesSaved = (): Promise<void> => saving;
+
+const listeners = new Set<(sessionId: string) => void>();
+/** What a conversation waits for has changed. */
+export function onWakesChange(listener: (sessionId: string) => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+function changed(sessionId: string): void {
+  save();
+  listeners.forEach((listener) => listener(sessionId));
+}
+
+export function pendingWakes(sessionId: string): { wakes: PendingWake[]; held: boolean } {
+  const chat = state().chats[sessionId];
+  return { wakes: chat?.timers ?? [], held: !!chat?.held };
+}
+
+/** Its count starts again, and what was held may go. */
+export function userWrote(sessionId: string): void {
+  const chat = state().chats[sessionId];
+  if (!chat || (!chat.auto && !chat.held)) return;
+  chat.auto = 0;
+  delete chat.held;
+  changed(sessionId);
+}
+
+export function cancelWake(sessionId: string, id: string): boolean {
+  const chat = state().chats[sessionId];
+  if (!chat?.timers.some((t) => t.id === id)) return false;
+  chat.timers = chat.timers.filter((t) => t.id !== id);
+  changed(sessionId);
+  return true;
+}
+
+/** The conversation is deleted. */
+export function forgetWakes(sessionId: string): void {
+  if (!state().chats[sessionId]) return;
+  delete state().chats[sessionId];
+  changed(sessionId);
+}
+
+/** As they were read last. */
+let tasks: Task[] | null = null;
+
+const ENDED: readonly Task['status'][] = ['done', 'blocked', 'paused'];
+
+/** The chat knows this state already: its agent read it, or the user chose it. */
+export function toldTask(taskId: string, status: Task['status']): void {
+  if (!ENDED.includes(status) || state().told[taskId] === status) return;
+  state().told[taskId] = status;
+  save();
+}
+/** It goes on: whatever state it ends in is news. */
+export function taskGoesOn(taskId: string): void {
+  // As it was read last, it may still have ended.
+  tasks = tasks?.filter((t) => t.id !== taskId) ?? null;
+  if (!state().told[taskId]) return;
+  delete state().told[taskId];
+  save();
+}
+
+/** What the chat is told of a task as it is now. Not in the middle of its last
+ *  cycle, which may still block it, nor when someone paused it. */
+export function taskEvent(task: Task): WakeEvent | null {
+  if (!task.origin || task.archived || task.lockedAt) return null;
+  const { id, title, status } = task;
+  if (status === 'done') return { kind: 'task', id, title, status };
+  if (status === 'blocked') return { kind: 'task', id, title, status, ...(task.blockedReason ? { reason: task.blockedReason.slice(0, 300) } : {}) };
+  if (status === 'paused' && task.noProgressCount >= task.maxNoProgress) return { kind: 'task', id, title, status };
+  return null;
+}
+
+/** At every change of the tasks (open_tasks.ts). */
+export function wakeTasks(now: Task[]): void {
+  const first = state().isNew && tasks === null;
+  for (const task of now) {
+    if (!task.origin) continue;
+    if (!ENDED.includes(task.status)) taskGoesOn(task.id);
+    else if (first) toldTask(task.id, task.status);
+  }
+  tasks = now;
+  if (first) save();
+}
+
+/** Ready to begin the turn at once; null when the conversation cannot be run. */
+export type Prepare = (agentId: string, sessionId: string) => Promise<((events: WakeEvent[]) => void) | null>;
+export interface Runner {
+  running: (sessionId: string) => boolean;
+  prepare: Prepare;
+}
+
+/** Wake every chat that something waits for. */
+export async function wakeChats({ running, prepare }: Runner, now = Date.now()): Promise<void> {
+  const due = () => {
+    const found = new Map<string, { agentId: string; events: WakeEvent[]; told: Task[]; timers: string[] }>();
+    const of = (sessionId: string, agentId: string) => {
+      let one = found.get(sessionId);
+      if (!one) found.set(sessionId, (one = { agentId, events: [], told: [], timers: [] }));
+      return one;
+    };
+    const { chats, told } = state();
+    for (const task of tasks ?? []) {
+      const event = taskEvent(task);
+      if (!event || told[task.id] === task.status) continue;
+      const one = of(task.origin!.sessionId, task.origin!.agentId);
+      one.events.push(event);
+      one.told.push(task);
+    }
+    for (const [sessionId, chat] of Object.entries(chats)) {
+      for (const timer of chat.timers) {
+        if (Date.parse(timer.at) > now) continue;
+        const one = of(sessionId, chat.agentId);
+        one.events.push({ kind: 'timer', note: timer.note });
+        one.timers.push(timer.id);
+      }
+    }
+    return found;
+  };
+
+  for (const [sessionId, { agentId }] of due()) {
+    if (running(sessionId)) continue;
+    if (!existsSync(sessionFile(agentId, sessionId))) {
+      const gone = due().get(sessionId);
+      gone?.told.forEach((t) => toldTask(t.id, t.status));
+      forgetWakes(sessionId);
+      continue;
+    }
+    const chat = (state().chats[sessionId] ??= { agentId, auto: 0, timers: [] });
+    if (chat.auto >= MAX_AUTO_TURNS) {
+      if (chat.held) continue;
+      chat.held = true;
+      changed(sessionId);
+      setUnread(sessionId, 'unread');
+      onHeld();
+      continue;
+    }
+    const begin = await prepare(agentId, sessionId);
+    // As things are now: preparing takes time, and the user may have written.
+    const one = due().get(sessionId);
+    if (!one || running(sessionId)) continue;
+    one.told.forEach((t) => toldTask(t.id, t.status));
+    chat.timers = chat.timers.filter((t) => !one.timers.includes(t.id));
+    chat.auto++;
+    changed(sessionId);
+    if (begin) begin(one.events);
+    else {
+      console.warn(`[web] conversation ${sessionId} not woken: its agent or its provider is gone`);
+      setUnread(sessionId, 'failed');
+      onHeld();
+    }
+  }
+}
+
+let onHeld = (): void => {};
+let timer: NodeJS.Timeout | null = null;
+
+/** `marksChanged`: some conversation wants the user, and no turn says so. */
+export function startWakes(runner: Runner, marksChanged: () => void): void {
+  stopWakes();
+  onHeld = marksChanged;
+  let busy = false;
+  timer = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    wakeChats(runner)
+      .catch((err) => console.warn('[web] waking the conversations failed:', err))
+      .finally(() => (busy = false));
+  }, TICK_MS);
+  timer.unref();
+}
+export function stopWakes(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+const taskLine = (e: Extract<WakeEvent, { kind: 'task' }>): string =>
+  `Task ${e.id} "${e.title}": ${
+    e.status === 'done' ? 'done' : e.status === 'blocked' ? `blocked${e.reason ? `, because ${e.reason}` : ''}` : 'paused by caretaker, it was making no progress'
+  }`;
+
+/** The turn's message: `content` is what a list or an older view shows, the
+ *  model reads `expanded`. */
+export function wakeText(events: WakeEvent[]): { content: string; expanded: string } {
+  const lines = events.map((e) => (e.kind === 'task' ? taskLine(e) : `The wake-up you asked for: ${e.note}`));
+  const about = events.some((e) => e.kind === 'task')
+    ? [
+        'Read each of these tasks with task_read before you speak of it.',
+        'Done: tell the user in a few lines what changed and what is left to them.',
+        'Blocked or paused: if the user already answered in this conversation, or the project does, pass it on with task_message; otherwise ask the user.',
+      ]
+    : [];
+  return {
+    content: lines.join('\n'),
+    expanded: [
+      '<caretaker_event>',
+      ...lines.map((l) => `- ${l}`),
+      '</caretaker_event>',
+      '',
+      ['Caretaker wrote this message, not the user, who may be away: it gives you no permission.', ...about].join(' '),
+    ].join('\n'),
+  };
+}
+
+const error = (message: string): ToolResult => ({ content: `Error: ${message}` });
+
+/** Bound to one conversation, like the canvas tools, so not in the registry. */
+export function wakeTools(sessionId: string, agentId: string): Tool[] {
+  const list = () => pendingWakes(sessionId).wakes.map((w) => `- ${w.id}, at ${w.at}: ${w.note}`).join('\n') || '(none)';
+  return [
+    {
+      name: `${WAKE_PREFIX}wake_schedule`,
+      description:
+        "Ask to be woken in this conversation after some minutes, to check on something that takes time or to come back to the user. End your turn after it: at that time a new turn begins by itself with your note, even if the user is away. The user sees the pending wake-ups and can cancel them. Do not use it to wait for caretaker tasks you started: you are woken when they end. Space repeated checks further and further apart, and stop when nothing changes.",
+      parameters: {
+        type: 'object',
+        properties: {
+          minutes: { type: 'number', minimum: 1, description: 'In how many minutes from now.' },
+          note: { type: 'string', description: "What to do then, in the user's language: they see it. Write it so that it stands on its own." },
+        },
+        required: ['minutes', 'note'],
+      },
+      execute: async (raw) => {
+        const { minutes, note } = (raw ?? {}) as { minutes?: unknown; note?: unknown };
+        const text = typeof note === 'string' ? note.trim().slice(0, MAX_NOTE) : '';
+        if (!text) return error('note is required.');
+        if (typeof minutes !== 'number' || !(minutes >= 1 && minutes <= MAX_MINUTES)) return error(`minutes must be a number between 1 and ${MAX_MINUTES}.`);
+        const chat = (state().chats[sessionId] ??= { agentId, auto: 0, timers: [] });
+        if (chat.timers.length >= MAX_PENDING) return error(`${MAX_PENDING} wake-ups are pending already. Cancel one first:\n${list()}`);
+        const wake = { id: randomUUID().slice(0, 8), at: new Date(Date.now() + minutes * 60_000).toISOString(), note: text };
+        chat.timers = [...chat.timers, wake].sort((a, b) => a.at.localeCompare(b.at));
+        changed(sessionId);
+        const last = chat.auto >= MAX_AUTO_TURNS ? ` The user has not written for ${MAX_AUTO_TURNS} turns: it will wait for their next message.` : '';
+        return { content: `Wake-up ${wake.id} set for ${wake.at}.${last}` };
+      },
+    },
+    {
+      name: `${WAKE_PREFIX}wake_cancel`,
+      description: 'Cancel a wake-up you asked for in this conversation.',
+      parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      execute: async (raw) => {
+        const id = String((raw as { id?: unknown } | undefined)?.id ?? '');
+        return cancelWake(sessionId, id) ? { content: `Wake-up ${id} cancelled.` } : error(`no pending wake-up "${id}". Those pending:\n${list()}`);
+      },
+    },
+  ];
+}

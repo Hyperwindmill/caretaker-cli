@@ -5,7 +5,7 @@
 // window writes.
 
 import { randomUUID } from 'node:crypto';
-import type { AgentConfig, ProviderConfig } from '../../types.js';
+import type { AgentConfig, ProviderConfig, WakeEvent } from '../../types.js';
 import type { ChatMark, ChatMessage, ConfirmDecision, HostToView, LiveEvent, PageInstructions, QueuedInput } from 'webview-ui/bridge';
 import type { ChatCallbacks, WebSessionController } from './server.js';
 import { setUnread, unreadChats } from './unread_chats.js';
@@ -23,7 +23,7 @@ export interface ChatStart extends Omit<QueuedInput, 'id'> {
   coordinator?: boolean;
 }
 
-type Controller = Pick<WebSessionController, 'start' | 'abort' | 'unqueue' | 'getContextUsage'>;
+type Controller = Pick<WebSessionController, 'start' | 'wake' | 'abort' | 'unqueue' | 'getContextUsage'>;
 
 interface Run {
   /** The conversation as it was before the run; null when it failed before reading it. */
@@ -59,6 +59,9 @@ export function liveChat(sessionId: string): LiveChat {
   if (!chat) chats.set(sessionId, (chat = new LiveChat(sessionId)));
   return chat;
 }
+
+/** Whether it is at work, without making one to ask. */
+export const chatRunning = (sessionId: string): boolean => chats.get(sessionId)?.running ?? false;
 
 /** Before a conversation is deleted: its run must not write it again. */
 export async function endChat(sessionId: string): Promise<void> {
@@ -170,6 +173,13 @@ export class LiveChat {
       this.emit({ type: 'userMessage', prompt: text, attachments }, from);
     }
     await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId, input.reasoning, input.coordinator);
+  }
+
+  /** A turn that no message of the user begins. Never while a run is on. */
+  async wake(events: WakeEvent[]): Promise<void> {
+    this.begin();
+    this.emit({ type: 'wake', events });
+    await this.controller!.wake(events, this.callbacks());
   }
 
   unqueue(id: string): void {
