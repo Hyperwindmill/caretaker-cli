@@ -29,6 +29,9 @@ interface AgentsTabProps {
   editAgentId?: string;
 }
 
+/** Suggested when chats are put in Docker with no image: the current Node LTS. */
+const DOCKER_IMAGE = 'node:26';
+
 export function AgentsTab({
   config,
   agents,
@@ -61,6 +64,8 @@ export function AgentsTab({
   const [levels, setLevels] = useState<Extract<HostToView, { type: 'reasoningFetched' }> | null>(null);
   const [docker, setDocker] = useState<NonNullable<AgentConfig['chatDocker']>>({});
   const [supervisor, setSupervisor] = useState<OwnChoice>(ownChoice(undefined));
+  const turnDocker = (enabled: boolean) =>
+    setDocker((d) => ({ ...d, enabled, ...(enabled && !d.image?.trim() ? { image: DOCKER_IMAGE } : {}) }));
 
   // Native agents' tool policy (builtins + MCP server tools), see tool_policy.ts.
   const [policy, setPolicy] = useState<PolicyState>({});
@@ -681,7 +686,7 @@ export function AgentsTab({
           {showDocker && (!isExternalRunner || docker.enabled) && (
             <div className="form-group">
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                <input type="checkbox" checked={docker.enabled ?? false} onChange={(e) => setDocker({ ...docker, enabled: e.target.checked })} />
+                <input type="checkbox" checked={docker.enabled ?? false} onChange={(e) => turnDocker(e.target.checked)} />
                 {t('agents.docker')}
               </label>
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>

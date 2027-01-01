@@ -6,7 +6,7 @@ Set a **Docker image** on a project and every cycle of its tasks (planning, deve
 
 The field accepts either:
 
-- a **pullable image**, such as `node:24` or `ghcr.io/org/img:tag`, or
+- a **pullable image**, such as `node:26` or `ghcr.io/org/img:tag`, or
 - a **Dockerfile path**: any value starting with `.`, `/` or `\`. It is resolved against the project folder, built with its own folder as context into `caretaker-project-<project>:latest`, and rebuilt (from cache) whenever a task container is created.
 
 A Dockerfile is the easiest way to get the right runtime, package manager and system libraries for one project.
@@ -46,11 +46,11 @@ In the last three cases go back to `127.0.0.1`, or put caretaker on a Docker net
 
 ## Put the package manager in the image
 
-Because the container runs as a non-root user, a global install such as `npm install -g pnpm` fails with `EACCES`. Install the package manager in the image, and use bootstrap commands only for dependencies:
+Because the container runs as a non-root user, a global install such as `npm install -g pnpm` fails there with `EACCES`. Install the package manager in the image, and use bootstrap commands only for dependencies:
 
 ```dockerfile
-FROM node:24
-RUN corepack enable pnpm
+FROM node:26
+RUN npm install -g pnpm
 ```
 
 ```json
@@ -61,7 +61,7 @@ RUN corepack enable pnpm
 
 In the settings of an agent, **Chats in Docker** makes the commands of its conversations run in a container. It is off by default, and for now works with the agents caretaker runs itself (not ACP agents nor Claude Code), in the web GUI and the desktop app. In the terminal, in editors, in services and on Telegram an agent with it on is refused, rather than run on your computer. Autonomous tasks ignore it: their project decides.
 
-- **Image**: that of the project the chat is in, when it has one, else the agent's. A name or a Dockerfile, as above; the agent's Dockerfile path starts from the agent's folder.
+- **Image**: that of the project the chat is in, when it has one, else the agent's: turning the switch on suggests `node:26`, which you can change. A name or a Dockerfile, as above; the agent's Dockerfile path starts from the agent's folder.
 - **One container for each conversation**, made at its first command, which may wait for the image to download. It stops after 30 minutes without use and starts again with what was installed in it. It is removed with the conversation, when the conversation is archived, or after 7 days stopped. Another folder, another image or a changed Dockerfile make a new one.
 - **It sees** the chat's folder and the agent's own, writable, and the chat's attachments, read-only. Not your home folder, your SSH keys, caretaker's data or its environment. A folder that holds your home or caretaker's data is refused.
 - **Git**: commits and new branches work, under your name. The repository's settings are read-only and its hooks are a copy, so nothing written in the container is run by your own git; adding a remote or `git config` fails, and so does a push that needs a login. This covers a repository whose top folder is the chat's or the agent's: from a subfolder git finds no repository, and repositories further down are not protected.
@@ -76,7 +76,7 @@ Only commands move into the container, those of sub-agents included. File tools 
 The same isolation is available to a one-shot run: `caretaker run … --docker-container <name>` sends the agent's shell commands into a container that **you** created and keep running. caretaker neither starts nor removes it. Mount the working directory at the same absolute path as on the host, as a task's container does:
 
 ```bash
-docker run -d --entrypoint sleep --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" --name my-box node:22-slim infinity
+docker run -d --entrypoint sleep --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" --name my-box node:26-slim infinity
 caretaker run "run the tests" --agent Dev --dir "$PWD" --unattended --docker-container my-box
 ```
 
