@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import type { AgentConfig, PluginRecord, SlashEntry } from '../types.js';
-import { expandSkill, expandSlashInput, filterSlashEntries, listSlashEntries } from './slash.js';
+import { compactRequest, withCompact, expandSkill, expandSlashInput, filterSlashEntries, listSlashEntries } from './slash.js';
 import { expandTemplate } from './loader.js';
 import { saveAcpCommands } from '../harness/acp_commands.js';
 import { savePlugins } from '../store/json.js';
@@ -132,4 +132,15 @@ it('filterSlashEntries puts prefix matches first', () => {
   const entries = ['redebug', 'Debug', 'plan'].map((name) => ({ name }) as SlashEntry);
   assert.deepEqual(filterSlashEntries(entries, 'de').map((e) => e.name), ['Debug', 'redebug']);
   assert.equal(filterSlashEntries(entries, '').length, 3);
+});
+
+it('/compact is caretaker\'s, unless a plugin or an external agent has its own', () => {
+  const own = withCompact([], {});
+  assert.equal(compactRequest('/compact  the port ', own), 'the port');
+  assert.equal(compactRequest('/compact', own), '');
+  assert.equal(compactRequest('/compacted', own), null);
+  assert.equal(compactRequest('do /compact', own), null);
+  const plugins = [{ kind: 'command' as const, name: 'compact', source: 'p' }];
+  assert.equal(compactRequest('/compact', withCompact(plugins, {})), null);
+  assert.deepEqual(withCompact([], { type: 'acp' }), []);
 });

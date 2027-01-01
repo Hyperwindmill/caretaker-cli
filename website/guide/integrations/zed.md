@@ -43,7 +43,7 @@ This works while the web or desktop app is running too. The setup page only chan
 - **Permissions.** Tools set to *Ask* in caretaker ask in the editor, showing the change an edit would make. Tools set to *Allow* run at once. *Always allow* lasts for the conversation, until the editor closes.
 - **Supervisor.** The other selector says who answers those questions: **Ask me**, or **Supervisor**, where a [second model](../introduction/supervisor) lets run what is clearly part of your request and leaves you the rest, with its reason. In Zed, `Shift+Tab` switches between the two. The choice is of the conversation; a new one starts from the agent's setting in caretaker, but Zed remembers your last choice and applies it again.
 - **Reasoning.** With a model that has [reasoning levels](../introduction/conversations#reasoning-level), another selector chooses how much it reasons, from the next message on. A new conversation starts from the agent's default, but Zed remembers your last choice and applies it again; with a model that does not have that level, the agent works on automatic.
-- **Commands.** Typing `/` lists the commands and skills of the agent's plugins.
+- **Commands.** Typing `/` lists the commands and skills of the agent's plugins, and `/compact`, which shortens [a long conversation](../introduction/conversations#long-conversations) for the model.
 - **Conversations.** They are saved with the others: reopen them from Zed, or find them in the web app under the same agent.
 
 Changes made to an agent in caretaker apply from the next message.

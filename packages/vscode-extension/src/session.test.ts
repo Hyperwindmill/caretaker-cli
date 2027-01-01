@@ -652,3 +652,22 @@ test('a failed turn returns the queue instead of sending it', async () => {
   assert.deepEqual(events, ['error:boom', 'returned:a']);
   assert.equal(ctl.isRunning, false);
 });
+
+test('compact runs on the saved conversation with no message of its own', async () => {
+  const asked: Array<{ focus?: string } | undefined> = [];
+  const { deps, appendCalls } = makeDeps({
+    run: async (opts) => {
+      asked.push(opts.compact);
+      return { text: '', toolCalls: 0, usage: { input: 0, output: 0 }, stop: 'done' };
+    },
+  });
+  const ctl = new ChatSessionController({ agent: fakeAgent, provider: fakeProvider, tools: [], workingDir: '/tmp', deps });
+  const { cb, events } = makeCallbacks();
+  await ctl.compact('the port', cb);
+  assert.deepEqual(asked, [], 'there is no conversation yet');
+  await ctl.start('hi', cb);
+  await ctl.compact('the port', cb);
+  assert.deepEqual(asked, [undefined, { focus: 'the port' }]);
+  assert.equal(appendCalls.length, 1);
+  assert.deepEqual(events, ['done', 'done']);
+});

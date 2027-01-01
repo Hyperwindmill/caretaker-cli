@@ -166,6 +166,25 @@ test('asked by the user, it only compacts, even when turned off', async () => {
   assert.deepEqual((await go({ history: talk(1), compact: {} })).states, [{ state: 'nothing' }]);
 });
 
+test('only a compacted conversation can be read as it was, also in the run that compacts it', async () => {
+  const names = (body: any) => (body.tools ?? []).map((t: any) => t.function.name);
+  const read = { tool_calls: [{ index: 0, id: 'r', function: { name: 'read_conversation', arguments: '{"search":"question 3"}' } }] };
+  const bodies = server(
+    () => answer('THE NOTE'),
+    () => sse(read),
+    () => answer('hi'),
+  );
+  const { saved, roles } = await go({ history: talk(20) });
+  assert.deepEqual(names(bodies[0]), []);
+  assert.deepEqual(names(bodies[1]), ['read_conversation']);
+  assert.match(JSON.stringify(bodies[1].messages), /If you have the tool read_conversation/);
+  assert.deepEqual(roles, ['compaction', 'assistant', 'tool', 'assistant']);
+  assert.match(saved[2]!.content, /#6 .* user: question 3/);
+  const short = server(() => answer('hi'));
+  await go({ history: talk(1) });
+  assert.deepEqual(names(short[0]), []);
+});
+
 test('a chat in Docker is summed up, and its commands still go to the container', async () => {
   const docker: AgentConfig = { ...agent, allowedTools: ['bash'], chatDocker: { enabled: true, image: 'x' } };
   const bodies = server(

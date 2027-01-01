@@ -21,7 +21,7 @@ import {
   type SessionUpdate,
   type ToolCallContent,
 } from '@agentclientprotocol/sdk/unstable';
-import { listSlashEntries } from '../../commands/slash.js';
+import { compactRequest, listSlashEntries, withCompact } from '../../commands/slash.js';
 import { ConfirmGateState } from '../../harness/confirm_gate.js';
 import { run, type ConfirmDecision } from '../../harness/loop.js';
 import { chatInputRecord } from '../../harness/message_queue.js';
@@ -53,6 +53,7 @@ import { sessionDir } from '../../session/folders.js';
 import { sessionRunScope } from '../web/session_scope.js';
 import { canOpenBrowser, firstUsableAgent, runSetup } from './setup.js';
 import {
+  compactionUpdate,
   doubtContent,
   promptToInput,
   replayUpdates,
@@ -143,6 +144,7 @@ export function createAcpAgent(
 ): AgentApp {
   const sessions = new Map<string, AcpSession>();
   let drawsTerminals = false;
+  let drawsCompactions = false;
   let setupInTerminal = false;
   let settingUp: AbortController | null = null;
   const cards = (cwd: string) => (drawsTerminals ? terminalCards(cwd) : (u: SessionUpdate) => u);
@@ -271,7 +273,7 @@ export function createAcpAgent(
 
   const sendCommands = async (client: AgentContext, s: AcpSession): Promise<void> => {
     const { agent, provider } = await loadRuntime(s.agentId);
-    const entries = await listSlashEntries(agent, provider);
+    const entries = withCompact(await listSlashEntries(agent, provider), provider);
     await client.notify('session/update', {
       sessionId: s.id,
       update: {
@@ -307,6 +309,16 @@ export function createAcpAgent(
     };
 
     const { agent, provider } = await loadRuntime(s.agentId);
+    const say = (text: string) => send({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+    const focus = input.attachments
+      ? null
+      : compactRequest(input.text, withCompact(await listSlashEntries(agent, provider), provider));
+    const compactNow = focus === null ? undefined : { focus };
+    const NOTHING = 'Nothing to compact: this conversation is still short.';
+    if (compactNow && !s.saved) {
+      say(NOTHING);
+      return { stopReason: 'end_turn' };
+    }
     if (!s.saved) {
       const title = input.text.length > 50 ? `${input.text.slice(0, 50)}…` : input.text || 'Image';
       await createSession({ id: s.id, agentId: agent.id, title, workingDir: s.cwd, reasoning: s.reasoning });
@@ -329,7 +341,16 @@ export function createAcpAgent(
     const userMsg = await chatInputRecord([input], agent, provider, (data, ext) =>
       saveAttachment(s.id, data, ext),
     );
-    await appendMessage(meta, userMsg);
+    if (!compactNow) await appendMessage(meta, userMsg);
+
+    /** The compaction under way, for a client that draws them. */
+    let compacting: string | null = null;
+    const compaction = (status: 'in_progress' | 'failed' | 'cancelled', error?: string) => {
+      compacting ??= randomUUID();
+      if (drawsCompactions)
+        send({ sessionUpdate: 'compaction_update', compactionId: compacting, status, ...(error ? { error } : {}) });
+      if (status !== 'in_progress') compacting = null;
+    };
 
     const log = new CallLog([...history, userMsg], provider.type === 'acp');
     const approvals = new Approvals();
@@ -353,8 +374,23 @@ export function createAcpAgent(
         promptAttachments: userMsg.attachments,
         reasoning: meta.reasoning,
         acp: { supervised },
+        compact: compactNow,
       },
       {
+        onCompaction: (state) => {
+          if (state.state === 'nothing') return say(NOTHING);
+          if (state.state === 'started') {
+            compaction('in_progress');
+            if (!drawsCompactions)
+              send({
+                sessionUpdate: 'agent_thought_chunk',
+                content: { type: 'text', text: 'Compacting the conversation…\n\n' },
+              });
+            return;
+          }
+          compaction('failed', state.error);
+          if (compactNow && !drawsCompactions) say(`The conversation could not be compacted: ${state.error}`);
+        },
         onChunk: (text) =>
           send({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }),
         onThinking: (text) =>
@@ -429,6 +465,12 @@ export function createAcpAgent(
         },
         onMessage: async (msg) => {
           await appendMessage(meta, approvals.mark(msg));
+          if (msg.compaction) {
+            if (drawsCompactions) send(compactionUpdate(compacting ?? msg.id, msg.content));
+            else if (compactNow)
+              say(`Conversation compacted: from ${msg.compaction.before} to about ${msg.compaction.after} tokens.`);
+            compacting = null;
+          }
           const usage = msg.role !== 'tool' && (await computeContextUsage([msg], agent.model, provider));
           if (usage && usage.contextWindow) {
             send({
@@ -440,6 +482,7 @@ export function createAcpAgent(
         },
       },
     );
+    if (compacting) compaction('cancelled');
     const stopReason =
       result.stop === 'aborted'
         ? 'cancelled'
@@ -451,6 +494,7 @@ export function createAcpAgent(
 
   return acpAgent({ name: 'caretaker' })
     .onRequest('initialize', ({ params }) => {
+      drawsCompactions = !!params.clientCapabilities?.session?.compaction;
       drawsTerminals = params.clientCapabilities?._meta?.terminal_output === true;
       setupInTerminal =
         params.clientCapabilities?.auth?.terminal === true &&
@@ -520,7 +564,7 @@ export function createAcpAgent(
       sessions.set(s.id, s);
       const { workingDir } = sessionRunScope(stored.meta, s.cwd);
       const card = cards(workingDir);
-      for (const update of replayUpdates(stored.messages, workingDir)) {
+      for (const update of replayUpdates(stored.messages, workingDir, drawsCompactions)) {
         await client.notify('session/update', { sessionId: s.id, update: card(update) });
       }
       sendCommandsLater(client, s);

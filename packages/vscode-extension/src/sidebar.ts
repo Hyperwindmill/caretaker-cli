@@ -71,7 +71,7 @@ import {
   type HostToView,
   type ViewToHost,
 } from 'webview-ui/bridge';
-import { ChatSessionController, metered, type MeteredUsage } from './session.js';
+import { ChatSessionController, metered, type ChatCallbacks, type MeteredUsage } from './session.js';
 
 export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = 'caretaker.chatView';
@@ -389,6 +389,11 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       case 'start':
         await this.handleStart(webview, msg.prompt, msg.attachments, msg.queueId);
         return;
+      case 'compact': {
+        const chat = this.currentSessionId ? this.readyController(webview) : null;
+        await chat?.compact(msg.focus, this.callbacks(webview));
+        return;
+      }
       case 'abort':
         this.resolveAllPending('reject');
         this.post(webview, { type: 'queueReturned', ids: this.controller?.abort() ?? [] });
@@ -678,13 +683,18 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
     attachments?: Array<{ name: string; mime: string; base64: string }>,
     queueId?: string,
   ): Promise<void> {
+    await this.readyController(webview)?.start(prompt, this.callbacks(webview), attachments, queueId);
+  }
+
+  /** The controller of the open conversation; null, with the error shown, when something is missing. */
+  private readyController(webview: vscode.Webview): ChatSessionController | null {
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspaceFolder) {
       this.post(webview, {
         type: 'error',
         ...codedMessage('error.noFolder'),
       });
-      return;
+      return null;
     }
 
     if (!this.currentAgent || !this.currentProvider || !this.currentTools) {
@@ -692,7 +702,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
         type: 'error',
         ...codedMessage('error.noAgent'),
       });
-      return;
+      return null;
     }
 
     if (this.controllerStale && !this.controller?.isRunning) {
@@ -710,41 +720,40 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       });
     }
 
-    await this.controller.start(
-      prompt,
-      {
-        onModel: (model) => this.post(webview, { type: 'model', model }),
-        onChunk: (text) => this.post(webview, { type: 'chunk', text }),
-        onThinking: (text) => this.post(webview, { type: 'thinking', text }),
-        onToolDraft: (draft) => this.post(webview, { type: 'tool_draft', ...draft }),
-        onToolCall: (id, name, args) => this.post(webview, { type: 'tool_call', id, name, args }),
-        onToolResult: (id, content) => this.post(webview, { type: 'tool_result', id, content }),
-        askConfirm: (id, toolName, args) =>
-          new Promise<ConfirmDecision>((resolve) => {
-            this.pendingConfirms.set(id, resolve);
-            this.post(webview, { type: 'permission_request', id, toolName, args });
-          }),
-        onError: (message) => {
-          this.resolveAllPending('reject');
-          this.post(webview, { type: 'error', message });
-        },
-        onDone: () => {
-          this.resolveAllPending('reject');
-          this.post(webview, { type: 'done' });
-          if (this.controller) this.postContextUsage(webview, this.controller.getContextUsage());
-        },
-        onContext: (usage) => this.post(webview, { type: 'contextUsage', usage }),
-        onCompaction: (event) => this.post(webview, { type: 'compaction', event }),
-        onQueueSent: (ids) => this.post(webview, { type: 'queueSent', ids }),
-        onQueueReturned: (ids) => this.post(webview, { type: 'queueReturned', ids }),
-        onSessionCreated: (sessionId: string) => {
-          this.currentSessionId = sessionId;
-          void this.loadSessionsAndSend(webview, this.currentAgent!.id);
-        },
+    return this.controller;
+  }
+
+  private callbacks(webview: vscode.Webview): ChatCallbacks {
+    return {
+      onModel: (model) => this.post(webview, { type: 'model', model }),
+      onChunk: (text) => this.post(webview, { type: 'chunk', text }),
+      onThinking: (text) => this.post(webview, { type: 'thinking', text }),
+      onToolDraft: (draft) => this.post(webview, { type: 'tool_draft', ...draft }),
+      onToolCall: (id, name, args) => this.post(webview, { type: 'tool_call', id, name, args }),
+      onToolResult: (id, content) => this.post(webview, { type: 'tool_result', id, content }),
+      askConfirm: (id, toolName, args) =>
+        new Promise<ConfirmDecision>((resolve) => {
+          this.pendingConfirms.set(id, resolve);
+          this.post(webview, { type: 'permission_request', id, toolName, args });
+        }),
+      onError: (message) => {
+        this.resolveAllPending('reject');
+        this.post(webview, { type: 'error', message });
       },
-      attachments,
-      queueId,
-    );
+      onDone: () => {
+        this.resolveAllPending('reject');
+        this.post(webview, { type: 'done' });
+        if (this.controller) this.postContextUsage(webview, this.controller.getContextUsage());
+      },
+      onContext: (usage) => this.post(webview, { type: 'contextUsage', usage }),
+      onCompaction: (event) => this.post(webview, { type: 'compaction', event }),
+      onQueueSent: (ids) => this.post(webview, { type: 'queueSent', ids }),
+      onQueueReturned: (ids) => this.post(webview, { type: 'queueReturned', ids }),
+      onSessionCreated: (sessionId: string) => {
+        this.currentSessionId = sessionId;
+        void this.loadSessionsAndSend(webview, this.currentAgent!.id);
+      },
+    };
   }
 
   /** Later than the call: dropped when another conversation is open by then. */

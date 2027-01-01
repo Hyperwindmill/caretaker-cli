@@ -38,6 +38,7 @@ import {
   textTokens,
   withoutOldResults,
 } from './compaction.js';
+import { readConversationTool } from './read_conversation.js';
 import { loadConfig } from '../store/json.js';
 import { mapMessagesToChat } from './history.js';
 import { retryDelay, sleep } from './retry.js';
@@ -235,14 +236,25 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
     const { runAcp } = await import('./acp_runner.js');
     return runAcp(opts, cb);
   }
-  const { agent, provider, tools, prompt } = opts;
+  const { agent, provider, prompt } = opts;
   const wire = wireFor(provider.type);
   const endpoint = apiUrl(provider.endpoint, wire.path);
   // 0 → unlimited; >0 → that cap; anything else (negative / NaN) → 30 fallback.
   const maxTurns = agent.maxTurns === 0 ? Infinity : agent.maxTurns > 0 ? agent.maxTurns : 30;
 
-  const openAiTools = tools.map(toOpenAiTool);
-  const toolByName = new Map(tools.map((t) => [t.name, t]));
+  /** The conversation as it is saved; `chat` is what the model is sent of it. */
+  const records: MessageRecord[] = [...(opts.history ?? [])];
+  let openAiTools = opts.tools.map(toOpenAiTool);
+  const toolByName = new Map(opts.tools.map((t) => [t.name, t]));
+  /** A compacted conversation can be read as it was. The tools change only here,
+   *  where what the server has cached is lost anyway. */
+  const offerOriginal = () => {
+    const tool = readConversationTool(records);
+    if (toolByName.has(tool.name) || !records.some((m) => m.compaction)) return;
+    toolByName.set(tool.name, tool);
+    openAiTools = [...openAiTools, toOpenAiTool(tool)];
+  };
+  offerOriginal();
   // Tool execution context: signal defaults to a never-aborting one so tools
   // that always check `ctx.signal.aborted` work even when the caller passed
   // no signal.
@@ -323,8 +335,6 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
   // get the `list_skills` / `read_skill` tools (added by resolveAgentTools
   // at the call site) and pull the SKILL.md content on demand.
 
-  /** The conversation as it is saved; `chat` is what the model is sent of it. */
-  const records: MessageRecord[] = [...(opts.history ?? [])];
   if (!opts.compact) {
     records.push(
       userMessage(opts.typedPrompt ?? prompt, {
@@ -523,6 +533,7 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
     const made = compactionRecord(plan, records, text);
     await safeEmit(made);
     chat = chatOf(compactedView(records));
+    offerOriginal();
     // The model no longer has what it had read.
     toolCtx.readPaths?.clear();
     liveUsage.lastTurn = { input: made.compaction!.after, output: 0 };

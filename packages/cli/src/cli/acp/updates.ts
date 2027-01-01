@@ -248,8 +248,17 @@ export function promptToInput(blocks: ContentBlock[]): ChatInput {
   };
 }
 
-/** A stored conversation, as the updates that draw it again. */
-export function replayUpdates(messages: MessageRecord[], cwd: string): SessionUpdate[] {
+/** A finished compaction; `note` is empty when only old results were left out. */
+export const compactionUpdate = (compactionId: string, note: string): SessionUpdate => ({
+  sessionUpdate: 'compaction_update',
+  compactionId,
+  status: 'completed',
+  ...(note ? { summary: [{ type: 'text', text: note }] } : {}),
+});
+
+/** A stored conversation, as the updates that draw it again. `compactions`: the
+ *  client knows how to draw them. */
+export function replayUpdates(messages: MessageRecord[], cwd: string, compactions = false): SessionUpdate[] {
   const out: SessionUpdate[] = [];
   const diffs = new Map<string, ToolCallContent[]>();
   const say = (
@@ -259,8 +268,9 @@ export function replayUpdates(messages: MessageRecord[], cwd: string): SessionUp
     if (value) out.push({ sessionUpdate, content: { type: 'text', text: value } });
   };
   for (const m of messages) {
-    if (m.role === 'compaction') continue;
-    if (m.role === 'user') say('user_message_chunk', m.content);
+    if (m.role === 'compaction') {
+      if (compactions) out.push(compactionUpdate(m.id, m.content));
+    } else if (m.role === 'user') say('user_message_chunk', m.content);
     else if (m.role === 'tool') {
       if (m.toolCallId)
         out.push(toolResultUpdate(m.toolCallId, m.content, diffs.get(m.toolCallId), m.supervised));

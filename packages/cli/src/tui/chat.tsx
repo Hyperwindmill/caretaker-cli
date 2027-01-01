@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
-import { run, type ConfirmDecision } from '../harness/loop.js';
+import { run, type CompactionState, type ConfirmDecision } from '../harness/loop.js';
 import { ConfirmGateState } from '../harness/confirm_gate.js';
 import { MessageQueue, chatInputRecord, queuedTaker, type ChatInput } from '../harness/message_queue.js';
 import { onAcpCommands } from '../harness/acp_commands.js';
 import { tools as toolRegistry } from '../harness/tools/instance.js';
 import { resolveAgentTools } from '../harness/tools/index.js';
 import { parseSlashInvocation } from '../commands/loader.js';
-import { expandSlashInput, filterSlashEntries, listSlashEntries } from '../commands/slash.js';
+import { compactionStatus, type CompactionStatus } from '../harness/compaction.js';
+import { compactRequest, expandSlashInput, filterSlashEntries, listSlashEntries, withCompact } from '../commands/slash.js';
 import {
   appendMessage,
   createSession,
@@ -48,6 +49,8 @@ export default function ChatScreen({
   const [liveText, setLiveText] = useState('');
   const [liveThinking, setLiveThinking] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [compacting, setCompacting] = useState(false);
   const runningRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const titleAbortRef = useRef<AbortController | null>(null);
@@ -93,7 +96,7 @@ export default function ChatScreen({
   };
 
   useEffect(() => {
-    const load = () => void listSlashEntries(agent, provider).then(setSlashEntries);
+    const load = () => void listSlashEntries(agent, provider).then((e) => setSlashEntries(withCompact(e, provider)));
     load();
     return onAcpCommands((agentId) => {
       if (agentId === agent.id) load();
@@ -176,8 +179,21 @@ export default function ChatScreen({
     return false;
   };
 
+  const onCompaction = (state: CompactionState) => {
+    setCompacting(state.state === 'started');
+    if (state.state === 'nothing') setNotice('Nothing to compact: this conversation is still short.');
+    if (state.state === 'failed')
+      setNotice(
+        `The conversation could not be compacted: ${state.error}${state.stopped ? '. It will not be tried again by itself here; /compact does it.' : ''}`,
+      );
+  };
+
   const submit = async (text: string) => {
-    if (!(await accepts(text))) return;
+    setNotice(null);
+    const focus = compactRequest(text, slashEntries);
+    if (focus !== null && runningRef.current) return setNotice('/compact works when the agent has finished.');
+    if (focus !== null && !session) return onCompaction({ state: 'nothing' });
+    if (focus === null && !(await accepts(text))) return;
     const input: ChatInput = { id: randomUUID(), text };
     if (runningRef.current) {
       setError(null);
@@ -193,17 +209,20 @@ export default function ChatScreen({
     let history = messages;
     try {
       let batch = [input];
+      let first = focus !== null;
       while (batch.length > 0) {
         const ac = new AbortController();
         abortRef.current = ac;
         dropQueued(batch);
         try {
-          [target, history] = await runTurn(batch, target, history, ac);
+          if (first) history = await compact(focus ?? '', target!, history, ac);
+          else [target, history] = await runTurn(batch, target, history, ac);
         } catch (err) {
           // What was queued after esc is still to be sent.
           if (!ac.signal.aborted || queueRef.current.size === 0) throw err;
           if (target) history = (await readSession(target.agentId, target.id)).messages;
         }
+        first = false;
         batch = queueRef.current.take(false);
       }
     } catch (err) {
@@ -212,8 +231,41 @@ export default function ChatScreen({
     } finally {
       runningRef.current = false;
       abortRef.current = null;
+      setCompacting(false);
       setMode('input');
     }
+  };
+
+  /** Only compacts the conversation. Returns its history. */
+  const compact = async (
+    focus: string,
+    target: SessionMetaRecord,
+    priorMessages: MessageRecord[],
+    ac: AbortController,
+  ): Promise<MessageRecord[]> => {
+    const history = [...priorMessages];
+    await run(
+      {
+        agent,
+        provider,
+        tools: await resolveAgentTools(agent, toolRegistry),
+        prompt: '',
+        history: priorMessages,
+        signal: ac.signal,
+        workingDir: (await sessionDir(target, agent)) || undefined,
+        sessionId: target.id,
+        compact: { focus },
+      },
+      {
+        onCompaction,
+        onMessage: async (msg) => {
+          await appendMessage(target, msg);
+          history.push(msg);
+          setMessages((prev) => [...prev, msg]);
+        },
+      },
+    );
+    return history;
   };
 
   /** One run of the harness. Returns the session it ran in and its history. */
@@ -268,6 +320,7 @@ export default function ChatScreen({
       {
         onChunk: (s) => setLiveText((prev) => prev + s),
         onThinking: (s) => setLiveThinking((prev) => prev + s),
+        onCompaction,
         confirmTool: (id, name, args, subAgents) =>
           new Promise<ConfirmDecision>((resolve) => {
             if (!confirmGateRef.current.needsAsk(name, subAgents)) {
@@ -277,6 +330,7 @@ export default function ChatScreen({
             setPendingConfirm({ id, name, args, resolve });
           }),
         onMessage: async (msg) => {
+          if (msg.compaction) setCompacting(false);
           if (msg.role === 'assistant') {
             setLiveText('');
             setLiveThinking('');
@@ -359,9 +413,15 @@ export default function ChatScreen({
         </Box>
       )}
 
+      {notice && (
+        <Box marginTop={1}>
+          <Text color="yellow">{notice}</Text>
+        </Box>
+      )}
+
       {mode === 'running' && !pendingConfirm && (
         <Box marginTop={1}>
-          <Text dimColor>(running… esc to abort)</Text>
+          <Text dimColor>{compacting ? '(compacting the conversation… esc to abort)' : '(running… esc to abort)'}</Text>
         </Box>
       )}
 
@@ -431,7 +491,7 @@ export default function ChatScreen({
         </Box>
       )}
 
-      <ContextBar messages={messages} model={agent.model} provider={provider} />
+      <ContextBar messages={messages} agent={agent} provider={provider} />
     </Box>
   );
 }
@@ -460,21 +520,42 @@ function formatTokens(n: number): string {
   return k < 10 ? `${k.toFixed(1)}k` : `${Math.round(k)}k`;
 }
 
-function ContextBar({ messages, model, provider }: { messages: MessageRecord[]; model: string; provider: ProviderConfig }) {
+/** When the conversation is compacted, or why it is not. */
+function compactionLabel(status: CompactionStatus | null): { text: string; warn?: boolean } {
+  if (!status || status.mode === 'agent') return { text: '' };
+  if (status.mode === 'off') return { text: '  ·  compaction off' };
+  if (status.at === null) return { text: '  ·  compaction disabled: the window of this model is not known', warn: true };
+  return { text: `  ·  compacts at ${status.mode === 'percent' ? `${status.value}%` : formatTokens(status.at)}` };
+}
+
+function ContextBar({ messages, agent, provider }: { messages: MessageRecord[]; agent: AgentConfig; provider: ProviderConfig }) {
   const [usage, setUsage] = useState<ContextUsage | null>(null);
+  const [status, setStatus] = useState<CompactionStatus | null>(null);
   useEffect(() => {
     let current = true;
-    void computeContextUsage(messages, model, provider).then((u) => current && setUsage(u));
+    void computeContextUsage(messages, agent.model, provider).then(async (u) => {
+      const s = u && (await compactionStatus(agent, provider, u.contextWindow));
+      if (!current) return;
+      setUsage(u);
+      setStatus(s);
+    });
     return () => {
       current = false;
     };
-  }, [messages, model, provider]);
+  }, [messages, agent, provider]);
   if (!usage) return null;
   const { lastTokens, contextWindow, percent } = usage;
+  const label = compactionLabel(status);
+  const compaction = (
+    <Text color={label.warn ? 'yellow' : undefined} dimColor={!label.warn}>
+      {label.text}
+    </Text>
+  );
   if (contextWindow === null || percent === null) {
     return (
       <Box marginTop={1}>
         <Text dimColor>{`ctx ${formatTokens(lastTokens)}`}</Text>
+        {compaction}
       </Box>
     );
   }
@@ -488,6 +569,7 @@ function ContextBar({ messages, model, provider }: { messages: MessageRecord[]; 
       <Text color={color} dimColor={dim}>
         {`ctx ${bar} ${percent}%  ·  ${formatTokens(lastTokens)} / ${formatTokens(contextWindow)}`}
       </Text>
+      {compaction}
     </Box>
   );
 }
