@@ -34,6 +34,10 @@ The sections and the list beside them (chats, saved canvases, settings) become o
 
 Installed, the page cannot be enlarged with two fingers, as in any app; in the browser it can. Tap an image attached to a message to see it on the whole screen, and tap it again to enlarge it.
 
+## Voice
+
+The phone can use its own voices and speech recognition instead of the computer's: turn them on, on the phone, in **Settings → Voice**. See [Voice mode](../voice-desktop/voice#the-voices-of-your-phone-or-browser).
+
 ## Notifications
 
 The phone can tell you when an agent finishes, stops with an error or waits for your confirmation, even while Caretaker is closed there. It needs the `https` address, and on an iPhone or iPad the app opened from the Home Screen.

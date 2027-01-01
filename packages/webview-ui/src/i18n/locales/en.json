@@ -921,7 +921,24 @@
       "synthesisFailed": "Synthesis failed: {{error}}",
       "microphone": "Microphone unavailable: {{error}}",
       "decode": "Could not decode the synthesized reply.",
-      "play": "Could not play the synthesized reply."
+      "play": "Could not play the synthesized reply.",
+      "recognition": "This device's speech recognition does not work here ({{error}}).",
+      "recognitionReplaced": "This device's speech recognition did not start ({{error}}): caretaker's transcription is listening instead. Say it again.",
+      "recognitionSilent": "This device's speech recognition heard nothing. Press the microphone again: caretaker's transcription will listen.",
+      "deviceVoiceReplaced": "This device's voice did not speak ({{error}}): the configured one is reading."
+    },
+    "device": {
+      "title": "Voices of this device",
+      "hint": "Used in place of the engines below, in this browser only. They count at once, without Save. If they do not start, the engines below take over, when they are set.",
+      "listen": "Use this device's speech recognition",
+      "listenHint": "The browser may send what you say to its maker: Google with Chrome, Apple on an iPhone.",
+      "speak": "Read answers with this device's voices",
+      "speakHint": "The pronunciation dictionary and the speaking rate do not apply to them.",
+      "voice": "Voice of this device",
+      "automatic": "Automatic",
+      "automaticIs": "Automatic: {{voice}}",
+      "online": "This voice is made online: the browser sends what is read to its maker.",
+      "try": "Listen to this voice"
     }
   },
   "agents": {

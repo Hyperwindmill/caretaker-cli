@@ -15,10 +15,14 @@ import {
 } from './voice_utils.js';
 import { toWav16k } from './pcm_wav.js';
 import { playSpeech } from './speech_player.js';
+import { deviceLanguage, DeviceSpeechFailed, speakOnDevice, unlockSpeech, useDeviceSpeech } from './device_speech.js';
+import { devicePlatform, listenOnDevice, newRecognizer, type Heard } from './device_listen.js';
 import i18n from './i18n/index.js';
 
 export type UseVoiceResult = {
   available: boolean;
+  /** Something can read the answers aloud, so conversation is offered. */
+  canSpeak: boolean;
   phase: VoicePhase;
   mode: VoiceMode;
   setMode: (mode: VoiceMode) => void;
@@ -26,10 +30,9 @@ export type UseVoiceResult = {
   error: string | null;
 };
 
-/** The Web Speech API is NOT usable here: in Electron both SpeechRecognition
- *  constructors exist but recognition fails with error:network and synthesis
- *  reports zero voices. Capability detection therefore keys off capture, which
- *  the probe confirmed works. See the design spec. */
+/** Whether audio can be recorded for the configured transcription engine. The browser's own
+ *  recognition and voices are another way, chosen on the device (device_speech.ts) and
+ *  never available in Electron. */
 function canCapture(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -37,6 +40,14 @@ function canCapture(): boolean {
     !!navigator.mediaDevices?.getUserMedia
   );
 }
+
+/** When the browser's recognition may be tried again. `Infinity`: it refused to work, which
+ *  a new page may change. A session that heard nothing counts for two minutes only: on an
+ *  iPhone it may have been deaf, and that passes by itself. */
+let recognitionRestsUntil = 0;
+const DEAF_REST_MS = 120_000;
+/** Less than this with nothing heard is a button pressed by mistake. */
+const MIN_LISTEN_MS = 3000;
 
 type VadInstance = { start: () => void; pause: () => void; destroy: () => void };
 
@@ -68,8 +79,12 @@ export function useVoice(opts: {
 }): UseVoiceResult {
   const { voice, chatStatus, pendingConfirmCount, items, onTranscript } = opts;
 
-  const available = !!voice && voice.enabled && voice.configured && canCapture();
-  const canSpeak = !!voice?.canSpeak;
+  const device = useDeviceSpeech();
+  const deviceListens = device.listen && device.canListen;
+  const deviceSpeaks = device.speak && device.voices.length > 0;
+  const canRecord = !!voice?.configured && canCapture();
+  const available = !!voice?.enabled && (canRecord || deviceListens);
+  const canSpeak = !!voice?.canSpeak || deviceSpeaks;
 
   const [phase, setPhase] = useState<VoicePhase>('idle');
   const [mode, setMode] = useState<VoiceMode>('dictate');
@@ -90,6 +105,12 @@ export function useVoice(opts: {
   itemsRef.current = items;
   const chatStatusRef = useRef(chatStatus);
   chatStatusRef.current = chatStatus;
+
+  const deviceRef = useRef({ listens: deviceListens, speaks: deviceSpeaks, canRecord });
+  deviceRef.current = { listens: deviceListens, speaks: deviceSpeaks, canRecord };
+  const listeningRef = useRef<{ stop: () => void; cancel: () => void } | null>(null);
+  /** The device's voice did not speak: the configured engine reads until the mic is pressed again. */
+  const voiceFailedRef = useRef(false);
 
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -122,6 +143,8 @@ export function useVoice(opts: {
 
   const teardownCapture = useCallback(() => {
     clearIdleTimer();
+    listeningRef.current?.cancel();
+    listeningRef.current = null;
     try {
       vadRef.current?.destroy();
     } catch {
@@ -154,8 +177,30 @@ export function useVoice(opts: {
     [apply, teardownCapture, stopPlayback],
   );
 
+  /** Hand over what was said, by whichever engine, and move on. */
+  const deliver = useCallback(
+    (said: string) => {
+      const trimmed = said.trim();
+      const currentMode = modeRef.current;
+      if (trimmed) {
+        if (currentMode === 'conversation') {
+          sawStreamingRef.current = false;
+          // Set the cursor to the current list length. The user item that
+          // lands at this index is skipped by the selector (non-assistant),
+          // and any prior reply is unreachable — no baseline needed.
+          cursorRef.current = itemsRef.current.length;
+          queueRef.current = [];
+        }
+        onTranscriptRef.current(trimmed, currentMode);
+      }
+      apply({ kind: 'transcribed', mode: currentMode, empty: trimmed.length === 0 });
+    },
+    [apply],
+  );
+
   /** Stop the recorder and hand the audio to the transcription proxy. */
   const finishRecording = useCallback(() => {
+    if (listeningRef.current) return listeningRef.current.stop();
     const recorder = recorderRef.current;
     if (!recorder || recorder.state === 'inactive') return;
     recorder.onstop = async () => {
@@ -168,30 +213,17 @@ export function useVoice(opts: {
         const res = await fetch('/api/voice/transcribe', { method: 'POST', body: form });
         if (!res.ok) return fail(await refusalOf(res));
         const { text } = (await res.json()) as { text?: string };
-        const trimmed = (text ?? '').trim();
-        const currentMode = modeRef.current;
-        if (trimmed) {
-          if (currentMode === 'conversation') {
-            sawStreamingRef.current = false;
-            // Set the cursor to the current list length. The user item that
-            // lands at this index is skipped by the selector (non-assistant),
-            // and any prior reply is unreachable — no baseline needed.
-            cursorRef.current = itemsRef.current.length;
-            queueRef.current = [];
-          }
-          onTranscriptRef.current(trimmed, currentMode);
-        }
-        apply({ kind: 'transcribed', mode: currentMode, empty: trimmed.length === 0 });
+        deliver(text ?? '');
       } catch (err) {
         fail(i18n.t('voice.error.transcriptionFailed', { error: String(err) }));
       }
     };
     recorder.stop();
-  }, [apply, fail, teardownCapture]);
+  }, [deliver, fail, teardownCapture]);
 
   /** Open the mic. In conversation mode the VAD decides when the turn is over; in
    *  dictation the user does, because dictating involves pauses. */
-  const startRecording = useCallback(async () => {
+  const recordForServer = useCallback(async () => {
     setError(null);
     chunksRef.current = [];
     heardSpeechRef.current = false;
@@ -231,6 +263,8 @@ export function useVoice(opts: {
         // Nothing said at all within the idle window ends the loop.
         idleTimerRef.current = setTimeout(() => {
           if (heardSpeechRef.current) return;
+          // It was silence, not a deaf recognition.
+          if (recognitionRestsUntil !== Infinity) recognitionRestsUntil = 0;
           teardownCapture();
           apply({ kind: 'idleWindowElapsed', mode: 'conversation' });
         }, IDLE_WINDOW_MS);
@@ -239,6 +273,55 @@ export function useVoice(opts: {
       fail(i18n.t('voice.error.microphone', { error: String(err) }));
     }
   }, [apply, fail, finishRecording, teardownCapture]);
+
+  /** Listen with the browser's recognition; the configured engine takes over if it cannot. */
+  const listen = useCallback(() => {
+    setError(null);
+    const handsFree = modeRef.current === 'conversation';
+    const began = Date.now();
+    const onEnd = ({ text, heard, failed }: Heard) => {
+      listeningRef.current = null;
+      if (failed) recognitionRestsUntil = Infinity;
+      const silent = !text && !heard && (handsFree || Date.now() - began >= MIN_LISTEN_MS);
+      const { canRecord } = deviceRef.current;
+      if (silent && !failed && canRecord) recognitionRestsUntil = Date.now() + DEAF_REST_MS;
+      if (text) {
+        // Ignored when the user's own click already ended the recording.
+        apply(handsFree ? { kind: 'speechEnded', mode: 'conversation' } : { kind: 'micClick', mode: 'dictate' });
+        deliver(text);
+        return;
+      }
+      if (failed && !canRecord) return fail(i18n.t('voice.error.recognition', { error: failed }));
+      if (phaseRef.current === 'recording' && (failed || (handsFree && silent && canRecord))) {
+        void recordForServer();
+        if (failed) setError(i18n.t('voice.error.recognitionReplaced', { error: failed }));
+        return;
+      }
+      if (handsFree) {
+        if (silent) apply({ kind: 'idleWindowElapsed', mode: 'conversation' });
+        // A noise. Recording goes on, and the phase does not change, so nothing else would listen.
+        else listen();
+        return;
+      }
+      if (canRecord && (failed || silent)) setError(i18n.t('voice.error.recognitionSilent'));
+      apply({ kind: 'micClick', mode: 'dictate' });
+      deliver('');
+    };
+    listeningRef.current = listenOnDevice({
+      create: newRecognizer,
+      platform: devicePlatform(),
+      lang: deviceLanguage(voiceRef.current?.lang, navigator.languages),
+      handsFree,
+      onEnd,
+    });
+  }, [apply, deliver, fail, recordForServer]);
+
+  const startRecording = useCallback(() => {
+    if (listeningRef.current) return; // opened by the tap itself
+    const { listens, canRecord } = deviceRef.current;
+    if (listens && (!canRecord || Date.now() >= recognitionRestsUntil)) listen();
+    else void recordForServer();
+  }, [listen, recordForServer]);
 
   /** Synthesize and play the next queued bubble, then chain to the next one
    *  or reopen the mic. The chaining happens inside `audio.onended` rather than
@@ -261,15 +344,31 @@ export function useVoice(opts: {
     const ac = new AbortController();
     speechAbortRef.current = ac;
     try {
-      const res = await fetch('/api/voice/speak', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: stripMarkdownForSpeech(text) }),
-        signal: ac.signal,
-      });
-      if (!res.ok) return fail(await refusalOf(res));
-      // Resolves after the last sample has played (or immediately on abort).
-      await playSpeech(res, ac.signal, { bufferMs: bufferMsRef.current });
+      let toSay = stripMarkdownForSpeech(text);
+      if (deviceRef.current.speaks && !voiceFailedRef.current) {
+        try {
+          await speakOnDevice(toSay, deviceLanguage(voiceRef.current?.lang, navigator.languages), ac.signal);
+          toSay = '';
+        } catch (err) {
+          if (ac.signal.aborted) return;
+          if (!(err instanceof DeviceSpeechFailed)) throw err;
+          if (!voiceRef.current?.canSpeak) return fail(i18n.t('voice.error.synthesisFailed', { error: err.message }));
+          voiceFailedRef.current = true;
+          toSay = err.rest;
+          setError(i18n.t('voice.error.deviceVoiceReplaced', { error: err.message }));
+        }
+      }
+      if (toSay) {
+        const res = await fetch('/api/voice/speak', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: toSay }),
+          signal: ac.signal,
+        });
+        if (!res.ok) return fail(await refusalOf(res));
+        // Resolves after the last sample has played (or immediately on abort).
+        await playSpeech(res, ac.signal, { bufferMs: bufferMsRef.current });
+      }
       if (ac.signal.aborted) return;
       speechAbortRef.current = null;
       // Chain the next queued bubble or, when the queue is empty, emit
@@ -345,7 +444,7 @@ export function useVoice(opts: {
     const from = prevPhase.current;
     prevPhase.current = phase;
     if (from === phase) return;
-    if (phase === 'recording') void startRecording();
+    if (phase === 'recording') startRecording();
     if (phase === 'speaking') void speakReply();
     if (phase === 'idle') {
       teardownCapture();
@@ -367,6 +466,11 @@ export function useVoice(opts: {
     if (!available) return;
     const current = phaseRef.current;
     if (current === 'idle') {
+      // An iPhone lets a page speak and listen only from inside a tap, not from the effect
+      // that follows it.
+      voiceFailedRef.current = false;
+      if (modeRef.current === 'conversation' && deviceRef.current.speaks) unlockSpeech();
+      if (deviceRef.current.listens) startRecording();
       apply({ kind: 'micClick', mode: modeRef.current });
       return;
     }
@@ -376,7 +480,7 @@ export function useVoice(opts: {
       return;
     }
     apply({ kind: 'userStop', mode: modeRef.current });
-  }, [available, apply, finishRecording]);
+  }, [available, apply, finishRecording, startRecording]);
 
   const changeMode = useCallback(
     (next: VoiceMode) => {
@@ -386,5 +490,5 @@ export function useVoice(opts: {
     [apply],
   );
 
-  return { available, phase, mode, setMode: changeMode, toggle, error };
+  return { available, canSpeak, phase, mode, setMode: changeMode, toggle, error };
 }
