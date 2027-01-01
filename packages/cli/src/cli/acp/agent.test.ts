@@ -537,7 +537,7 @@ test('/compact shortens the conversation, drawn as the client can', async () => 
   for (const draws of [true, false]) {
     const e = editor();
     requests = [];
-    replies = [{ text: 'a'.repeat(200_000) }, { text: 'THE NOTE' }, { text: 'after' }];
+    replies = [{ text: Array.from({ length: 30_000 }, (_, i) => i * 7919).join(' ') }, { text: 'THE NOTE' }, { text: 'after' }];
     await e.app.connectWith(createAcpAgent(), async (agent) => {
       await agent.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,

@@ -39,5 +39,6 @@ When something goes wrong on the way:
 - **The provider is busy** (rate limit, overload, server error): caretaker tries again up to three times, waiting as long as the provider asks, up to a minute.
 - **The connection closes halfway**: the run stops with an error, and no tool of the unfinished answer is run.
 - **The answer reaches the model's output limit**: it ends with a note that says so. A tool call cut at that point is not run, and the model is told.
+- **The model goes round in circles**: when it keeps writing the same text, the same reasoning or the same piece of a command, caretaker stops it and says so; the repeated part is not kept in the conversation. The same happens when it makes the same call 20 times in a row with the same result. In a [task](../autonomous/projects-and-tasks) it counts as a cycle without progress. Some models do this more at their highest reasoning level, which may be the one they use on **Automatic**: try a [lower one](../introduction/conversations#reasoning-level).
 
 OpenAI's own models and Grok have provider types of their own, [OpenAI and Grok](./openai-responses), and so do Claude models, the [Anthropic API](./anthropic), with the same loop and the same tools. Agents on [ACP](./acp) providers bring their own loop and tools instead.

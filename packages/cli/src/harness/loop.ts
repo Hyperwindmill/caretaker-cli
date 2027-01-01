@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import type { AgentConfig, ProviderConfig } from '../types.js';
 import { assistantMessage, toolMessage, userMessage, saveAttachment } from '../session/store.js';
 import type { AssistantPart, MessageRecord, ReportedContext, ToolAttachmentRecord } from '../session/types.js';
+import { LOOP_ARG_CHARS, LOOP_CALLS, LOOP_TAIL, ModelLoop, RepeatedCalls, RepetitionDetector } from './repetition.js';
 import { readStream, type AssistantUsage, type ChatMessage } from './provider.js';
 import { apiUrl, wireFor, type WireRequest } from './wire.js';
 import { refusesLevel, usableLevel } from './api_reasoning.js';
@@ -458,9 +459,11 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
       let text = '';
       let whole = false;
       let calls = false;
+      const loop = new RepetitionDetector();
       await readStream(
         response,
         (evt) => {
+          if ((evt.kind === 'content' || evt.kind === 'thinking') && loop.push(evt.text)) throw new ModelLoop('error.loopText');
           if (evt.kind === 'content') text += evt.text;
           else if (evt.kind === 'tool_call_delta') calls = true;
           else if (evt.kind === 'usage') addUsage(evt.usage);
@@ -546,6 +549,7 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
     return opts.signal?.aborted ? aborted() : { ...aborted(), stop: 'done' };
   }
 
+  const repeatedCalls = new RepeatedCalls();
   cb.onModel?.(agent.model);
   for (let turn = 0; turn < maxTurns; turn++) {
     // With the results of the tools the previous turn called.
@@ -577,6 +581,9 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
     let finishReason = '';
     const pending = new Map<number, { id: string; name: string; args: string; extra?: unknown }>();
     const draftedAt = new Map<number, number>();
+    const textLoop = new RepetitionDetector();
+    const thinkingLoop = new RepetitionDetector();
+    const argLoops = new Map<number, RepetitionDetector>();
 
     // Merge consecutive same-kind streamed deltas into a single part. This
     // keeps the persisted shape compact and round-trips cleanly through
@@ -594,17 +601,19 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
       else assistantParts.push({ type: 'thinking', text });
     };
 
-    await readStream(response, (evt) => {
+    const reading = readStream(response, (evt) => {
       switch (evt.kind) {
         case 'content':
           assistantText += evt.text;
           fullText += evt.text;
           cb.onChunk?.(evt.text);
           pushTextPart(evt.text);
+          if (textLoop.push(evt.text)) throw new ModelLoop('error.loopText');
           break;
         case 'thinking':
           cb.onThinking?.(evt.text);
           pushThinkingPart(evt.text);
+          if (thinkingLoop.push(evt.text)) throw new ModelLoop('error.loopReasoning');
           break;
         case 'tool_call_delta': {
           const rec = pending.get(evt.index) ?? { id: '', name: '', args: '' };
@@ -625,6 +634,11 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
           }
           if (evt.extra) rec.extra = evt.extra;
           pending.set(evt.index, rec);
+          if (evt.argumentsDelta) {
+            const loop = argLoops.get(evt.index) ?? new RepetitionDetector(LOOP_ARG_CHARS);
+            argLoops.set(evt.index, loop);
+            if (loop.push(evt.argumentsDelta)) throw new ModelLoop('error.loopArguments', { tool: rec.name });
+          }
           break;
         }
         case 'usage':
@@ -650,6 +664,21 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
           break;
       }
     }, wire.parser(request), wire.thinkTags);
+    try {
+      await reading;
+    } catch (err) {
+      if (err instanceof ModelLoop && !opts.signal?.aborted) {
+        // Kept without the loop, which the model would read again and go on with.
+        const last = assistantParts[assistantParts.length - 1];
+        if (err.by.code !== 'error.loopArguments' && last && last.type !== 'tool_use') {
+          last.text = last.text.slice(0, -LOOP_TAIL);
+          if (!last.text) assistantParts.pop();
+        }
+        pushTextPart(`${assistantParts.some((p) => p.type === 'text') ? '\n\n' : ''}[Stopped: the model kept repeating itself.]`);
+        await safeEmit(assistantMessage(assistantParts, turnUsage, { model: agent.model }));
+      }
+      throw err;
+    }
 
     if (opts.signal?.aborted)
       return { text: fullText, toolCalls: totalToolCalls, usage: cumulative, stop: 'aborted' };
@@ -732,6 +761,7 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
 
     // Sent after the results of every call: none may come between them.
     const images: any[] = [];
+    let loopingCall = '';
     for (const tc of toolCalls) {
       const wholeArgs = argsOf.get(tc.id) ?? null;
       const parsedArgs = wholeArgs ?? {};
@@ -804,7 +834,11 @@ export async function run(options: RunOptions, cb: RunCallbacks = {}): Promise<R
       }
 
       cb.onToolResult?.(tc.id, content);
+      // An image is always something new: the text beside it may not change.
+      const result = content + (attRecords ?? []).map((a) => a.id).join();
+      if (repeatedCalls.add(tc.function.name, JSON.stringify(parsedArgs), result)) loopingCall = tc.function.name;
     }
+    if (loopingCall && !opts.signal?.aborted) throw new ModelLoop('error.loopCall', { tool: loopingCall, count: LOOP_CALLS });
     if (images.length > 0) chat.push({ role: 'user', content: images });
   }
 
