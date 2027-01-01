@@ -4320,6 +4320,46 @@ body.vscode-light .composer__attachment {
 
 
 
+/* A task's title and objective, to read. */
+.task-text {
+  width: min(760px, calc(100% - 32px));
+  max-height: 80vh;
+  padding: 0;
+  overflow: hidden;
+  background: var(--vscode-editor-background, #1e1e1e);
+  color: var(--vscode-foreground);
+  border: 1px solid var(--vscode-panel-border, oklch(1 0 0 / 0.15));
+  border-radius: var(--radius-md, 8px);
+  box-shadow: 0 8px 24px oklch(0 0 0 / 0.4);
+}
+
+.task-text::backdrop {
+  background: oklch(0 0 0 / 0.4);
+}
+
+.task-text__content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 80vh;
+  box-sizing: border-box;
+  padding: 20px 24px;
+}
+
+.task-text__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.task-text__body {
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  font-size: var(--text-chat);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
 /* Inline confirmation dialog (used for conversation delete) — works in VSCode
    webviews where window.confirm() is disabled. */
 .app__confirm-overlay {
