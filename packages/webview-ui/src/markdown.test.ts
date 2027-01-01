@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { renderMarkdown, markdownCacheSizeForTest, resetMarkdownCacheForTest } from './markdown.js';
+import { renderInline, renderMarkdown, markdownCacheSizeForTest, resetMarkdownCacheForTest } from './markdown.js';
 
 test('renders gfm markdown', () => {
   resetMarkdownCacheForTest();
@@ -15,6 +15,17 @@ test('strips script tags and inline event handlers', () => {
   const html = renderMarkdown('<script>alert(1)</script><p onclick="alert(1)">hi</p>');
   assert.doesNotMatch(html, /<script/i);
   assert.doesNotMatch(html, /onclick/i);
+});
+
+test('links open outside the app, except those within the message', () => {
+  resetMarkdownCacheForTest();
+  const out = '<a target="_blank" rel="noreferrer" href="https://example.com/pull/1">';
+  assert.ok(renderMarkdown('see [PR 1](https://example.com/pull/1)').includes(out));
+  assert.ok(renderInline('see [PR 1](https://example.com/pull/1)').includes(out));
+  assert.match(renderMarkdown('https://example.com'), /<a target="_blank"/);
+  assert.match(renderMarkdown('<a target="_self" href="https://example.com">x</a>'), /<a target="_blank"/);
+  assert.doesNotMatch(renderMarkdown('[up](#top)'), /target=/);
+  assert.doesNotMatch(renderMarkdown('`<a href="x">`'), /target=/);
 });
 
 test('a repeated key is served from the cache instead of growing it', () => {
