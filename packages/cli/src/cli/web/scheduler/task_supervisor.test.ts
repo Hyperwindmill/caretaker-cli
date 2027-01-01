@@ -264,3 +264,14 @@ test('the budget of a run stands still while it is held', async () => {
   assert.equal(ended, true);
   budget.clear();
 });
+
+test('a model in a loop makes a cycle without progress, so the task is paused and not tried for ever', async () => {
+  const t = await cycle(dev({ supervisor: undefined }));
+  await saveTask({ ...(await getTaskById(t.id))!, maxNoProgress: 2 });
+  model(['Again. '.repeat(3000), 'Again. '.repeat(3000)], yes);
+  const first = await t.run();
+  assert.deepEqual([first.task.status, first.task.noProgressCount, outcome(first.messages)], ['active', 1, 'failed']);
+  assert.ok(first.messages.some((m) => m.messageType === 'system' && m.code === 'error.loopText'));
+  const { task } = await t.run();
+  assert.equal(task.status, 'paused');
+});

@@ -274,7 +274,7 @@ describe('memory sweep', () => {
 
     it('hard-truncates an over-long summary', async () => {
       loop.__setFetch(async () =>
-        sse(sseText(JSON.stringify({ summary: 'y'.repeat(10_000), memories: [] })))
+        sse(sseText(JSON.stringify({ summary: Array.from({ length: 2_000 }, (_, i) => i * 7919).join(' '), memories: [] })))
       );
       const out = await sweep.makeSummarizer(resolved())(ctx());
       assert.ok(out !== null && out.summary.length <= sweep.MAX_SUMMARY_CHARS + 1);

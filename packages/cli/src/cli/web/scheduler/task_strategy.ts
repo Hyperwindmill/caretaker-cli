@@ -17,6 +17,7 @@ import type { Tool } from '../../../harness/tools/types.js';
 import type { RunCallbacks, RunOptions } from '../../../harness/index.js';
 import { claudeCodeTaskExtras } from '../../../harness/claude_code_runner.js';
 import { acpTaskExtras } from '../../../harness/acp_policy.js';
+import { ModelLoop } from '../../../harness/repetition.js';
 import { issueBridgeToken, revokeBridgeToken, getTaskBridgeUrl, subAgentExec } from '../mcp_bridge.js';
 import {
   resolveRoleAgent,
@@ -512,6 +513,7 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
     const limits = planning ? plannerSubAgentLimits(sdd) : subExec?.limits;
     const callbacks: RunCallbacks = { ...cycle.callbacks, confirmTool: async () => 'once' }; // Autonomous execution auto-approves tools
     let runFailed = false;
+    let looped: ModelLoop | undefined;
     try {
       await harness.run(
         {
@@ -538,7 +540,10 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
     } catch (runErr) {
       // A Pause or wall-clock abort is an outcome, not a failure.
       if (!signal.aborted) runFailed = true;
-      if (!supervisor?.stoppedAfter()) throw runErr;
+      // A model in a loop is no failure of the provider, to be tried again at every
+      // tick: it is a cycle without progress, and those are counted.
+      if (runErr instanceof ModelLoop && runFailed) looped = runErr;
+      else if (!supervisor?.stoppedAfter()) throw runErr;
     } finally {
       if (bridgeToken) revokeBridgeToken(bridgeToken);
       subExec?.close();
@@ -559,6 +564,9 @@ export async function runTaskHeartbeatTick(_now: Date, only: (task: Task) => boo
       });
       // After the close, which takes any note of the cycle for the agent's own.
       await supervisor?.saveRefusals();
+    }
+    if (looped) {
+      await addTaskMessage({ taskId: task.id, role: 'assistant', messageType: 'system', content: looped.message, ...looped.by });
     }
 
     ran = true;

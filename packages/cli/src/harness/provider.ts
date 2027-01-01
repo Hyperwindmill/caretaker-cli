@@ -294,6 +294,8 @@ export async function readStream(
     if (!streamErrored) {
       for (const s of splitter.flush()) onEvent(s);
     }
+    // Nobody reads the rest: without this the server would go on writing it.
+    if (streamErrored) void reader.cancel().catch(() => {});
     try {
       reader.releaseLock();
     } catch {

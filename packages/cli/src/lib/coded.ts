@@ -124,6 +124,14 @@ export const TEXTS = {
   'error.deleteMcpServer': 'Failed to delete MCP server:',
   'error.serviceNotRunnable': 'Service "{{id}}" cannot be run manually',
   'error.loadTaskRuns': 'Failed to load task runs:',
+  'error.loopText':
+    'The model kept writing the same text, so caretaker stopped it. Try again: a lower reasoning level or another model can help.',
+  'error.loopReasoning':
+    'The model kept repeating the same reasoning, so caretaker stopped it. Try again: a lower reasoning level or another model can help.',
+  'error.loopArguments':
+    'The model kept repeating itself while it wrote a call to {{tool}}, so caretaker stopped it. The call was not run.',
+  'error.loopCall':
+    'The model called {{tool}} {{count}} times in a row with the same arguments and the same result, so caretaker stopped it.',
 } as const;
 
 export type TextCode = keyof typeof TEXTS;
