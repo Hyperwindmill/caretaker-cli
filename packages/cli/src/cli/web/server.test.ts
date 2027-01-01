@@ -50,6 +50,8 @@ describe('PUT /api/ui-state', () => {
     assert.equal(((await (await put({ thinkingOpen: false })).json()) as any).thinkingOpen, false);
     assert.equal(((await (await put({ collapsedSessionGroups: [] })).json()) as any).thinkingOpen, false);
     assert.equal((await put({ thinkingOpen: 'no' })).status, 400);
+    assert.equal(((await (await put({ chatPanelOpen: false })).json()) as any).chatPanelOpen, false);
+    assert.equal((await put({ chatPanelOpen: 'no' })).status, 400);
   });
 
   test('pins one conversation at a time', async () => {

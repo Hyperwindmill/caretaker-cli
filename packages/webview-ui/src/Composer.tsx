@@ -20,7 +20,8 @@ export interface ComposerProps {
   /** False: not taken, the text stays in the box. */
   onSend: (text: string, attachments?: Array<{ name: string; mime: string; base64: string }>) => unknown;
   onAbort: () => void;
-  contextUsage: ContextUsage | null;
+  /** Undefined where it is shown elsewhere. */
+  contextUsage?: ContextUsage | null;
   contextActions?: ContextActions;
   /** Voice control, or null when voice is unavailable on this surface. */
   voice?: {
@@ -427,6 +428,10 @@ export function Composer({
             </span>
           </div>
         )}
+        {contextUsage === undefined && <span className="composer__spacer" />}
+        {supervisor?.on && supervisor.status && (
+          <SupervisorLight status={supervisor.status} judging={supervisor.judging} />
+        )}
         {supervisor && (
           <select
             className="composer__voice-mode"
@@ -439,13 +444,12 @@ export function Composer({
             <option value="supervisor">{t('supervisor.name')}</option>
           </select>
         )}
-        {supervisor?.on && supervisor.status && (
-          <SupervisorLight status={supervisor.status} judging={supervisor.judging} />
-        )}
         {reasoning && reasoning.levels.length > 0 && <ReasoningSelect {...reasoning} />}
-        <div className="composer__usage">
-          {contextUsage && <ContextMeter usage={contextUsage} actions={contextActions} />}
-        </div>
+        {contextUsage !== undefined && (
+          <div className="composer__usage">
+            {contextUsage && <ContextMeter usage={contextUsage} actions={contextActions} />}
+          </div>
+        )}
         {canAbort && (
           <button className="composer__send composer__send--danger" onClick={onAbort}>
             {t('composer.stop')}

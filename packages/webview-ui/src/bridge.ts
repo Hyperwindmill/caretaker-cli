@@ -24,6 +24,8 @@ export interface AgentSummary {
   supervisor?: boolean;
   /** Its commands run in Docker: its own image, '' when it has none. */
   docker?: string;
+  /** That those commands reach no network. */
+  dockerOffline?: true;
   /** It runs on Claude Code or is an ACP agent, bound to the directory it starts in. */
   external?: true;
   /** The agent's own folder. Web server only, like the chats' folders below. */
@@ -286,15 +288,17 @@ export type VoiceClientConfig = {
 
 /** A plugin page the user turned on (web server only). */
 export interface PluginPage {
-  point: 'ui.backdrop' | 'ui.view';
+  point: 'ui.backdrop' | 'ui.view' | 'ui.panel';
   /** `<plugin id>/<page id>` */
   key: string;
   plugin: string;
-  /** Menu entry of a `ui.view`. */
+  /** Menu entry of a `ui.view`, title of a `ui.panel`. */
   label?: string;
+  /** Of a `ui.panel`, in pixels. */
+  height?: number;
   src: string;
   permissions: string[];
-  /** Its menus above the message box; `key` is `<plugin id>/<menu id>`. */
+  /** Its menus in the chat's panel; `key` is `<plugin id>/<menu id>`. */
   selects: { id: string; label: string; key: string }[];
 }
 

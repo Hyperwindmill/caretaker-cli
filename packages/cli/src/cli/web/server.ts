@@ -735,6 +735,10 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (canvasWidth !== undefined && !(typeof canvasWidth === 'number' && canvasWidth > 0 && canvasWidth < 100)) {
       return c.json({ error: 'canvasWidth must be a percentage' }, 400);
     }
+    const panelOpen = body?.chatPanelOpen;
+    if (panelOpen !== undefined && typeof panelOpen !== 'boolean') {
+      return c.json({ error: 'chatPanelOpen must be a boolean' }, 400);
+    }
     const byProject = body?.groupChatsByProject;
     if (byProject !== undefined && typeof byProject !== 'boolean') {
       return c.json({ error: 'groupChatsByProject must be a boolean' }, 400);
@@ -747,6 +751,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (byProject !== undefined) state.groupChatsByProject = byProject;
     if (order) state.chatProjectOrder = order;
     if (canvasWidth !== undefined) state.canvasWidth = canvasWidth;
+    if (panelOpen !== undefined) state.chatPanelOpen = panelOpen;
     if (id) state.lastProjectId = id;
     else if (id !== undefined) delete state.lastProjectId;
     if (groups) state.collapsedSessionGroups = groups;
@@ -1634,7 +1639,7 @@ export async function startServer(
           model: a.model,
           provider: a.provider,
           workingDir: a.workingDir?.trim() || undefined,
-          ...(a.chatDocker?.enabled ? { docker: a.chatDocker.image?.trim() ?? '' } : {}),
+          ...(a.chatDocker?.enabled ? { docker: a.chatDocker.image?.trim() ?? '', ...(a.chatDocker.network === false ? { dockerOffline: true as const } : {}) } : {}),
           ...(isExternalRunner(configRes.providers.find((p) => p.name === a.provider)?.type) ? { external: true as const } : {}),
           ...supervisorChoice(configRes, a),
         }));

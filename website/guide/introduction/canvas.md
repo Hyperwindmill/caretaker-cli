@@ -2,17 +2,17 @@
 
 A canvas is content an agent shows beside the chat instead of inside it: a plan, a checklist, a report, a comparison, a chart, a small interactive page. It is available in the web and desktop app.
 
-Ask for it ("show me the plan in a canvas") or let the agent decide. The panel opens on the right with one tab per canvas, and the conversation gets a card for each one. Click the card to open the canvas again.
+Ask for it ("show me the plan in a canvas") or let the agent decide. It opens in the panel on the right, which has one tab per canvas after [Details](./conversations#the-panel-on-the-right), and the conversation gets a card for each one. Click the card to open the canvas again.
 
 ![A canvas beside the chat](/screenshots/canvas.png)
 
 ## The panel
 
-- Drag its left edge to resize it. The width is remembered.
-- Click a tab's × to close it. The canvas is still there: open it from its card.
-- The button at the right end hides the whole panel. The button above the chat, which counts the canvases of the conversation, shows it again.
+- Drag its left edge to resize it. The width is the same for all the tabs, and is remembered.
+- Click a tab's × to close it. The canvas is still there: open it from its card, or from **Closed canvases** in Details.
+- The button at the right end hides the whole panel. The button at the end of the title bar shows it again.
 - Double-click a tab to rename the canvas. You can also ask the agent to do it. It does not rename on its own.
-- In a narrow window the panel covers the chat.
+- In a narrow window the panel covers the chat. Click outside it to close it.
 
 The **⋯** menu holds the rest: make a copy, print or save as PDF, download as HTML or Markdown, delete.
 

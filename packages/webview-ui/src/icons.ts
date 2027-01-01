@@ -54,6 +54,8 @@ export {
   Puzzle as PluginIcon,
   PanelsTopLeft as CanvasIcon,
   PanelRightClose as HidePanelIcon,
+  PanelRightOpen as ShowPanelIcon,
+  Info as DetailsIcon,
   Ellipsis as MoreIcon,
   Circle as StepPendingIcon,
   CircleDot as StepRunningIcon,

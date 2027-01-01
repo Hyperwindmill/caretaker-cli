@@ -148,8 +148,10 @@ export interface UiState {
   groupChatsByProject?: boolean;
   /** Order of those groups. Unset = the last used first. */
   chatProjectOrder?: 'recent' | 'name';
-  /** Width of the canvas panel, in percent of the chat area. */
+  /** Width of the chat's panel, in percent of the chat area. */
   canvasWidth?: number;
+  /** Whether the chat's panel is on screen in a wide window. Unset = yes. */
+  chatPanelOpen?: boolean;
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
   dismissedUpdateVersion?: string;
   /** Last choice in each plugin menu, with any agent and by agent id: what a

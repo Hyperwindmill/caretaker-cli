@@ -115,6 +115,7 @@ export async function listPluginPages(): Promise<PluginPage[]> {
       key: `${plugin.id}/${page.id}`,
       plugin: plugin.name,
       label: page.label,
+      ...(page.height ? { height: page.height } : {}),
       src: `${BASE}/${plugin.id}/page/${page.id}?v=${encodeURIComponent(synced)}`,
       permissions: page.permissions,
       selects: plugin.extensions!.selects
@@ -195,6 +196,6 @@ export function registerPluginUi(app: Hono, runtimeDir: string): void {
     c.header('Content-Security-Policy', pluginPageCsp(c.req.raw.headers, id, nonce));
     c.header('Cache-Control', 'no-store');
     const entry = `${BASE}/${id}/files/${page.entry.slice(2).split('/').map(encodeURIComponent).join('/')}`;
-    return c.html(pageHtml(entry, 'react' in plugin.extensions!.requirements, page.point === 'ui.view', nonce));
+    return c.html(pageHtml(entry, 'react' in plugin.extensions!.requirements, page.point !== 'ui.backdrop', nonce));
   });
 }

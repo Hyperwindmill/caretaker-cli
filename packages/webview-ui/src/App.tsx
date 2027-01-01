@@ -13,8 +13,8 @@ import { serverText } from './server_text.js';
 import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
 import type { PlanAnswer } from './CanvasSteps.js';
 import { CanvasScreen } from './CanvasScreen.js';
-import { canvasToShow, clampWidth } from './canvas_state.js';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { clampWidth } from './canvas_state.js';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { localSelectionFor, onAgentSelected, onSelectFailed, resolvePending, type Activation } from './assistant_activation.js';
 
 import type { 
@@ -44,16 +44,17 @@ import type { SlashEntry } from 'caretaker-types';
 
 import { MessageList } from './MessageList.js';
 import { PluginFrame } from './PluginFrame.js';
-import { PluginMenus } from './PluginMenus.js';
+import { ChatAgent, ChatContext, ChatDocker, ChatMode, ChatPlace, ClosedCanvases, PluginSections } from './ChatDetails.js';
+import { useNarrow } from './use_narrow.js';
 import { deliverToolCall, sessionStateOf, type SelectOption } from './plugin_frames.js';
-import { compactCommand, withCompact } from './compaction_state.js';
-import type { ContextActions } from './ContextMeter.js';
+import { compactCommand, meterOf, withCompact } from './compaction_state.js';
+import { MeterBar, num, type ContextActions } from './ContextMeter.js';
 import { Composer, type ComposerAttachment } from './Composer.js';
 import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, AgentIcon } from './icons.js';
+import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, ShowPanelIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -79,9 +80,9 @@ import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
 import type { TaskCards } from './task_card.js';
 import { ChatBranch } from './ChatBranch.js';
-import { ChatWorkButton } from './ChatWork.js';
+import { ChatWork } from './ChatWork.js';
 import { WorktreeControls } from './WorktreeControls.js';
-import { DockerMark, ModeSelect, NewChatBar } from './NewChatBar.js';
+import { NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
 import { setTheme } from './theme.js';
@@ -200,8 +201,16 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // The open conversation's canvases; those with `open` have a tab.
   const [canvases, setCanvases] = useState<CanvasSummary[]>([]);
   const [activeCanvas, setActiveCanvas] = useState<string | null>(null);
-  const [canvasHidden, setCanvasHidden] = useState(false);
-  const [canvasWidth, setCanvasWidth] = useState(55);
+  // The panel beside the chat: on screen or not, and whether on its first tab
+  // instead of a canvas. Over the chat in a narrow window, it opens only on request.
+  const narrow = useNarrow();
+  const [panelOpen, setPanelOpen] = useState(!narrow);
+  const panelWanted = useRef(true);
+  const [onDetails, setOnDetails] = useState(false);
+  /** Counts what the user did with the branch: git is asked again. */
+  const [branchWorks, setBranchWorks] = useState(0);
+  useEffect(() => setPanelOpen(!narrow && panelWanted.current), [narrow]);
+  const [canvasWidth, setCanvasWidth] = useState(38);
   const splitRef = useRef<HTMLDivElement>(null);
   // What the `/` menu offers, with the agent it belongs to.
   const [reasoning, setReasoning] = useState<Omit<Extract<HostToView, { type: 'reasoning' }>, 'type'> | null>(null);
@@ -294,7 +303,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           setCanvases(msg.canvases);
           if (msg.show) {
             setActiveCanvas(msg.show);
-            setCanvasHidden(false);
+            setOnDetails(false);
+            setPanelOpen(true);
           }
           return;
         case 'tool_call':
@@ -542,16 +552,30 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     [chatState.pendingConfirms, onConfirm],
   );
 
-  // Another conversation: its own canvases arrive, on screen if any is open.
-  const showCanvasesAgain = (): void => {
+  // Another conversation: its own canvases arrive, before the details if any is open.
+  const leaveCanvases = (): void => {
     setCanvases([]);
-    setCanvasHidden(false);
+    setOnDetails(false);
+    if (narrow) setPanelOpen(false);
+  };
+
+  /** By the user, who finds it so again. */
+  const showPanel = (open: boolean): void => {
+    setPanelOpen(open);
+    if (narrow) return;
+    panelWanted.current = open;
+    void fetch('/api/ui-state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatPanelOpen: open }),
+    }).catch(() => {});
   };
 
   // Stable, as MessageList needs. The new list comes from the server.
   const onOpenCanvas = useCallback((id: string): void => {
     setActiveCanvas(id);
-    setCanvasHidden(false);
+    setOnDetails(false);
+    setPanelOpen(true);
     void canvasRequest(id, 'PATCH', { open: true });
   }, []);
 
@@ -596,7 +620,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setNewWorktree(worktree);
     setSelectedSessionId(null);
     postMessage({ type: 'createSession', agentId, workingDir: dir, coordinator, worktree });
-    showCanvasesAgain();
+    leaveCanvases();
     dispatch({ kind: 'clear' });
   };
 
@@ -609,7 +633,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setNewWorktree(false);
     setShowSessions(false);
     postMessage({ type: 'selectAgent', agentId });
-    showCanvasesAgain();
+    leaveCanvases();
     // Clear chat state when switching agent
     dispatch({ kind: 'clear' });
   };
@@ -621,7 +645,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     }
     void fetch('/api/ui-state')
       .then((res) => (res.ok ? res.json() : {}))
-      .then(({ collapsedSessionGroups, pinnedSessions, thinkingOpen, canvasWidth: savedWidth, ...saved }: Record<string, unknown>) => {
+      .then(({ collapsedSessionGroups, pinnedSessions, thinkingOpen, canvasWidth: savedWidth, chatPanelOpen, ...saved }: Record<string, unknown>) => {
         setChatView({
           byProject: saved.groupChatsByProject !== false,
           order: saved.chatProjectOrder === 'name' ? 'name' : 'recent',
@@ -629,6 +653,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         loadThinkingFromServer(thinkingOpen);
         if (Array.isArray(collapsedSessionGroups)) setCollapsedGroups(collapsedSessionGroups);
         if (typeof savedWidth === 'number') setCanvasWidth(savedWidth);
+        if (chatPanelOpen === false) {
+          panelWanted.current = false;
+          setPanelOpen(false);
+        }
         if (Array.isArray(pinnedSessions)) setPinnedSessions(pinnedSessions);
       })
       .catch(() => {});
@@ -672,7 +700,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     if (agentId) setSelectedAgentId(agentId);
     setShowSessions(false);
     postMessage({ type: 'selectSession', sessionId, agentId });
-    showCanvasesAgain();
+    leaveCanvases();
     // Clear chat state when switching session
     dispatch({ kind: 'clear' });
   };
@@ -681,7 +709,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setSelectedSessionId(null);
     setShowSessions(false);
     postMessage({ type: 'createSession' });
-    showCanvasesAgain();
+    leaveCanvases();
     // Clear chat state when creating new session
     dispatch({ kind: 'clear' });
   };
@@ -840,6 +868,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     window.addEventListener('focus', onPluginFilesChanged);
     return () => window.removeEventListener('focus', onPluginFilesChanged);
   }, [onPluginFilesChanged]);
+  const canvasTabs = canvases.filter((c) => c.open);
+  const detailsShown = onDetails || canvasTabs.length === 0;
+  /** The plugins' pages in the panel can be seen. */
+  const panelShown = panelOpen && detailsShown;
   const pluginFrame = (page: PluginPage, className: string) => (
     <PluginFrame
       key={`${page.key} ${page.src}`}
@@ -849,6 +881,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       options={pluginOptions}
       choices={pluginChoices}
       filesVersion={pluginFiles}
+      panelOpen={panelShown}
       onOptions={onPluginOptions}
       onInstructions={onPluginInstructions}
       onFilesChanged={onPluginFilesChanged}
@@ -1164,14 +1197,60 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     // A new conversation still lets choose its folder and its agent.
     const started = selectedSessionId !== null || chatState.items.length > 0;
     const openFolder = folderOf(openDir, folders ?? NO_FOLDERS);
-    const canvasTabs = canvases.filter((c) => c.open);
-    const canvasShown = canvasTabs.length > 0 && !canvasHidden;
-    const toggleCanvas = () => {
-      const target = canvasToShow(canvases);
-      if (canvasShown) setCanvasHidden(true);
-      else if (canvasTabs.length > 0) setCanvasHidden(false);
-      else if (target) onOpenCanvas(target.id);
-    };
+    const gitRefresh = `${chatState.items.length} ${chatState.status} ${branchWorks}`;
+    const { contextUsage } = chatState;
+    const details = (
+      <>
+        {started && (
+          <ChatPlace
+            dir={openDir}
+            folders={folders ?? NO_FOLDERS}
+            folder={openFolder}
+            worktree={openSession?.worktree}
+            refresh={gitRefresh}
+            shown={panelShown}
+            preparing={chatState.preparing}
+            onStop={onAbort}
+          >
+            {(head) =>
+              openSession && (
+                // One dialog, and one request being written, for each conversation.
+                <Fragment key={openSession.id}>
+                  <WorktreeControls
+                    chat={openSession}
+                    head={head}
+                    busy={chatState.status === 'streaming'}
+                    next={wantsWorktree}
+                    onNext={
+                      coordinates || activeAgent?.external ? undefined : (on) => setWorktreeNext(on ? openSession.id : null)
+                    }
+                  />
+                  <ChatWork chat={openSession} busy={chatState.status === 'streaming'} shown={panelShown} onDone={() => setBranchWorks((n) => n + 1)} />
+                </Fragment>
+              )
+            }
+          </ChatPlace>
+        )}
+        {openSession && !openSession.worktree && (coordinates || openFolder.project) && (
+          <ChatMode coordinator={coordinates} onCoordinator={onSetCoordinator} />
+        )}
+        {!coordinates && <ChatDocker agent={activeAgent} folder={openFolder} />}
+        {contextUsage && <ChatContext usage={contextUsage} actions={contextActions} />}
+        <ClosedCanvases canvases={canvases} onOpen={onOpenCanvas} />
+        <ChatAgent agent={activeAgent} />
+        <PluginSections
+          pages={pluginPages}
+          options={pluginOptions}
+          choices={pluginChoices}
+          instructions={pluginInstructions}
+          onChoose={(key, value) => {
+            setPluginChoices((prev) => ({ ...prev, [key]: value }));
+            postMessage({ type: 'setPluginChoice', key, value });
+          }}
+          frame={(page) => pluginFrame(page, 'plugin-view')}
+        />
+      </>
+    );
     return withShell(
       <div className="app app--with-sidebar">
         {navRail}
@@ -1206,61 +1285,39 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                           <ChatBranch
                             // Not in the folder's own branch, while its worktree is being made.
                             dir={chatState.preparing === null ? openSession?.worktree?.dir ?? openDir : ''}
-                            refresh={`${chatState.items.length} ${chatState.status}`}
+                            refresh={gitRefresh}
                             worktree={openSession?.worktree}
                           />
-                          {openSession && (
-                            <WorktreeControls
-                              // One dialog for each conversation.
-                              key={openSession.id}
-                              chat={openSession}
-                              dir={openSession.worktree?.dir ?? openDir}
-                              busy={chatState.status === 'streaming'}
-                              next={wantsWorktree}
-                              onNext={
-                                coordinates || agents.find((a) => a.id === selectedAgentId)?.external
-                                  ? undefined
-                                  : (on) => setWorktreeNext(on ? openSession.id : null)
-                              }
-                            />
-                          )}
-                          {openSession && <ChatWorkButton key={`work-${openSession.id}`} chat={openSession} busy={chatState.status === 'streaming'} />}
-                          <span className="app__chat-header-place">
-                            <AgentIcon size={13} />
-                            {selectedAgentName}
-                          </span>
-                          {!coordinates && (
-                            <DockerMark
-                              className="app__chat-header-place"
-                              iconSize={13}
-                              agent={agents.find((a) => a.id === selectedAgentId)}
-                              folder={openFolder}
-                            />
-                          )}
-                          {(coordinates || openFolder.project) && openSession && !openSession.worktree && (
-                            <ModeSelect
-                              className={`app__chat-header-place app__chat-header-mode ${coordinates ? 'app__chat-header-place--on' : ''}`}
-                              iconSize={13}
-                              coordinator={coordinates}
-                              onCoordinator={onSetCoordinator}
-                            />
-                          )}
                         </>
                       )}
                       <span className={`agent-status-dot agent-status-dot--active ${chatState.status === 'streaming' ? 'agent-status-dot--pulsing' : ''}`} />
                       {chatState.status === 'streaming' ? t('chat.streaming') : t('chat.ready')}
                     </span>
                   </div>
-                  {canvases.length > 0 && (
-                    <button
-                      className="app__canvas-toggle"
-                      aria-pressed={canvasShown}
-                      title={canvasShown ? t('canvas.hide') : t('canvas.show')}
-                      onClick={toggleCanvas}
-                    >
-                      <CanvasIcon size={15} /> {t('canvas.count', { count: canvases.length })}
-                    </button>
-                  )}
+                  <div className="app__chat-header-side">
+                    {contextUsage && !panelShown && (
+                      <button
+                        className="app__chat-header-btn"
+                        title={
+                          contextUsage.contextWindow
+                            ? t('composer.usage', { used: num(contextUsage.lastTokens), window: num(contextUsage.contextWindow) })
+                            : t('composer.usageTokens', { used: num(contextUsage.lastTokens) })
+                        }
+                        onClick={() => {
+                          setOnDetails(true);
+                          showPanel(true);
+                        }}
+                      >
+                        {meterOf(contextUsage).dead ? <WarningIcon size={14} /> : <MeterBar usage={contextUsage} />}
+                        {contextUsage.percent !== null ? `${contextUsage.percent}%` : num(contextUsage.lastTokens)}
+                      </button>
+                    )}
+                    {!panelOpen && (
+                      <button className="app__chat-header-btn" title={t('details.show')} aria-label={t('details.show')} onClick={() => showPanel(true)}>
+                        <ShowPanelIcon size={16} />
+                      </button>
+                    )}
+                  </div>
                 </header>
                 <div className="chat-stage">
                   {pluginPages
@@ -1300,24 +1357,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     onAgent={(id) => startNew(newDir === ownDir(selectedAgentId) ? ownDir(id) : newDir, id, { coordinator: newCoordinator, worktree: newWorktree && newDir !== ownDir(selectedAgentId) })}
                   />
                 )}
-                <PluginMenus
-                  pages={pluginPages}
-                  options={pluginOptions}
-                  choices={pluginChoices}
-                  instructions={pluginInstructions}
-                  onChoose={(key, value) => {
-                    setPluginChoices((prev) => ({ ...prev, [key]: value }));
-                    postMessage({ type: 'setPluginChoice', key, value });
-                  }}
-                />
                 <Composer
                   disabled={composerDisabled}
                   focusToken={composerFocusToken}
                   onSend={onSend}
                   canAbort={chatState.status === 'streaming'}
                   onAbort={onAbort}
-                  contextUsage={chatState.contextUsage}
-                  contextActions={contextActions}
                   voice={
                     voice.available
                       ? {
@@ -1357,8 +1402,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
               </div>
             )}
           </main>
-          {canvasShown && (
-            <div className="chat-split__side" style={{ width: `${canvasWidth}%` }}>
+          {selectedAgentId && narrow && panelOpen && <div className="chat-split__scrim" onClick={() => showPanel(false)} />}
+          {selectedAgentId && (
+            <div
+              className={`chat-split__side${detailsShown ? ' chat-split__side--details' : ''}`}
+              hidden={!panelOpen}
+              style={{ width: `${canvasWidth}%` }}
+            >
               <div
                 className="chat-split__grip"
                 role="separator"
@@ -1384,10 +1434,15 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
               <CanvasPanel
                 tabs={canvasTabs}
                 activeId={activeCanvas}
-                onActivate={setActiveCanvas}
+                onActivate={(id) => {
+                  setActiveCanvas(id);
+                  setOnDetails(false);
+                }}
                 onClose={(id) => void canvasRequest(id, 'PATCH', { open: false })}
                 onAnswer={onAnswerPlan}
-                onHide={() => setCanvasHidden(true)}
+                onHide={() => showPanel(false)}
+                hidden={!panelOpen}
+                details={{ active: detailsShown, onActivate: () => setOnDetails(true), content: details }}
               />
             </div>
           )}

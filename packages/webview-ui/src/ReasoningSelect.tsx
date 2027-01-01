@@ -4,6 +4,7 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { ReasoningLevel } from './bridge.js';
+import { ThinkingIcon } from './icons.js';
 
 export interface ReasoningChoice {
   levels: ReasoningLevel[];
@@ -54,8 +55,9 @@ export function ReasoningSelect({ levels, current, chosen, set }: ReasoningChoic
   const own = chosen === '' ? nameOf(current) : undefined;
   return (
     <label className="composer__reasoning" title={t('reasoning.selectorHint')}>
-      {t('reasoning.label')}
+      <ThinkingIcon size={15} />
       <select
+        aria-label={t('reasoning.label')}
         className="composer__voice-mode"
         value={offered ? chosen : ''}
         onChange={(e) => set(e.target.value)}

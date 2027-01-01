@@ -128,7 +128,7 @@ export function NewChatBar({
 }
 
 /** That the agent's commands run in a container, and from which image. */
-export function DockerMark({
+function DockerMark({
   className,
   iconSize,
   agent,
@@ -152,7 +152,7 @@ export function DockerMark({
 
 /** Whether the agent works itself or coordinates tasks. Changed in the middle of
  *  a turn, it holds from the next one. */
-export function ModeSelect({
+function ModeSelect({
   className,
   iconSize,
   coordinator,

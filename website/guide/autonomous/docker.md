@@ -68,7 +68,7 @@ In the settings of an agent, **Chats in Docker** makes the commands of its conve
 - **In a worktree** ([a conversation in a worktree](../introduction/conversations#in-a-worktree)) it sees the worktree and the repository's `.git` instead of your folder, and the project's bootstrap and teardown commands run in it.
 - **Network access** is on by default and can be turned off.
 
-The chat shows **In Docker** next to the agent's name. If Docker is missing, or the image does not start, the command fails and says why: it is never run on your computer instead.
+The [panel on the right](../introduction/conversations#the-panel-on-the-right) shows the image, where it comes from and whether the network is on. If Docker is missing, or the image does not start, the command fails and says why: it is never run on your computer instead.
 
 Only commands move into the container, those of sub-agents included. File tools work on your computer, within the same two folders; `fetch`, email, MCP servers and plugins are not contained. Confirmations and the supervisor work as before. A server started in the container cannot be opened from your browser.
 

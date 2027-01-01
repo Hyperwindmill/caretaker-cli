@@ -8,7 +8,7 @@ Press **New**, choose a folder that is a project, and pick **Coordinate tasks** 
 
 ## Turning it on and off
 
-The same menu stays in the title bar of the conversation, so you can change your mind at any time. Pick **Work here** when you need something done on the spot, and **Coordinate tasks** when it is done. An ordinary conversation in a project can start to coordinate in the same way. The choice is saved with the conversation.
+The same choice is in the [panel on the right](../introduction/conversations#the-panel-on-the-right), under **How the agent works**, so you can change your mind at any time. Pick **Work here** when you need something done on the spot, and **Coordinate tasks** when it is done. An ordinary conversation in a project can start to coordinate in the same way. The choice is saved with the conversation.
 
 - **It holds from the next turn.** If the agent is working when you change it, it ends that turn as it began; what you write meanwhile waits for the next one.
 - **With it off, the tasks already started go on.** Their cards stay live, and the chat still [goes on by itself](#when-a-task-ends-or-stops) when one ends or stops. The agent starts a new task only if you ask for one.

@@ -25,24 +25,36 @@ The name of a folder that no longer exists is struck through. Its conversations 
 
 ## Starting a conversation
 
-**New** opens an empty conversation, and **+** beside a folder opens one there. Above the message box choose where it works and with which agent: a project, a folder used before or any other one. The first message settles both, and the title bar shows them from then on. To work elsewhere, start another conversation. A native agent with the `set_workspace` tool can also move the one you are in to another project.
+**New** opens an empty conversation, and **+** beside a folder opens one there. Above the message box choose where it works and with which agent: a project, a folder used before or any other one. The first message settles both. To work elsewhere, start another conversation. A native agent with the `set_workspace` tool can also move the one you are in to another project.
 
 In a project, a third menu chooses what the agent does there: **Work here**, or [**Coordinate tasks**](../autonomous/coordinating), where it starts autonomous tasks instead of doing the work itself.
 
 The button with a small **+** on a plain folder registers it as a project: it opens the form with name and folder filled in.
 
+### The panel on the right
+
+In the web and desktop app the panel beside the chat has a first tab, **Details**, and one for each [canvas](./canvas). Details shows:
+
+- where the conversation works: folder, branch, files not committed, and its [worktree](#in-a-worktree);
+- how the agent works, in a project: on the spot or [coordinating tasks](../autonomous/coordinating);
+- the container, when the agent's [chats run in Docker](../autonomous/docker#chats-in-docker);
+- how full the [context](#long-conversations) is, with **Compact now**;
+- the canvases whose tab you closed, the agent and its model, and what your [extensions](../extending/extensions) add.
+
+Drag the panel's left edge to resize it: the width is one for all its tabs, and is remembered. The button at its top right hides it, and the same button at the end of the title bar shows it again. While you cannot see Details, the title bar shows how full the context is. In a narrow window the panel stays closed until you open it, and then covers the chat.
+
 To keep a conversation at hand, point at it and click the pin: it moves to a **Pinned** group at the top, whatever its date, until you unpin it.
 
 ### In a worktree
 
-When the folder is in a git repository, the title bar shows the branch checked out there, and follows it when the agent or you change it. Above the message box of a new conversation you can choose **In a new worktree** instead: the conversation then works on a branch of its own, `caretaker/chat-…`, in a copy of the folder made from the last commit. Yours stays as it is, so several conversations can work on the same project at once. It is there for every agent, ACP ones included, in the web and desktop app.
+When the folder is in a git repository, the title bar and the panel show the branch checked out there, and follow it when the agent or you change it. Above the message box of a new conversation you can choose **In a new worktree** instead: the conversation then works on a branch of its own, `caretaker/chat-…`, in a copy of the folder made from the last commit. Yours stays as it is, so several conversations can work on the same project at once. It is there for every agent, ACP ones included, in the web and desktop app.
 
 - Files you have not committed are not in the copy; the choice says how many they are.
 - In a [project](../autonomous/projects-and-tasks#git-worktrees), its bootstrap commands run before the agent starts. If one fails, the worktree is removed, the message is not sent, and sending it again tries again. With [Chats in Docker](../autonomous/docker#chats-in-docker) on, they run in the conversation's container.
-- A conversation that has already begun can move too, unless its agent is a Claude Code or ACP one. Choose **In a new worktree** in the title bar: it starts with your next message. There you also go back to the folder; the worktree stays as it is, and you can return to it.
+- A conversation that has already begun can move too, unless its agent is a Claude Code or ACP one. Press **Move to a worktree** in the panel and confirm: it starts with your next message. There you also go back to the folder; the worktree stays as it is, and you can return to it.
 - The agent can do the same when you ask for it, or by itself, with the tools `mcp__worktree__*`. They are off until you turn them on in its settings, as **Allow** or **Ask**. It cannot close the worktree.
-- **Close the worktree**, in the title bar, commits what is left, runs the project's teardown commands and removes the copy. The branch stays, and the conversation goes back to its folder. Archiving or deleting the conversation closes it too. If that commit fails nothing is removed.
-- **Merge or open a request…**, in the title bar, brings its work to your branch, before or after you close the worktree. **Merge into** makes a merge commit in your folder, or changes nothing if there is a conflict. **Open a pull request** (on GitLab, a merge request) pushes the branch and opens one with the title and description you confirm; it signs in [as for a task](../autonomous/projects-and-tasks). Files not committed yet are committed first. Later the same button shows how the request is going, and sends it new commits.
+- **Close the worktree**, in the panel, commits what is left, runs the project's teardown commands and removes the copy. The branch stays, and the conversation goes back to its folder. Archiving or deleting the conversation closes it too. If that commit fails nothing is removed.
+- **Merge into** and **Open a pull request**, in the panel, bring its work to your branch, before or after you close the worktree. The first makes a merge commit in your folder, or changes nothing if there is a conflict. The second (on GitLab, a merge request) pushes the branch and opens one with the title and description you confirm; it signs in [as for a task](../autonomous/projects-and-tasks). Files not committed yet are committed first. Later the panel shows how the request is going, and sends it new commits.
 
 ## Archive and old conversations
 
@@ -88,7 +100,7 @@ A sub-agent uses its own default. If it has none and works with the model of the
 
 ## Long conversations
 
-A model can hold only so much in its context window, and many get worse well before it is full. The bar under the message box shows how full it is and, next to the percentage, when the conversation will be **compacted**: by default at 40% of the model's window.
+A model can hold only so much in its context window, and many get worse well before it is full. **Context**, in the panel on the right, shows how full it is and when the conversation will be **compacted**: by default at 40% of the model's window. In VSCode it is the bar under the message box.
 
 Then caretaker makes the conversation shorter for the model, and the agent goes on with its work:
 
@@ -97,13 +109,13 @@ Then caretaker makes the conversation shorter for the model, and the agent goes 
 
 You lose nothing: every message stays on screen and in the search. A line in the conversation shows where it happened, and **What the agent remembers** opens the note. The agent can go back to the original too: in a compacted conversation it has a tool, `read_conversation`, that searches and reads the earlier messages and results when the note lacks a detail. It reads only that conversation, so it is not in the agent's tool list and does not ask.
 
-To do it yourself, click the bar and press **Compact now**, or write `/compact`, when the agent has finished. In the terminal and in editors that use caretaker as their agent, such as [Zed](../integrations/zed), write `/compact`. `/compact the port numbers` asks the note to keep something in particular.
+To do it yourself, press **Compact now** there (in VSCode, click the bar first), or write `/compact`, when the agent has finished. In the terminal and in editors that use caretaker as their agent, such as [Zed](../integrations/zed), write `/compact`. `/compact the port numbers` asks the note to keep something in particular.
 
 ### The threshold
 
 It is in **Settings → General → Compaction of long conversations**, and each agent can have its own in **Settings → Agents**:
 
-- **At a percentage of the window**: caretaker must know the window of the model. Where neither the provider nor [models.dev](https://models.dev) says it, compaction is **disabled** for that agent, and the bar and the settings warn you. Only if the provider refuses a conversation because it is too long does caretaker compact it all the same.
+- **At a percentage of the window**: caretaker must know the window of the model. Where neither the provider nor [models.dev](https://models.dev) says it, compaction is **disabled** for that agent, and the panel and the settings warn you. Only if the provider refuses a conversation because it is too long does caretaker compact it all the same.
 - **At a number of tokens**: for the models whose window is not known, or when you want the same limit for all.
 - **Off**.
 
