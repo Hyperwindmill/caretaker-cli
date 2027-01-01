@@ -51,8 +51,8 @@ terminal. The one exception is the optional Docker isolation of autonomous tasks
 and chats, described below.
 
 Because of this, **you are responsible for which tools, plugins, and MCP
-servers you enable for each agent**. New agents start with zero tools and you
-opt in one at a time; plugins are pulled from git repositories or local paths
+servers you enable for each agent**. New agents start with at most two permissions, reading
+files and writing canvases, and you opt in to the rest one at a time; plugins are pulled from git repositories or local paths
 that you add. Treat a plugin or MCP server the way you would treat any code you
 are about to run on your machine: only enable sources you trust, and give each
 agent the narrowest toolset it needs. External agents (ACP, Claude Code) bring

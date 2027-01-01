@@ -275,3 +275,17 @@ test('a model in a loop makes a cycle without progress, so the task is paused an
   const { task } = await t.run();
   assert.equal(task.status, 'paused');
 });
+
+test('a cycle that runs out of time says so and counts as one without progress, so it does not start over for ever', async () => {
+  const t = await cycle(dev({ supervisor: undefined }));
+  await saveTask({ ...(await getTaskById(t.id))!, maxNoProgress: 2, maxRunSeconds: 0.05 });
+  __setFetch(((_url: string, init: any) =>
+    new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('This operation was aborted'))))) as any);
+  const first = await t.run();
+  assert.deepEqual([first.task.status, first.task.noProgressCount, outcome(first.messages)], ['active', 1, 'aborted']);
+  assert.match(first.messages.find((m) => m.code === 'task.timedOut')!.content, /time limit of 0.05 seconds/);
+  assert.ok(!first.messages.some((m) => m.code === 'task.runError'));
+  const { task, messages } = await t.run();
+  assert.equal(task.status, 'paused');
+  assert.ok(messages.some((m) => m.code === 'task.autoPaused'));
+});

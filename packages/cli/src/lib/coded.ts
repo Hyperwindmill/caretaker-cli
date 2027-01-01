@@ -16,6 +16,8 @@ export const TEXTS = {
   'task.unarchived': 'Task unarchived.',
   'task.edited': 'Task details updated.',
   'task.autoPaused': 'Auto-paused: no checklist progress after {{count}} iterations.',
+  'task.timedOut':
+    'This cycle was stopped at its time limit of {{seconds}} seconds. If the model needs longer, raise "Max run seconds per cycle" in the settings of the project.',
   'task.runError': 'Heartbeat error:',
   'task.interrupted':
     'Caretaker stopped while a cycle was running: the cycle is marked aborted and the task was released on restart.',

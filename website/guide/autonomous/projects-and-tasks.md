@@ -14,7 +14,7 @@ Register projects in **Settings → Projects**. A project has a working director
 
 - **Planner** and **reviewer** agents (see roles below)
 - **Planning phase**, **review at done** and **SDD mode** switches
-- **Bootstrap** and **teardown commands**, a **max run seconds** budget per cycle, a **Docker image** (see [Docker isolation](./docker))
+- **Bootstrap** and **teardown commands**, a **max run seconds** budget per cycle (see [Time limit](#time-limit)), a **Docker image** (see [Docker isolation](./docker))
 - a **repository URL**, to let caretaker clone and sync the repository itself (see below)
 
 ![The project form](/screenshots/project-form.png)
@@ -42,6 +42,12 @@ Open tasks are also in the [list of conversations](../introduction/conversations
 A task can also be started by an agent you are talking to: see [Coordinate tasks from a chat](./coordinating).
 
 If caretaker stops while a cycle is running (shutdown, crash, killed process), the next start marks that cycle aborted, notes it on the task and releases the task, which then resumes from its last handoff.
+
+## Time limit
+
+A cycle that takes longer than its time limit is stopped, and the task says so in its thread. The limit is 120 seconds for the models caretaker calls itself and 900 for external agents (ACP, Claude Code). A local model on a slow computer often needs more: raise **Max run seconds per cycle** in the project.
+
+A cycle stopped this way counts as one without progress, unless it ticked a checklist item. After five in a row the task is paused and waits for you. A review that runs out of time blocks the task.
 
 ## Three roles
 
