@@ -103,7 +103,7 @@ Only the comments of people who can write to the repository are read, and not th
 **With which account.** One of these is enough:
 
 - the project's **repository URL and token**, which is used first. The token needs to write to the repository and to its pull requests; on GitLab it needs the `api` scope. This is the way with the Docker image, which has neither `gh` nor `glab`.
-- `gh` or `glab`, installed and signed in where caretaker runs.
+- `gh` or `glab`, installed and signed in where caretaker runs, also through a variable such as `GH_TOKEN` or `GITLAB_TOKEN`.
 
 The request goes to the branch your project folder is on, if the remote has it, otherwise to the remote's default branch. Opening a request from a fork is not supported.
 

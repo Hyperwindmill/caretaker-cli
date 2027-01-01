@@ -61,6 +61,13 @@ export function officialKind(host: string): ForgeKind | null {
   return host === 'gitlab.com' ? 'gitlab' : null;
 }
 
+/** The sign-in gh and glab take from the environment, which is otherwise kept
+ *  from what caretaker starts. */
+export function cliEnv(): Record<string, string> {
+  const names = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN'];
+  return Object.fromEntries(names.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])));
+}
+
 interface Ran {
   ok: boolean;
   missing: boolean;
@@ -72,7 +79,7 @@ function run(cmd: string, args: string[], env: Record<string, string> = {}, inpu
     const child = execFile(
       cmd,
       args,
-      { env: { ...commandEnv(), NO_COLOR: '1', GH_PROMPT_DISABLED: '1', ...env }, timeout: TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
+      { env: { ...commandEnv(), ...cliEnv(), NO_COLOR: '1', GH_PROMPT_DISABLED: '1', ...env }, timeout: TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
       (err, stdout, stderr) =>
         resolve({
           ok: !err,

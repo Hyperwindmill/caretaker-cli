@@ -2,8 +2,8 @@
 // the user says so. Only that branch is pushed, and only what the user saw.
 
 import { CodedError } from './coded.js';
-import { createRequest, defaultBranch, forgeAccess, openRequestOf, projectForge, readComments, readFailures, readRequest, type Forge, type ForgeAccess, type ForgeRequest, type RequestComment } from './forge.js';
-import { fetchRequest, git, isGitRepo, projectWorkingDir, pushCommit } from './task_git.js';
+import { cliEnv, createRequest, defaultBranch, forgeAccess, openRequestOf, projectForge, readComments, readFailures, readRequest, type Forge, type ForgeAccess, type ForgeRequest, type RequestComment } from './forge.js';
+import { fetchRequest, git, isGitRepo, projectWorkingDir, pushCommit, type RequestRemote } from './task_git.js';
 import type { ForgeKind, ProjectConfig, RequestNow } from '../types.js';
 
 export interface RequestTarget {
@@ -65,13 +65,13 @@ export async function previewRequest(project: ProjectConfig, branch: string): Pr
 }
 
 /** Where git goes for it, and who signs in. */
-function remoteOf(project: ProjectConfig, access: ForgeAccess): { url: string; token?: string | null; helper?: string } {
+function remoteOf(project: ProjectConfig, access: ForgeAccess): RequestRemote {
   const url = project.repositoryUrl?.trim();
   return {
     url: url || 'origin',
     token: url ? project.repositoryToken : null,
     // After the user's own way to sign in, which git tries first.
-    helper: access.by === 'token' ? undefined : `!${access.by} auth git-credential`,
+    ...(access.by === 'token' ? {} : { helper: `!${access.by} auth git-credential`, env: cliEnv() }),
   };
 }
 

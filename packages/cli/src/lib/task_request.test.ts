@@ -112,6 +112,13 @@ test('a host gh or glab is signed in to needs no setting', async () => {
   fake('gh', 'echo secret');
   assert.equal((await projectForge(plain))!.kind, 'github');
   assert.equal((await projectForge({ ...project, forge: 'gitlab' }))!.kind, 'gitlab');
+  // The sign-in by variable, as in a container.
+  signedOut();
+  fake('gh', '[ -n "$GH_TOKEN" ] && echo "$GH_TOKEN"');
+  process.env.GH_TOKEN = 'secret';
+  assert.equal((await projectForge(plain))!.kind, 'github');
+  delete process.env.GH_TOKEN;
+  assert.equal((await projectForge(plain))!.kind, null);
   signedOut();
   await assert.rejects(previewRequest(project, 'work'), refused('requestNoAccess'));
 });

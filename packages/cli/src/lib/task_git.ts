@@ -60,9 +60,9 @@ const NET_TIMEOUT_MS = 120_000;
 
 /** Network git ops (clone/fetch/pull/push): auth + a readable error carrying
  *  git's stderr, which becomes blockedReason / UI copy downstream. */
-async function netGit(cwd: string, args: string[], token?: string | null): Promise<string> {
+async function netGit(cwd: string, args: string[], token?: string | null, env?: Record<string, string>): Promise<string> {
   try {
-    return await git(cwd, [...gitAuthArgs(!!token), ...args], gitAuthEnv(token), NET_TIMEOUT_MS);
+    return await git(cwd, [...gitAuthArgs(!!token), ...args], { ...env, ...gitAuthEnv(token) }, NET_TIMEOUT_MS);
   } catch (err) {
     const e = err as { stderr?: string; message?: string; killed?: boolean };
     const detail = e.killed
@@ -108,17 +108,24 @@ export async function pushBranch(
   await netGit(worktreePath, ['push', repo.url, `${branch}:${branch}`], repo.token);
 }
 
-/** One commit to the branch of that name, with the user's own git sign-in where
- *  there is no token; `helper` is one more to ask after it. */
+export interface RequestRemote {
+  url: string;
+  token?: string | null;
+  /** One more sign-in to ask after the user's own, where there is no token, and what it needs. */
+  helper?: string;
+  env?: Record<string, string>;
+}
+
+/** One commit to the branch of that name. */
 export async function pushCommit(
   dir: string,
   commit: string,
   branch: string,
-  repo: { url: string; token?: string | null; helper?: string },
+  repo: RequestRemote,
 ): Promise<void> {
   assertCleanRemoteUrl(repo.url);
   const helper = !repo.token && repo.helper ? ['-c', `credential.helper=${repo.helper}`] : [];
-  await netGit(dir, [...helper, 'push', repo.url, `${commit}:refs/heads/${branch}`], repo.token);
+  await netGit(dir, [...helper, 'push', repo.url, `${commit}:refs/heads/${branch}`], repo.token, repo.env);
 }
 
 /** The two branches of a request as its remote has them: what it goes into in
@@ -128,12 +135,12 @@ export async function fetchRequest(
   dir: string,
   branch: string,
   base: string,
-  repo: { url: string; token?: string | null; helper?: string },
+  repo: RequestRemote,
 ): Promise<void> {
   assertCleanRemoteUrl(repo.url);
   const helper = !repo.token && repo.helper ? ['-c', `credential.helper=${repo.helper}`] : [];
   for (const ref of [`+refs/heads/${base}:refs/remotes/origin/${base}`, `refs/heads/${branch}:refs/heads/${branch}`]) {
-    await netGit(dir, [...helper, 'fetch', '--no-tags', repo.url, ref], repo.token).catch(() => {});
+    await netGit(dir, [...helper, 'fetch', '--no-tags', repo.url, ref], repo.token, repo.env).catch(() => {});
   }
 }
 
