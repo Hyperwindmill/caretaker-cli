@@ -81,6 +81,15 @@ body.vscode-light {
   box-sizing: border-box;
 }
 
+/* The open list of any select takes its colours from the options, not from the
+ * select, which may be transparent: without these Chromium paints it white under
+ * the light text it inherits. */
+option,
+optgroup {
+  background: var(--vscode-dropdown-background, #252526);
+  color: var(--vscode-dropdown-foreground, #cccccc);
+}
+
 html,
 body {
   margin: 0;
@@ -3684,12 +3693,6 @@ button.app__sidebar-task {
   border-color: var(--primary-blue);
 }
 
-.app__sidebar-filter option,
-.new-chat-bar option {
-  background: var(--vscode-dropdown-background, #252526);
-  color: var(--vscode-dropdown-foreground, #cccccc);
-}
-
 .app__sidebar-folder {
   display: flex;
   align-items: center;
@@ -4680,14 +4683,6 @@ body.vscode-light .composer__attachment {
   color: inherit;
   border: 1px solid rgba(127, 127, 127, 0.3);
   border-radius: 4px;
-}
-
-/* The open dropdown panel takes its colors from the options, not from the
- * (transparent) select above: without these, Chromium paints the list white
- * while the text inherits the composer's light color — white on white. */
-.composer__voice-mode option {
-  background: var(--vscode-dropdown-background, #252526);
-  color: var(--vscode-dropdown-foreground, #cccccc);
 }
 
 .composer__reasoning {
