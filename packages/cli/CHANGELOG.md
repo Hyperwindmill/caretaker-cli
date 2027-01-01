@@ -1,5 +1,16 @@
 # caretaker-cli
 
+## 0.68.0
+
+### Minor Changes
+
+- 7424463: In a browser or on the phone, voice mode can use the device's own speech recognition and voices instead of the configured engines: two options in Settings → Voice, off by default and kept on each device. When the device's do not start, the configured engine takes over.
+
+### Patch Changes
+
+- 3d57e4b: Voice conversation works out when you stop speaking on an iPhone too, both with the phone's own recognition and with the configured engine. While the device's recognition listens, the words it understands are shown above the message box, and a line says when it heard nothing and the configured engine takes over. There you also see who is listening or speaking: this device or caretaker.
+- @hyperwindmill/caretaker-protocol@0.68.0
+
 ## 0.67.0
 
 ### Minor Changes
