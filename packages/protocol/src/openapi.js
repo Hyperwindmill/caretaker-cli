@@ -36,7 +36,7 @@ import { TASK_STATUSES, CHECKLIST_STATUSES, MESSAGE_TYPES, CYCLE_ROLES, CYCLE_OU
  *   checklist: ApiChecklistItem[], status: import('./phases.js').TaskStatus, blockedReason?: string | null,
  *   noProgressCount?: number, maxNoProgress?: number, lockedAt?: string | null,
  *   branch?: string | null, worktreePath?: string | null, dockerContainer?: string | null,
- *   archived?: boolean, createdAt: string, updatedAt: string
+ *   archived?: boolean, origin?: { agentId: string, sessionId: string } | null, createdAt: string, updatedAt: string
  * }} ApiTask A task as the routes answer it. `id` is opaque: use projectId and seq.
  */
 /**
@@ -54,6 +54,8 @@ import { TASK_STATUSES, CHECKLIST_STATUSES, MESSAGE_TYPES, CYCLE_ROLES, CYCLE_OU
  * @property {import('./phases.js').CycleOutcome | null} [cycleOutcome]
  * @property {string | null} [code]
  * @property {Record<string, string | number> | null} [params]
+ * @property {string | null} [note]
+ * @property {string | null} [ownText]
  * @property {string} createdAt
  */
 /**
@@ -161,6 +163,11 @@ export const schemas = {
       worktreePath: nullable('string', 'Null once the worktree is removed (done or discarded).'),
       dockerContainer: nullable('string'),
       archived: { type: 'boolean' },
+      origin: {
+        type: ['object', 'null'],
+        description: 'The conversation that started it, when a chat that coordinates tasks did.',
+        properties: { agentId: { type: 'string' }, sessionId: { type: 'string' } },
+      },
       ...roleFields,
       createdAt: { type: 'string', format: 'date-time' },
       updatedAt: { type: 'string', format: 'date-time' },
@@ -195,6 +202,8 @@ export const schemas = {
         'On a note written by caretaker itself: which note it is, for a client that shows it in another language. The English text stays in content and may go on after it.',
       ),
       params: { type: ['object', 'null'], description: 'The values in that text.' },
+      note: nullable('string', 'On a message passed on by a chat that coordinates tasks: what its agent wrote. content holds both parts.'),
+      ownText: nullable('string', "On the same message: the user's own messages, as they wrote them. Empty when there are none."),
       createdAt: { type: 'string', format: 'date-time' },
     },
   },

@@ -49,3 +49,8 @@ test("caretaker's own notes and block reasons are shown in the GUI's language", 
     setLanguage(undefined);
   }
 });
+
+test("a message passed on by a chat shows the user's words and the agent's note apart", () => {
+  const items = taskMessagesToChatItems([m({ role: 'user', content: 'both', note: 'the note', ownText: 'my words' })]);
+  assert.deepEqual(items.map((i) => [i.kind, 'text' in i ? i.text : 'content' in i && i.content]), [['user', 'my words'], ['assistant', 'the note']]);
+});

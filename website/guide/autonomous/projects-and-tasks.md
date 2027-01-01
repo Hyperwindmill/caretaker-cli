@@ -39,6 +39,8 @@ The **Projects** screen lists the tasks of the project picked in its dropdown. P
 
 Open tasks are also in the [list of conversations](../introduction/conversations#tasks-in-the-list), under their project, with a mark on those that wait for you.
 
+A task can also be started by an agent you are talking to: see [Coordinate tasks from a chat](./coordinating).
+
 If caretaker stops while a cycle is running (shutdown, crash, killed process), the next start marks that cycle aborted, notes it on the task and releases the task, which then resumes from its last handoff.
 
 ## Three roles
@@ -63,7 +65,7 @@ When the project is a git repository, each task gets its own **worktree on its o
 
 Everything the agent writes that is not covered by `.gitignore` gets committed on the task branch, so keep build and dependency caches ignored.
 
-Projects that are not git repositories run in place and finish directly, without a review.
+Projects that are not git repositories run in place, one task at a time, and finish directly, without a review.
 
 ## The review gate
 

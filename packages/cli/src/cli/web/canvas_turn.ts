@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { CANVAS_POLICY, CANVAS_PREFIX, canvasTools } from '../../canvas/tools.js';
 import type { ConfirmDecision, ConfirmGateState, Tool } from '../../harness/index.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
-import { canvasToolsToken, getTaskBridgeUrl } from './mcp_bridge.js';
+import { getTaskBridgeUrl, sessionToolsToken } from './mcp_bridge.js';
 import { isExternalRunner, type ExternalServers } from './plugin_turn.js';
 
 export const CANVAS_SERVER = 'caretaker-canvas';
@@ -60,7 +60,7 @@ export function canvasTurnExtras(
       [CANVAS_SERVER]: {
         type: 'http',
         url,
-        headers: { Authorization: `Bearer ${canvasToolsToken(agent.id, sessionId, guarded)}` },
+        headers: { Authorization: `Bearer ${sessionToolsToken(CANVAS_SERVER, agent.id, sessionId, guarded)}` },
       },
     },
     approved: tools.map((t) => `mcp__${CANVAS_SERVER}__${t.name.slice(CANVAS_PREFIX.length)}`),

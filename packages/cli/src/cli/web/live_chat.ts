@@ -19,6 +19,8 @@ export interface ChatStart extends Omit<QueuedInput, 'id'> {
   plugins?: { choices?: Record<string, string>; instructions?: PageInstructions[] };
   /** The level of a new conversation. */
   reasoning?: string;
+  /** Whether a new conversation coordinates tasks. */
+  coordinator?: boolean;
 }
 
 type Controller = Pick<WebSessionController, 'start' | 'abort' | 'unqueue' | 'getContextUsage'>;
@@ -167,7 +169,7 @@ export class LiveChat {
     } else {
       this.emit({ type: 'userMessage', prompt: text, attachments }, from);
     }
-    await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId, input.reasoning);
+    await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId, input.reasoning, input.coordinator);
   }
 
   unqueue(id: string): void {

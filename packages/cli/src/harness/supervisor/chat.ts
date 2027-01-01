@@ -164,6 +164,8 @@ export async function review(p: {
   call: PastCall;
   workingDir: string;
   guardedDir?: string;
+  /** Instructions for this run that are not the user's: shown, but no permission. */
+  brief?: string;
   signal: AbortSignal;
   onStart?: () => void;
 }): Promise<Ruling | null> {
@@ -185,7 +187,7 @@ export async function review(p: {
         call: p.call,
         workingDir: p.workingDir,
         agentDir: await reachableAgentDir(agent.workingDir, p.workingDir, p.guardedDir),
-        agentInstructions: agent.systemPrompt,
+        agentInstructions: [agent.systemPrompt, p.brief].filter(Boolean).join('\n\n'),
         userRules: [p.where === 'tasks' && TASK_RULES, config.supervisor?.rules].filter(Boolean).join('\n\n'),
         signal: p.signal,
       });

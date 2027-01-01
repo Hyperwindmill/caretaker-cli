@@ -561,6 +561,11 @@ body {
   border-color: var(--primary-blue);
 }
 
+.new-chat-bar__btn--on,
+.app__chat-header-place--on {
+  color: var(--accent-cyan);
+}
+
 .new-chat-bar__btn select {
   max-width: 220px;
   background: transparent;
@@ -5091,6 +5096,24 @@ body.vscode-light .composer__attachment {
   flex: none;
   color: var(--vscode-descriptionForeground);
   font-size: var(--text-sm);
+}
+
+.task-card {
+  width: min(100%, 520px);
+}
+
+.task-card__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.task-card__state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .canvas-screen {

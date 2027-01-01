@@ -68,6 +68,7 @@ export const TEXTS = {
   'error.providerMissing': 'Provider "{{provider}}" for agent "{{agent}}" is missing from caretaker.json.',
   'error.noAgent': 'Agent not selected. Please select an agent from the dropdown.',
   'error.chatFolderGone': 'The folder of this conversation no longer exists:',
+  'error.coordinatorNoProject': 'Only a conversation in the folder of a project can coordinate tasks.',
   'error.noFolder': 'Open a folder to use Caretaker — the agent runs against the workspace root.',
   'error.loadHistory': 'Failed to load conversation history',
   'error.deleteConversation': 'Failed to delete conversation:',

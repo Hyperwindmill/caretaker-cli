@@ -39,6 +39,7 @@ import {
   confinedModeId,
   ASKING_MODES,
   type AcpRunExtras,
+  isChatMode,
 } from './acp_policy.js';
 import { isAcpCommand, loadAcpCommands, saveAcpCommands } from './acp_commands.js';
 import { applyModel, modelInUse, modelsOf } from './acp_models.js';
@@ -597,7 +598,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       handle.modes = modes;
       handle.modeId = modes?.currentModeId;
 
-      if (extras.mode === 'planner' || extras.mode === 'deny-all') await confine(handle, agent.name);
+      if (extras.mode === 'planner' || extras.mode === 'coordinator' || extras.mode === 'deny-all') await confine(handle, agent.name);
     }
     // At every turn: a Telegram conversation keeps its child, whose mode may be
     // the one of a turn without supervisor.
@@ -682,7 +683,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       // The notice is not saved with the conversation: the answer is. Only a
       // chat is asked for it, because other runs may have a format to answer in.
       if (missingServers) {
-        const chat = (extras.mode ?? 'interactive') === 'interactive';
+        const chat = isChatMode(extras.mode);
         blocks.push({ type: 'text', text: chat ? `${missingServers} Tell the user so in your answer.` : missingServers });
       }
       blocks.push({

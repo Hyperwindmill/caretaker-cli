@@ -50,7 +50,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, AgentIcon } from './icons.js';
+import { CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, AgentIcon, TaskIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -74,6 +74,7 @@ import { SetupBanner } from './SetupBanner.js';
 import { setupStep } from './setup_step.js';
 import { dirLabel, folderOf, lastAgentIn } from './session_groups.js';
 import { ChatSidebar, FolderKindIcon, type ChatView, type SidebarActions } from './ChatSidebar.js';
+import type { TaskCards } from './task_card.js';
 import { NewChatBar } from './NewChatBar.js';
 import { useTranslation } from 'react-i18next';
 import { setLanguage } from './i18n/index.js';
@@ -125,6 +126,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [folders, setFolders] = useState<ChatFolder[] | null>(null);
   // Where the conversation not yet started will work, '' for no folder.
   const [newDir, setNewDir] = useState('');
+  const [newCoordinator, setNewCoordinator] = useState(false);
   const [agentFilter, setAgentFilter] = useState('');
   const [newProjectDir, setNewProjectDir] = useState<string | undefined>();
   const [showSessions, setShowSessions] = useState(false);
@@ -140,8 +142,9 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const [orchestrationPending, setOrchestrationPending] = useState(0);
   const [marks, setMarks] = useState<Record<string, ChatMark> | null>(null);
   const [openTasks, setOpenTasks] = useState<OpenTask[] | null>(null);
+  const [finishedTasks, setFinishedTasks] = useState<Pick<OpenTask, 'id' | 'projectId'>[]>([]);
   /** The one the Projects screen opens on, and the one it shows. */
-  const [taskToOpen, setTaskToOpen] = useState<OpenTask | null>(null);
+  const [taskToOpen, setTaskToOpen] = useState<Pick<OpenTask, 'id' | 'projectId'> | null>(null);
   /** Changes at each task opened: the screen may be there already, on another. */
   const [taskOpening, setTaskOpening] = useState(0);
   const [shownTask, setShownTask] = useState<string | null>(null);
@@ -233,6 +236,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           return;
         case 'openTasks':
           setOpenTasks(msg.tasks);
+          setFinishedTasks(msg.finished ?? []);
           return;
         case 'sessionCreated':
           setSelectedSessionId((open) => open ?? msg.sessionId);
@@ -502,11 +506,13 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const ownDir = (agentId: string): string => agents.find((a) => a.id === agentId)?.workingDir ?? '';
 
   /** A new conversation of `agentId` in `dir`, on screen and on the server. */
-  const startNew = (dir: string, agentId: string): void => {
+  const startNew = (dir: string, agentId: string, coordinates = false): void => {
+    const coordinator = coordinates && !!folderOf(dir, folders ?? NO_FOLDERS).project;
     setSelectedAgentId(agentId);
     setNewDir(dir);
+    setNewCoordinator(coordinator);
     setSelectedSessionId(null);
-    postMessage({ type: 'createSession', agentId, workingDir: dir });
+    postMessage({ type: 'createSession', agentId, workingDir: dir, coordinator });
     showCanvasesAgain();
     dispatch({ kind: 'clear' });
   };
@@ -516,6 +522,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     setSelectedAgentId(agentId);
     setSelectedSessionId(null);
     setNewDir(ownDir(agentId));
+    setNewCoordinator(false);
     setShowSessions(false);
     postMessage({ type: 'selectAgent', agentId });
     showCanvasesAgain();
@@ -600,6 +607,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     : undefined;
   /** Where the conversation on screen works, or will. */
   const openDir = openSession?.dir ?? newDir;
+  const coordinates = openSession ? !!openSession.coordinator : newCoordinator;
 
   /** Proposes the folder in use and the agent that last wrote there. */
   const onNewChat = (dir = openDir): void => {
@@ -801,6 +809,18 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     }),
     [],
   );
+
+  const taskCards = useMemo<TaskCards | undefined>(() => {
+    if (!coordinates || !openTasks) return undefined;
+    return {
+      tasks: openTasks,
+      finished: finishedTasks.map((task) => task.id),
+      open: (id) => {
+        const task = [...openTasks, ...finishedTasks].find((one) => one.id === id);
+        if (task) sidebar.current.openTask(task);
+      },
+    };
+  }, [coordinates, openTasks, finishedTasks]);
 
   const openScreen = (screen: typeof activeScreen, tab?: TabId) => {
     setNewProjectDir(undefined);
@@ -1084,6 +1104,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                             <AgentIcon size={13} />
                             {selectedAgentName}
                           </span>
+                          {coordinates && (
+                            <span className="app__chat-header-place app__chat-header-place--on" title={t('chat.modeHint')}>
+                              <TaskIcon size={13} />
+                              {t('chat.modeCoordinate')}
+                            </span>
+                          )}
                         </>
                       )}
                       <span className={`agent-status-dot agent-status-dot--active ${chatState.status === 'streaming' ? 'agent-status-dot--pulsing' : ''}`} />
@@ -1113,6 +1139,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     trailing={confirmCards}
                     canvases={canvases}
                     onOpenCanvas={onOpenCanvas}
+                    taskCards={taskCards}
                     drafts={chatState.drafts}
                     activity={activityOf(chatState)}
                     goTo={goTo?.id === selectedSessionId ? goTo : null}
@@ -1127,9 +1154,11 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     folders={folders ?? NO_FOLDERS}
                     agentId={selectedAgentId}
                     dir={newDir}
-                    onDir={(dir) => startNew(dir, selectedAgentId)}
+                    coordinator={newCoordinator}
+                    onCoordinator={(on) => startNew(newDir, selectedAgentId, on)}
+                    onDir={(dir) => startNew(dir, selectedAgentId, newCoordinator)}
                     // Its own folder, when the other agent's was the one proposed.
-                    onAgent={(id) => startNew(newDir === ownDir(selectedAgentId) ? ownDir(id) : newDir, id)}
+                    onAgent={(id) => startNew(newDir === ownDir(selectedAgentId) ? ownDir(id) : newDir, id, newCoordinator)}
                   />
                 )}
                 <PluginMenus

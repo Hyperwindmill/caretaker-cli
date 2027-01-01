@@ -336,6 +336,8 @@ export type CaretakerConfig = {
   memory?: MemoryConfig;
   desktopAssistant?: DesktopAssistantConfig;
   supervisor?: SupervisorConfig;
+  /** Chats that start tasks: how many cycles of those tasks run together. Default 2. */
+  coordinator?: { maxCycles?: number };
   /** false disables the release check (no network call). Default on. */
   updateCheck?: boolean;
   /** System notifications from the web and desktop chat. Default off. */

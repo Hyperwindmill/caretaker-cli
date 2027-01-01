@@ -6,6 +6,7 @@ import { EmailTriageStrategy, realTriageDeps } from './scheduler/email_triage_ag
 import { executeTriageRun } from './scheduler/email_triage.js';
 import { activeServiceRun, newRunId } from './scheduler/service_runs.js';
 import { runTaskHeartbeatTick } from './scheduler/task_strategy.js';
+import { setTaskKick } from './scheduler/task_queue.js';
 import { runMemorySweepTick } from './scheduler/memory_sweep.js';
 import { releaseInterruptedTasks } from '../../store/db.js';
 
@@ -98,6 +99,11 @@ export function startBackgroundScheduler(): void {
     },
     (err) => console.error('[scheduler] Releasing interrupted tasks failed:', err),
   );
+  setTaskKick((only) => {
+    void recovered
+      .then(() => runTaskHeartbeatTick(new Date(), only))
+      .catch((err) => console.error('[scheduler] Starting a task failed:', err));
+  });
   // Check matching jobs every 15 seconds to ensure exact minute matching + telegram ticks
   schedulerIntervalRef = setInterval(() => {
     void recovered.then(runSchedulerTick);
@@ -111,6 +117,7 @@ export function stopBackgroundScheduler(): void {
   if (schedulerIntervalRef) {
     console.log('[scheduler] Stopping in-process background scheduler daemon...');
     clearInterval(schedulerIntervalRef);
+    setTaskKick(null);
     schedulerIntervalRef = null;
   }
 }

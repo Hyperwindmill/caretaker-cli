@@ -11,7 +11,7 @@ import type {
 import type { AcpAgentHandle } from './acp_pool.js';
 import type { ConfirmDecision } from './tools/index.js';
 
-export type AcpPolicyMode = 'interactive' | 'unattended' | 'planner' | 'deny-all';
+export type AcpPolicyMode = 'interactive' | 'coordinator' | 'unattended' | 'planner' | 'deny-all';
 
 export type AcpRunExtras = {
   /** Permission policy. Default 'interactive' (route to the confirm gate). */
@@ -32,11 +32,16 @@ export type AcpRunExtras = {
   judge?: AcpAgentHandle;
 };
 
+/** A chat: someone is there to be asked and told. */
+export const isChatMode = (mode: AcpPolicyMode | undefined): boolean => !mode || mode === 'interactive' || mode === 'coordinator';
+
 export type PermissionDecision = 'allow' | 'deny' | 'ask';
 
 /** Kinds a planner must never perform. 'other' stays allowed on purpose:
  *  MCP tool calls (task_submit_plan, task_get_state) surface as 'other'. */
 const PLANNER_DENIED_KINDS = new Set(['edit', 'delete', 'move', 'execute']);
+/** Kinds a chat that coordinates never asks about: they only look. */
+const LOOKING_KINDS = new Set(['read', 'search', 'think', 'fetch']);
 
 export function decidePermission(
   req: RequestPermissionRequest,
@@ -64,6 +69,9 @@ function policyDecision(req: RequestPermissionRequest, extras: AcpRunExtras): Pe
       }
       return 'deny';
     }
+    // The planner's limits, with the user there to answer for the rest.
+    case 'coordinator':
+      return PLANNER_DENIED_KINDS.has(kind) ? 'deny' : LOOKING_KINDS.has(kind) ? 'allow' : 'ask';
     case 'interactive':
       return 'ask';
   }
@@ -128,7 +136,7 @@ export function chatModeId(
   return supervised && automatic && has('auto') && has('default') ? 'default' : pinned || undefined;
 }
 
-/** The session mode a confined run (`planner`, `deny-all`) must switch the
+/** The session mode a confined run (`planner`, `coordinator`, `deny-all`) must switch the
  *  agent to, or null when it is already there or advertises none we know.
  *  The policy only answers permission requests: an agent left in a mode that
  *  never asks (Claude Code `auto`, `bypassPermissions`) writes unseen. */

@@ -41,6 +41,8 @@ export async function unattendedSupervisor(p: {
   owner: string[];
   /** The same, named for the agent. */
   judgedFrom: string;
+  /** What the agent was told to do by someone who is not the owner. */
+  brief?: string;
   /** What the agent does about a refusal. */
   advice: string;
   /** The tools the run itself is made of, never judged whatever the policy says. */
@@ -106,7 +108,7 @@ export async function unattendedSupervisor(p: {
           return answer(`${NOT_RUN}: too many refusals, so nothing else that needs a confirmation runs now. Finish without it.`);
         }
         budget?.hold();
-        const ruling = await review({ where, agent, provider, log, call, workingDir, guardedDir: p.guardedDir, signal }).finally(() => budget?.resume());
+        const ruling = await review({ where, agent, provider, log, call, workingDir, guardedDir: p.guardedDir, brief: p.brief, signal }).finally(() => budget?.resume());
         if (signal.aborted) return 'reject';
         if (!ruling) return 'once'; // turned off in the meantime
         if (ruling.decision === 'allow') {
