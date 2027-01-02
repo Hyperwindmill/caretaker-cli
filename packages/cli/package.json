@@ -136,6 +136,6 @@
     "yaml": "^2.9.1"
   },
   "optionalDependencies": {
-    "@lydell/node-pty": "1.2.0-beta.19"
+    "node-pty": "1.2.0-beta.19"
   }
 }

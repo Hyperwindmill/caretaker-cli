@@ -23,9 +23,12 @@
     {
       "from": "../webview-ui/dist",
       "to": "packages/webview-ui/dist"
-    }
+    },
+    "!**/node_modules/node-pty/{third_party,src,deps,scripts}/**",
+    "!**/node_modules/node-pty/**/*.pdb"
   ],
-  "asarUnpack": ["**/node_modules/@lydell/node-pty*/**"],
+  "npmRebuild": false,
+  "asarUnpack": ["**/node_modules/node-pty/prebuilds/**"],
   "linux": {
     "target": ["AppImage", "deb"],
     "category": "Utility",

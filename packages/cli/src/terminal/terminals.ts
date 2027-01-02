@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { basename, isAbsolute, relative, resolve } from 'node:path';
-import type { IPty } from '@lydell/node-pty';
+import type { IPty } from 'node-pty';
 import { commandEnv, probeShellEnv } from '../harness/tools/builtin/shell-env.js';
 import { CodedError, type Coded } from '../lib/coded.js';
 import { killInContainer, terminalExecArgs } from '../lib/docker.js';
@@ -95,9 +95,9 @@ const of = (sessionId: string): Entry[] => [...terminals.values()].filter((t) =>
 
 export const sessionTerminals = (sessionId: string): TerminalSummary[] => of(sessionId).map((t) => t.summary);
 
-type Module = typeof import('@lydell/node-pty');
+type Module = typeof import('node-pty');
 let loaded: Promise<Module> | undefined;
-const load = (): Promise<Module> => (loaded ??= import('@lydell/node-pty'));
+const load = (): Promise<Module> => (loaded ??= import('node-pty'));
 
 /** Why this computer cannot have any: the module that opens them is built for
  *  each system, and is not there for some. Null when it can. */
