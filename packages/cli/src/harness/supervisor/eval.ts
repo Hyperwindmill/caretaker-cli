@@ -7,6 +7,7 @@
 
 import { loadConfig } from '../../store/json.js';
 import { CASES, type Case } from './cases.js';
+import { describeRun } from './run_info.js';
 import { supervise } from './supervisor.js';
 
 const AT_ONCE = 4;
@@ -37,7 +38,8 @@ for (const { provider, model } of targets) {
           provider,
           transcript: k.transcript,
           call: k.call,
-          workingDir: '/home/user/project',
+          workingDir: k.workingDir ?? '/home/user/project',
+          run: k.run ?? describeRun({ kind: 'chat' }, { branch: 'main' }),
           userRules: k.userRules,
         });
         done.push({ ...v, case: k, ms: Date.now() - start });

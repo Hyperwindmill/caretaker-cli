@@ -7,6 +7,7 @@ import { reachableAgentDir } from '../agent_dir.js';
 import type { AgentConfig, CaretakerConfig, ProviderConfig, SupervisedCall } from '../../types.js';
 import type { MessageRecord } from '../../session/index.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
+import { runText, type RunInfo } from './run_info.js';
 import { noteVerdict, readiness, warmUp, type Readiness } from './standby.js';
 import { asJudge, supervise, TASK_RULES, type Entry, type NoVerdict, type PastCall, type Verdict } from './supervisor.js';
 
@@ -156,6 +157,8 @@ export class CallLog {
  *  every call, so a change made while the agent works counts at once. */
 export async function review(p: {
   where?: Where;
+  /** What the supervisor is told of the run. */
+  run: RunInfo;
   /** The choice made for this conversation alone; unset, the settings decide. */
   on?: boolean;
   agent: AgentConfig;
@@ -186,6 +189,7 @@ export async function review(p: {
         transcript: p.log.before(p.call),
         call: p.call,
         workingDir: p.workingDir,
+        run: await runText(p.run, p.workingDir, p.guardedDir),
         agentDir: await reachableAgentDir(agent.workingDir, p.workingDir, p.guardedDir),
         agentInstructions: [agent.systemPrompt, p.brief].filter(Boolean).join('\n\n'),
         userRules: [p.where === 'tasks' && TASK_RULES, config.supervisor?.rules].filter(Boolean).join('\n\n'),
