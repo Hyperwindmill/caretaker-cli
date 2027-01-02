@@ -39,6 +39,12 @@
   --code-selection: #3b82f659;
   --code-match: #e5c76b40;
   --code-match-on: #e5c76b8c;
+  --code-added: #2ea04326;
+  --code-added-text: #2ea04347;
+  --code-added-mark: #3fb950;
+  --code-removed: #f8514926;
+  --code-removed-text: #f8514947;
+  --code-removed-mark: #f85149;
   
   /* Modern organic curves */
   --radius-xs: 4px;
@@ -112,6 +118,12 @@
   --code-selection: #3b82f640;
   --code-match: #f5c84280;
   --code-match-on: #f59f00a6;
+  --code-added: #2da44e24;
+  --code-added-text: #2da44e3d;
+  --code-added-mark: #2da44e;
+  --code-removed: #cf222e1c;
+  --code-removed-text: #cf222e33;
+  --code-removed-mark: #cf222e;
   --blue-glow: 0 0 10px oklch(0.55 0.22 250 / 0.2);
   --cyan-glow: 0 0 10px oklch(0.55 0.1 215 / 0.2);
 }
@@ -799,6 +811,45 @@ body {
   border: 0;
   background: transparent;
   pointer-events: none;
+}
+
+/* Every scrollbar of the page: without this, the system's, white on the dark theme.
+   In VSCode they are VSCode's. */
+:where(:root[data-surface='web']) *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+:where(:root[data-surface='web']) *::-webkit-scrollbar-track,
+:where(:root[data-surface='web']) *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:where(:root[data-surface='web']) *::-webkit-scrollbar-thumb {
+  background: oklch(var(--ink) / 0.16) padding-box;
+  border: 2px solid transparent;
+  border-radius: 10px;
+}
+
+:where(:root[data-surface='web']) *::-webkit-scrollbar-thumb:hover {
+  background-color: oklch(var(--ink) / 0.3);
+}
+
+/* Firefox. Where the ones above exist, these would switch them off. */
+@supports not selector(::-webkit-scrollbar) {
+  :root[data-surface='web'] * {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(var(--ink) / 0.2) transparent;
+  }
+}
+
+/* xterm.js draws its own, 14px wide: the same look. */
+.terminal-tab .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-left-width: 6px;
+  border-radius: 10px;
+  background-clip: padding-box !important;
 }
 
 /* Custom scrollbar aesthetics */
@@ -5506,7 +5557,6 @@ button.app__sidebar-task {
   display: flex;
   gap: 4px;
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .canvas-panel__tab {
@@ -5905,6 +5955,124 @@ button.app__sidebar-task {
   text-overflow: ellipsis;
   font-size: var(--text-xs);
   color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab__views {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin: 8px 8px 0;
+  padding: 2px;
+  font-size: var(--text-sm);
+  background: oklch(var(--ink) / 0.06);
+  border-radius: var(--radius-sm);
+}
+
+.code-tab .code-tab__views button {
+  flex: 1;
+  padding: 5px 8px;
+  white-space: nowrap;
+  border-radius: calc(var(--radius-sm) - 2px);
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab .code-tab__views button[aria-pressed='true'] {
+  color: var(--vscode-foreground);
+  background: oklch(var(--ink) / 0.1);
+}
+
+.code-tab__since {
+  flex: none;
+  margin: 8px;
+  font-size: var(--text-xs);
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab__since select {
+  width: 100%;
+  padding: 6px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background, #20232a);
+  border: 1px solid oklch(var(--ink) / 0.12);
+  border-radius: var(--radius-sm);
+}
+
+.code-tab .code-tab__entry--change {
+  gap: 8px;
+}
+
+.code-tab__change-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.code-tab__change-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-tab__change-name--deleted > span {
+  text-decoration: line-through;
+}
+
+.code-tab__counts {
+  flex: none;
+  display: flex;
+  gap: 5px;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.code-tab__counts ins,
+.code-tab__counts del {
+  text-decoration: none;
+}
+
+.code-tab__counts ins {
+  color: var(--success-text, #4ade80);
+}
+
+.code-tab__counts del {
+  color: var(--danger-text, #f87171);
+}
+
+.code-tab__change {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
+}
+
+.code-tab__change > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-tab__change > button {
+  flex: none;
+  margin-left: auto;
+}
+
+/* More than CodeMirror's own, which is a red one. */
+.code-tab .code-tab__change > button,
+.code-tab .code-tab__editor .cm-deletedChunk button.code-tab__discard {
+  padding: 3px 9px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background, #20232a);
+  border: 1px solid oklch(var(--ink) / 0.16);
+  border-radius: var(--radius-sm);
 }
 
 .code-tab__main {
@@ -7041,6 +7209,12 @@ button.compaction__label:focus-visible {
   font-size: max(16px, var(--text-sm));
 }
 
-.app-shell--phone .code-tab .code-tab__entry {
+.app-shell--phone .code-tab .code-tab__entry,
+.app-shell--phone .code-tab .code-tab__views button {
   padding-block: 9px;
+}
+
+.app-shell--phone .code-tab .code-tab__change > button,
+.app-shell--phone .code-tab .code-tab__editor .cm-deletedChunk button.code-tab__discard {
+  padding: 7px 12px;
 }

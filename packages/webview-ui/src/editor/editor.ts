@@ -4,6 +4,7 @@
 import { indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, LanguageDescription, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
+import { unifiedMergeView } from '@codemirror/merge';
 import { openSearchPanel } from '@codemirror/search';
 import { Compartment, EditorState, Prec, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -43,6 +44,9 @@ export interface Buffer {
   goTo: (place: Place) => void;
   selected: () => Selected | null;
   search: () => void;
+  /** Shows what is different from `original`, each piece with a button that puts it
+   *  back when `discard` names it. Null: the file alone. */
+  compare: (original: string | null, discard?: string) => void;
   focus: () => void;
   close: () => void;
 }
@@ -54,6 +58,7 @@ export interface Options {
   /** CodeMirror's own words, in the language of the page. */
   phrases: Record<string, string>;
   label: string;
+  readOnly?: boolean;
   onChange: () => void;
 }
 
@@ -96,14 +101,29 @@ const look = EditorView.theme({
     borderColor: 'var(--vscode-panel-border, oklch(var(--ink) / 0.14))',
   },
   '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14))' },
+  '.cm-changedLine, .cm-insertedLine': { backgroundColor: 'var(--code-added) !important' },
+  '.cm-deletedChunk': { backgroundColor: 'var(--code-removed) !important' },
+  '.cm-changedText': { background: 'var(--code-added-text) !important' },
+  '.cm-deletedChunk .cm-deletedText': { background: 'var(--code-removed-text) !important' },
+  '.cm-changedLineGutter': { background: 'var(--code-added-mark) !important' },
+  '.cm-deletedLineGutter': { background: 'var(--code-removed-mark) !important' },
+  '.cm-collapsedLines': {
+    color: 'var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6)) !important',
+    background: 'oklch(var(--ink) / 0.045) !important',
+    fontFamily: 'var(--font-sans)',
+  },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { background: 'oklch(var(--ink) / 0.12)', color: 'inherit' },
 });
 
-export function openBuffer(content: string, { name, wrap, phrases, label, onChange }: Options): Buffer {
+const roomForButtons = EditorView.theme({ '.cm-line, .cm-deletedLine': { paddingRight: '84px' } });
+
+export function openBuffer(content: string, { name, wrap, phrases, label, readOnly, onChange }: Options): Buffer {
   const { eol, mixed } = lineEnds(content);
   let on: Listener | null = null;
   let scroll: ReturnType<EditorView['scrollSnapshot']> | null = null;
   const language = new Compartment();
+  const difference = new Compartment();
+  let compared: string | null = null;
   const write = (doc: Text) => doc.sliceString(0, doc.length, eol);
 
   const view = new EditorView({
@@ -118,7 +138,9 @@ export function openBuffer(content: string, { name, wrap, phrases, label, onChan
         language.of([]),
         syntaxHighlighting(highlight),
         look,
+        difference.of([]),
         wrap ? EditorView.lineWrapping : [],
+        EditorState.readOnly.of(Boolean(readOnly)),
         EditorState.phrases.of(phrases),
         EditorView.contentAttributes.of({ 'aria-label': label }),
         EditorView.updateListener.of((u) => {
@@ -180,6 +202,42 @@ export function openBuffer(content: string, { name, wrap, phrases, label, onChan
       const first = doc.lineAt(from);
       const last = doc.lineAt(to);
       return { text: doc.sliceString(from, to), from: first.number, to: last.from === to && last.number > first.number ? last.number - 1 : last.number };
+    },
+    compare: (original, discard) => {
+      if (original === compared) return;
+      compared = original;
+      // Off first: the extension keeps the original it had.
+      view.dispatch({ effects: difference.reconfigure([]) });
+      if (original === null) return;
+      view.dispatch({
+        effects: difference.reconfigure([
+          unifiedMergeView({
+            original: view.state.toText(original),
+            collapseUnchanged: {},
+            mergeControls: discard
+              ? (type, action) => {
+                  // There is nothing to accept: what is not put back stays.
+                  if (type === 'accept') return document.createElement('span');
+                  const button = document.createElement('button');
+                  button.className = 'code-tab__discard';
+                  button.textContent = discard;
+                  button.onclick = (e) => {
+                    action(e);
+                    // For Ctrl+Z and Ctrl+S; a phone would bring up its keyboard.
+                    if (!matchMedia('(pointer: coarse)').matches) view.focus();
+                  };
+                  return button;
+                }
+              : false,
+          }),
+          // Or the buttons would be out of sight, at the end of a long line.
+          EditorView.lineWrapping,
+          discard ? roomForButtons : [],
+        ]),
+      });
+      // Most of it is folded now: from the first difference.
+      scroll = null;
+      view.dispatch({ effects: EditorView.scrollIntoView(0, { y: 'start' }) });
     },
     search: () => void openSearchPanel(view),
     focus: () => view.focus(),
