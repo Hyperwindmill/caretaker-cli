@@ -36,7 +36,7 @@ An agent's settings can have all these choices of their own, except the rules.
 
 Only calls that would show you a card go to the supervisor, those of sub-agents included. Tools on **Allow** run as before and tools on **Off** stay unavailable. The supervisor can only let a call run or leave it to you: it never refuses in your place, and its yes counts for that call only.
 
-It sees your messages, your rules, the agent's instructions, the calls made so far, and the call it has to judge. It does not see what the agent says, nor what the tools answered, so a web page or a file cannot talk it into something. For older parts of a long conversation it has one tool, which reads and searches that same list.
+It sees your messages, your rules, the agent's instructions, the calls made so far, and the call it has to judge. caretaker also tells it where it is: a chat, a chat that coordinates, an autonomous task and its role, a scheduled service; and, in a git repository, which branch is checked out at that moment and whether the folder is a worktree of that task or conversation. It does not see what the agent says, nor what the tools answered, so a web page or a file cannot talk it into something. For older parts of a long conversation it has one tool, which reads and searches that same list.
 
 When it cannot decide (no answer within 30 seconds, or 60 for an ACP agent, an answer that cannot be read, a request too long to show in full, a provider that fails) you get the card, and the card says why.
 
@@ -49,7 +49,7 @@ Every judgement is one more request to the model, and the agent waits for it.
 Without a supervisor, a task runs its *Ask* tools on its own. Turn it on **in autonomous tasks**, for every agent or for one, and those calls are judged in every cycle: planning, development and review, sub-agents included.
 
 - **What counts as your permission**: the task's title and objective, the messages you write in the task, and your rules. Plans and notes written by agents do not count. Of a task started by a [chat that coordinates](../autonomous/coordinating), the title and objective do not either: the agent wrote them.
-- **A git commit is always fine**, with the `git add` that prepares it, even if nobody asked for it: the work is on the task's own branch. In a longer command the rest is judged as usual, a push first of all.
+- **A git commit is always fine**, with the `git add` that prepares it, even if nobody asked for it: the work is on the task's own branch, and caretaker tells the supervisor which one. Commands that only look at the repository, such as `git status`, are fine next to it. The rest of a longer command is judged as usual: a push first of all, moving to another branch, a commit in another folder.
 - **The doubt is a no.** What it does not approve does not run, and neither does a call it could not judge (no answer, an answer that cannot be read, a provider that fails). The agent gets the reason and goes on without that call, or blocks the task and asks you.
 - **You see what was refused.** A cycle with refusals leaves the list in the task, with the reasons. To allow something, write it there in a message: the supervisor reads it from the next cycle.
 - **It cannot go round in circles.** After 3 refusals in a row, or 10 in one cycle, the cycle ends and the task is blocked. Allow what is needed, then unblock it.

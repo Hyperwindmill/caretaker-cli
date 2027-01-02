@@ -410,6 +410,7 @@ export class WebSessionController {
       let ruling;
       try {
         ruling = await review({
+          run: { kind: 'chat', tasks: !!meta.coordinator, worktree: place.worktree },
           agent: this.opts.agent,
           provider: this.opts.provider,
           log,

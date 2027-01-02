@@ -4,6 +4,7 @@
 
 import { ConfirmGateState } from '../../../harness/confirm_gate.js';
 import { Approvals, CallLog, NOT_RUN, review, supervisorStatus, type Ruling, type Where } from '../../../harness/supervisor/chat.js';
+import type { RunInfo } from '../../../harness/supervisor/run_info.js';
 import type { RunCallbacks, RunOptions } from '../../../harness/index.js';
 import { userMessage } from '../../../session/store.js';
 import type { MessageRecord } from '../../../session/types.js';
@@ -33,6 +34,8 @@ export interface UnattendedSupervisor {
 /** Null when the agent has no supervisor there. */
 export async function unattendedSupervisor(p: {
   where: Exclude<Where, 'chat'>;
+  /** What the supervisor is told of the run. */
+  run: RunInfo;
   agent: AgentConfig;
   provider: ProviderConfig;
   /** The conversation before this run. */
@@ -108,7 +111,7 @@ export async function unattendedSupervisor(p: {
           return answer(`${NOT_RUN}: too many refusals, so nothing else that needs a confirmation runs now. Finish without it.`);
         }
         budget?.hold();
-        const ruling = await review({ where, agent, provider, log, call, workingDir, guardedDir: p.guardedDir, brief: p.brief, signal }).finally(() => budget?.resume());
+        const ruling = await review({ where, run: p.run, agent, provider, log, call, workingDir, guardedDir: p.guardedDir, brief: p.brief, signal }).finally(() => budget?.resume());
         if (signal.aborted) return 'reject';
         if (!ruling) return 'once'; // turned off in the meantime
         if (ruling.decision === 'allow') {

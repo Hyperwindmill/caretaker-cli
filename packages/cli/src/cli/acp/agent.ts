@@ -414,6 +414,7 @@ export function createAcpAgent(
           if (!gate.needsAsk(name, subAgents)) return 'once';
           // Its yes counts for this call only; anything else is asked as ever.
           const ruling = await review({
+            run: { kind: 'editor' },
             on: s.supervised,
             agent,
             provider,

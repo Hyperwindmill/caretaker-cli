@@ -40,6 +40,11 @@ export async function taskSupervisor(p: {
   const { task, agent, provider, workingDir } = p;
   const supervisor = await unattendedSupervisor({
     where: 'tasks',
+    run: {
+      kind: 'task',
+      role: task.status === 'planning' ? 'planner' : task.status === 'reviewing' ? 'reviewer' : 'developer',
+      ...(task.worktreePath && task.branch ? { worktree: { path: task.worktreePath, branch: task.branch } } : {}),
+    },
     agent,
     provider,
     workingDir,
