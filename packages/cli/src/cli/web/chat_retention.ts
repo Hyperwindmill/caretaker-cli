@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { deleteSession, listForAgent, setSessionArchived } from '../../session/store.js';
 import { loadAgents, loadConfig, setSessionPinned, uiStatePath } from '../../store/json.js';
+import { closeSessionTerminals, sessionTerminals } from '../../terminal/terminals.js';
 import { removeChatContainer } from './chat_container.js';
 import { closeWorktree } from './chat_worktree.js';
 import { chatInUse, chatsChanged, endChat } from './live_chat.js';
@@ -19,6 +20,7 @@ const FIRST_CHECK_MS = 60 * 1000;
 export async function removeChat(agentId: string, sessionId: string): Promise<void> {
   forgetWakes(sessionId);
   await endChat(sessionId);
+  await closeSessionTerminals(sessionId);
   await closeWorktree(agentId, sessionId);
   await deleteSession(agentId, sessionId);
   await removeChatContainer(sessionId);
@@ -35,7 +37,7 @@ async function pinnedChats(): Promise<string[]> {
 }
 
 /** Returns how many were archived or deleted. Left alone: the pinned ones, those
- *  open or at work, those with something not read yet or still to come, and
+ *  open or at work, those with a terminal, those with something not read yet or still to come, and
  *  those in the archive already, which only the user deletes. */
 async function check(now: number): Promise<number> {
   const retention = (await loadConfig()).chatRetention;
@@ -47,7 +49,7 @@ async function check(now: number): Promise<number> {
       const { id } = meta;
       if (Math.max(updatedAt.getTime(), Date.parse(meta.restoredAt ?? '') || 0) >= before) continue;
       // Read again for each: the user may be pinning one right now.
-      if ((await pinnedChats()).includes(`${agent.id}/${id}`) || chatInUse(id) || unreadChats()[id] || awaitsWake(id)) continue;
+      if ((await pinnedChats()).includes(`${agent.id}/${id}`) || chatInUse(id) || unreadChats()[id] || awaitsWake(id) || sessionTerminals(id).length > 0) continue;
       try {
         if (retention.action === 'delete') await removeChat(agent.id, id);
         else {

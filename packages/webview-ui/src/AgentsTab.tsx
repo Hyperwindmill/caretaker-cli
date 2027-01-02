@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { CaretakerConfig, AgentConfig, PluginsFile, McpServerConfig , CompactionSetting } from 'caretaker-types';
 import type { ViewToHost, HostToView, ModelsResult } from './bridge.js';
 import { ModeControl, ToolPolicyPicker, type ServerToolsState } from './ToolPolicyPicker.js';
-import { CANVAS_POLICY, WAKE_POLICY, chatToolModes, externalRunnerFields, stateFromAgent, toAgentFields, withChatTools, type ChatToolModes, type PolicyState } from './tool_policy.js';
+import { CANVAS_POLICY, TERMINAL_POLICY, WAKE_POLICY, chatToolModes, externalRunnerFields, stateFromAgent, toAgentFields, withChatTools, type ChatToolModes, type PolicyState } from './tool_policy.js';
 import FolderPicker from './FolderPicker.js';
 import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { Trans, useTranslation } from 'react-i18next';
@@ -171,7 +171,7 @@ export function AgentsTab({
     // Pre-check some standard tools by default (e.g. read_file, grep_search)
     // and the canvases. An external agent starts without them.
     setChatTools({});
-    setPolicy(stateFromAgent(availableTools.filter(tool => tool === 'read_file' || tool === 'grep_search' || tool === CANVAS_POLICY), []));
+    setPolicy(stateFromAgent(availableTools.filter(tool => ['read_file', 'grep_search', CANVAS_POLICY, TERMINAL_POLICY].includes(tool)), []));
     setSelectedPlugins({});
     setSelectedMcpServers({});
     setModelsResult(null);
@@ -728,7 +728,7 @@ export function AgentsTab({
           {/* An external agent has its own tools, but these are caretaker's.
               Offered where they exist (not in VSCode). */}
           {isExternalRunner &&
-            ([[CANVAS_POLICY, t('agents.canvas'), t('agents.canvasHint')], [WAKE_POLICY, t('agents.wake'), t('agents.wakeHint')]] as const)
+            ([[CANVAS_POLICY, t('agents.canvas'), t('agents.canvasHint')], [WAKE_POLICY, t('agents.wake'), t('agents.wakeHint')], [TERMINAL_POLICY, t('agents.terminal'), t('agents.terminalHint')]] as const)
               .filter(([policy]) => availableTools.includes(policy))
               .map(([policy, label, hint]) => (
                 <div key={policy} className="form-group">

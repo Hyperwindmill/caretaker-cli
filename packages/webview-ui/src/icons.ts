@@ -45,6 +45,7 @@ export {
   ChevronUp as ChevronUpIcon,
   ChevronRight as ChevronRightIcon,
   Plus as AddIcon,
+  TextQuote as QuoteIcon,
   Check as CheckIcon,
   Pause as PauseIcon,
   Play as ActivateIcon,

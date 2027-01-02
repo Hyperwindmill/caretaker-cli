@@ -25,6 +25,7 @@
       "to": "packages/webview-ui/dist"
     }
   ],
+  "asarUnpack": ["**/node_modules/@lydell/node-pty*/**"],
   "linux": {
     "target": ["AppImage", "deb"],
     "category": "Utility",

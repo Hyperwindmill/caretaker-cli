@@ -33,7 +33,7 @@ The button with a small **+** on a plain folder registers it as a project: it op
 
 ### The panel on the right
 
-In the web and desktop app the panel beside the chat has a first tab, **Details**, and one for each [canvas](./canvas). Details shows:
+In the web and desktop app the panel beside the chat has a first tab, **Details**, and one for each [canvas](./canvas) and each [terminal](./terminal). The **+** after the last one opens a terminal. Details shows:
 
 - where the conversation works: folder, branch, files not committed, and its [worktree](#in-a-worktree);
 - how the agent works, in a project: on the spot or [coordinating tasks](../autonomous/coordinating);
@@ -64,6 +64,7 @@ To have it done for you, choose in **Settings → General → Old conversations*
 
 - pinned conversations;
 - those open in a window, or with the agent at work;
+- those with an open [terminal](./terminal);
 - those with an answer or an error you have not read yet;
 - those waiting for a [wake-up](#wake-ups), or for a [task they started](../autonomous/coordinating) that is not over;
 - those already in the archive: automatic deletion never empties it. Delete them yourself.

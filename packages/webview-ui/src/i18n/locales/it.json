@@ -248,6 +248,20 @@
       "discard": "scartato"
     }
   },
+  "terminal": {
+    "name": "Terminale",
+    "tab": "Terminale {{n}}",
+    "open": "Apri uno strumento",
+    "close": "Chiudi il terminale",
+    "needsChat": "Dopo il primo messaggio di questa chat.",
+    "starting": "Apro il terminale…",
+    "startingDocker": "Preparo il container della chat…",
+    "ended": "La shell è terminata con codice {{code}}.",
+    "quote": "Cita nel messaggio",
+    "busyTitle": "Chiudere il terminale?",
+    "busy": "{{program}} è in esecuzione e verrà fermato.",
+    "busyUnknown": "Se c'è un programma in esecuzione, verrà fermato."
+  },
   "details": {
     "tab": "Dettagli",
     "panel": "Pannello della chat",
@@ -1015,7 +1029,9 @@
     "canvas": "Canvas",
     "canvasHint": "Permette all'agente di mostrare piani, report e pagine in un pannello accanto alla chat. Una modifica vale dalla prossima conversazione.",
     "wake": "Risvegli",
-    "wakeHint": "Permette all'agente di fissare un'ora in cui la chat riprende da sola, per esempio per controllare se una build è finita. Li vedi nella chat e puoi annullarli. Una modifica vale dalla prossima conversazione."
+    "wakeHint": "Permette all'agente di fissare un'ora in cui la chat riprende da sola, per esempio per controllare se una build è finita. Li vedi nella chat e puoi annullarli. Una modifica vale dalla prossima conversazione.",
+    "terminal": "Terminale",
+    "terminalHint": "Permette all'agente di leggere i terminali che apri accanto alla chat, solo quando gli serve. Non può scriverci. Quello che mostrano, chiavi e password comprese, può arrivare al modello. Una modifica vale dalla prossima conversazione."
   },
   "supervisor": {
     "title": "Supervisore",
@@ -1474,7 +1490,8 @@
       "worktreeBootstrap": "Il bootstrap del progetto non è riuscito, quindi il worktree è stato rimosso e il messaggio non è stato inviato. Invialo di nuovo per riprovare, o vai avanti senza worktree:",
       "worktreeBusy": "L'agente sta lavorando in questo worktree. Aspetta che finisca, o fermalo.",
       "worktreeCommit": "Non è stato possibile fare il commit di quello che resta nel worktree, quindi non è stato rimosso niente:",
-      "worktreeNone": "Questa chat non ha un worktree."
+      "worktreeNone": "Questa chat non ha un worktree.",
+      "terminalModule": "I terminali non funzionano su questo computer:"
     }
   },
   "toolPreview": {
@@ -1497,6 +1514,7 @@
       "agent": "Agente",
       "email": "Email",
       "wake": "Promemoria",
+      "terminal": "Terminale",
       "worktree": "Worktree",
       "workspace": "Area di lavoro",
       "context": "Contesto",
@@ -1538,6 +1556,8 @@
       "emailread": "Leggi email",
       "wakeschedule": "Imposta promemoria",
       "wakecancel": "Annulla promemoria",
+      "terminalread": "Leggi terminale",
+      "terminallist": "Elenca terminali",
       "worktreeenter": "Entra nel worktree",
       "worktreeleave": "Esci dal worktree",
       "listskills": "Elenca skill",

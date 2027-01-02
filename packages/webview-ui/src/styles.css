@@ -5465,7 +5465,7 @@ button.app__sidebar-task {
 }
 
 .canvas-panel__tabs {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   gap: 4px;
@@ -5535,6 +5535,131 @@ button.app__sidebar-task {
 .canvas-panel__close:hover {
   opacity: 1;
   background: oklch(var(--ink) / 0.1);
+}
+
+/* What follows the tabs goes to the other end. */
+.canvas-panel__bar > .canvas-panel__tabs:not(:has(+ .canvas-panel__add)),
+.canvas-panel__add {
+  margin-right: auto;
+}
+
+.canvas-panel__tab--tool {
+  min-width: 0;
+}
+
+.canvas-panel__tab--tool > [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvas-panel__bar .canvas-panel__menu .canvas-panel__tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.canvas-panel__tool small {
+  display: block;
+  max-width: 240px;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+
+.canvas-panel__menu .canvas-panel__tool:disabled {
+  cursor: default;
+  background: none;
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.terminal-tab {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.terminal-tab[hidden] {
+  display: none;
+}
+
+.terminal-tab__note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.terminal-tab__note > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.terminal-tab__note--ended {
+  color: var(--danger-text, #f87171);
+}
+
+/* The program in it is given its colours and its font. */
+.terminal-tab__screen {
+  touch-action: none;
+  flex: 1;
+  min-height: 0;
+  margin: 8px 4px 4px 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background, #161618);
+}
+
+.terminal-tab__quote {
+  position: absolute;
+  top: 10px;
+  right: 24px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background, #20232a);
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 12px oklch(0 0 0 / 0.25);
+  cursor: pointer;
+}
+
+.terminal-tab__keys {
+  flex: none;
+  display: flex;
+  gap: 5px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
+}
+
+.terminal-tab__keys button {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--vscode-foreground);
+  background: oklch(var(--ink) / 0.07);
+  border: 0;
+  border-radius: var(--radius-sm);
+  touch-action: manipulation;
+}
+
+.terminal-tab__keys button[aria-pressed='true'] {
+  color: var(--on-accent);
+  background: var(--accent-cyan);
 }
 
 .canvas-panel__rename {

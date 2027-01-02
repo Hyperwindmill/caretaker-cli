@@ -108,8 +108,24 @@ import { onPluginToolCall, pluginTools } from '../../plugins/extension_tools.js'
 import { pluginInstructionsBlock } from '../../plugins/extension_instructions.js';
 import { onCanvasChange, sessionCanvases } from '../../canvas/store.js';
 import { CANVAS_POLICY } from '../../canvas/tools.js';
+import { TERMINAL_POLICY } from '../../terminal/tools.js';
+import {
+  closeAllTerminals,
+  closeSessionTerminals,
+  closeTerminal,
+  drawn,
+  onTerminalsChange,
+  resizeTerminal,
+  runningIn,
+  sessionTerminals,
+  terminalsUnavailable,
+  typeInTerminal,
+  unwatchTerminal,
+  watchTerminal,
+} from '../../terminal/terminals.js';
+import { openChatTerminal } from './chat_terminal.js';
 import { registerCanvases } from './canvas_page.js';
-import { canvasGroup, ownToolsTurn, wakeGroup, worktreeGroup, type OwnTools } from './own_tools.js';
+import { canvasGroup, ownToolsTurn, terminalGroup, wakeGroup, worktreeGroup, type OwnTools } from './own_tools.js';
 import { WAKE_POLICY, cancelWake, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
 import { externalExtras, isExternalRunner, pluginTurnExtras } from './plugin_turn.js';
 import { servedAnswers } from './served_answers.js';
@@ -442,6 +458,7 @@ export class WebSessionController {
     const own = (group: OwnTools, agent = this.opts.agent) =>
       ownToolsTurn(group, agent, this.opts.provider.type, meta.id, this.confirmGate, (id, name, args) => decide(id, log.pending(id, name, args)));
     const canvas = own(canvasGroup(meta.id));
+    const terminal = own(terminalGroup(meta.id));
     // Part of how a chat that coordinates works, whatever the agent's list says.
     // With that turned off it keeps both groups: its tasks go on, and an external
     // agent got their servers when its session was opened.
@@ -472,12 +489,12 @@ export class WebSessionController {
         )
       : null;
     const take = harness.queuedTaker(this.queue, prepare, (b) => cb.onQueueSent?.(idsOf(b)));
-    const servers = { ...fromPlugins.servers, ...canvas.servers, ...wakes.servers, ...coordinator?.servers };
+    const servers = { ...fromPlugins.servers, ...canvas.servers, ...terminal.servers, ...wakes.servers, ...coordinator?.servers };
     const external = externalExtras(servers);
-    const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...wakes.approved, ...(coordinator?.approved ?? [])]);
+    const approved = new Set([...fromPlugins.approved, ...canvas.approved, ...terminal.approved, ...wakes.approved, ...(coordinator?.approved ?? [])]);
     // One with a worktree stays in its project until that is closed.
     const offered = (await this.opts.tools).filter((tool) => !(meta.worktree || meta.leftWorktree) || tool.name !== 'set_workspace');
-    const tools = [...offered, ...moves, ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
+    const tools = [...offered, ...moves, ...fromPlugins.tools, ...canvas.tools, ...terminal.tools, ...wakes.tools];
     const answers = servedAnswers(meta.id);
     const container = await chatContainer(this.opts.agent, meta.id, scope.workingDir, () => place.worktree);
     const exec = container && { container: container.name, workdir: scope.workingDir };
@@ -1603,6 +1620,20 @@ export async function startServer(
       post({ type: 'canvasesChanged' });
       if (sessionId && sessionId === currentSessionId) void sendCanvases(show);
     });
+    // The open conversation's terminals, and those this window shows.
+    const sendTerminals = async () => {
+      const error = await terminalsUnavailable();
+      const unavailable = error ? { unavailable: { message: error.message, ...error.by } } : {};
+      post({ type: 'terminalsLoaded', terminals: currentSessionId ? sessionTerminals(currentSessionId) : [], ...unavailable });
+    };
+    const stopTerminalsChange = onTerminalsChange((sessionId) => {
+      if (sessionId === currentSessionId) void sendTerminals();
+    });
+    const shownTerminals = new Set<string>();
+    const unwatch = (id: string) => {
+      shownTerminals.delete(id);
+      unwatchTerminal(id, ws);
+    };
     // Task cycles this socket is following, by session id (see scheduler/cycle_events.ts).
     const cycleWatchers = new Map<string, () => void>();
     const unwatchCycle = (sessionId: string) => {
@@ -1763,6 +1794,8 @@ export async function startServer(
       void sendReasoning();
       post({ type: 'contextUsage', usage: null });
       sendWakes();
+      [...shownTerminals].forEach(unwatch);
+      void sendTerminals();
     };
 
     /** Where the open conversation works, or the new one will. */
@@ -1843,6 +1876,28 @@ export async function startServer(
       if (list) void sendSessions();
     });
 
+    const onTerminalMessage = async (msg: Extract<ViewToHost, { type: `${'watch' | 'unwatch' | 'close'}Terminal` | `terminal${string}` }>) => {
+      const { id } = msg;
+      if (msg.type === 'unwatchTerminal') return unwatch(id);
+      if (!currentSessionId || !sessionTerminals(currentSessionId).some((t) => t.id === id)) return;
+      switch (msg.type) {
+        case 'watchTerminal':
+          shownTerminals.add(id);
+          return watchTerminal(id, ws, (event) => post({ type: 'terminalEvent', id, event }));
+        case 'terminalInput':
+          return typeInTerminal(id, msg.data);
+        case 'terminalResize':
+          return resizeTerminal(id, msg.cols, msg.rows);
+        case 'terminalDrawn':
+          return drawn(id, ws, msg.chars);
+        case 'closeTerminal': {
+          const program = msg.force ? null : await runningIn(id);
+          if (program === null) await closeTerminal(id);
+          else post({ type: 'terminalBusy', id, program: program ?? '' });
+        }
+      }
+    };
+
     const sendSettingsData = async () => {
       try {
         const [config, agentsRes, pluginsFile, mcpServersFile] = await Promise.all([
@@ -1856,6 +1911,7 @@ export async function startServer(
           CANVAS_POLICY,
           WAKE_POLICY,
           WORKTREE_POLICY,
+          TERMINAL_POLICY,
           ...(await pluginTools('')).map((t) => t.name),
         ];
         const enrichedServers = mcpServersFile.servers.map((server) => {
@@ -1914,6 +1970,8 @@ export async function startServer(
       watcher.close();
       stopPluginToolCalls();
       stopCanvasChanges();
+      stopTerminalsChange();
+      [...shownTerminals].forEach(unwatch);
       stopAcpCommands();
       stopReasoning();
       stopReadiness();
@@ -2036,7 +2094,10 @@ export async function startServer(
           }
           case 'archiveSession': {
             try {
-              if (msg.archived) await closeWorktree(msg.agentId, msg.sessionId);
+              if (msg.archived) {
+                await closeSessionTerminals(msg.sessionId);
+                await closeWorktree(msg.agentId, msg.sessionId);
+              }
               await setSessionArchived({ agentId: msg.agentId, id: msg.sessionId }, msg.archived);
               if (msg.archived) {
                 setUnread(msg.sessionId, null);
@@ -2382,6 +2443,17 @@ export async function startServer(
             for (const event of live.events) post({ type: 'cycleEvent', sessionId: runId, event });
             return;
           }
+          case 'openTerminal':
+            if (currentAgent && currentSessionId) await openChatTerminal(currentAgent, currentSessionId);
+            return;
+          case 'watchTerminal':
+          case 'unwatchTerminal':
+          case 'terminalInput':
+          case 'terminalResize':
+          case 'terminalDrawn':
+          case 'closeTerminal':
+            await onTerminalMessage(msg);
+            return;
           case 'getTaskRuns':
             try {
               const runs = await loadTaskRuns(msg.taskId);
@@ -2409,6 +2481,7 @@ export async function startServer(
       stopRetention();
       stopChatContainers();
       stopAllChats();
+      closeAllTerminals();
       stopPushNotices();
       clearInterval(heartbeat);
       for (const ws of wss.clients) ws.terminate();

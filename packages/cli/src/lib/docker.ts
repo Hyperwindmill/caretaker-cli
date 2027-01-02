@@ -84,6 +84,12 @@ export function containerExecArgs(name: string, cwd: string, cmd: string, tag?: 
   return ['exec', '-w', containerPath(cwd), ...(tag ? ['-e', `${TAG}=${tag}`] : []), name, 'sh', '-lc', cmd];
 }
 
+/** A shell for a person: bash where the image has it. */
+export function terminalExecArgs(name: string, cwd: string, tag: string): string[] {
+  const shell = 'if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi';
+  return ['exec', '-it', '-w', containerPath(cwd), '-e', `${TAG}=${tag}`, '-e', 'TERM=xterm-256color', '-e', 'COLORTERM=truecolor', name, 'sh', '-c', shell];
+}
+
 // Found by their environment, which every child inherits: ending the `docker
 // exec` client leaves what it started running, and a process group would miss
 // what moved to another one. SIGKILL for what is still there after two

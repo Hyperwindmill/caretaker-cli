@@ -337,6 +337,26 @@ export interface CanvasSummary {
   updatedAt: string;
 }
 
+/** A terminal of the open conversation. */
+export interface TerminalSummary {
+  id: string;
+  /** Its number among those of the conversation. */
+  n: number;
+  dir: string;
+  /** In the conversation's container. */
+  docker?: true;
+  /** `ended`: kept because what it shows, or `error`, says why. */
+  state: 'starting' | 'running' | 'ended';
+  error?: { message: string; code?: string; params?: Record<string, string | number> };
+  exitCode?: number;
+}
+
+/** What a window shows of one. `screen` replaces all it had. */
+export type TerminalEvent =
+  | { kind: 'screen'; data: string; cols: number; rows: number }
+  | { kind: 'data'; data: string }
+  | { kind: 'size'; cols: number; rows: number };
+
 /** A tool call being written: its place in the answer, how long its arguments
  *  are so far, how they start and how they end. */
 export interface ToolDraft {
@@ -467,6 +487,12 @@ export type HostToView =
   | { type: 'canvasesLoaded'; canvases: CanvasSummary[]; show?: string }
   /** Some canvas changed, of any conversation: the saved ones may be others. */
   | { type: 'canvasesChanged' }
+  /** The open conversation's terminals. `unavailable`: why this computer cannot
+   *  have any. Web server only. */
+  | { type: 'terminalsLoaded'; terminals: TerminalSummary[]; unavailable?: NonNullable<TerminalSummary['error']> }
+  | { type: 'terminalEvent'; id: string; event: TerminalEvent }
+  /** Not closed: a program runs in it, '' when its name is not known. */
+  | { type: 'terminalBusy'; id: string; program: string }
   | { type: 'pluginToolCall'; page: string; tool: string; args: unknown }
   | { type: 'refreshingPlugin'; sourceId: string }
   | { type: 'refreshPluginOutcome'; outcome: RefreshOutcome }
@@ -537,7 +563,18 @@ export type ViewToHost =
   /** Also stops following a service run (pass its run id). */
   | { type: 'unwatchCycle'; sessionId: string }
   | { type: 'runService'; serviceId: string }
-  | { type: 'watchServiceRun'; runId: string };
+  | { type: 'watchServiceRun'; runId: string }
+  /** In the open conversation, where it works. */
+  | { type: 'openTerminal' }
+  /** Its screen comes first, then what it writes. */
+  | { type: 'watchTerminal'; id: string }
+  | { type: 'unwatchTerminal'; id: string }
+  | { type: 'terminalInput'; id: string; data: string }
+  | { type: 'terminalResize'; id: string; cols: number; rows: number }
+  /** So many characters more are on the window's screen. */
+  | { type: 'terminalDrawn'; id: string; chars: number }
+  /** Without `force`, one where a program runs is not closed: see `terminalBusy`. */
+  | { type: 'closeTerminal'; id: string; force?: true };
 
 const optionalString = <K extends string>(value: Record<string, unknown>, key: K): { [P in K]?: string } =>
   (typeof value[key] === 'string' ? { [key]: value[key] } : {}) as { [P in K]?: string };
@@ -696,6 +733,21 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       return typeof value.serviceId === 'string' ? { type, serviceId: value.serviceId } : null;
     case 'watchServiceRun':
       return isSafeId(value.runId) ? { type, runId: value.runId } : null;
+    case 'openTerminal':
+      return { type };
+    case 'terminalResize': {
+      const size = sizeOf(value);
+      return size && isSafeId(value.id) ? { type, id: value.id, ...size } : null;
+    }
+    case 'watchTerminal':
+    case 'unwatchTerminal':
+      return isSafeId(value.id) ? { type, id: value.id } : null;
+    case 'closeTerminal':
+      return isSafeId(value.id) ? { type, id: value.id, ...(value.force === true ? { force: true } : {}) } : null;
+    case 'terminalInput':
+      return isSafeId(value.id) && typeof value.data === 'string' ? { type, id: value.id, data: value.data } : null;
+    case 'terminalDrawn':
+      return isSafeId(value.id) && typeof value.chars === 'number' && value.chars >= 0 ? { type, id: value.id, chars: value.chars } : null;
 
     default:
       return null;
@@ -705,6 +757,12 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
 /** Ids that reach the filesystem path of a session file: no separators, no dots. */
 function isSafeId(v: unknown): v is string {
   return typeof v === 'string' && /^[A-Za-z0-9_-]+$/.test(v);
+}
+
+/** Of a terminal: whole numbers a terminal can have. */
+function sizeOf({ cols, rows }: Record<string, unknown>): { cols: number; rows: number } | null {
+  const fits = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 1000;
+  return fits(cols) && fits(rows) ? { cols, rows } : null;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {

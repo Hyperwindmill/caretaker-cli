@@ -32,7 +32,7 @@ To talk to your agents from **Zed** or a **JetBrains IDE**, run `caretaker confi
 2. Open **Settings → Agents → + Add Agent**. Name the agent, choose the provider and a model (**Fetch** lists the models the endpoint offers), set a folder (where it works unless you choose another place), tick the tools it may use, write a system prompt.
 3. Go back to **Chat**, choose the folder to work in and the agent above the message box, and start talking.
 
-A new agent can only read files and write canvases until you turn on other tools. That is on purpose: see [Core concepts](./core-concepts). How chats are kept and followed is in [Conversations](./conversations).
+A new agent can only read files and your terminals, and write canvases, until you turn on other tools. That is on purpose: see [Core concepts](./core-concepts). How chats are kept and followed is in [Conversations](./conversations).
 
 ## Theme
 

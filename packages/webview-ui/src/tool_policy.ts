@@ -30,10 +30,13 @@ export const serverPrefix = (serverId: string): string => `mcp__${serverId}__`;
 export const CANVAS_POLICY = 'mcp__canvas__*';
 /** The wake-ups' (packages/cli/src/cli/web/wakes.ts). */
 export const WAKE_POLICY = 'mcp__wake__*';
-/** Tools of ours that only web chats have, whoever runs the agent. *//** Native agents only: the form of an external one leaves it alone. */
+/** To read the user's terminals (packages/cli/src/terminal/tools.ts). */
+export const TERMINAL_POLICY = 'mcp__terminal__*';
+/** Native agents only: the form of an external one leaves it alone. */
 const WORKTREE_POLICY = 'mcp__worktree__*';
 
-const CHAT_POLICIES = [CANVAS_POLICY, WAKE_POLICY];
+/** Tools of ours that only web chats have, whoever runs the agent. */
+const CHAT_POLICIES = [CANVAS_POLICY, WAKE_POLICY, TERMINAL_POLICY];
 const under = (entry: string, policy: string): boolean => entry.startsWith(policy.slice(0, -1));
 
 function clearUnder(state: PolicyState, wildcard: string): PolicyState {

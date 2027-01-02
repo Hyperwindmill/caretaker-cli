@@ -60,6 +60,11 @@ test('toolView: real shapes leave no raw JSON', () => {
   assert.equal(toolView('update_plan', {}).kind, 'todo');
 });
 
+test('toolView: which terminal is read, and what for', () => {
+  assert.deepEqual(toolView('mcp__caretaker-terminal__terminal_read', { terminal: 2, search: 'error' }), { kind: 'terminal', label: 'Read terminal', summary: '#2 · "error"' });
+  assert.equal(sum('mcp__terminal__terminal_read', { lines: 50 }), '');
+});
+
 test('toolView: a third party tool keeps its own name', () => {
   for (const name of ['mcp__0a1b-2c3d__task', 'mcp__0a1b-2c3d__delete', 'mcp__my_server__read'])
     assert.deepEqual(toolView(name, {}), { kind: null, label: name, summary: '' });
@@ -76,7 +81,7 @@ test('toolView: a move says which folder changes', () => {
 // Read from the sources: a new tool must come with a label of its own.
 test("toolView: every tool of caretaker's families says what it does", () => {
   const cli = new URL('../../cli/src/', import.meta.url);
-  const files = ['harness/tools/builtin/task_tools.ts', 'harness/tools/builtin/email_tools.ts', 'cli/web/coordinator/tools.ts', 'cli/web/wakes.ts', 'cli/web/chat_worktree.ts'];
+  const files = ['harness/tools/builtin/task_tools.ts', 'harness/tools/builtin/email_tools.ts', 'cli/web/coordinator/tools.ts', 'cli/web/wakes.ts', 'terminal/tools.ts', 'cli/web/chat_worktree.ts'];
   for (const file of files) {
     const source = readFileSync(new URL(file, cli), 'utf8');
     const prefix = /_PREFIX = '(mcp__\w+?__)'/.exec(source)?.[1] ?? '';

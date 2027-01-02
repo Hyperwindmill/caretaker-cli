@@ -1,12 +1,13 @@
 // The canvases on screen: a tab each, the page of the active one, and what the
 // user can do with it. Used beside the chat and in the Canvas section.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanvasSummary } from './bridge.js';
 import { CanvasSteps, type PlanAnswer } from './CanvasSteps.js';
 import { activeTab, linkToOpen, scrollOf } from './canvas_state.js';
-import { CloseIcon, DetailsIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
+import { AddIcon, CloseIcon, DetailsIcon, HidePanelIcon, MoreIcon, PinIcon, UnpinIcon } from './icons.js';
+import type { PanelTool, ToolTab } from './panel_tools.js';
 import { listenToFrame } from './plugin_frames.js';
 import { useTheme } from './theme.js';
 
@@ -79,11 +80,76 @@ export interface CanvasPanelProps {
   hidden?: boolean;
   /** The tab before them all, that is always there. */
   details?: { active: boolean; onActivate: () => void; content: ReactNode };
+  /** What the + button offers, and the tabs opened with it. */
+  tools?: { offered: PanelTool[]; tabs: ToolTab[]; activeId: string | null; onActivate: (id: string) => void };
 }
 
-export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onHide, hidden = false, details }: CanvasPanelProps) {
+/** The + button and its menu, which stays inside the bar. */
+function AddTool({ tools }: { tools: PanelTool[] }) {
   const { t } = useTranslation();
-  const active = details?.active ? undefined : activeTab(tabs, activeId);
+  const ref = useRef<HTMLDivElement>(null);
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (left === null) return;
+    const away = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setLeft(null);
+    };
+    const close = () => setLeft(null);
+    document.addEventListener('mousedown', away);
+    window.addEventListener('keydown', away);
+    window.addEventListener('blur', close);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      window.removeEventListener('keydown', away);
+      window.removeEventListener('blur', close);
+    };
+  }, [left]);
+  return (
+    <div className="canvas-panel__add" ref={ref}>
+      <button
+        className="canvas-panel__btn"
+        title={t('terminal.open')}
+        aria-label={t('terminal.open')}
+        aria-haspopup="menu"
+        aria-expanded={left !== null}
+        onClick={(e) => {
+          const at = e.currentTarget;
+          const bar = at.closest('.canvas-panel__bar')!.clientWidth;
+          setLeft(left === null ? Math.max(8, Math.min(at.offsetLeft, bar - 240)) : null);
+        }}
+      >
+        <AddIcon size={15} />
+      </button>
+      {left !== null && (
+        <div className="canvas-panel__menu" role="menu" style={{ left, right: 'auto' }}>
+          {tools.map(({ id, name, Icon, why, open }) => (
+            <button
+              key={id}
+              role="menuitem"
+              className="canvas-panel__tool"
+              disabled={!!why}
+              onClick={() => {
+                setLeft(null);
+                open();
+              }}
+            >
+              <Icon size={15} />
+              <span>
+                {name}
+                {why && <small>{why}</small>}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onHide, hidden = false, details, tools }: CanvasPanelProps) {
+  const { t } = useTranslation();
+  const tool = tools?.tabs.find((tab) => tab.id === tools.activeId);
+  const active = tool || details?.active ? undefined : activeTab(tabs, activeId);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<CanvasSummary | null>(null);
@@ -161,8 +227,8 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
       <header className="canvas-panel__bar">
         <div className="canvas-panel__tabs" role="tablist">
           {details && (
-            <div className={`canvas-panel__tab canvas-panel__tab--details${active ? '' : ' canvas-panel__tab--active'}`}>
-              <button role="tab" aria-selected={!active} onClick={details.onActivate}>
+            <div className={`canvas-panel__tab canvas-panel__tab--details${active || tool ? '' : ' canvas-panel__tab--active'}`}>
+              <button role="tab" aria-selected={!active && !tool} onClick={details.onActivate}>
                 <DetailsIcon size={14} />
                 {t('details.tab')}
               </button>
@@ -202,7 +268,19 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
               </div>
             ),
           )}
+          {tools?.tabs.map(({ id, name, title, Icon, closeLabel, onClose: close }) => (
+            <div key={id} className={`canvas-panel__tab canvas-panel__tab--tool${id === tool?.id ? ' canvas-panel__tab--active' : ''}`}>
+              <button role="tab" aria-selected={id === tool?.id} title={title} onClick={() => tools.onActivate(id)}>
+                <Icon size={14} />
+                {name}
+              </button>
+              <button className="canvas-panel__close" title={closeLabel} onClick={close}>
+                <CloseIcon size={12} />
+              </button>
+            </div>
+          ))}
         </div>
+        {tools && <AddTool tools={tools.offered} />}
         {note && <span className="canvas-panel__note" role="status">{note}</span>}
         {active && active.sessionId !== null && active.kind !== 'checklist' && (
           <button
@@ -252,7 +330,7 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
       </header>
       <div className="canvas-panel__pages">
         {details && (
-          <div className="chat-details" hidden={!!active}>
+          <div className="chat-details" hidden={!!active || !!tool}>
             {details.content}
           </div>
         )}
@@ -277,6 +355,7 @@ export function CanvasPanel({ tabs, activeId, onActivate, onClose, onAnswer, onH
               <CanvasFrame key={c.id} canvas={c} hidden={c.id !== active?.id} />
             ),
           )}
+        {tools?.tabs.map((tab) => <Fragment key={tab.id}>{tab.render(hidden || tab.id !== tool?.id)}</Fragment>)}
       </div>
       {printing && <PrintFrame key={printing.n} id={printing.id} />}
       {deleting && (

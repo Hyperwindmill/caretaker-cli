@@ -4,7 +4,7 @@ import i18n from './i18n/index.js';
 export type ToolKind =
   | 'read' | 'write' | 'edit' | 'delete' | 'move' | 'list' | 'search' | 'find'
   | 'shell' | 'fetch' | 'webSearch' | 'memory' | 'conversation' | 'skill' | 'command'
-  | 'agent' | 'email' | 'wake' | 'worktree' | 'workspace' | 'context' | 'task' | 'plan' | 'todo';
+  | 'agent' | 'email' | 'wake' | 'terminal' | 'worktree' | 'workspace' | 'context' | 'task' | 'plan' | 'todo';
 
 export interface ToolView {
   kind: ToolKind | null;
@@ -44,6 +44,7 @@ const ACTIONS = {
   tasksendfeedback: 'task', taskproposemerge: 'task',
   emaillistaccounts: 'email', emailsend: 'email', emailfetch: 'email', emailread: 'email',
   wakeschedule: 'wake', wakecancel: 'wake',
+  terminallist: 'terminal', terminalread: 'terminal',
   worktreeenter: 'worktree', worktreeleave: 'worktree',
   listskills: 'skill', listcommands: 'command', listagents: 'agent',
 } satisfies Record<string, ToolKind>;
@@ -51,7 +52,7 @@ type Action = keyof typeof ACTIONS;
 const isAction = (name: string): name is Action => Object.hasOwn(ACTIONS, name);
 
 /** Caretaker's own MCP servers, as `mcp__<name>__` or `mcp__caretaker-<name>__`. */
-const OWN_SERVERS = new Set(['task', 'email', 'memory', 'wake', 'worktree', 'coordinator', 'caretaker']);
+const OWN_SERVERS = new Set(['task', 'email', 'memory', 'wake', 'terminal', 'worktree', 'coordinator', 'caretaker']);
 
 /** What a call is, whatever the casing or `_`/`-` of its name. The tables apply to bare names
  *  and to caretaker's own MCP servers only: a third party's `delete` is not a file deletion. */
@@ -73,6 +74,11 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
     const from = str(first(obj, ['from', 'source', 'old_path']));
     const to = str(first(obj, ['to', 'destination', 'new_path']));
     if (from && to) return truncate(moved(from, to), max);
+  }
+
+  if (kind === 'terminal') {
+    const line = [num(obj.terminal) !== undefined ? `#${obj.terminal}` : '', str(obj.search) ? `"${obj.search}"` : ''].filter(Boolean).join(' · ');
+    return truncate(line, max);
   }
 
   const path = str(first(obj, ['path', 'file_path', 'filePath', 'Path', 'AbsolutePath', 'TargetFile', 'notebook_path', 'DirectoryPath']));

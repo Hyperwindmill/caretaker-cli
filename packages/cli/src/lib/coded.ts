@@ -122,6 +122,7 @@ export const TEXTS = {
   'error.worktreeBusy': 'The agent is at work in this worktree. Wait for it to finish, or stop it.',
   'error.worktreeCommit': 'What is not committed in the worktree could not be committed, so nothing was removed:',
   'error.worktreeNone': 'This conversation has no worktree.',
+  'error.terminalModule': 'Terminals do not work on this computer:',
   'error.noFolder': 'Open a folder to use Caretaker — the agent runs against the workspace root.',
   'error.loadHistory': 'Failed to load conversation history',
   'error.archiveConversation': 'Failed to archive or restore conversation:',
