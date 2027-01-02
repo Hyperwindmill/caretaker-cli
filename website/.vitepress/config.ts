@@ -39,6 +39,7 @@ export default defineConfig({
           { text: 'On your phone', link: guide('introduction', 'phone') },
           { text: 'Canvas', link: guide('introduction', 'canvas') },
           { text: 'Terminal', link: guide('introduction', 'terminal') },
+          { text: 'Code', link: guide('introduction', 'code') },
           { text: 'Supervisor', link: guide('introduction', 'supervisor') },
           { text: 'Memory', link: guide('introduction', 'memory') },
         ],

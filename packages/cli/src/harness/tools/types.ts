@@ -72,7 +72,8 @@ export interface ToolContext {
   /** Set of absolute paths read in this run. fs.read populates it; fs.write
    *  consults it for the read-before-write guard so the model cannot blind-
    *  overwrite a file it never inspected. The loop creates a fresh Set per
-   *  run; tools mutate it in place. */
+   *  run; tools mutate it in place, through read_mark.ts, which also remembers
+   *  which version was read. */
   readPaths: Set<string>;
   /** Plugin names active for this run (mirrors AgentConfig.plugins). The
    *  list_skills / read_skill tools consult this to scope what the model can

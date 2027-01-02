@@ -33,7 +33,7 @@ The button with a small **+** on a plain folder registers it as a project: it op
 
 ### The panel on the right
 
-In the web and desktop app the panel beside the chat has a first tab, **Details**, and one for each [canvas](./canvas) and each [terminal](./terminal). The **+** after the last one opens a terminal. Details shows:
+In the web and desktop app the panel beside the chat has a first tab, **Details**, and one for each [canvas](./canvas) and each [terminal](./terminal). The **+** after the last one opens a terminal or the folder's files, in [Code](./code). Details shows:
 
 - where the conversation works: folder, branch, files not committed, and its [worktree](#in-a-worktree);
 - how the agent works, in a project: on the spot or [coordinating tasks](../autonomous/coordinating);

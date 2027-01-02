@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { editTool } from './edit.js';
+import { readFileTool } from './read_file.js';
 import { writeTool } from './write.js';
 
 function ctx(workingDir: string) {
@@ -50,4 +52,20 @@ test('write: sandbox rejects paths outside workingDir', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ct-w-'));
   const out = await writeTool.execute({ path: '../escape.txt', content: 'x' }, ctx(dir));
   assert.match(out.content, /outside the working directory/);
+});
+
+test('write: refuses a file somebody changed after it was read, until it is read again', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ct-w-'));
+  const path = join(dir, 'a.txt');
+  await writeFile(path, 'one');
+  const c = ctx(dir);
+  await readFileTool.execute({ path: 'a.txt' }, c);
+  await writeFile(path, 'one, and the user');
+  assert.match((await writeTool.execute({ path: 'a.txt', content: 'two' }, c)).content, /changed since you read it/);
+  // An edit that still fits goes through, but does not stand for having read the rest.
+  assert.match((await editTool.execute({ path: 'a.txt', oldString: 'one', newString: '1' }, c)).content, /Applied/);
+  assert.match((await writeTool.execute({ path: 'a.txt', content: 'two' }, c)).content, /changed since you read it/);
+  await readFileTool.execute({ path: 'a.txt' }, c);
+  assert.match((await writeTool.execute({ path: 'a.txt', content: 'two' }, c)).content, /Wrote/);
+  assert.match((await writeTool.execute({ path: 'a.txt', content: 'three' }, c)).content, /Wrote/);
 });

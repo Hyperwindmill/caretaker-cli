@@ -27,6 +27,18 @@
   --strong: #ffffff;
   --on-accent: #0b1418;
   --glow-shadow: 0 8px 32px 0 oklch(0.12 0.03 240 / 0.35);
+
+  /* The code in the panel's editor. */
+  --code-keyword: #c792ea;
+  --code-string: #a5d6a7;
+  --code-comment: #8b93a1;
+  --code-number: #f2a97e;
+  --code-function: #82b1ff;
+  --code-type: #e5c76b;
+  --code-property: #7fd1de;
+  --code-selection: #3b82f659;
+  --code-match: #e5c76b40;
+  --code-match-on: #e5c76b8c;
   
   /* Modern organic curves */
   --radius-xs: 4px;
@@ -90,6 +102,16 @@
   --glass-bg: oklch(0.98 0.01 240 / 0.7);
   --glass-border: oklch(0 0 0 / 0.08);
   --glow-shadow: 0 8px 24px 0 oklch(0 0 0 / 0.08);
+  --code-keyword: #8250df;
+  --code-string: #1a7f37;
+  --code-comment: #66707c;
+  --code-number: #a14300;
+  --code-function: #0550ae;
+  --code-type: #7a5200;
+  --code-property: #0f5f66;
+  --code-selection: #3b82f640;
+  --code-match: #f5c84280;
+  --code-match-on: #f59f00a6;
   --blue-glow: 0 0 10px oklch(0.55 0.22 250 / 0.2);
   --cyan-glow: 0 0 10px oklch(0.55 0.1 215 / 0.2);
 }
@@ -5170,6 +5192,20 @@ button.app__sidebar-task {
   outline: none;
 }
 
+/* The code over the chat, which stays as it is underneath. */
+.chat-split__side--wide {
+  position: absolute;
+  inset: 0;
+  width: auto !important;
+  border-left: 0;
+  z-index: 12;
+  background: var(--vscode-editor-background, #161618);
+}
+
+.chat-split__side--wide .chat-split__grip {
+  display: none;
+}
+
 .chat-split__side[hidden] {
   display: none;
 }
@@ -5660,6 +5696,324 @@ button.app__sidebar-task {
 .terminal-tab__keys button[aria-pressed='true'] {
   color: var(--on-accent);
   background: var(--accent-cyan);
+}
+
+.code-tab {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.code-tab[hidden] {
+  display: none;
+}
+
+.code-tab__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
+}
+
+.code-tab button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.code-tab button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.code-tab .code-tab__btn {
+  flex: none;
+  display: flex;
+  padding: 7px;
+  border-radius: var(--radius-sm);
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab .code-tab__btn:hover:enabled,
+.code-tab__file:hover,
+.code-tab .code-tab__entry:hover {
+  background: oklch(var(--ink) / 0.06);
+}
+
+.code-tab .code-tab__btn--on {
+  color: var(--accent-cyan);
+}
+
+.code-tab__files {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.code-tab__file {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab__file--on {
+  color: var(--vscode-foreground);
+  background: oklch(var(--ink) / 0.09);
+}
+
+.code-tab__file > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 6px 10px;
+}
+
+.code-tab .code-tab__close {
+  display: flex;
+  padding: 7px 7px 7px 3px;
+  opacity: 0.6;
+}
+
+.code-tab .code-tab__close:hover {
+  opacity: 1;
+}
+
+.code-tab__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+}
+
+.code-tab .code-tab__save {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  border-radius: var(--radius-sm);
+  color: var(--on-accent);
+  background: var(--accent-cyan);
+}
+
+.code-tab .code-tab__save:disabled {
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+  background: oklch(var(--ink) / 0.07);
+}
+
+.code-tab__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.code-tab__tree {
+  flex: none;
+  display: none;
+  flex-direction: column;
+  width: 220px;
+  border-right: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.08));
+}
+
+.code-tab--tree .code-tab__tree {
+  display: flex;
+}
+
+/* One or the other, when there is no room for both; the same width as in CodeTab.tsx. */
+@container (max-width: 559px) {
+  .code-tab--tree .code-tab__tree {
+    flex: 1;
+    width: auto;
+    border-right: 0;
+  }
+  .code-tab--tree .code-tab__main {
+    display: none;
+  }
+}
+
+.code-tab__tree input {
+  flex: none;
+  margin: 8px;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--vscode-foreground);
+  background: oklch(var(--ink) / 0.06);
+  border: 1px solid oklch(var(--ink) / 0.12);
+  border-radius: var(--radius-sm);
+}
+
+.code-tab__entries {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+
+.code-tab .code-tab__entry {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 4px 8px;
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.code-tab__entry > span:last-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-tab__entry > svg,
+.code-tab__no-chevron {
+  flex: none;
+  width: 13px;
+}
+
+.code-tab .code-tab__entry--ignored {
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab .code-tab__entry--on {
+  color: var(--accent-cyan);
+  background: oklch(var(--ink) / 0.06);
+}
+
+.code-tab .code-tab__entry--found {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.code-tab__entry small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab__main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* CodeMirror takes its font from here; its colours are in src/editor. */
+.code-tab__editor {
+  flex: 1;
+  min-height: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.code-tab__editor :is(.cm-panels, .cm-tooltip) {
+  font-family: var(--font-sans);
+}
+
+.code-tab__editor .cm-panel.cm-search {
+  padding: 8px 28px 8px 8px;
+}
+
+.code-tab__editor .cm-panel :is(.cm-textfield, .cm-button) {
+  padding: 4px 8px;
+  font-size: var(--text-sm);
+  color: var(--vscode-foreground);
+  background: oklch(var(--ink) / 0.07);
+  border: 1px solid oklch(var(--ink) / 0.14);
+  border-radius: var(--radius-sm);
+}
+
+.code-tab__editor .cm-panel label {
+  font-size: var(--text-xs);
+}
+
+.code-tab .code-tab__quote {
+  top: auto;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  background: var(--vscode-editorWidget-background, #20232a);
+  border: 1px solid var(--vscode-panel-border, oklch(var(--ink) / 0.14));
+}
+
+.code-tab__note {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  color: var(--vscode-descriptionForeground, oklch(var(--ink) / 0.6));
+}
+
+.code-tab__note--bad {
+  color: var(--danger-text, #f87171);
+}
+
+.code-tab__clash {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  font-size: var(--text-sm);
+  background: oklch(0.75 0.15 75 / 0.16);
+  border-bottom: 1px solid oklch(0.75 0.15 75 / 0.4);
+}
+
+.code-tab__clash > span {
+  flex: 1 1 200px;
+}
+
+.code-tab .code-tab__clash button {
+  padding: 5px 10px;
+  border: 1px solid oklch(var(--ink) / 0.2);
+  border-radius: var(--radius-sm);
+}
+
+.code-tab__image {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.code-tab__image img {
+  max-width: 100%;
+}
+
+/* The file of a call, in its header. */
+.tool__open {
+  flex: none;
+  display: flex;
+  margin: -4px 0;
+  padding: 4px;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.tool__open:hover {
+  color: var(--accent-cyan);
+  background: oklch(var(--ink) / 0.08);
 }
 
 .canvas-panel__rename {
@@ -6680,4 +7034,13 @@ button.compaction__label:focus-visible {
   .app-shell--phone .app__sidebar-session-item--active .app__sidebar-session-agent {
     display: none;
   }
+}
+
+/* Long enough for a finger, and no zoom of the page when the code is touched. */
+.app-shell--phone .code-tab__editor {
+  font-size: max(16px, var(--text-sm));
+}
+
+.app-shell--phone .code-tab .code-tab__entry {
+  padding-block: 9px;
 }

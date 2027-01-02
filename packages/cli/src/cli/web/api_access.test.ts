@@ -62,6 +62,10 @@ test('parsePort accepts integers in range, as number or string', () => {
   for (const bad of [0, 65536, 1.5, '', 'abc', null, undefined]) assert.equal(parsePort(bad), null);
 });
 
+test('the files of a conversation stay off the API port', () => {
+  assert.equal(isApiPath('/api/files/a/s/open'), false);
+});
+
 test('the orchestrator management routes stay off the API port', () => {
   assert.equal(isApiPath('/api/orchestrator'), false);
   assert.equal(isApiPath('/api/orchestrator/messages/x/approve'), false);

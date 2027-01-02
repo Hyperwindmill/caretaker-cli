@@ -13,20 +13,25 @@ import { TaskRequest } from './TaskRequest.js';
 import { Mark } from './ChatSidebar.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
+import { pathInFolder } from './code_files.js';
+import type { Place } from './editor/editor.js';
 import { daySeparators, fullDateTime, shortTime } from './message_time.js';
-import { draftText, prettyArgs, popoverPosition, resultMetric, toolView, type ToolKind } from './toolFormat.js';
+import { draftText, prettyArgs, popoverPosition, resultMetric, toolFile, toolView, type ToolKind } from './toolFormat.js';
 import {
   AgentIcon, ContextIcon, CommandIcon, ConversationIcon, DeleteIcon, EditFileIcon, EmailIcon, FindIcon, FolderIcon, GitIcon,
   MemoryIcon, MoveIcon, OpenFolderIcon, PlanIcon, SearchIcon, ShellIcon, SkillIcon, TodoIcon, WakeIcon, WebIcon, WriteIcon,
 } from './icons.js';
 import type { ComponentType } from 'react';
-import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, SupervisorIcon, WarningIcon, SettingsIcon, TaskIcon } from './icons.js';
+import { CanvasIcon, CodeIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, SupervisorIcon, WarningIcon, SettingsIcon, TaskIcon } from './icons.js';
 import { rememberThinking, thinkingOpenByDefault } from './thinking_default.js';
 import logo from './caretaker_cli.png';
 import { dateLocale } from './i18n/index.js';
 import { useTranslation } from 'react-i18next';
 
 export interface MessageListProps {
+  /** Opens a file of `filesDir` beside the chat. Stable, as the others. */
+  onOpenFile?: (path: string, place: Place) => void;
+  filesDir?: string;
   items: ChatItem[];
   sessionId?: string | null;
   trailing?: ReactNode;
@@ -74,6 +79,8 @@ export const MessageList = memo(function MessageList({
   onOpenCycle,
   canvases,
   onOpenCanvas,
+  onOpenFile,
+  filesDir,
   taskCards,
   activity,
   preparing,
@@ -189,6 +196,8 @@ export const MessageList = memo(function MessageList({
               onOpenCycle={onOpenCycle}
               canvases={g.item.kind === 'tool' ? canvases : undefined}
               onOpenCanvas={onOpenCanvas}
+              onOpenFile={onOpenFile}
+              filesDir={filesDir}
               taskCards={g.item.kind === 'tool' ? taskCards : undefined}
             />
           )}
@@ -311,10 +320,12 @@ function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
 // A closed <details> still mounts its children in React; tool results are the
 // biggest strings in a long conversation, so keep them out of the DOM (and out
 // of the markdown parser) until the user actually opens the block.
-const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
+const ToolBlock = memo(function ToolBlock({ item, onOpenFile, filesDir }: { item: Extract<ChatItem, { kind: 'tool' }> } & Pick<MessageListProps, 'onOpenFile' | 'filesDir'>) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const view = toolView(item.name, item.args);
+  const file = onOpenFile && filesDir ? toolFile(item.name, item.args) : null;
+  const path = file && pathInFolder(file.path, filesDir!);
   const summary = view.summary;
   const fullArgs = prettyArgs(item.args);
   return (
@@ -327,6 +338,19 @@ const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { 
           <span className="tool__supervised" title={item.supervised.map((s) => s.reason).filter(Boolean).join('\n')}>
             <SupervisorIcon size={12} /> {t('supervisor.approved')}
           </span>
+        )}
+        {path && (
+          <button
+            className="tool__open"
+            title={t('code.openFile', { name: path })}
+            aria-label={t('code.openFile', { name: path })}
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenFile!(path, { line: file!.line, text: file!.text });
+            }}
+          >
+            <CodeIcon size={13} />
+          </button>
         )}
         <span className="tool__status">
           {item.result === null ? (
@@ -568,6 +592,8 @@ const Item = memo(function Item({
   onOpenCycle,
   canvases,
   onOpenCanvas,
+  onOpenFile,
+  filesDir,
   taskCards,
 }: {
   item: ChatItem;
@@ -577,6 +603,8 @@ const Item = memo(function Item({
   onOpenCycle?: (item: CycleItem) => void;
   canvases?: CanvasSummary[];
   onOpenCanvas?: (id: string) => void;
+  onOpenFile?: MessageListProps['onOpenFile'];
+  filesDir?: string;
   taskCards?: TaskCards;
 }) {
   const { t } = useTranslation();
@@ -643,7 +671,7 @@ const Item = memo(function Item({
       if (call) return <CanvasCard call={call} canvases={canvases!} onOpen={onOpenCanvas!} />;
       const ofTask = taskCards ? taskCall(item) : null;
       if (ofTask) return <TaskCard call={ofTask} cards={taskCards!} />;
-      return compact ? <ToolBubble item={item} /> : <ToolBlock item={item} />;
+      return compact ? <ToolBubble item={item} /> : <ToolBlock item={item} onOpenFile={onOpenFile} filesDir={filesDir} />;
     }
     case 'compaction':
       return <CompactionLine item={item} />;
