@@ -52,7 +52,9 @@ The agent can also set a time to come back to something: see [wake-ups](../intro
 
 In this mode the agent cannot change files nor run commands, and neither can the agents it calls. It works only on the tasks of the conversation's project, and it cannot delete them. MCP tools stay as you set them on the agent.
 
-With a [Claude Code or ACP agent](../providers/acp) the same limits are asked of the agent itself: it is put in a session mode where it asks before acting, and writing or running commands is refused. An ACP agent without such a mode may still do what it does not ask about.
+With a [Claude Code or ACP agent](../providers/acp) the same limits are asked of the agent itself: it is put in a session mode where it asks before acting, and writing or running commands is refused. An ACP agent may still do what it does not ask about: Antigravity, for one, asks before commands but not before writing files.
+
+An ACP agent may use its shell for simple commands that only read, such as `ls`, `grep` or `cat`, also joined by a pipe: some agents, Antigravity among them, have no other way to look into a folder. This does not hold on Windows. When caretaker refuses a call and the agent ends its turn there, caretaker tells it that the refusal was not yours and has it go on.
 
 Reading, and the tools this mode is made of (starting a task, writing to it, proposing a merge), never ask for a confirmation. With an ACP agent everything else that is not refused does, such as the tools of your own MCP servers: the question goes to you, or to the [supervisor](../introduction/supervisor) when it is on.
 
