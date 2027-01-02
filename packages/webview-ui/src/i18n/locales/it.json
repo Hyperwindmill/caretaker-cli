@@ -478,7 +478,9 @@
     "speakingWith": {
       "device": "Parla: dispositivo",
       "caretaker": "Parla: caretaker"
-    }
+    },
+    "openFileTold": "L'agente saprà quale file hai aperto e a che riga, non che cosa c'è dentro. Clicca per non dirglielo.",
+    "openFileNotTold": "L'agente non saprà quale file hai aperto. Clicca per dirglielo."
   },
   "update": {
     "terminalCli": "CLI del terminale {{version}}: <code>{{command}}</code>",

@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, type Dispatch, type SetStateAction, type KeyboardEvent, type ClipboardEvent, type DragEvent } from 'react';
 import type { PendingWake, SlashEntry } from 'caretaker-types';
-import type { ContextUsage, SupervisorStatus } from './bridge.js';
+import type { ContextUsage, EditorAt, SupervisorStatus } from './bridge.js';
 import type { QueuedMessage } from './chat_state.js';
-import { DocIcon, CloseIcon, AttachIcon, MicIcon, WarningIcon } from './icons.js';
+import { DocIcon, CloseIcon, AttachIcon, CodeIcon, MicIcon, WarningIcon } from './icons.js';
 import { ContextMeter, type ContextActions } from './ContextMeter.js';
 import { SupervisorLight } from './SupervisorLight.js';
 import { ReasoningSelect, type ReasoningChoice } from './ReasoningSelect.js';
@@ -56,6 +56,8 @@ export interface ComposerProps {
   /** When the agent goes on by itself, and whether it waits for the user to do so. */
   wakes?: { wakes: PendingWake[]; held: boolean } | null;
   onCancelWake?: (id: string) => void;
+  /** The file open beside the chat, and whether the agent is told of it. */
+  openFile?: { at: EditorAt; told: boolean; set: (told: boolean) => void } | null;
 }
 
 export function Composer({
@@ -79,6 +81,7 @@ export function Composer({
   onUnqueue,
   wakes = null,
   onCancelWake,
+  openFile = null,
 }: ComposerProps) {
   const { t } = useTranslation();
   const [internalValue, setInternalValue] = useState('');
@@ -313,8 +316,23 @@ export function Composer({
           ))}
         </ul>
       )}
-      {attachments.length > 0 && (
+      {(attachments.length > 0 || openFile) && (
         <div className="composer__attachments">
+          {openFile && (
+            <button
+              type="button"
+              className={`composer__attachment composer__open-file${openFile.told ? '' : ' composer__open-file--off'}`}
+              aria-pressed={openFile.told}
+              title={`${openFile.at.path}\n${t(openFile.told ? 'composer.openFileTold' : 'composer.openFileNotTold')}`}
+              onClick={() => openFile.set(!openFile.told)}
+            >
+              <CodeIcon size={13} />
+              <span className="composer__attachment-name">
+                {openFile.at.path.slice(openFile.at.path.lastIndexOf('/') + 1)}
+                {openFile.at.from && `:${openFile.at.from}${openFile.at.to ? `-${openFile.at.to}` : ''}`}
+              </span>
+            </button>
+          )}
           {attachments.map((att, i) => (
             <div key={i} className="composer__attachment">
               {att.mime.startsWith('image/') ? (

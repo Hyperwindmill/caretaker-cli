@@ -155,6 +155,8 @@ export interface UiState {
   canvasWidth?: number;
   /** Whether the chat's panel is on screen in a wide window. Unset = yes. */
   chatPanelOpen?: boolean;
+  /** Whether the agent is told which file is open in the panel's editor. Unset = yes. */
+  tellOpenFile?: boolean;
   /** Release the user dismissed in the update banner (POST /api/update/dismiss). */
   dismissedUpdateVersion?: string;
   /** Last choice in each plugin menu, with any agent and by agent id: what a

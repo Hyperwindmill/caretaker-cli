@@ -43,6 +43,8 @@ export interface Buffer {
   show: (parent: HTMLElement, on: Listener) => () => void;
   goTo: (place: Place) => void;
   selected: () => Selected | null;
+  /** The line of the cursor, or those selected. */
+  lines: () => { from: number; to: number };
   search: () => void;
   /** Shows what is different from `original`, each piece with a button that puts it
    *  back when `discard` names it. Null: the file alone. */
@@ -60,6 +62,8 @@ export interface Options {
   label: string;
   readOnly?: boolean;
   onChange: () => void;
+  /** The cursor or the selection is on other lines. */
+  onMove?: () => void;
 }
 
 const highlight = HighlightStyle.define([
@@ -117,13 +121,20 @@ const look = EditorView.theme({
 
 const roomForButtons = EditorView.theme({ '.cm-line, .cm-deletedLine': { paddingRight: '84px' } });
 
-export function openBuffer(content: string, { name, wrap, phrases, label, readOnly, onChange }: Options): Buffer {
+export function openBuffer(content: string, { name, wrap, phrases, label, readOnly, onChange, onMove }: Options): Buffer {
   const { eol, mixed } = lineEnds(content);
   let on: Listener | null = null;
   let scroll: ReturnType<EditorView['scrollSnapshot']> | null = null;
   const language = new Compartment();
   const difference = new Compartment();
   let compared: string | null = null;
+  const linesOf = ({ doc, selection }: EditorState) => {
+    const { from, to } = selection.main;
+    const first = doc.lineAt(from);
+    const last = doc.lineAt(to);
+    // A selection that ends where a line begins has nothing of it.
+    return { from: first.number, to: last.from === to && last.number > first.number ? last.number - 1 : last.number };
+  };
   const write = (doc: Text) => doc.sliceString(0, doc.length, eol);
 
   const view = new EditorView({
@@ -145,7 +156,10 @@ export function openBuffer(content: string, { name, wrap, phrases, label, readOn
         EditorView.contentAttributes.of({ 'aria-label': label }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) onChange();
-          if (u.selectionSet || u.docChanged) on?.onSelect(!u.state.selection.main.empty);
+          if (!u.selectionSet && !u.docChanged) return;
+          on?.onSelect(!u.state.selection.main.empty);
+          const [was, now] = [linesOf(u.startState), linesOf(u.state)];
+          if (was.from !== now.from || was.to !== now.to) onMove?.();
         }),
       ],
     }),
@@ -198,11 +212,9 @@ export function openBuffer(content: string, { name, wrap, phrases, label, readOn
     selected: () => {
       const { from, to, empty } = view.state.selection.main;
       if (empty) return null;
-      const { doc } = view.state;
-      const first = doc.lineAt(from);
-      const last = doc.lineAt(to);
-      return { text: doc.sliceString(from, to), from: first.number, to: last.from === to && last.number > first.number ? last.number - 1 : last.number };
+      return { text: view.state.doc.sliceString(from, to), ...linesOf(view.state) };
     },
+    lines: () => linesOf(view.state),
     compare: (original, discard) => {
       if (original === compared) return;
       compared = original;

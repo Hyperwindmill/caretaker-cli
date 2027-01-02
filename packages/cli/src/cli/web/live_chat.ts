@@ -6,7 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { AgentConfig, ProviderConfig, WakeEvent } from '../../types.js';
-import type { ChatMark, ChatMessage, ConfirmDecision, HostToView, LiveEvent, PageInstructions, QueuedInput } from 'webview-ui/bridge';
+import type { ChatMark, ChatMessage, ConfirmDecision, EditorAt, HostToView, LiveEvent, PageInstructions, QueuedInput } from 'webview-ui/bridge';
 import type { ChatCallbacks, WebSessionController } from './server.js';
 import { setUnread, unreadChats } from './unread_chats.js';
 
@@ -23,6 +23,7 @@ export interface ChatStart extends Omit<QueuedInput, 'id'> {
   coordinator?: boolean;
   /** Whether a new conversation works in a git worktree of its own. */
   worktree?: boolean;
+  editor?: EditorAt;
 }
 
 type Controller = Pick<WebSessionController, 'start' | 'wake' | 'compact' | 'abort' | 'unqueue' | 'holdQueue' | 'getContextUsage'>;
@@ -184,7 +185,7 @@ export class LiveChat {
     } else {
       this.emit({ type: 'userMessage', prompt: text, attachments }, from);
     }
-    await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId, input.reasoning, input.coordinator, input.worktree);
+    await controller.start(text, this.callbacks(), attachments, input.voice, input.plugins, queueId, input.reasoning, input.coordinator, input.worktree, input.editor);
   }
 
   /** A turn that no message of the user begins. Never while a run is on. */

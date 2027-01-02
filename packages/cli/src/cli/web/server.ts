@@ -85,7 +85,7 @@ import { LiveChat, chatMarks, chatRunning, chatsChanged, liveChat, onChatsChange
 import type { AgentConfig, CaretakerConfig, ProviderConfig, PluginsFile, McpServerConfig, SupervisedCall, WakeEvent } from '../../types.js';
 import type { PastCall } from '../../harness/supervisor/supervisor.js';
 import { Approvals, CallLog, review } from '../../harness/supervisor/chat.js';
-import type { ChatMessage, CompactionEvent, ConfirmDecision, HostToView, PageInstructions, SupervisorDoubt, ViewToHost } from 'webview-ui/bridge';
+import type { ChatMessage, CompactionEvent, ConfirmDecision, EditorAt, HostToView, PageInstructions, SupervisorDoubt, ViewToHost } from 'webview-ui/bridge';
 import { watchCycleStream } from './scheduler/cycle_events.js';
 import { startBackgroundScheduler, loadTaskRuns, isRunnableService, runServiceNow } from './scheduler.js';
 import { activeServiceRun } from './scheduler/service_runs.js';
@@ -129,7 +129,7 @@ import { canvasGroup, ownToolsTurn, terminalGroup, wakeGroup, worktreeGroup, typ
 import { WAKE_POLICY, cancelWake, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
 import { externalExtras, isExternalRunner, pluginTurnExtras } from './plugin_turn.js';
 import { servedAnswers } from './served_answers.js';
-import { editedNote, registerChatFiles } from './chat_files.js';
+import { addNote, editedNote, openFileNote, registerChatFiles } from './chat_files.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { rememberPluginChoice, startingPluginChoices } from './plugin_choices.js';
 import { registerUpdate } from './update_routes.js';
@@ -227,6 +227,8 @@ interface TurnInput extends harness.ChatInput {
   reasoning?: string;
   coordinator?: boolean;
   worktree?: boolean;
+  /** What the user has open beside the chat. */
+  editor?: EditorAt;
   /** Written by caretaker, always alone. */
   wake?: WakeEvent[];
   /** No message: only compact the conversation, always alone. */
@@ -284,8 +286,9 @@ export class WebSessionController {
     reasoning?: string,
     coordinator?: boolean,
     worktree?: boolean,
+    editor?: EditorAt,
   ): Promise<void> {
-    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins, reasoning, coordinator, worktree };
+    const input: TurnInput = { id: queueId, text: prompt, attachments, voice, plugins, reasoning, coordinator, worktree, editor };
     if (this.inflight) {
       if (queueId) this.queue.add(input);
       else cb.onError('A turn is already in progress.');
@@ -405,17 +408,18 @@ export class WebSessionController {
       guardedDir: meta.worktree && (await worktreeOrigin(meta.worktree)),
     };
 
-    const prepare = (inputs: TurnInput[]) =>
-      harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
+    const prepare = async (inputs: TurnInput[]) => {
+      const record = await harness.chatInputRecord(inputs, this.opts.agent, this.opts.provider, (data, ext) => saveAttachment(meta.id, data, ext));
+      // An external agent's own command is known by being alone in the message.
+      if (native || !record.content.startsWith('/')) addNote(record, openFileNote(inputs.at(-1)?.editor));
+      return record;
+    };
     const { wake, compact } = batch[0];
     const event = wake && wakeText(wake);
     // Its words are nobody's permission.
     const userMsg = event ? userMessage(event.content, { expanded: event.expanded, ownText: '', wake }) : await prepare(batch);
-    // An external agent's own command is known by being alone in the message: told the next time.
-    if (native || !userMsg.content.startsWith('/')) {
-      const note = editedNote(meta.id);
-      if (note) userMsg.expanded = `${userMsg.expanded ?? userMsg.content}\n\n${note}`;
-    }
+    // With an external agent's own command it waits for the next time.
+    if (native || !userMsg.content.startsWith('/')) addNote(userMsg, editedNote(meta.id));
     const sent = idsOf(batch);
     if (sent.length > 0) cb.onQueueSent?.(sent);
     const priorHistory = [...this.history];
@@ -792,6 +796,10 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (panelOpen !== undefined && typeof panelOpen !== 'boolean') {
       return c.json({ error: 'chatPanelOpen must be a boolean' }, 400);
     }
+    const tellOpenFile = body?.tellOpenFile;
+    if (tellOpenFile !== undefined && typeof tellOpenFile !== 'boolean') {
+      return c.json({ error: 'tellOpenFile must be a boolean' }, 400);
+    }
     const byProject = body?.groupChatsByProject;
     if (byProject !== undefined && typeof byProject !== 'boolean') {
       return c.json({ error: 'groupChatsByProject must be a boolean' }, 400);
@@ -805,6 +813,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
     if (order) state.chatProjectOrder = order;
     if (canvasWidth !== undefined) state.canvasWidth = canvasWidth;
     if (panelOpen !== undefined) state.chatPanelOpen = panelOpen;
+    if (tellOpenFile !== undefined) state.tellOpenFile = tellOpenFile;
     if (id) state.lastProjectId = id;
     else if (id !== undefined) delete state.lastProjectId;
     if (groups) state.collapsedSessionGroups = groups;
@@ -2040,6 +2049,7 @@ export async function startServer(
                 coordinator: newCoordinator,
                 // A saved one is asked each time, or closing it would make another.
                 worktree: currentSessionId ? msg.worktree : newWorktree,
+                editor: msg.editor,
               },
               follow,
             );

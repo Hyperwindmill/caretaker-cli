@@ -14,6 +14,7 @@ import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
 import { newTerminal, type PanelTool, type ToolTab } from './panel_tools.js';
 import { TerminalTab } from './TerminalTab.js';
 import { CodeAsks, CodeTab } from './CodeTab.js';
+import { FileLinksContext, fileFinder } from './file_links.js';
 import { codeFiles, forgetCodeFiles, useCodeFiles } from './code_files.js';
 import type { Place } from './editor/editor.js';
 import type { PlanAnswer } from './CanvasSteps.js';
@@ -533,6 +534,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     }
     if (voice) msg.voice = true;
     if (wantsWorktree) msg.worktree = true;
+    if (openFile && tellOpenFile) msg.editor = openFile;
     const instructions = pluginPages
       .filter((page) => pluginInstructions[page.key]?.trim())
       .map((page) => ({ page: page.key, text: pluginInstructions[page.key] }));
@@ -694,6 +696,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         loadThinkingFromServer(thinkingOpen);
         if (Array.isArray(collapsedSessionGroups)) setCollapsedGroups(collapsedSessionGroups);
         if (typeof savedWidth === 'number') setCanvasWidth(savedWidth);
+        setTellOpenFile(saved.tellOpenFile !== false);
         if (chatPanelOpen === false) {
           panelWanted.current = false;
           setPanelOpen(false);
@@ -702,6 +705,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       })
       .catch(() => {});
   }, [layout]);
+
+  const [tellOpenFile, setTellOpenFile] = useState(true);
 
   const onToggleSessionGroup = (id: string): void => {
     const next = collapsedGroups.includes(id) ? collapsedGroups.filter((g) => g !== id) : [...collapsedGroups, id];
@@ -765,9 +770,19 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   const code = layout === 'sidebar' && openSession?.agentId && filesDir ? codeFiles(openSession.agentId, openSession.id, filesDir) : null;
   useCodeFiles(code);
   useEffect(() => code?.moveTo(filesDir), [code, filesDir]);
+  /** While the editor is the panel's tab; on a phone the panel is closed to write. */
+  const openFile = activeTool === CODE_TAB && (panelOpen || narrow) ? (code?.at ?? null) : null;
+  const onTellOpenFile = (told: boolean): void => {
+    setTellOpenFile(told);
+    void fetch('/api/ui-state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tellOpenFile: told }),
+    }).catch(() => {});
+  };
   const [codeWide, setCodeWide] = useState(false);
   const onOpenFile = useCallback(
-    (path: string, place: Place): void => {
+    (path: string, place?: Place): void => {
       if (!code) return;
       if (!code.open) code.setOpen(true);
       setActiveTool(CODE_TAB);
@@ -776,6 +791,12 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     },
     [code],
   );
+  const atWork = chatState.status === 'streaming';
+  useEffect(() => {
+    if (code && !atWork) void code.loadNames();
+  }, [code, filesDir, atWork]);
+  const names = code?.names;
+  const fileLinks = useMemo(() => (names ? { find: fileFinder(names, filesDir), open: onOpenFile } : null), [names, filesDir, onOpenFile]);
   const wantsWorktree = worktreeNext !== null && worktreeNext === selectedSessionId && !openSession?.worktree;
   // Once it has one, going back to the folder must not ask for another.
   const nextDone = sessions.some((s) => s.id === worktreeNext && s.worktree);
@@ -1507,6 +1528,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                   {pluginPages
                     .filter((page) => page.point === 'ui.backdrop')
                     .map((page) => pluginFrame(page, 'chat-stage__backdrop'))}
+                  <FileLinksContext.Provider value={fileLinks}>
                   <MessageList
                     items={chatState.items}
                     sessionId={selectedSessionId}
@@ -1523,6 +1545,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     preparing={chatState.preparing}
                     goTo={goTo?.id === selectedSessionId ? goTo : null}
                   />
+                  </FileLinksContext.Provider>
                 </div>
                 {(chatState.errorText || voice.error) && (
                   <div className="app__error"><WarningIcon size={14} /> {chatState.errorText || voice.error}</div>
@@ -1581,6 +1604,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                   queued={chatState.queue}
                   onUnqueue={onUnqueue}
                   wakes={wakes}
+                  openFile={openFile && { at: openFile, told: tellOpenFile, set: onTellOpenFile }}
                   onCancelWake={(id) => postMessage({ type: 'cancelWake', id })}
                 />
               </>

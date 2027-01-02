@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { createSession, updateSessionWorkspace } from '../../session/store.js';
-import { editedNote, registerChatFiles } from './chat_files.js';
+import { addNote, openFileNote, editedNote, registerChatFiles } from './chat_files.js';
 
 const agent = { id: 'a', name: 'A', systemPrompt: '', provider: 'p', model: 'm', allowedTools: [], maxTurns: 9 } as never;
 writeFileSync(join(home, 'agents.json'), JSON.stringify([agent]));
@@ -128,4 +128,14 @@ test('a chat that moved, or without a folder, says so', async () => {
   const none = await chat({ folder: false });
   assert.equal((await none.get('list')).body.code, 'error.chatNoFolder');
   assert.equal((await c.get('open', { path: 'x' })).status, 409);
+});
+
+test('the agent is told of the open file in what it reads, not in what the chat shows', () => {
+  const record: { content: string; expanded?: string } = { content: 'why here?' };
+  addNote(record, openFileNote(undefined));
+  assert.equal(record.expanded, undefined);
+  addNote(record, openFileNote({ path: 'src/a.ts', from: 3, to: 9, unsaved: true }));
+  assert.equal(record.content, 'why here?');
+  assert.match(record.expanded!, /^why here\?\n\n\[Note from caretaker, not written by the user: .*lines 3-9 selected.*not saved.*\]\n- src\/a\.ts$/);
+  assert.match(openFileNote({ path: 'a', from: 3 }), /cursor on line 3\. /);
 });

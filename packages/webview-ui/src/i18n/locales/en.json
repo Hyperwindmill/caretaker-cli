@@ -478,7 +478,9 @@
     "speakingWith": {
       "device": "Speaking: this device",
       "caretaker": "Speaking: caretaker"
-    }
+    },
+    "openFileTold": "The agent is told which file you have open, and the line, not what is in it. Click not to tell it.",
+    "openFileNotTold": "The agent is not told which file you have open. Click to tell it."
   },
   "update": {
     "terminalCli": "Terminal CLI {{version}}: <code>{{command}}</code>",

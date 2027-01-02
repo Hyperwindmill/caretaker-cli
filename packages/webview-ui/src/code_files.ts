@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import i18n from './i18n/index.js';
 import type { Buffer, Place } from './editor/editor.js';
+import type { EditorAt } from './bridge.js';
 import { errorOf } from './server_text.js';
 
 export interface FileEntry {
@@ -154,6 +155,13 @@ export class CodeFiles {
   get active(): OpenFile | undefined {
     return this.files.find((f) => CodeFiles.key(f) === this.activeKey);
   }
+  /** What the agent can be told of the file on screen. */
+  get at(): EditorAt | null {
+    const file = this.active;
+    if (!this.open || !file || file.dir !== this.dir || file.kind === 'loading' || file.kind === 'failed') return null;
+    const lines = file.kind === 'text' ? file.buffer?.lines() : undefined;
+    return { path: file.path, ...(lines && { from: lines.from, ...(lines.to > lines.from ? { to: lines.to } : {}) }), ...(file.dirty ? { unsaved: true as const } : {}) };
+  }
   get unsaved(): OpenFile[] {
     return this.files.filter((f) => f.dirty);
   }
@@ -217,7 +225,8 @@ export class CodeFiles {
   async loadNames(): Promise<void> {
     const { dir } = this;
     const { names } = await this.ask<{ names: string[] }>(this.url('names')).catch(() => ({ names: [] as string[] }));
-    if (dir !== this.dir) return;
+    // The same list stays the same object: every message looks its paths up in it.
+    if (dir !== this.dir || JSON.stringify(names) === JSON.stringify(this.names)) return;
     this.names = names;
     this.tell();
   }
@@ -370,7 +379,7 @@ export class CodeFiles {
   }
 
   private options(file: OpenFile, wrap: boolean) {
-    return { name: file.path.slice(file.path.lastIndexOf('/') + 1), wrap, phrases: phrases(), label: file.path };
+    return { name: file.path.slice(file.path.lastIndexOf('/') + 1), wrap, phrases: phrases(), label: file.path, onMove: () => this.tell() };
   }
 
   private async showDeleted(file: OpenFile, wrap: boolean): Promise<boolean> {
