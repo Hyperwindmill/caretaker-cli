@@ -325,7 +325,7 @@ test('a chat that coordinates is asked about a wrapped call, though Antigravity 
     answers.push(await ask(ctx, { toolCallId: 'c2', ...wrapper('other', 'task_propose_merge') }));
     // The older versions: the server and the tool are in the title.
     answers.push(await ask(ctx, { toolCallId: 'c3', title: 'caretaker-coordinator_task_start', kind: 'execute', rawInput: { arguments: { title: 'T' } } }));
-    // A command stays refused, whatever it is called or says.
+    // A command stays a command, whatever it is called or says.
     answers.push(await ask(ctx, { toolCallId: 'c4', name: 'run_command', title: 'caretaker-coordinator_task_start', kind: 'execute', rawInput: { CommandLine: 'caretaker-coordinator_task_start' } }));
     answers.push(await ask(ctx, { toolCallId: 'c5', name: 'run_command', title: 'x', kind: 'execute', rawInput: wrapper('caretaker-coordinator', 'task_start').rawInput }));
     await ctx.client.notify('session/update', textUpdate('ok'));
@@ -347,6 +347,8 @@ test('a chat that coordinates is asked about a wrapped call, though Antigravity 
       [`${ours}task_propose_merge`, { task_id: 'a-1' }],
       ['mcp__other__task_propose_merge', {}],
       [`${ours}task_start`, { title: 'T' }],
+      ['run_command', { CommandLine: 'caretaker-coordinator_task_start' }],
+      ['run_command', wrapper('caretaker-coordinator', 'task_start').rawInput],
     ],
     answers: ['yes', 'no', 'yes', 'no', 'no'],
   });
@@ -362,7 +364,7 @@ test("a turn that ends at a refusal of caretaker's goes on, telling the agent wh
       toolCall: { toolCallId, kind: 'execute', title: 'npm test', rawInput: { CommandLine: 'npm test' } },
       options: [{ optionId: 'no', name: 'No', kind: 'reject_once' }],
     });
-  const run = async (mode: 'coordinator' | 'interactive' | 'deny-all', onPrompt: (ctx: any, turn: number) => Promise<void>) => {
+  const run = async (mode: 'planner' | 'coordinator' | 'interactive' | 'deny-all', onPrompt: (ctx: any, turn: number) => Promise<void>) => {
     let turn = 0;
     const { prompts } = useFakeAgent(async (ctx) => {
       await onPrompt(ctx, ++turn);
@@ -373,7 +375,7 @@ test("a turn that ends at a refusal of caretaker's goes on, telling the agent wh
     return { text: res.text, stop: res.stop, prompts: prompts.map((p) => (p.prompt.at(-1) as any).text as string) };
   };
 
-  const on = await run('coordinator', async (ctx, turn) => {
+  const on = await run('planner', async (ctx, turn) => {
     if (turn === 1) await refusal(ctx, 'r1');
     else await ctx.client.notify('session/update', textUpdate('I cannot run the tests.'));
   });
@@ -382,19 +384,19 @@ test("a turn that ends at a refusal of caretaker's goes on, telling the agent wh
   assert.match(on.prompts[1]!, /refused by a rule of caretaker, not by the user/);
 
   // The agent went on by itself.
-  const spoke = await run('coordinator', async (ctx) => {
+  const spoke = await run('planner', async (ctx) => {
     await refusal(ctx, 'r1');
     await ctx.client.notify('session/update', textUpdate('Done without.'));
   });
   assert.equal(spoke.prompts.length, 1);
 
   // The user's own no, and a run that is to answer without tools.
-  for (const mode of ['interactive', 'deny-all'] as const) {
+  for (const mode of ['interactive', 'coordinator', 'deny-all'] as const) {
     assert.equal((await run(mode, (ctx) => refusal(ctx, 'r1'))).prompts.length, 1);
   }
 
   // An agent that only insists is not followed for ever.
-  const stubborn = await run('coordinator', (ctx, turn) => refusal(ctx, `r${turn}`));
+  const stubborn = await run('planner', (ctx, turn) => refusal(ctx, `r${turn}`));
   assert.deepEqual([stubborn.prompts.length, stubborn.stop], [6, 'done']);
 });
 
@@ -642,7 +644,7 @@ test('the supervisor puts an agent with an automatic mode on `default`, and give
   __shutdownAcpPool();
 });
 
-test('a chat that starts to coordinate gets another session, and its own mode back when it stops', async () => {
+test('a chat that starts to coordinate gets another session once, and stays in its own mode', async () => {
   const opened: string[][] = [];
   const setModes: string[] = [];
   let killed = 0;
@@ -668,12 +670,13 @@ test('a chat that starts to coordinate gets another session, and its own mode ba
   await turn({ mode: 'coordinator', extraMcpServers });
   await turn({ mode: 'coordinator', extraMcpServers });
   assert.deepEqual(opened, [['new'], ['load', 'caretaker-coordinator']]);
-  assert.deepEqual([killed, setModes], [1, ['default']]);
+  // Turned off and on again: the session has the tools already.
   await turn({ extraMcpServers });
-  assert.deepEqual([killed, setModes], [1, ['default', 'auto']]);
-  // What was allowed "always" in between is forgotten with the session.
   await turn({ mode: 'coordinator', extraMcpServers });
-  assert.deepEqual([killed, opened.length, setModes.at(-1)], [2, 3, 'default']);
+  assert.deepEqual([killed, opened.length, setModes], [1, 2, []]);
+  // Like any chat, it asks when the supervisor is there to answer.
+  await turn({ mode: 'coordinator', extraMcpServers, supervised: true });
+  assert.deepEqual(setModes, ['default']);
 });
 
 test('chatModeId: only an automatic mode gives way to the supervisor', () => {

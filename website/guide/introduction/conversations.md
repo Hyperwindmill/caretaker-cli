@@ -27,7 +27,7 @@ The name of a folder that no longer exists is struck through. Its conversations 
 
 **New** opens an empty conversation, and **+** beside a folder opens one there. Above the message box choose where it works and with which agent: a project, a folder used before or any other one. The first message settles both. To work elsewhere, start another conversation. A native agent with the `set_workspace` tool can also move the one you are in to another project.
 
-In a project, a third menu chooses what the agent does there: **Work here**, or [**Coordinate tasks**](../autonomous/coordinating), where it starts autonomous tasks instead of doing the work itself.
+In a project, a third menu chooses what the agent does there: **Work here**, or [**Coordinate tasks**](../autonomous/coordinating), where it leaves the changes to the project to autonomous tasks.
 
 The button with a small **+** on a plain folder registers it as a project: it opens the form with name and folder filled in.
 

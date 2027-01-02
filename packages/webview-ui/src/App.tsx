@@ -1292,7 +1292,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         {openSession && !openSession.worktree && (coordinates || openFolder.project) && (
           <ChatMode coordinator={coordinates} onCoordinator={onSetCoordinator} />
         )}
-        {!coordinates && <ChatDocker agent={activeAgent} folder={openFolder} />}
+        <ChatDocker agent={activeAgent} folder={openFolder} />
         {contextUsage && <ChatContext usage={contextUsage} actions={contextActions} />}
         <ClosedCanvases canvases={canvases} onOpen={onOpenCanvas} />
         <ChatAgent agent={activeAgent} />

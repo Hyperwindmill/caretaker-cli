@@ -51,7 +51,7 @@ export type AcpAgentHandle = {
   /** Set while the session has not received the context block: how many messages
    *  of the caretaker history it has not seen either. */
   contextOwed?: number;
-  /** Whether the last turn was that of a chat that coordinates. */
+  /** Whether its session was opened with the tools of a chat that coordinates. */
   coordinates?: boolean;
   /** The modes the session was created with, and the one last asked for. */
   modes?: SessionModeState | null;

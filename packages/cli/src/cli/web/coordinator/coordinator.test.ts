@@ -25,7 +25,7 @@ const dir = join(home, 'work');
 const provider = { name: 'p', endpoint: 'http://x/v1' };
 const agent = {
   id: 'a', name: 'Ada', systemPrompt: '', provider: 'p', model: 'm', maxTurns: 5,
-  allowedTools: ['read_file', 'write', 'bash', 'set_workspace', 'mcp__task__task_delete'],
+  allowedTools: ['read_file', 'write', 'bash', 'set_workspace', 'mcp__task__task_delete', 'mcp__task__task_create'],
 } as AgentConfig;
 
 mkdirSync(dir);
@@ -159,15 +159,11 @@ test('proposes a merge, which only the user makes', async () => {
   rmSync(join(dir, '.git'), { recursive: true });
 });
 
-test('external runners are confined like a planner', async () => {
+test('external runners get the tools to coordinate', async () => {
   setTaskBridgeUrl('http://127.0.0.1:1/api/mcp/task');
   const turn = await coordinatorTurn(scope, 'claude-code');
-  const run = turn.run(turn.servers);
   assert.deepEqual(turn.tools(registry.list()), []);
-  assert.equal(run.claudeCode?.permissionMode, 'dontAsk');
-  assert.deepEqual(run.claudeCode?.allowedTools, ['Read', 'Glob', 'Grep', 'mcp__caretaker-coordinator']);
-  assert.ok(run.claudeCode?.disallowedTools?.includes('Write'));
-  assert.equal(run.acp?.mode, 'coordinator');
+  assert.ok(turn.servers['caretaker-coordinator']);
   assert.ok(turn.approved.includes('mcp__caretaker-coordinator__task_start'));
 });
 
@@ -178,7 +174,7 @@ const silent = (errors: string[]) => ({
 const reply = (delta: object, finish: string) =>
   new Response(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish }] })}\n\ndata: [DONE]\n\n`);
 
-test('a whole turn: no tool that writes, and the mode stays with the chat', async () => {
+test('a whole turn: the agent keeps its tools, and the mode stays with the chat', async () => {
   const bodies: any[] = [];
   const turns = [
     reply({ tool_calls: [{ index: 0, id: 'c1', function: { name: 'mcp__coordinator__task_start', arguments: JSON.stringify({ title: 'T', objective: 'O' }) } }] }, 'tool_calls'),
@@ -194,8 +190,8 @@ test('a whole turn: no tool that writes, and the mode stays with the chat', asyn
   await new WebSessionController({ agent, provider, tools, workingDir: dir }).start('please do it', silent(errors), undefined, false, {}, undefined, undefined, true);
   assert.deepEqual(errors, []);
   const names = bodies[0].tools.map((t: any) => t.function.name);
-  assert.ok(names.includes('read_file') && names.includes('mcp__coordinator__task_start'));
-  for (const gone of ['write', 'bash', 'set_workspace', 'mcp__task__task_delete']) assert.ok(!names.includes(gone), gone);
+  for (const has of ['read_file', 'write', 'bash', 'mcp__task__task_delete', 'mcp__coordinator__task_start']) assert.ok(names.includes(has), has);
+  for (const gone of ['set_workspace', 'mcp__task__task_create']) assert.ok(!names.includes(gone), gone);
   assert.match(JSON.stringify(bodies[0].messages[0]), /you coordinate the work on the project/);
 
   const [{ meta }] = await listForAgent('a') as [any];
@@ -232,7 +228,7 @@ test('turned on and off in an open conversation, from the next turn', async () =
 
   await updateSessionCoordinator(meta, 'web');
   await controller.start('two', silent(errors));
-  assert.ok(!names(bodies[1]).includes('write') && names(bodies[1]).includes('mcp__coordinator__task_start'));
+  assert.ok(names(bodies[1]).includes('write') && names(bodies[1]).includes('mcp__coordinator__task_start'));
   assert.match(system(bodies[1]), /you coordinate the work on the project/);
 
   // Turned off in the middle of a turn: what is written then waits for its end.
@@ -242,9 +238,9 @@ test('turned on and off in an open conversation, from the next turn', async () =
     await controller.start('do it yourself', silent(errors), undefined, false, {}, 'q1');
   };
   await controller.start('three', silent(errors));
-  assert.ok(!names(bodies[2]).includes('write'));
+  assert.match(system(bodies[2]), /you coordinate the work on the project/);
   assert.equal(bodies.length, 4);
-  for (const has of ['write', 'bash', 'mcp__coordinator__task_read', 'mcp__wake__wake_schedule']) assert.ok(names(bodies[3]).includes(has), has);
+  for (const has of ['write', 'bash', 'mcp__task__task_create', 'mcp__coordinator__task_read', 'mcp__wake__wake_schedule']) assert.ok(names(bodies[3]).includes(has), has);
   assert.ok(!names(bodies[3]).includes('set_workspace')); // its tasks are of this project
   assert.match(system(bodies[3]), /The user has turned that off/);
   assert.match(JSON.stringify(bodies[3].messages.at(-1)), /do it yourself/);
@@ -255,7 +251,6 @@ test('turned on and off in an open conversation, from the next turn', async () =
 
   setTaskBridgeUrl('http://127.0.0.1:1/api/mcp/task');
   const off = await coordinatorTurn(scope, 'acp', false);
-  assert.deepEqual(off.run(off.servers), {});
   assert.ok(off.servers['caretaker-coordinator']);
 });
 

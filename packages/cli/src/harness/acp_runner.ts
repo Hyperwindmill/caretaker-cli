@@ -192,7 +192,7 @@ async function newSessionWithAuth(
     if (!isAuthRequired(err)) throw err;
     const methods = handle.init.authMethods ?? [];
     const names = methods.map((m) => `${m.id} (${m.name})`).join(', ') || 'none advertised';
-    if ((extras.mode ?? 'interactive') !== 'interactive') {
+    if (!isChatMode(extras.mode)) {
       // Unattended: nobody is there to finish a browser login, and a pending
       // OAuth would just burn the run's wall-clock budget.
       throw new Error(
@@ -384,14 +384,13 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
   let handle: AcpAgentHandle;
   try {
     handle = extras.judge ?? (await acquireAcpAgent(provider, poolKey, onCommands));
-    // The user has made a chat coordinate: its session may lack the tools for
-    // that, and the agent may remember what it was allowed "always", which it
-    // would no longer ask about. Both are settled when a session is opened.
+    // The user has made a chat coordinate: its session lacks the tools for that,
+    // which are given when one is opened. From then on it has them.
     if (poolKey && handle.acpSessionId && extras.mode === 'coordinator' && !handle.coordinates) {
       dropAcpAgent(poolKey);
       handle = await acquireAcpAgent(provider, poolKey, onCommands);
     }
-    handle.coordinates = extras.mode === 'coordinator';
+    handle.coordinates ||= extras.mode === 'coordinator';
   } catch (err: any) {
     throw new Error(
       `acp runner failed to start the agent for provider "${provider.name}": ${err?.message ?? err} ` +
@@ -674,7 +673,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       handle.modes = modes;
       handle.modeId = modes?.currentModeId;
 
-      if (extras.mode === 'planner' || extras.mode === 'coordinator' || extras.mode === 'deny-all') await confine(handle, agent.name);
+      if (extras.mode === 'planner' || extras.mode === 'deny-all') await confine(handle, agent.name);
     }
     // At every turn: a Telegram conversation keeps its child, whose mode may be
     // the one of a turn without supervisor.
@@ -686,7 +685,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     // (unattended/planner/deny-all) stays authoritative. Looked at every turn,
     // because the supervisor can be turned on and off in the middle of a chat.
     // Unknown/unadvertised modes warn and continue: a wrong id must never brick it.
-    if ((extras.mode ?? 'interactive') === 'interactive' && !extras.docker) {
+    if (isChatMode(extras.mode) && !extras.docker) {
       const wantMode = chatModeId(agent.acpMode?.trim(), extras.supervised, handle.modes) ?? handle.modes?.currentModeId;
       if (wantMode && wantMode !== handle.modeId) {
         handle.modeId = wantMode;

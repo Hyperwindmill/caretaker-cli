@@ -121,7 +121,7 @@ export function NewChatBar({
         />
       )}
       {!coordinator && <WorktreeChoice dir={dir} on={worktree} onChange={onWorktree} />}
-      {!coordinator && <DockerMark className="new-chat-bar__note" iconSize={14} agent={agents.find((a) => a.id === agentId)} folder={folderOf(dir, folders)} />}
+      <DockerMark className="new-chat-bar__note" iconSize={14} agent={agents.find((a) => a.id === agentId)} folder={folderOf(dir, folders)} />
       {browsing && <FolderDialog initial={dir} onSelect={onDir} onClose={() => setBrowsing(false)} />}
     </div>
   );

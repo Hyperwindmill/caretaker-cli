@@ -32,26 +32,27 @@ test('planner denies mutating kinds, allows read/search/other', () => {
   for (const k of ['read', 'search', 'think', 'fetch', 'other', null]) assert.equal(decidePermission(req(k), p), 'allow');
 });
 
-test('a chat that coordinates refuses changes, reads freely and asks for the rest', () => {
-  const p = { mode: 'coordinator' as const };
-  for (const k of ['edit', 'delete', 'move', 'execute']) assert.equal(decidePermission(req(k), p), 'deny');
-  for (const k of ['read', 'search', 'think', 'fetch']) assert.equal(decidePermission(req(k), p), 'allow');
-  for (const k of ['other', null]) assert.equal(decidePermission(req(k), p), 'ask');
+test('a chat that coordinates reads freely and asks for the rest', () => {
+  for (const supervised of [false, true]) {
+    const p = { mode: 'coordinator' as const, supervised };
+    for (const k of ['read', 'search', 'think', 'fetch']) assert.equal(decidePermission(req(k), p), 'allow');
+    for (const k of ['edit', 'delete', 'move', 'execute', 'other', null]) assert.equal(decidePermission(req(k), p), 'ask');
+  }
 });
 
-test('the confined modes let a command through that only looks, and no other', () => {
+test('a planner and a chat that coordinates are let through a command that only looks', () => {
   const shell = (CommandLine: string, kind = 'execute') => {
     const r = req(kind);
     return { ...r, toolCall: { ...r.toolCall, rawInput: { CommandLine } } };
   };
-  for (const mode of ['coordinator', 'planner'] as const) {
+  for (const [mode, other] of [['coordinator', 'ask'], ['planner', 'deny']] as const) {
     assert.equal(decidePermission(shell('ls -t /home/me/memory | head -n 5'), { mode }), 'allow');
-    assert.equal(decidePermission(shell('ls && npm test'), { mode }), 'deny');
+    assert.equal(decidePermission(shell('ls && npm test'), { mode }), other);
     // Only the shell is judged by its command line.
-    assert.equal(decidePermission(shell('ls', 'edit'), { mode }), 'deny');
-    assert.equal(decidePermission(shell('ls'), { mode, supervised: true }), 'ask');
+    assert.equal(decidePermission(shell('ls', 'edit'), { mode }), other);
     assert.equal(decidePermission(shell('ls'), { mode, docker: { container: 'c', workdir: '/w' } }), 'deny');
   }
+  assert.equal(decidePermission(shell('ls'), { mode: 'planner', supervised: true }), 'ask');
   assert.equal(decidePermission(shell('ls'), { mode: 'interactive' }), 'ask');
   assert.equal(decidePermission(shell('ls'), { mode: 'deny-all' }), 'deny');
 });
