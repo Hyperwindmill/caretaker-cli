@@ -5,7 +5,7 @@ import { WarningIcon, EditIcon, DeleteIcon } from './icons.js';
 import { mergedSecret } from './secret_field.js';
 import { SecretInput } from './SecretInput.js';
 import { DEFAULT_URLS, kindOf, typeOf, type ProviderKind } from './provider_kind.js';
-import { acpAgentOf, installedVersion } from './acp_preset.js';
+import { acpAgentOf, acpUpdateOf, installedVersion, type AcpUpdate } from './acp_preset.js';
 import { useTranslation } from 'react-i18next';
 
 const KIND_LABELS = {
@@ -64,18 +64,38 @@ export function ProvidersTab({
   const [presetEnv, setPresetEnv] = useState<Record<string, string> | undefined>(undefined);
   const [installing, setInstalling] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // The provider of the list whose agent is being installed anew.
+  const [updating, setUpdating] = useState<{ provider: string; agentId: string } | null>(null);
 
   const acpAgents = acpRegistry?.ok ? acpRegistry.agents : [];
   const savedPreset = editingProvider ? acpAgentOf(editingProvider, acpAgents) : undefined;
   const presetId = pickedPreset ?? savedPreset ?? 'custom';
   const selectedPreset = acpAgents.find((a) => a.id === presetId);
   const installed = installedVersion(command, presetId);
+  const argList = args.trim() ? args.trim().split(/\s+/) : [];
+  const formUpdate = acpUpdateOf({ type, command, args: argList, acpAgentId: presetId }, acpAgents);
+
+  // To say which providers are behind. At each opening of the tab: the host keeps
+  // the list for a day, and a page can stay open for much longer.
+  useEffect(() => {
+    if (config.updateCheck !== false && config.providers.some((p) => p.type === 'acp')) {
+      postMessage({ type: 'fetchAcpRegistry' });
+    }
+  }, []);
 
   useEffect(() => {
     if (type === 'acp' && acpRegistry === null) {
       postMessage({ type: 'fetchAcpRegistry' });
     }
   }, [type, acpRegistry, postMessage]);
+
+  useEffect(() => {
+    if (!updating || acpInstall?.agentId !== updating.agentId || !acpInstall.result) return;
+    const { ok, command: newCommand, error } = acpInstall.result;
+    if (ok && newCommand) saveUpdate(updating.provider, { command: newCommand });
+    else setErrorMsg(error || t('providers.installFailed'));
+    setUpdating(null);
+  }, [acpInstall, updating]);
 
   useEffect(() => {
     if (acpInstall?.agentId === presetId && acpInstall.result) {
@@ -90,6 +110,27 @@ export function ProvidersTab({
       }
     }
   }, [acpInstall, presetId]);
+
+  /** Only what names the version: the user's own arguments and variables stay. */
+  const saveUpdate = (provider: string, change: Pick<ProviderConfig, 'command' | 'args'>) =>
+    postMessage({
+      type: 'saveConfig',
+      config: {
+        ...config,
+        providers: config.providers.map((p) => (p.name === provider ? { ...p, ...change } : p)),
+      },
+    });
+
+  const updateAgent = (provider: string, update: AcpUpdate) => {
+    setErrorMsg(null);
+    if (update.args) {
+      saveUpdate(provider, { args: update.args });
+      return;
+    }
+    resetAcpInstall();
+    setUpdating({ provider, agentId: update.agentId });
+    postMessage({ type: 'installAcpAgent', agentId: update.agentId });
+  };
 
   const applyPreset = (id: string) => {
     setPickedPreset(id);
@@ -222,7 +263,6 @@ export function ProvidersTab({
         endpoint: '',
         command: trimmedCommand,
       };
-      const argList = args.trim() ? args.trim().split(/\s+/) : [];
       if (argList.length) p.args = argList;
       if (presetId !== 'custom') p.acpAgentId = presetId;
       // Another agent must not inherit what belonged to the one before.
@@ -296,7 +336,7 @@ export function ProvidersTab({
       <div className="tab-pane__header">
         <h3>{t('providers.title')}</h3>
         {!showForm && (
-          <button className="btn btn--primary btn--xs" onClick={startCreate}>
+          <button className="btn btn--primary btn--xs" onClick={startCreate} disabled={updating !== null}>
             {t('providers.add')}
           </button>
         )}
@@ -409,6 +449,16 @@ export function ProvidersTab({
                 <p style={{ fontSize: 'var(--text-sm)', color: 'var(--vscode-descriptionForeground)', lineHeight: '1.4', margin: '4px 0 0' }}>
                   {t('providers.argsHint')}
                 </p>
+                {formUpdate?.args && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--xs"
+                    style={{ marginTop: 6 }}
+                    onClick={() => setArgs(formUpdate.args!.join(' '))}
+                  >
+                    {t('providers.update', { version: formUpdate.to })}
+                  </button>
+                )}
               </div>
             </>
           ) : type === 'claude-code' ? (
@@ -471,7 +521,9 @@ export function ProvidersTab({
           {config.providers.length === 0 ? (
             <p className="empty-message">{t('providers.empty')}</p>
           ) : (
-            config.providers.map((prov) => (
+            config.providers.map((prov) => {
+              const update = acpUpdateOf(prov, acpAgents);
+              return (
               <div key={prov.name} className="settings-card">
                 <div className="settings-card__body">
                   <div className="settings-card__title">{prov.name}</div>
@@ -485,11 +537,26 @@ export function ProvidersTab({
                           : `${t(KIND_LABELS[kindOf(prov)])} — ${prov.endpoint}`}
                   </div>
                   {prov.apiKey && <div className="settings-card__badge">{t('providers.keySet')}</div>}
+                  {update && (
+                    <div className="settings-card__update">
+                      <span>{t('providers.outdated', { from: update.from, to: update.to })}</span>
+                      <button
+                        className="btn btn--primary btn--xs"
+                        disabled={updating !== null}
+                        onClick={() => updateAgent(prov.name, update)}
+                      >
+                        {updating?.provider === prov.name
+                          ? t('providers.installing')
+                          : t('providers.update', { version: update.to })}
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="settings-card__actions">
                   <button
                     className="icon-btn"
                     onClick={() => startEdit(prov)}
+                    disabled={updating !== null}
                     title={t('providers.edit')}
                     aria-label={t('providers.edit')}
                   >
@@ -498,6 +565,7 @@ export function ProvidersTab({
                   <button
                     className="icon-btn icon-btn--danger"
                     onClick={() => deleteProvider(prov.name)}
+                    disabled={updating !== null}
                     title={t('providers.delete')}
                     aria-label={t('providers.delete')}
                   >
@@ -505,7 +573,8 @@ export function ProvidersTab({
                   </button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

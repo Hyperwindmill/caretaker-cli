@@ -14,6 +14,14 @@ The [Agent Client Protocol](https://agentclientprotocol.com) (ACP) lets caretake
 
 When you edit a saved provider, the form shows the agent it runs, with the saved command. For a binary agent it also says which version is installed, and the button becomes **Update** when the registry has another one.
 
+## Updating
+
+A provider added from the registry stays on the version it was added with, so a new one never arrives by surprise. When the registry has a newer version, the list in **Settings → Providers** says so on the provider, with an **Update** button that changes the version and nothing else: your own arguments and environment variables stay. Chats that are open use the new version from their next message.
+
+An old version can be why a new model is missing from the agent's list: update the agent, then press **Fetch** again next to the model.
+
+Nothing is said for a provider without a fixed version (no version in the arguments, or `@latest`), for a command of your own, or when `updateCheck` is `false` in `caretaker.json`.
+
 On an agent that uses an ACP provider you can set a **session mode** to pin one of the modes the agent offers, for example `acceptEdits`.
 
 ## The model
