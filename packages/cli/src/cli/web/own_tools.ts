@@ -1,5 +1,5 @@
 // How a chat turn gets tools of caretaker's own that are bound to one
-// conversation: the canvases and the wake-ups. The agent's policy decides (Off,
+// conversation: the canvases, the wake-ups, the terminals. The agent's policy decides (Off,
 // Allow, Ask), whatever runs it: a native agent has them in its tool list, an
 // external runner through the MCP bridge. There the question is asked here,
 // when the call arrives, because not every external agent asks for permission.
@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { CANVAS_PREFIX, canvasTools } from '../../canvas/tools.js';
 import type { ConfirmDecision, ConfirmGateState, Tool } from '../../harness/index.js';
+import { TERMINAL_PREFIX, terminalTools } from '../../terminal/tools.js';
 import type { AgentConfig, ProviderConfig } from '../../types.js';
 import { getTaskBridgeUrl, sessionToolsToken } from './mcp_bridge.js';
 import { isExternalRunner, type ExternalServers } from './plugin_turn.js';
@@ -23,6 +24,7 @@ export interface OwnTools {
 
 export const canvasGroup = (sessionId: string): OwnTools => ({ prefix: CANVAS_PREFIX, server: 'caretaker-canvas', tools: canvasTools(sessionId) });
 export const wakeGroup = (sessionId: string, agentId: string): OwnTools => ({ prefix: WAKE_PREFIX, server: 'caretaker-wake', tools: wakeTools(sessionId, agentId) });
+export const terminalGroup = (sessionId: string): OwnTools => ({ prefix: TERMINAL_PREFIX, server: 'caretaker-terminal', tools: terminalTools(sessionId) });
 /** Native agents only: an external one is bound to the directory it was opened in. */
 export const worktreeGroup = (...args: Parameters<typeof worktreeTools>): OwnTools => ({ prefix: WORKTREE_PREFIX, server: 'caretaker-worktree', tools: worktreeTools(...args) });
 

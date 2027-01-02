@@ -29,6 +29,7 @@ import { dataDir, enterSessionWorktree, leaveSessionWorktree, readSession, sessi
 import type { SessionMetaRecord, SessionWorktree } from '../../session/types.js';
 import { sessionDir } from '../../session/folders.js';
 import { loadAgents, loadConfig } from '../../store/json.js';
+import { closeSessionTerminals } from '../../terminal/terminals.js';
 import type { AgentConfig, ProjectConfig } from '../../types.js';
 import { chatContainer, removeChatContainer, worktreeOrigin } from './chat_container.js';
 import { chatRunning, chatsChanged } from './live_chat.js';
@@ -282,6 +283,7 @@ async function close(agentId: string, sessionId: string): Promise<ClosedWorktree
   let { branch } = worktree;
   // An external agent's program is still there, in the worktree.
   dropAcpAgent(`${agentId}:${sessionId}`);
+  await closeSessionTerminals(sessionId, worktree.path);
   if (await isDir(worktree.path)) {
     await onBranch(worktree)
       .then((name) => (branch = name))

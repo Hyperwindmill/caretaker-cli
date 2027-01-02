@@ -20,7 +20,7 @@ In an [autonomous task](../autonomous/projects-and-tasks), and in a `run` with `
 
 ## Closed by default
 
-A new agent can **read files and write [canvases](./canvas)**, nothing more (one made in the terminal app starts with no tools at all). You opt in to the others one by one in the tool picker, where every tool has three states:
+A new agent can **read files and the [terminals](./terminal) you open beside the chat, and write [canvases](./canvas)**, nothing more (one made in the terminal app starts with no tools at all). You opt in to the others one by one in the tool picker, where every tool has three states:
 
 - **Off**
 - **Allow**: the agent may call it

@@ -11,6 +11,8 @@
 
 import { serverText } from './server_text.js';
 import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
+import { newTerminal, type PanelTool, type ToolTab } from './panel_tools.js';
+import { TerminalTab } from './TerminalTab.js';
 import type { PlanAnswer } from './CanvasSteps.js';
 import { CanvasScreen } from './CanvasScreen.js';
 import { clampWidth } from './canvas_state.js';
@@ -27,6 +29,7 @@ import type {
   HostToView, 
   SupervisorStatus,
   SessionSummary, 
+  TerminalSummary,
   ViewToHost, 
   ContextUsage, 
   ModelsResult, 
@@ -54,7 +57,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { MenuIcon, CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, ShowPanelIcon } from './icons.js';
+import { MenuIcon, CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, ShellIcon, ShowPanelIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -202,6 +205,16 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // The open conversation's canvases; those with `open` have a tab.
   const [canvases, setCanvases] = useState<CanvasSummary[]>([]);
   const [activeCanvas, setActiveCanvas] = useState<string | null>(null);
+  // Its terminals, and why this computer has none, if so.
+  const [terminals, setTerminals] = useState<TerminalSummary[]>([]);
+  const [noTerminals, setNoTerminals] = useState<NonNullable<TerminalSummary['error']> | null>(null);
+  /** The tab of a tool on screen; null on a canvas or on the details. */
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  /** Asked for here: its tab comes to the front when it is there. */
+  const openingTool = useRef(false);
+  const [busyTerminal, setBusyTerminal] = useState<{ id: string; program: string } | null>(null);
+  const terminalsShown = useRef(terminals);
+  terminalsShown.current = terminals;
   // The panel beside the chat: on screen or not, and whether on its first tab
   // instead of a canvas. Over the chat in a narrow window, it opens only on request.
   const narrow = useNarrow();
@@ -306,10 +319,25 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         case 'canvasesLoaded':
           setCanvases(msg.canvases);
           if (msg.show) {
+            // Not from under the hands of who is typing in a terminal.
+            if (!document.activeElement?.closest('.terminal-tab')) setActiveTool(null);
             setActiveCanvas(msg.show);
             setOnDetails(false);
             setPanelOpen(true);
           }
+          return;
+        case 'terminalsLoaded': {
+          const opened = openingTool.current ? newTerminal(terminalsShown.current, msg.terminals) : undefined;
+          if (opened) {
+            openingTool.current = false;
+            setActiveTool(opened);
+          }
+          setTerminals(msg.terminals);
+          setNoTerminals(msg.unavailable ?? null);
+          return;
+        }
+        case 'terminalBusy':
+          setBusyTerminal({ id: msg.id, program: msg.program });
           return;
         case 'tool_call':
           put({ kind: 'tool-call', id: msg.id, name: msg.name, args: msg.args });
@@ -559,6 +587,10 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
   // Another conversation: its own canvases arrive, before the details if any is open.
   const leaveCanvases = (): void => {
     setCanvases([]);
+    setTerminals([]);
+    setActiveTool(null);
+    setBusyTerminal(null);
+    openingTool.current = false;
     setOnDetails(false);
     if (narrow) setPanelOpen(false);
   };
@@ -577,6 +609,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
 
   // Stable, as MessageList needs. The new list comes from the server.
   const onOpenCanvas = useCallback((id: string): void => {
+    setActiveTool(null);
     setActiveCanvas(id);
     setOnDetails(false);
     setPanelOpen(true);
@@ -875,7 +908,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     return () => window.removeEventListener('focus', onPluginFilesChanged);
   }, [onPluginFilesChanged]);
   const canvasTabs = canvases.filter((c) => c.open);
-  const detailsShown = onDetails || canvasTabs.length === 0;
+  const toolShown = terminals.some((term) => term.id === activeTool);
+  const detailsShown = !toolShown && (onDetails || canvasTabs.length === 0);
   /** The plugins' pages in the panel can be seen. */
   const panelShown = panelOpen && detailsShown;
   const pluginFrame = (page: PluginPage, className: string) => (
@@ -1309,6 +1343,38 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         />
       </>
     );
+    const panelTools: PanelTool[] = [
+      {
+        id: 'terminal',
+        name: t('terminal.name'),
+        Icon: ShellIcon,
+        why: noTerminals ? serverText(noTerminals.message, noTerminals) : openSession ? undefined : t('terminal.needsChat'),
+        open: () => {
+          openingTool.current = true;
+          postMessage({ type: 'openTerminal' });
+        },
+      },
+    ];
+    const toolTabs: ToolTab[] = terminals.map((terminal) => ({
+      id: terminal.id,
+      name: t('terminal.tab', { n: terminal.n }),
+      title: terminal.dir,
+      Icon: ShellIcon,
+      closeLabel: t('terminal.close'),
+      onClose: () => postMessage({ type: 'closeTerminal', id: terminal.id }),
+      render: (hidden) => (
+        <TerminalTab
+          terminal={terminal}
+          hidden={hidden}
+          postMessage={postMessage}
+          onQuote={(text) => {
+            setComposerDraft((draft) => (draft ? `${draft.replace(/\n*$/, '')}\n\n${text}` : text));
+            setComposerFocusToken((n) => n + 1);
+            if (narrow) showPanel(false);
+          }}
+        />
+      ),
+    }));
     return withShell(
       <div className="app app--with-sidebar">
         {navRail}
@@ -1363,6 +1429,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                             : t('composer.usageTokens', { used: num(contextUsage.lastTokens) })
                         }
                         onClick={() => {
+                          setActiveTool(null);
                           setOnDetails(true);
                           showPanel(true);
                         }}
@@ -1496,6 +1563,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                 tabs={canvasTabs}
                 activeId={activeCanvas}
                 onActivate={(id) => {
+                  setActiveTool(null);
                   setActiveCanvas(id);
                   setOnDetails(false);
                 }}
@@ -1503,12 +1571,35 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                 onAnswer={onAnswerPlan}
                 onHide={() => showPanel(false)}
                 hidden={!panelOpen}
-                details={{ active: detailsShown, onActivate: () => setOnDetails(true), content: details }}
+                details={{ active: detailsShown, onActivate: () => { setActiveTool(null); setOnDetails(true); }, content: details }}
+                tools={{ offered: panelTools, tabs: toolTabs, activeId: activeTool, onActivate: setActiveTool }}
               />
             </div>
           )}
         </div>
         {deleteOverlay}
+        {busyTerminal && (
+          <div className="app__confirm-overlay" onClick={() => setBusyTerminal(null)}>
+            <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="app__confirm-title">{t('terminal.busyTitle')}</div>
+              <p className="app__confirm-message">
+                {busyTerminal.program ? t('terminal.busy', { program: busyTerminal.program }) : t('terminal.busyUnknown')}
+              </p>
+              <div className="app__confirm-buttons">
+                <button className="app__confirm-btn" onClick={() => setBusyTerminal(null)}>{t('common.cancel')}</button>
+                <button
+                  className="app__confirm-btn app__confirm-btn--danger"
+                  onClick={() => {
+                    postMessage({ type: 'closeTerminal', id: busyTerminal.id, force: true });
+                    setBusyTerminal(null);
+                  }}
+                >
+                  {t('terminal.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>,
       selectedAgentId ? undefined : t('nav.chat'),
     );

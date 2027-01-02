@@ -38,6 +38,7 @@ export default defineConfig({
           { text: 'Conversations', link: guide('introduction', 'conversations') },
           { text: 'On your phone', link: guide('introduction', 'phone') },
           { text: 'Canvas', link: guide('introduction', 'canvas') },
+          { text: 'Terminal', link: guide('introduction', 'terminal') },
           { text: 'Supervisor', link: guide('introduction', 'supervisor') },
           { text: 'Memory', link: guide('introduction', 'memory') },
         ],

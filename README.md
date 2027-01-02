@@ -14,7 +14,7 @@
 - **Plan, develop, review.** A planner reads the code and writes the plan, a developer carries it out, a reviewer with a fresh context checks the branch. Each can be a different agent on a different model. With the review on, as it is by default, a task that does not pass is not marked as done.
 - **Isolated.** Every task of a git project has its own worktree and branch, and its shell can run in its own Docker container. Nothing reaches your main branch until you merge it.
 - **Your models.** OpenAI, Anthropic, Grok, Gemini, OpenRouter, Ollama or any compatible server, or full agents such as Claude Code and Codex through ACP.
-- **You decide what runs.** A new agent can read files and write canvases, nothing more. You allow its other tools one by one, and for those that ask first, a second model can answer in your place.
+- **You decide what runs.** A new agent can read files and your terminals and write canvases, nothing more. You allow its other tools one by one, and for those that ask first, a second model can answer in your place.
 - **Not only code.** Chats with memory, canvases and voice, scheduled agents, Telegram and email.
 
 You create _named agents_, each with its own instructions, tools and conversations, and use them from the browser, a desktop app, the terminal or your editor. It runs on your machine, with your keys, and keeps everything under `~/.caretaker/`. MIT licensed.

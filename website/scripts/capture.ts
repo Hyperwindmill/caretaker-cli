@@ -79,6 +79,17 @@ const shots: Record<string, (page: Page) => Promise<void>> = {
     await page.getByText('Release 2.4 plan').click();
     await page.frameLocator('iframe').getByText('Open risk').waitFor();
   },
+  async terminal(page) {
+    await page.getByRole('button', { name: 'Chat' }).first().click();
+    await page.getByText('Release 2.4 plan').click();
+    await page.getByRole('button', { name: 'Open a tool' }).click();
+    await page.getByRole('menuitem', { name: 'Terminal' }).click();
+    await page.locator('.xterm-rows').waitFor();
+    await page.waitForTimeout(1500);
+    await page.keyboard.type("PS1='storefront $ '; clear\n");
+    await page.keyboard.type('npm test\n');
+    await page.getByText('14 tests passed').last().waitFor();
+  },
   async 'agent-settings'(page) {
     await openSettings(page, 'Agents');
     await page.getByTitle('Edit agent').first().click();

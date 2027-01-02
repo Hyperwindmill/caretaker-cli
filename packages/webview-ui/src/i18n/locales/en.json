@@ -248,6 +248,20 @@
       "discard": "discarded"
     }
   },
+  "terminal": {
+    "name": "Terminal",
+    "tab": "Terminal {{n}}",
+    "open": "Open a tool",
+    "close": "Close the terminal",
+    "needsChat": "After the first message of this chat.",
+    "starting": "Opening the terminal…",
+    "startingDocker": "Getting the chat's container ready…",
+    "ended": "The shell ended with code {{code}}.",
+    "quote": "Quote in the message",
+    "busyTitle": "Close the terminal?",
+    "busy": "{{program}} is running in it and will be stopped.",
+    "busyUnknown": "If a program is running in it, it will be stopped."
+  },
   "details": {
     "tab": "Details",
     "panel": "Panel of the chat",
@@ -1015,7 +1029,9 @@
     "canvas": "Canvases",
     "canvasHint": "Lets the agent show plans, reports and pages in a panel beside the chat. A change applies from the next conversation.",
     "wake": "Wake-ups",
-    "wakeHint": "Lets the agent set a time at which the chat goes on by itself, for example to check whether a build is over. You see each one in the chat and can cancel it. A change applies from the next conversation."
+    "wakeHint": "Lets the agent set a time at which the chat goes on by itself, for example to check whether a build is over. You see each one in the chat and can cancel it. A change applies from the next conversation.",
+    "terminal": "Terminal",
+    "terminalHint": "Lets the agent read the terminals you open beside the chat, only when it needs to. It cannot type in them. What they show, keys and passwords included, can reach the model. A change applies from the next conversation."
   },
   "supervisor": {
     "title": "Supervisor",
@@ -1474,7 +1490,8 @@
       "worktreeBootstrap": "The project's bootstrap failed, so the worktree was removed and the message was not sent. Send it again to retry, or go on without a worktree:",
       "worktreeBusy": "The agent is at work in this worktree. Wait for it to finish, or stop it.",
       "worktreeCommit": "What is not committed in the worktree could not be committed, so nothing was removed:",
-      "worktreeNone": "This conversation has no worktree."
+      "worktreeNone": "This conversation has no worktree.",
+      "terminalModule": "Terminals do not work on this computer:"
     }
   },
   "toolPreview": {
@@ -1497,6 +1514,7 @@
       "agent": "Agent",
       "email": "Email",
       "wake": "Reminder",
+      "terminal": "Terminal",
       "worktree": "Worktree",
       "workspace": "Workspace",
       "context": "Context",
@@ -1538,6 +1556,8 @@
       "emailread": "Read email",
       "wakeschedule": "Set reminder",
       "wakecancel": "Cancel reminder",
+      "terminalread": "Read terminal",
+      "terminallist": "List terminals",
       "worktreeenter": "Enter worktree",
       "worktreeleave": "Leave worktree",
       "listskills": "List skills",

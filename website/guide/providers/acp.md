@@ -50,6 +50,8 @@ Images you attach (PNG, JPEG, GIF or WebP) are sent to the agents that accept th
 
 With the agent's **Canvas** setting on, it can show plans, reports and pages in a panel beside the chat. The setting has the same Off, Allow and Ask as caretaker's own tools, and it is off by default. See [Canvas](../introduction/canvas).
 
+The **Terminal** setting works the same way: with it on, the agent can read the [terminals](../introduction/terminal) you open beside the chat.
+
 ## The agent's own commands
 
 Type `/` in the chat to choose among the commands the agent offers, such as `/compact` or `/review`. The agent sends the list when its session starts, which is after your first message, so a new chat shows the last list this agent sent in the same folder, or in any other if it was never used there. The very first time, or with an agent that sends no list, the menu stays closed and you can still type the command.

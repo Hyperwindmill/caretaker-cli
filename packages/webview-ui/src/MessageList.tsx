@@ -216,7 +216,7 @@ const KIND_ICONS: Record<ToolKind, ComponentType<{ size?: number }>> = {
   read: DocIcon, write: WriteIcon, edit: EditFileIcon, delete: DeleteIcon, move: MoveIcon, list: OpenFolderIcon,
   search: SearchIcon, find: FindIcon, shell: ShellIcon, fetch: WebIcon, webSearch: WebIcon, memory: MemoryIcon,
   conversation: ConversationIcon, skill: SkillIcon, command: CommandIcon, agent: AgentIcon, email: EmailIcon,
-  wake: WakeIcon, worktree: GitIcon, workspace: FolderIcon, context: ContextIcon, task: TaskIcon, plan: PlanIcon, todo: TodoIcon,
+  wake: WakeIcon, terminal: ShellIcon, worktree: GitIcon, workspace: FolderIcon, context: ContextIcon, task: TaskIcon, plan: PlanIcon, todo: TodoIcon,
 };
 
 function ToolKindIcon({ kind, size }: { kind: ToolKind | null; size: number }) {
