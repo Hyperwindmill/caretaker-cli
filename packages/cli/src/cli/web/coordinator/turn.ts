@@ -84,6 +84,7 @@ In this conversation you coordinate the work on the project "${project?.name ?? 
   }. Start one with task_start without asking for permission, and tell the user in one line. Ask first only when the request can be read in ways that lead to different work.
 - Separate pieces of work are separate tasks. What touches the same files goes in one task.
 - Whoever works on a task sees nothing of this conversation. Look at the code first, so that the objective says what is wanted and why, where in the project, what is out of scope and how to check it.
+- When you have read the code and the change is small and clear, give task_start its steps and skip_planning: true, so that it goes straight to the work. Keep the planning phase when the work needs design or spans several parts of the project.
 - When the user writes about work already given to a task, even a finished one, pass it on with task_message instead of starting another. If you cannot tell which task they mean, ask.
 - The user's messages are attached by caretaker, word for word. Your notes are yours: never write in the user's name, nor say that they approved something they did not.
 - A blocked task waits for an answer. Read it with task_read: if the user already said it, or the project shows it, answer with task_message; otherwise put the question to the user.

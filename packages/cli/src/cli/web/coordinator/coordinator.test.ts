@@ -193,6 +193,7 @@ test('a whole turn: the agent keeps its tools, and the mode stays with the chat'
   for (const has of ['read_file', 'write', 'bash', 'mcp__task__task_delete', 'mcp__coordinator__task_start']) assert.ok(names.includes(has), has);
   for (const gone of ['set_workspace', 'mcp__task__task_create']) assert.ok(!names.includes(gone), gone);
   assert.match(JSON.stringify(bodies[0].messages[0]), /you coordinate the work on the project/);
+  assert.match(JSON.stringify(bodies[0].messages[0]), /give task_start its steps and skip_planning: true/);
 
   const [{ meta }] = await listForAgent('a') as [any];
   assert.deepEqual([meta.coordinator, meta.projectId], [true, 'web']);
@@ -252,6 +253,7 @@ test('turned on and off in an open conversation, from the next turn', async () =
   setTaskBridgeUrl('http://127.0.0.1:1/api/mcp/task');
   const off = await coordinatorTurn(scope, 'acp', false);
   assert.ok(off.servers['caretaker-coordinator']);
+  assert.doesNotMatch(off.instructions, /skip_planning/);
 });
 
 test('only in a project', async () => {
