@@ -1226,6 +1226,7 @@
     "installed": "Installed, version {{version}}.",
     "installAgain": "Install again",
     "update": "Update to {{version}}",
+    "outdated": "It runs version {{from}}: {{to}} is out.",
     "command": "Command",
     "commandBinary": "filled by Install, or paste the binary path",
     "args": "Arguments",

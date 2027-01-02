@@ -45,6 +45,16 @@ test('acquire initializes and pools by key; second acquire reuses', async () => 
   assert.equal(h2, h1); // same handle object
 });
 
+test('a provider updated to another version gets a new child, the old one is killed', async () => {
+  const fake = useFakeAgent();
+  const old = { ...provider, args: ['-y', 'agent@1.0.0'] };
+  const h1 = await acquireAcpAgent(old, 'k');
+  releaseAcpAgent('k', h1);
+  const h2 = await acquireAcpAgent({ ...old, args: ['-y', 'agent@1.1.0'] }, 'k');
+  assert.notEqual(h2, h1);
+  assert.equal(fake.killedCount(), 1);
+});
+
 test('ephemeral acquire (null key) is killed on release', async () => {
   const fake = useFakeAgent();
   const h = await acquireAcpAgent(provider, null);
