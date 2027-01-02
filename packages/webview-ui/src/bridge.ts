@@ -506,10 +506,30 @@ export type HostToView =
   | { type: 'serviceRunActive'; serviceId: string; runId: string };
 
 
+/** The file open in the panel's editor, and the lines the cursor or the selection is on. */
+export interface EditorAt {
+  path: string;
+  from?: number;
+  to?: number;
+  /** With changes that are not on disk. */
+  unsaved?: true;
+}
+
+/** It goes in what the model reads: a path on one line, and numbers. */
+function editorAt(value: unknown): EditorAt | null {
+  if (!isRecord(value) || typeof value.path !== 'string' || !value.path || value.path.length > 1000 || /[\x00-\x1f]/.test(value.path)) return null;
+  const line = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
+  return {
+    path: value.path,
+    ...(line(value.from) ? { from: value.from, ...(line(value.to) && value.to > value.from ? { to: value.to } : {}) } : {}),
+    ...(value.unsaved === true ? { unsaved: true as const } : {}),
+  };
+}
+
 export type ViewToHost =
   /** `queueId`: sent while a turn is running; it waits, unless that turn is over.
    *  `worktree`: from this message on a saved conversation works in a worktree. */
-  | { type: 'start'; queueId?: string; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[]; worktree?: true }
+  | { type: 'start'; queueId?: string; prompt: string; attachments?: Array<{ name: string; mime: string; base64: string }>; voice?: boolean; pluginInstructions?: PageInstructions[]; worktree?: true; editor?: EditorAt }
   | { type: 'abort' }
   /** Compact the open conversation now. Web server only. */
   | { type: 'compact'; focus?: string }
@@ -612,6 +632,8 @@ export function parseViewToHost(value: unknown): ViewToHost | null {
       }
       if (typeof value.queueId === 'string') res.queueId = value.queueId;
       if (value.worktree === true) res.worktree = true;
+      const editor = editorAt(value.editor);
+      if (editor) res.editor = editor;
       if ('pluginInstructions' in value) {
         const given = value.pluginInstructions;
         if (!Array.isArray(given) || !given.every((g) => isRecord(g) && typeof g.page === 'string' && typeof g.text === 'string')) return null;

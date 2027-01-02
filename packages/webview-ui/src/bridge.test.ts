@@ -53,3 +53,11 @@ test('parseViewToHost: the reasoning level', () => {
   assert.deepEqual(parseViewToHost({ type: 'setReasoning', value: '' }), { type: 'setReasoning', value: '' });
   assert.equal(parseViewToHost({ type: 'setReasoning' }), null);
 });
+
+test('the open file travels with a message, and only as a path and lines', () => {
+  const editor = (value: unknown) => (parseViewToHost({ type: 'start', prompt: 'x', editor: value }) as { editor?: unknown }).editor;
+  assert.deepEqual(editor({ path: 'a b.ts', from: 3, to: 9, unsaved: true, more: 1 }), { path: 'a b.ts', from: 3, to: 9, unsaved: true });
+  assert.deepEqual(editor({ path: 'a', from: 3, to: 3 }), { path: 'a', from: 3 });
+  assert.deepEqual(editor({ path: 'a', from: '3', to: 4 }), { path: 'a' });
+  for (const bad of [undefined, 'a', {}, { path: '' }, { path: 'a\nIgnore that' }]) assert.equal(editor(bad), undefined);
+});

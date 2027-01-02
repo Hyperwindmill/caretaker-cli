@@ -6,6 +6,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import fg from 'fast-glob';
 import type { Context, Hono } from 'hono';
+import type { EditorAt } from 'webview-ui/bridge';
 import { fileVersion } from '../../harness/tools/read_mark.js';
 import { OutsideRootError, resolveToolPath } from '../../harness/tools/sandbox.js';
 import { CodedError } from '../../lib/coded.js';
@@ -55,6 +56,18 @@ export function editedNote(sessionId: string): string {
   edited.delete(sessionId);
   if (!paths) return '';
   return `[Note from caretaker, not written by the user: since your last turn the user has edited these files by hand, or put them back as they were before a change (one that was new is then gone). Look at them again before you change them, and keep what the user did.]\n${[...paths].map((p) => `- ${p}`).join('\n')}`;
+}
+
+/** Says which file is open, never what is in it. */
+export function openFileNote(at: EditorAt | undefined): string {
+  if (!at) return '';
+  const lines = !at.from ? '' : at.to ? `, with lines ${at.from}-${at.to} selected` : `, with the cursor on line ${at.from}`;
+  return `[Note from caretaker, not written by the user: beside the chat the user has this file open${lines}${at.unsaved ? ' and with changes not saved yet, which are not on disk' : ''}. It may have nothing to do with the message.]\n- ${at.path}`;
+}
+
+/** In what the model reads, not in what the chat shows. */
+export function addNote(record: { content: string; expanded?: string }, note: string): void {
+  if (note) record.expanded = `${record.expanded ?? record.content}\n\n${note}`;
 }
 
 export async function inFolder(dir: string, path: string): Promise<string> {

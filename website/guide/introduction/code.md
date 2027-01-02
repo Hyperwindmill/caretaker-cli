@@ -5,6 +5,7 @@ In the web and desktop app you can open the files of a conversation's folder bes
 ## Opening a file
 
 - In the chat, the **&lt;/&gt;** button on an operation that read or changed a file opens it at the line concerned.
+- The path of a file written in a message is a link that opens it, at the line when there is one (`src/app.ts:42`). A name alone is enough when only one file of the folder has it. Paths inside a block of code are not links.
 - The **+** after the last tab of the [panel on the right](./conversations#the-panel-on-the-right) has **Code**, which opens the tree of the folder. It is available from the first message of a conversation on.
 - In the tab, <kbd>Ctrl</kbd>+<kbd>P</kbd> (<kbd>⌘P</kbd> on a Mac) finds a file by part of its name or path.
 
@@ -36,6 +37,8 @@ A conversation in a [worktree](./conversations#in-a-worktree) can also show **Th
 ## Sending code to the agent
 
 Select some lines and press **Quote in the message**: they go in the message box with the file's path and the line numbers.
+
+While the Code tab is the one in view, the open file and the line of the cursor, or the lines selected, are shown above the message box. They go with your message, so that you can write "why is this here?" and the agent knows where to look. It is told the path and the lines, not what is in them, and whether you have something unsaved. Click the label not to tell it: it stays off until you click it again.
 
 ## Who can use it
 
