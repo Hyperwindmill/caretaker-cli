@@ -10,6 +10,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import type { Tool } from '../types.js';
+import { asRead, fileVersion, markRead } from '../read_mark.js';
 import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 /** Pure: apply one replacement and return the new content. Throws on
@@ -78,6 +79,7 @@ export const editTool: Tool = {
       throw err;
     }
 
+    const before = await fileVersion(abs);
     let content: string;
     try {
       content = await readFile(abs, 'utf-8');
@@ -94,7 +96,8 @@ export const editTool: Tool = {
       return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
     }
     await writeFile(abs, next, 'utf-8');
-    ctx.readPaths.add(abs);
+    // With changes in it that the model has not seen, it still has to be read before a `write`.
+    if (asRead(ctx, abs, before)) markRead(ctx, abs, await fileVersion(abs));
     return { content: `Applied edit to ${a.path}` };
   },
 };

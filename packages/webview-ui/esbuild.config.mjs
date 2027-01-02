@@ -141,17 +141,34 @@ const runtimeOpts = {
   logLevel: 'info',
 };
 
+// The editor of the chat's panel (src/editor): loaded when a file is opened, and
+// each language when a file needs it, so that nobody else pays for them.
+const EDITOR_DIR = 'dist/editor';
+const editorOpts = {
+  entryPoints: ['src/editor/editor.ts'],
+  bundle: true,
+  splitting: true,
+  minify: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  outdir: EDITOR_DIR,
+  logLevel: 'warning',
+};
+
 copyHtml();
 copyVadAssets();
-fs.rmSync(RUNTIME_DIR, { recursive: true, force: true }); // chunk names change with their content
+for (const dir of [RUNTIME_DIR, EDITOR_DIR]) fs.rmSync(dir, { recursive: true, force: true }); // chunk names change with their content
 
 if (watch) {
   const ctx = await context(standaloneOpts);
   await ctx.watch();
   await (await context(runtimeOpts)).watch();
+  await (await context(editorOpts)).watch();
   console.log('[webview-ui] esbuild watching…');
 } else {
   await build(standaloneOpts);
   await build(runtimeOpts);
+  await build(editorOpts);
   console.log('[webview-ui] esbuild completed.');
 }

@@ -7,6 +7,7 @@ import { open, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type { Tool } from '../types.js';
+import { markRead } from '../read_mark.js';
 import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 const DEFAULT_LIMIT = 2000;
@@ -139,7 +140,7 @@ export const readFileTool: Tool = {
       formatted += `\n\n(Showing lines ${offset}-${next - 1} of ${result.total}; use offset=${next} to continue)`;
     }
 
-    ctx.readPaths.add(abs);
+    markRead(ctx, abs, `${st.mtimeMs}:${st.size}`);
     return { content: formatted };
   },
 };

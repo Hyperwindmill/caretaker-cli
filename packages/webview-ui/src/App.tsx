@@ -13,6 +13,9 @@ import { serverText } from './server_text.js';
 import { CanvasPanel, canvasRequest } from './CanvasPanel.js';
 import { newTerminal, type PanelTool, type ToolTab } from './panel_tools.js';
 import { TerminalTab } from './TerminalTab.js';
+import { CodeAsks, CodeTab } from './CodeTab.js';
+import { codeFiles, forgetCodeFiles, useCodeFiles } from './code_files.js';
+import type { Place } from './editor/editor.js';
 import type { PlanAnswer } from './CanvasSteps.js';
 import { CanvasScreen } from './CanvasScreen.js';
 import { clampWidth } from './canvas_state.js';
@@ -57,7 +60,7 @@ import { ConfirmCard } from './ConfirmCard.js';
 import { SettingsPanel, type TabId } from './SettingsPanel.js';
 import { ProjectsTab } from './ProjectsTab.js';
 import { useVoice } from './useVoice.js';
-import { MenuIcon, CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, ShellIcon, ShowPanelIcon } from './icons.js';
+import { MenuIcon, CanvasIcon, ChatIcon, SettingsIcon, ProjectsIcon, WarningIcon, DeleteIcon, PluginIcon, CodeIcon, ShellIcon, ShowPanelIcon } from './icons.js';
 import logo from './caretaker_cli.png';
 import { UpdateBanner, useUpdateStatus } from './UpdateBanner.js';
 
@@ -101,6 +104,7 @@ interface AppState {
 }
 
 const NO_FOLDERS: ChatFolder[] = [];
+const CODE_TAB = 'code';
 
 let queueCount = 0;
 /** Not crypto.randomUUID, which plain http on a private network does not have. */
@@ -320,7 +324,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           setCanvases(msg.canvases);
           if (msg.show) {
             // Not from under the hands of who is typing in a terminal.
-            if (!document.activeElement?.closest('.terminal-tab')) setActiveTool(null);
+            if (!document.activeElement?.closest('.terminal-tab, .code-tab')) setActiveTool(null);
             setActiveCanvas(msg.show);
             setOnDetails(false);
             setPanelOpen(true);
@@ -756,6 +760,22 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     : undefined;
   /** Where the conversation on screen works, or will. */
   const openDir = openSession?.dir ?? newDir;
+  /** Where its files are now. */
+  const filesDir = openSession?.worktree?.dir ?? openDir;
+  const code = layout === 'sidebar' && openSession?.agentId && filesDir ? codeFiles(openSession.agentId, openSession.id, filesDir) : null;
+  useCodeFiles(code);
+  useEffect(() => code?.moveTo(filesDir), [code, filesDir]);
+  const [codeWide, setCodeWide] = useState(false);
+  const onOpenFile = useCallback(
+    (path: string, place: Place): void => {
+      if (!code) return;
+      if (!code.open) code.setOpen(true);
+      setActiveTool(CODE_TAB);
+      setPanelOpen(true);
+      void code.show(path, place, window.matchMedia('(max-width: 800px)').matches);
+    },
+    [code],
+  );
   const wantsWorktree = worktreeNext !== null && worktreeNext === selectedSessionId && !openSession?.worktree;
   // Once it has one, going back to the folder must not ask for another.
   const nextDone = sessions.some((s) => s.id === worktreeNext && s.worktree);
@@ -811,6 +831,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
       dispatch({ kind: 'clear' });
     }
     postMessage({ type: 'deleteSession', sessionId, agentId });
+    forgetCodeFiles(sessionId);
     // The server is on a new conversation of its own: say where it works.
     if (selectedSessionId === sessionId && folders && selectedAgentId) startNew(openDir, selectedAgentId);
     setPendingDelete(null);
@@ -908,7 +929,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
     return () => window.removeEventListener('focus', onPluginFilesChanged);
   }, [onPluginFilesChanged]);
   const canvasTabs = canvases.filter((c) => c.open);
-  const toolShown = terminals.some((term) => term.id === activeTool);
+  const toolShown = activeTool === CODE_TAB ? !!code?.open : terminals.some((term) => term.id === activeTool);
   const detailsShown = !toolShown && (onDetails || canvasTabs.length === 0);
   /** The plugins' pages in the panel can be seen. */
   const panelShown = panelOpen && detailsShown;
@@ -1355,6 +1376,22 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
         },
       },
     ];
+    panelTools.push({
+      id: CODE_TAB,
+      name: t('code.name'),
+      Icon: CodeIcon,
+      why: !openSession ? t('terminal.needsChat') : code ? undefined : t('code.needsFolder'),
+      open: () => {
+        code?.setOpen(true);
+        setActiveTool(CODE_TAB);
+      },
+    });
+    const quote = (text: string) => {
+      setCodeWide(false);
+      setComposerDraft((draft) => (draft ? `${draft.replace(/\n*$/, '')}\n\n${text}` : text));
+      setComposerFocusToken((n) => n + 1);
+      if (narrow) showPanel(false);
+    };
     const toolTabs: ToolTab[] = terminals.map((terminal) => ({
       id: terminal.id,
       name: t('terminal.tab', { n: terminal.n }),
@@ -1367,14 +1404,35 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           terminal={terminal}
           hidden={hidden}
           postMessage={postMessage}
-          onQuote={(text) => {
-            setComposerDraft((draft) => (draft ? `${draft.replace(/\n*$/, '')}\n\n${text}` : text));
-            setComposerFocusToken((n) => n + 1);
-            if (narrow) showPanel(false);
-          }}
+          onQuote={quote}
         />
       ),
     }));
+    if (code?.open) {
+      toolTabs.unshift({
+        id: CODE_TAB,
+        name: code.unsaved.length > 0 ? `${t('code.name')} •` : t('code.name'),
+        title: code.dir,
+        Icon: CodeIcon,
+        closeLabel: t('code.close'),
+        // What it may ask is in the tab.
+        onClose: () => {
+          if (code.unsaved.length > 0) setActiveTool(CODE_TAB);
+          code.close();
+        },
+        render: (hidden) => (
+          <CodeTab
+            key={code.dir}
+            files={code}
+            hidden={hidden}
+            refresh={gitRefresh}
+            wide={codeWide}
+            onWide={narrow ? undefined : setCodeWide}
+            onQuote={quote}
+          />
+        ),
+      });
+    }
     return withShell(
       <div className="app app--with-sidebar">
         {navRail}
@@ -1457,6 +1515,8 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
                     trailing={confirmCards}
                     canvases={canvases}
                     onOpenCanvas={onOpenCanvas}
+                    onOpenFile={code ? onOpenFile : undefined}
+                    filesDir={filesDir}
                     taskCards={taskCards}
                     drafts={chatState.drafts}
                     activity={activityOf(chatState)}
@@ -1533,7 +1593,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           {selectedAgentId && narrow && panelOpen && <div className="chat-split__scrim" onClick={() => showPanel(false)} />}
           {selectedAgentId && (
             <div
-              className={`chat-split__side${detailsShown ? ' chat-split__side--details' : ''}`}
+              className={`chat-split__side${detailsShown ? ' chat-split__side--details' : ''}${codeWide && code?.open && activeTool === CODE_TAB ? ' chat-split__side--wide' : ''}`}
               hidden={!panelOpen}
               style={{ width: `${canvasWidth}%` }}
             >
@@ -1578,6 +1638,7 @@ export function App({ postMessage, layout = 'compact', setup = false }: AppProps
           )}
         </div>
         {deleteOverlay}
+        {code && <CodeAsks files={code} />}
         {busyTerminal && (
           <div className="app__confirm-overlay" onClick={() => setBusyTerminal(null)}>
             <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>

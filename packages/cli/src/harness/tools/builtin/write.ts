@@ -1,10 +1,12 @@
 // Ported from caretaker server's src/mcp/fs.ts (write).
 // Read-before-write guard: existing files cannot be overwritten unless they
-// were read in this run (ctx.readPaths). New files can always be created.
+// were read in this run (ctx.readPaths) and have not changed since. New files
+// can always be created.
 
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { Tool } from '../types.js';
+import { asRead, fileVersion, markRead } from '../read_mark.js';
 import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 
 export const writeTool: Tool = {
@@ -39,12 +41,15 @@ export const writeTool: Tool = {
       throw err;
     }
 
-    const exists = await stat(abs)
-      .then(() => true)
-      .catch(() => false);
-    if (exists && !ctx.readPaths.has(abs)) {
+    const version = await fileVersion(abs);
+    if (version !== undefined && !ctx.readPaths.has(abs)) {
       return {
         content: `Error: file ${a.path} exists and was not read in this run. Use read_file first.`,
+      };
+    }
+    if (version !== undefined && !asRead(ctx, abs, version)) {
+      return {
+        content: `Error: file ${a.path} changed since you read it: the user or a command edited it. Use read_file again and keep those changes.`,
       };
     }
     try {
@@ -53,7 +58,7 @@ export const writeTool: Tool = {
     } catch (err) {
       return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
     }
-    ctx.readPaths.add(abs);
+    markRead(ctx, abs, await fileVersion(abs));
     return { content: `Wrote ${Buffer.byteLength(a.content, 'utf-8')} bytes to ${a.path}` };
   },
 };

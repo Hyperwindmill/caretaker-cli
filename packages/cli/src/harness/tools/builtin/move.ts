@@ -4,6 +4,7 @@
 
 import { lstat, mkdir, rename } from 'node:fs/promises';
 import * as path from 'node:path';
+import { moveMark } from '../read_mark.js';
 import type { Tool } from '../types.js';
 import { isRoot, OR_AGENT_DIR, resolveToolEntry, OutsideRootError } from '../sandbox.js';
 
@@ -59,7 +60,7 @@ export const moveTool: Tool = {
     } catch (err) {
       return { content: `Error: ${err instanceof Error ? err.message : String(err)}` };
     }
-    if (ctx.readPaths.delete(from)) ctx.readPaths.add(to);
+    moveMark(ctx, from, to);
     return { content: `Moved ${a.from} to ${a.to}` };
   },
 };

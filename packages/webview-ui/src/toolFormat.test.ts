@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test, afterEach } from 'node:test';
 import i18n from './i18n/index.js';
 
-import { draftText, prettyArgs, popoverPosition, resultMetric, toolView } from './toolFormat.js';
+import { draftText, prettyArgs, popoverPosition, toolFile, resultMetric, toolView } from './toolFormat.js';
 
 afterEach(() => void i18n.changeLanguage('en'));
 const sum = (name: string, args: unknown) => toolView(name, args).summary;
@@ -173,4 +173,13 @@ test('draftText: reads arguments cut anywhere', () => {
   assert.equal(draftText('caff\\u00e8 a\\\\b \\u00'), 'caffè a\\b ');
   assert.equal(draftText('end\\'), 'end');
   assert.equal(draftText('{"comm'), '{"comm');
+});
+
+test('toolFile: the file a call is about, and where in it', () => {
+  assert.deepEqual(toolFile('read_file', { path: 'a.ts', offset: 7 }), { path: 'a.ts', line: 7, text: undefined });
+  assert.deepEqual(toolFile('Edit', { file_path: '/p/a.ts', old_string: 'x', new_string: 'y' }), { path: '/p/a.ts', line: undefined, text: 'y' });
+  assert.equal(toolFile('multiedit', { path: 'a', edits: [{ oldString: 'x', newString: 'z' }] })?.text, 'z');
+  assert.equal(toolFile('grep', { path: 'src', pattern: 'x' }), null);
+  assert.equal(toolFile('mcp__other__write', { path: 'a' }), null);
+  assert.equal(toolFile('write', null), null);
 });

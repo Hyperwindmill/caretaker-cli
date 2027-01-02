@@ -9,7 +9,7 @@
  */
 
 import { readSetting, trayTexts } from "./tray_texts.js";
-import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, nativeTheme, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, dialog, Menu, Tray, globalShortcut, nativeImage, nativeTheme, shell, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -220,9 +220,25 @@ if (!gotTheLock) {
       if (!isQuitting) {
         e.preventDefault();
         mainWindow!.hide();
-      } else {
-        mainWindow = null;
       }
+    });
+    mainWindow.on("closed", () => {
+      mainWindow = null;
+    });
+
+    // Electron asks nothing by itself when the page has files not saved: the
+    // app would just refuse to quit.
+    mainWindow.webContents.on("will-prevent-unload", (event) => {
+      const texts = trayTexts(readSetting(DATA_DIR, "language"));
+      const leave = dialog.showMessageBoxSync(mainWindow!, {
+        type: "warning",
+        message: texts.unsaved,
+        buttons: [texts.stay, texts.leave],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (leave === 1) event.preventDefault();
+      else isQuitting = false;
     });
 
     // Register tray menu updates on window show/hide
@@ -393,18 +409,19 @@ if (!gotTheLock) {
     }
   });
 
+  // Only now, and not in before-quit: files not saved may still stop it, or be saved.
   app.on("will-quit", () => {
-    globalShortcut.unregisterAll();
-    fs.unwatchFile(CONFIG_FILE);
-  });
-
-  app.on("before-quit", () => {
-    isQuitting = true;
     backendProc?.kill();
     try {
       fs.unlinkSync(PORT_FILE);
     } catch {
       // ignore
     }
+    globalShortcut.unregisterAll();
+    fs.unwatchFile(CONFIG_FILE);
+  });
+
+  app.on("before-quit", () => {
+    isQuitting = true;
   });
 }

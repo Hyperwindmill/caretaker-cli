@@ -10,6 +10,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import type { Tool } from '../types.js';
+import { asRead, fileVersion, markRead } from '../read_mark.js';
 import { OR_AGENT_DIR, resolveToolPath, OutsideRootError } from '../sandbox.js';
 import { applyEdit } from './edit.js';
 
@@ -75,6 +76,7 @@ export const multieditTool: Tool = {
       throw err;
     }
 
+    const before = await fileVersion(abs);
     let content: string;
     try {
       content = await readFile(abs, 'utf-8');
@@ -94,7 +96,8 @@ export const multieditTool: Tool = {
     }
 
     await writeFile(abs, content, 'utf-8');
-    ctx.readPaths.add(abs);
+    // With changes in it that the model has not seen, it still has to be read before a `write`.
+    if (asRead(ctx, abs, before)) markRead(ctx, abs, await fileVersion(abs));
     return { content: `Applied ${a.edits.length} edits to ${a.path}` };
   },
 };

@@ -7,7 +7,7 @@ Every tool is off on a new agent until you turn it on in the tool picker, except
 | Tool | What it does |
 |---|---|
 | `read_file` | Read a text file. |
-| `write` | Create or overwrite a file; an existing file must have been read first. |
+| `write` | Create or overwrite a file; an existing file must have been read first, and not changed since. |
 | `edit` / `multiedit` | Replace exact text, once or in several places. |
 | `delete` | Remove one file or one empty directory. |
 | `move` | Rename or move; never overwrites. |

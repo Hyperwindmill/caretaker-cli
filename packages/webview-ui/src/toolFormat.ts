@@ -64,6 +64,8 @@ function identify(name: string): { kind: ToolKind; action?: Action } | null {
   return Object.hasOwn(KINDS, bare) ? { kind: KINDS[bare] } : null;
 }
 
+const PATH_KEYS = ['path', 'file_path', 'filePath', 'Path', 'AbsolutePath', 'TargetFile', 'notebook_path', 'DirectoryPath'];
+
 const first = (o: Record<string, unknown>, keys: string[]): unknown =>
   keys.map((k) => o[k]).find((v) => v !== undefined && v !== null && v !== '');
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
@@ -81,7 +83,7 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
     return truncate(line, max);
   }
 
-  const path = str(first(obj, ['path', 'file_path', 'filePath', 'Path', 'AbsolutePath', 'TargetFile', 'notebook_path', 'DirectoryPath']));
+  const path = str(first(obj, PATH_KEYS));
   const pattern = str(first(obj, ['pattern', 'Pattern', 'query', 'Query', 'regex']));
   if (kind === 'conversation') {
     const at = num(obj.from);
@@ -151,6 +153,21 @@ export function toolView(name: string, args: unknown, max = 80): ToolView {
   const summary = (obj && summarize(obj, kind, max)) ?? previewJson(args, max);
   const label = !known ? name : known.action ? i18n.t(`toolPreview.action.${known.action}`) : i18n.t(`toolPreview.kind.${known.kind}`);
   return { kind, label, summary };
+}
+
+/** The one file a call reads or changes, and where in it, to open it beside the chat. */
+export function toolFile(name: string, args: unknown): { path: string; line?: number; text?: string } | null {
+  const kind = identify(name)?.kind;
+  if ((kind !== 'read' && kind !== 'write' && kind !== 'edit') || !args || typeof args !== 'object') return null;
+  const obj = args as Record<string, unknown>;
+  const path = str(first(obj, PATH_KEYS));
+  if (!path) return null;
+  const edit = Array.isArray(obj.edits) ? ((obj.edits[0] ?? {}) as Record<string, unknown>) : obj;
+  return {
+    path,
+    line: num(first(obj, ['StartLine', 'start_line', 'offset'])),
+    text: kind === 'edit' ? str(first(edit, ['newString', 'new_string', 'ReplacementContent'])) : undefined,
+  };
 }
 
 /** Arguments cut anywhere while they are being written, as text to read: the

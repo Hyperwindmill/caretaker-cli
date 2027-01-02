@@ -129,6 +129,7 @@ import { canvasGroup, ownToolsTurn, terminalGroup, wakeGroup, worktreeGroup, typ
 import { WAKE_POLICY, cancelWake, onWakesChange, pendingWakes, startWakes, userWrote, wakeText, type Prepare } from './wakes.js';
 import { externalExtras, isExternalRunner, pluginTurnExtras } from './plugin_turn.js';
 import { servedAnswers } from './served_answers.js';
+import { editedNote, registerChatFiles } from './chat_files.js';
 import { appPageCsp, listPluginPages, registerPluginUi } from './plugin_ui.js';
 import { rememberPluginChoice, startingPluginChoices } from './plugin_choices.js';
 import { registerUpdate } from './update_routes.js';
@@ -410,6 +411,11 @@ export class WebSessionController {
     const event = wake && wakeText(wake);
     // Its words are nobody's permission.
     const userMsg = event ? userMessage(event.content, { expanded: event.expanded, ownText: '', wake }) : await prepare(batch);
+    // An external agent's own command is known by being alone in the message: told the next time.
+    if (native || !userMsg.content.startsWith('/')) {
+      const note = editedNote(meta.id);
+      if (note) userMsg.expanded = `${userMsg.expanded ?? userMsg.content}\n\n${note}`;
+    }
     const sent = idsOf(batch);
     if (sent.length > 0) cb.onQueueSent?.(sent);
     const priorHistory = [...this.history];
@@ -645,6 +651,7 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
   registerPush(app);
   registerChatWorktrees(app);
   registerChatMerge(app);
+  registerChatFiles(app);
   registerPluginUi(app, path.join(webviewDistPath, 'plugin-runtime'));
 
 
@@ -694,6 +701,16 @@ export function createApp(apiListener: ApiListenerOptions, fetchImpl?: typeof fe
       return c.body(fs.readFileSync(path.join(webviewDistPath, 'pwa', name)), 200, { 'content-type': type, 'cache-control': 'no-cache' });
     });
   }
+
+  // The editor of the panel, in pieces: each language is asked for when a file needs it.
+  app.get('/editor/:file', (c) => {
+    const name = c.req.param('file');
+    const full = path.join(webviewDistPath, 'editor', name);
+    if (!/^[A-Za-z0-9_-]+\.js$/.test(name) || !fs.existsSync(full)) return c.text('Not found', 404);
+    // The names of the pieces change with what is in them; the first one's does not.
+    const kept = name === 'editor.js' ? 'no-cache' : 'public, max-age=31536000, immutable';
+    return c.body(fs.readFileSync(full), 200, { 'content-type': 'text/javascript', 'cache-control': kept });
+  });
 
   app.get('/vad/:file', (c) => {
     const name = c.req.param('file');
