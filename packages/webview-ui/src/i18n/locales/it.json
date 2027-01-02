@@ -1226,6 +1226,7 @@
     "installed": "Installato, versione {{version}}.",
     "installAgain": "Installa di nuovo",
     "update": "Aggiorna alla {{version}}",
+    "outdated": "Usa la versione {{from}}: è uscita la {{to}}.",
     "command": "Comando",
     "commandBinary": "lo compila Installa, oppure incolla il percorso del programma",
     "args": "Argomenti",

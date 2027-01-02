@@ -68,9 +68,15 @@ export type AcpAgentHandle = {
   ownLevel?: string;
   /** Last session-cumulative usage snapshot (per-turn usage is the diff). */
   lastUsage?: Usage;
+  /** What the child was started with (`launchOf`). */
+  launch: string;
   kill: () => void;
   lastUsed: number;
 };
+
+/** The program a provider runs. When it changes, as when its version is updated,
+ *  an open conversation gets a new child at its next turn. */
+const launchOf = (p: ProviderConfig): string => JSON.stringify([p.command, p.args ?? [], p.env ?? {}]);
 
 // ─── connector (test hook, same pattern as claude_code_runner __setSpawn) ──
 type Connector = (
@@ -202,7 +208,7 @@ async function createHandle(
     if (tail) throw new Error(`${(err as Error)?.message ?? err} — agent stderr: ${tail.slice(-1500)}`);
     throw err;
   }
-  handle = { conn, init, binding, kill, lastUsed: Date.now() };
+  handle = { conn, init, binding, launch: launchOf(provider), kill, lastUsed: Date.now() };
   return handle;
 }
 
@@ -215,6 +221,7 @@ export async function acquireAcpAgent(
   signal?: AbortSignal,
 ): Promise<AcpAgentHandle> {
   if (poolKey) {
+    if (pool.get(poolKey) && pool.get(poolKey)!.launch !== launchOf(provider)) dropAcpAgent(poolKey);
     const existing = pool.get(poolKey);
     if (existing) {
       if (!existing.conn.signal.aborted) {

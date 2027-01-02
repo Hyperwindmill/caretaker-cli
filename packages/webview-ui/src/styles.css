@@ -2680,6 +2680,15 @@ body {
   margin-top: 4px;
 }
 
+.settings-card__update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: var(--text-sm);
+}
+
 .settings-card__badge-managed {
   font-size: var(--text-2xs);
   font-weight: 600;

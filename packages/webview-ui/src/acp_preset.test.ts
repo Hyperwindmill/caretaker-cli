@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AcpAgentPreset } from 'caretaker-types';
-import { acpAgentOf, installedVersion } from './acp_preset.js';
+import { acpAgentOf, acpUpdateOf, installedVersion } from './acp_preset.js';
 
 const preset = (id: string, dist: AcpAgentPreset['dist']): AcpAgentPreset => ({
   id, name: id, description: '', version: '2.0.0', dist, selfLoadedContextFiles: [],
@@ -51,4 +51,33 @@ test('installedVersion reads the version of that agent only', () => {
   assert.equal(installedVersion(antigravity, 'antigravity-acp'), '1.6.2');
   assert.equal(installedVersion(antigravity, 'goose'), undefined);
   assert.equal(installedVersion('/opt/antigravity', 'antigravity-acp'), undefined);
+});
+
+const update = (command: string, args: string[] = []) => acpUpdateOf({ type: 'acp', command, args }, agents);
+
+test('acpUpdateOf changes only the version and keeps the other arguments', () => {
+  assert.deepEqual(update('npx', ['--yes', '@agentclientprotocol/claude-agent-acp@0.115.0', '--mine']), {
+    agentId: 'claude-acp', from: '0.115.0', to: '0.120.1',
+    args: ['--yes', '@agentclientprotocol/claude-agent-acp@0.120.1', '--mine'],
+  });
+  assert.deepEqual(update('uvx', ['fast-agent-acp==0.9.1'])?.args, ['fast-agent-acp==0.10.66']);
+});
+
+test('acpUpdateOf says nothing of a version that is current, newer or not fixed', () => {
+  const claude = (v: string) => update('npx', ['-y', `@agentclientprotocol/claude-agent-acp${v}`]);
+  for (const v of ['', '@latest', '@^0.115.0', '@0.120.1', '@0.120.2-preview.1', '@1.0.0']) {
+    assert.equal(claude(v), undefined, v);
+  }
+  assert.equal(claude('@0.120.1-preview.2')?.to, '0.120.1');
+  assert.equal(update('npx', ['-y', 'someone-else@0.1.0']), undefined);
+  assert.equal(acpUpdateOf({ type: 'claude-code', command: antigravity }, agents), undefined);
+});
+
+test('acpUpdateOf sees an old agent caretaker installed, not one installed by hand', () => {
+  assert.deepEqual(update(antigravity, ['--uid=']), { agentId: 'antigravity-acp', from: '1.6.2', to: '2.0.0' });
+  assert.equal(update(antigravity.replace('1.6.2', '2.0.0')), undefined);
+  assert.equal(
+    acpUpdateOf({ type: 'acp', command: '/opt/antigravity', acpAgentId: 'antigravity-acp' }, agents),
+    undefined,
+  );
 });
