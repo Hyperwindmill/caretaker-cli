@@ -16,7 +16,8 @@ export interface OpenFile {
   path: string;
   /** The folder it was opened in: the conversation may have moved since. */
   dir: string;
-  kind: 'loading' | 'text' | 'image' | 'notText' | 'notSmall' | 'failed';
+  /** `deleted` is not on disk any more: it shows what was in it. */
+  kind: 'loading' | 'text' | 'image' | 'notText' | 'notSmall' | 'deleted' | 'failed';
   error?: string;
   /** The one on disk that the buffer comes from. */
   version: string;
@@ -25,6 +26,24 @@ export interface OpenFile {
   saving?: boolean;
   /** Somebody else has changed it, or taken it away, and there is something unsaved here. */
   clash?: 'changed' | 'gone';
+  /** As it was in the commit the changes are counted from, null when it was not there. */
+  before?: { base: string; content: string | null; not?: 'text' | 'small' };
+}
+
+export interface FileChange {
+  path: string;
+  state: 'new' | 'changed' | 'deleted';
+  added?: number;
+  removed?: number;
+}
+
+/** What is different in the folder, whoever did it. `files` is null outside a repository. */
+export interface Changes {
+  files: FileChange[] | null;
+  base: string;
+  more?: boolean;
+  /** It has a branch of its own, which can be looked at whole. */
+  branch?: boolean;
 }
 
 /** An agent's path as one of the folder's, null for what is outside it. */
@@ -90,6 +109,8 @@ const phrases = (): Record<string, string> => ({
   close: i18n.t('code.find.close'),
   'Go to line': i18n.t('code.find.goToLine'),
   go: i18n.t('code.find.go'),
+  '$ unchanged lines': i18n.t('code.sameLines'),
+  '$ more lines': i18n.t('code.moreLines'),
 });
 
 export class CodeFiles {
@@ -102,10 +123,17 @@ export class CodeFiles {
   folders = new Map<string, FileEntry[]>();
   /** What the user is asked about before closing it. */
   asking: { file?: OpenFile; lost: OpenFile[] } | null = null;
+  /** And before putting a whole file back. */
+  discarding: FileChange | null = null;
+  view: 'files' | 'changes' = 'files';
+  /** Everything since the branch was made, and not only what is in no commit. */
+  whole = false;
+  changes: Changes | null = null;
   treeError: string | undefined;
   names: string[] | null = null;
   private listeners = new Set<() => void>();
   private count = 0;
+  private checking = false;
 
   constructor(
     private base: string,
@@ -154,6 +182,10 @@ export class CodeFiles {
     this.expanded.clear();
     this.folders.clear();
     this.names = null;
+    this.changes = null;
+    this.view = 'files';
+    this.whole = false;
+    this.discarding = null;
     this.tell();
     if (this.open) void this.refreshTree();
   }
@@ -161,7 +193,7 @@ export class CodeFiles {
   async refreshTree(): Promise<void> {
     const { dir } = this;
     const before = this.names;
-    await Promise.all(['', ...this.expanded].map((path) => this.loadFolder(path)));
+    await Promise.all([this.loadChanges(), ...['', ...this.expanded].map((path) => this.loadFolder(path))]);
     if (before && dir === this.dir) await this.loadNames();
   }
 
@@ -190,6 +222,91 @@ export class CodeFiles {
     this.tell();
   }
 
+  changeOf(file: Pick<OpenFile, 'dir' | 'path'> | undefined): FileChange | undefined {
+    return file?.dir === this.dir ? this.changes?.files?.find((c) => c.path === file.path) : undefined;
+  }
+
+  setView(view: 'files' | 'changes', whole = this.whole): void {
+    const other = whole !== this.whole;
+    this.view = view;
+    this.whole = whole;
+    if (view === 'files') for (const f of this.files.filter((f) => f.kind === 'deleted')) this.drop(f);
+    this.tell();
+    if (other || view === 'changes') void this.loadChanges();
+    void this.compare(this.active);
+  }
+
+  async loadChanges(): Promise<void> {
+    const { dir, whole } = this;
+    const changes = await this.ask<Changes>(this.url('changes', whole ? { of: 'branch' } : {})).catch(() => null);
+    // A failure leaves what was known.
+    if (!changes || dir !== this.dir || whole !== this.whole || JSON.stringify(changes) === JSON.stringify(this.changes)) return;
+    this.changes = changes;
+    if (!changes.files) this.view = 'files';
+    for (const f of this.files.filter((f) => f.kind === 'deleted')) {
+      const now = this.changeOf(f)?.state;
+      if (!now) this.drop(f);
+      else if (now !== 'deleted') void this.load(f, false);
+    }
+    this.tell();
+    await this.compare(this.active);
+  }
+
+  private async loadBefore(file: OpenFile): Promise<void> {
+    const base = this.changes?.base;
+    if (this.view !== 'changes' || !base || file.dir !== this.dir || file.before?.base === base) return;
+    const found = await this.ask<Omit<NonNullable<OpenFile['before']>, 'base'>>(this.url('before', { path: file.path, base }, file.dir));
+    file.before = { base, ...found };
+  }
+
+  /** The file's buffer with its differences, or without where they are not looked at. */
+  private async compare(file: OpenFile | undefined): Promise<void> {
+    if (!file?.buffer) return;
+    try {
+      await this.loadBefore(file);
+    } catch (err) {
+      file.error = (err as Error).message;
+      this.tell();
+      return;
+    }
+    const { before } = file;
+    if (this.view !== 'changes' || file.dir !== this.dir || !before || before.not) return file.buffer?.compare(null);
+    // Another one is on its way.
+    if (before.base !== this.changes?.base) return;
+    file.buffer?.compare(before.content ?? '', before.content === null || file.kind === 'deleted' ? undefined : i18n.t('code.discard'));
+  }
+
+  /** Asks first, unless nothing is lost. */
+  discard(change: FileChange): void {
+    if (change.state === 'deleted') return void this.putBack(change);
+    this.discarding = change;
+    this.tell();
+  }
+
+  async putBack(change: FileChange, wrap = false): Promise<void> {
+    this.discarding = null;
+    this.tell();
+    const file = this.files.find((f) => f.dir === this.dir && f.path === change.path);
+    if (!file || !this.changes) return;
+    file.saving = true;
+    try {
+      await this.ask(this.url('discard', {}, file.dir), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: file.path, base: this.changes.base, version: change.state === 'deleted' ? null : file.version }),
+      });
+      file.saving = false;
+      file.dirty = false;
+      if (change.state === 'new') this.drop(file);
+      else await this.load(file, wrap);
+    } catch (err) {
+      file.saving = false;
+      file.error = (err as Error).message;
+    }
+    this.tell();
+    await this.loadChanges();
+  }
+
   toggleFolder(path: string): void {
     if (!this.expanded.delete(path)) {
       this.expanded.add(path);
@@ -203,16 +320,25 @@ export class CodeFiles {
     const file: OpenFile = known ?? { path, dir: this.dir, kind: 'loading', version: '', dirty: false };
     if (!known) this.files.push(file);
     this.activeKey = CodeFiles.key(file);
+    // A line opened from the chat may be one that the changes leave out.
+    if (this.view === 'changes' && (place || !this.changeOf(file))) this.setView('files');
     this.tell();
     if (!known || file.kind === 'failed') await this.load(file, wrap);
+    else await this.compare(file);
     if (place) file.buffer?.goTo(place);
   }
 
   private async load(file: OpenFile, wrap: boolean): Promise<void> {
+    if (file.kind === 'deleted') {
+      file.buffer?.close();
+      file.buffer = undefined;
+    }
     try {
       const [found, { openBuffer }] = await Promise.all([
         this.ask<{ version: string; content?: string; image?: true; not?: 'text' | 'small' }>(this.url('open', { path: file.path }, file.dir)),
         loadEditor(),
+        // Its differences are there from the start. A failure is told below.
+        this.loadBefore(file).catch(() => {}),
       ]);
       // Typed in meanwhile, or closed.
       if (file.dirty || !this.files.includes(file)) return;
@@ -223,25 +349,41 @@ export class CodeFiles {
         if (!file.buffer?.reload(found.content)) {
           file.buffer?.close();
           file.buffer = openBuffer(found.content, {
-            name: file.path.slice(file.path.lastIndexOf('/') + 1),
-            wrap,
-            phrases: phrases(),
-            label: file.path,
+            ...this.options(file, wrap),
             onChange: () => this.edited(file),
           });
         }
         file.kind = 'text';
+        await this.compare(file);
       } else {
         file.buffer?.close();
         file.buffer = undefined;
         file.kind = found.image ? 'image' : found.not === 'small' ? 'notSmall' : 'notText';
       }
     } catch (err) {
+      if ((err as { code?: string }).code === 'error.fileGone' && !file.buffer && (await this.showDeleted(file, wrap))) return this.tell();
       if (file.buffer) file.dirty = file.buffer.dirty();
       else file.kind = 'failed';
       file.error = (err as Error).message;
     }
     this.tell();
+  }
+
+  private options(file: OpenFile, wrap: boolean) {
+    return { name: file.path.slice(file.path.lastIndexOf('/') + 1), wrap, phrases: phrases(), label: file.path };
+  }
+
+  private async showDeleted(file: OpenFile, wrap: boolean): Promise<boolean> {
+    if (this.view !== 'changes') return false;
+    await this.loadBefore(file).catch(() => {});
+    if (!file.before || (file.before.content === null && !file.before.not)) return false;
+    const { openBuffer } = await loadEditor();
+    file.kind = 'deleted';
+    file.error = undefined;
+    file.version = '';
+    if (!file.before.not) file.buffer = openBuffer('', { ...this.options(file, wrap), readOnly: true, onChange: () => {} });
+    await this.compare(file);
+    return true;
   }
 
   private edited(file: OpenFile): void {
@@ -274,6 +416,7 @@ export class CodeFiles {
     }
     file.saving = false;
     this.tell();
+    void this.loadChanges();
   }
 
   /** What is here is given up for what is on disk. */
@@ -284,6 +427,17 @@ export class CodeFiles {
 
   /** Whether the open files are still as they were. Asked every few seconds. */
   async check(wrap: boolean): Promise<void> {
+    // In a large folder git may take longer than the wait between two.
+    if (this.checking) return;
+    this.checking = true;
+    try {
+      if (this.view === 'changes') await this.loadChanges();
+      await this.checkFiles(wrap);
+    } finally {
+      this.checking = false;
+    }
+  }
+  private async checkFiles(wrap: boolean): Promise<void> {
     for (const dir of new Set(this.files.map((f) => f.dir))) {
       const asked = this.files.filter((f) => f.dir === dir && f.version && !f.saving).map((file) => ({ file, version: file.version }));
       if (asked.length === 0) continue;
@@ -330,11 +484,13 @@ export class CodeFiles {
   }
   stay(): void {
     this.asking = null;
+    this.discarding = null;
     this.tell();
   }
   activate(file: OpenFile): void {
     this.activeKey = CodeFiles.key(file);
     this.tell();
+    void this.compare(file);
   }
 }
 

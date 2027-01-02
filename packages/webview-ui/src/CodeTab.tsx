@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { CodeFiles, matchNames, useCodeFiles, type OpenFile } from './code_files.js';
+import { CodeFiles, matchNames, useCodeFiles, type FileChange, type OpenFile } from './code_files.js';
 import {
   ChevronDownIcon, ChevronRightIcon, CloseIcon, QuoteIcon, SaveIcon, SearchTextIcon, ShrinkIcon, SpinnerIcon, TreeIcon, WarningIcon, WidenIcon,
 } from './icons.js';
@@ -37,7 +37,10 @@ export function CodeTab({ files, hidden, refresh, wide, onWide, onQuote }: {
   const filter = useRef<HTMLInputElement>(null);
   const [tree, setTree] = useState(true);
   const [query, setQuery] = useState('');
-  const { active } = files;
+  const changes = files.changes?.files;
+  const inChanges = files.view === 'changes' && Boolean(changes);
+  // One put back, or that has nothing different, would only be confusing there.
+  const active = !inChanges || files.active?.dirty || files.changeOf(files.active) ? files.active : undefined;
   const shown = !hidden && focused;
 
   useEffect(() => {
@@ -68,7 +71,10 @@ export function CodeTab({ files, hidden, refresh, wide, onWide, onQuote }: {
 
   const showTree = () => {
     // Now, or the first letters typed would end in the file.
-    flushSync(() => setTree(true));
+    flushSync(() => {
+      setTree(true);
+      files.setView('files');
+    });
     filter.current?.focus();
   };
   const open = (path: string) => {
@@ -162,6 +168,15 @@ export function CodeTab({ files, hidden, refresh, wide, onWide, onQuote }: {
       </div>
       <div className="code-tab__body">
         <nav className="code-tab__tree" aria-label={t('code.files')}>
+          {changes && (
+            <div className="code-tab__views" role="group" aria-label={t('code.views')}>
+              <button aria-pressed={inChanges} onClick={() => files.setView('changes')}>
+                {changes.length > 0 ? t('code.changesCount', { n: changes.length }) : t('code.changes')}
+              </button>
+              <button aria-pressed={!inChanges} onClick={() => files.setView('files')}>{t('code.files')}</button>
+            </div>
+          )}
+          {inChanges ? <ChangeList files={files} active={active} onOpen={open} /> : <>
           <input
             ref={filter}
             type="search"
@@ -189,12 +204,63 @@ export function CodeTab({ files, hidden, refresh, wide, onWide, onQuote }: {
               : branch('', 0)}
             {matches?.length === 0 && files.names && <p className="code-tab__note">{t('code.noMatch')}</p>}
           </div>
+          </>}
         </nav>
         <div className="code-tab__main">
-          {active ? <FileView key={CodeFiles.key(active)} file={active} files={files} wrap={wrap} onQuote={onQuote} /> : <p className="code-tab__note">{t('code.pick')}</p>}
+          {active ? <FileView key={CodeFiles.key(active)} file={active} files={files} wrap={wrap} onQuote={onQuote} /> : <p className="code-tab__note">{t(inChanges ? 'code.pickChange' : 'code.pick')}</p>}
         </div>
       </div>
     </div>
+  );
+}
+
+function Counts({ change: { added, removed } }: { change: FileChange }) {
+  if (added === undefined) return null;
+  return (
+    <span className="code-tab__counts">
+      <ins>+{added}</ins>
+      <del>−{removed}</del>
+    </span>
+  );
+}
+
+function ChangeList({ files, active, onOpen }: { files: CodeFiles; active?: OpenFile; onOpen: (path: string) => void }) {
+  const { t } = useTranslation();
+  const { files: changes, branch, more } = files.changes!;
+  return (
+    <>
+      <div className="code-tab__since">
+        {branch ? (
+          <select aria-label={t('code.since')} value={files.whole ? 'branch' : 'commit'} onChange={(e) => files.setView('changes', e.target.value === 'branch')}>
+            <option value="commit">{t('code.sinceCommit')}</option>
+            <option value="branch">{t('code.sinceBranch')}</option>
+          </select>
+        ) : (
+          t('code.sinceCommit')
+        )}
+      </div>
+      <div className="code-tab__entries">
+        {changes!.map((change) => {
+          const name = nameOf(change.path);
+          return (
+            <button
+              key={change.path}
+              className={`code-tab__entry code-tab__entry--change${files.changeOf(active) === change ? ' code-tab__entry--on' : ''}`}
+              title={change.path}
+              onClick={() => onOpen(change.path)}
+            >
+              <span className={`code-tab__change-name${change.state === 'deleted' ? ' code-tab__change-name--deleted' : ''}`}>
+                <span>{name}</span>
+                {name !== change.path && <small>{change.path.slice(0, -name.length - 1)}</small>}
+              </span>
+              <Counts change={change} />
+            </button>
+          );
+        })}
+        {changes!.length === 0 && <p className="code-tab__note">{t('code.noChanges')}</p>}
+        {more && <p className="code-tab__note">{t('code.moreChanges', { n: changes!.length })}</p>}
+      </div>
+    </>
   );
 }
 
@@ -209,6 +275,11 @@ function FileView({ file, files, wrap, onQuote }: { file: OpenFile; files: CodeF
     return buffer.show(at.current, { onSave: () => void files.save(file), onSelect: setSelected });
   }, [buffer, file, files]);
 
+  const change = files.view === 'changes' ? files.changeOf(file) : undefined;
+  const { before } = file;
+  const plain = (text: string) => text.replace(/\r\n?/g, '\n');
+  const sameText = change?.state === 'changed' && buffer && !file.dirty && before && !before.not && plain(before.content ?? '') === plain(buffer.text());
+
   const quote = () => {
     const part = buffer?.selected();
     if (!part) return;
@@ -218,6 +289,16 @@ function FileView({ file, files, wrap, onQuote }: { file: OpenFile; files: CodeF
 
   return (
     <>
+      {change && (
+        <div className="code-tab__change">
+          <span title={file.path}>{file.path}</span>
+          <Counts change={change} />
+          <button disabled={file.saving || file.kind === 'loading'} onClick={() => files.discard(change)}>
+            {t(change.state === 'deleted' ? 'code.restoreFile' : 'code.discardFile')}
+          </button>
+        </div>
+      )}
+      {change && (file.kind === 'deleted' || sameText) && <p className="code-tab__note">{t(sameText ? 'code.sameText' : 'code.deleted')}</p>}
       {file.error && (
         <p className="code-tab__note code-tab__note--bad" role="alert">
           <WarningIcon size={14} /> <span>{file.error}</span>
@@ -251,20 +332,29 @@ function FileView({ file, files, wrap, onQuote }: { file: OpenFile; files: CodeF
   );
 }
 
-/** Before something unsaved is closed. Over the whole page, so outside the tab. */
+/** Before something unsaved is closed, or a file put back. Over the whole page, so outside the tab. */
 export function CodeAsks({ files }: { files: CodeFiles }) {
   const { t } = useTranslation();
   useCodeFiles(files);
-  const { asking } = files;
-  if (!asking) return null;
+  const wrap = usePhone();
+  const { asking, discarding } = files;
+  if (!asking && !discarding) return null;
+  const [title, message, yes, go] = asking
+    ? [t('code.closeTitle'), t('code.closeUnsaved', { names: asking.lost.map((f) => f.path).join(', ') }), t('code.closeAnyway'), () => files.close(asking.file, true)]
+    : [
+        t('code.discardTitle'),
+        t(discarding!.state === 'new' ? 'code.discardNew' : 'code.discardChanged', { name: discarding!.path }),
+        t('code.discardFile'),
+        () => void files.putBack(discarding!, wrap),
+      ];
   return (
     <div className="app__confirm-overlay" onClick={() => files.stay()}>
       <div className="app__confirm-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="app__confirm-title">{t('code.closeTitle')}</div>
-        <p className="app__confirm-message">{t('code.closeUnsaved', { names: asking.lost.map((f) => f.path).join(', ') })}</p>
+        <div className="app__confirm-title">{title}</div>
+        <p className="app__confirm-message">{message}</p>
         <div className="app__confirm-buttons">
           <button className="app__confirm-btn" onClick={() => files.stay()}>{t('common.cancel')}</button>
-          <button className="app__confirm-btn app__confirm-btn--danger" onClick={() => files.close(asking.file, true)}>{t('code.closeAnyway')}</button>
+          <button className="app__confirm-btn app__confirm-btn--danger" onClick={go}>{yes}</button>
         </div>
       </div>
     </div>

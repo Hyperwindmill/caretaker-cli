@@ -9,6 +9,7 @@ import type { Context, Hono } from 'hono';
 import { fileVersion } from '../../harness/tools/read_mark.js';
 import { OutsideRootError, resolveToolPath } from '../../harness/tools/sandbox.js';
 import { CodedError } from '../../lib/coded.js';
+import { changesOf, discard, before } from './file_changes.js';
 import { git, isGitRepo } from '../../lib/task_git.js';
 import { sessionDir } from '../../session/folders.js';
 import { readSession } from '../../session/store.js';
@@ -53,10 +54,10 @@ export function editedNote(sessionId: string): string {
   const paths = edited.get(sessionId);
   edited.delete(sessionId);
   if (!paths) return '';
-  return `[Note from caretaker, not written by the user: since your last turn the user has edited these files by hand. Read them again before you change them, and keep those edits.]\n${[...paths].map((p) => `- ${p}`).join('\n')}`;
+  return `[Note from caretaker, not written by the user: since your last turn the user has edited these files by hand, or put them back as they were before a change (one that was new is then gone). Look at them again before you change them, and keep what the user did.]\n${[...paths].map((p) => `- ${p}`).join('\n')}`;
 }
 
-async function inFolder(dir: string, path: string): Promise<string> {
+export async function inFolder(dir: string, path: string): Promise<string> {
   if (!(await stat(dir).then((s) => s.isDirectory(), () => false))) throw new CodedError('error.chatFolderGone', undefined, ` ${dir}`);
   try {
     return resolveToolPath({ workingDir: dir }, path || '.');
@@ -66,7 +67,7 @@ async function inFolder(dir: string, path: string): Promise<string> {
   }
 }
 
-const gone = (err: unknown) =>
+export const gone = (err: unknown) =>
   ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '') ? new CodedError('error.fileGone') : err;
 
 async function ignoredIn(dir: string, names: string[]): Promise<Set<string>> {
@@ -125,13 +126,17 @@ export async function openFile(dir: string, path: string): Promise<FileContent> 
   if (!info.isFile()) return { version, not: 'text' };
   if (isImage(path, info.size)) return { version, image: true };
   if (info.size > MAX_EDIT_BYTES) return { version, not: 'small' };
-  const bytes = await readFile(abs);
-  if (bytes.includes(0)) return { version, not: 'text' };
+  const content = textOf(await readFile(abs));
+  return content === null ? { version, not: 'text' } : { version, content };
+}
+
+/** Null for what is not text, or not in UTF-8: it would be saved with its letters spoiled. */
+export function textOf(bytes: Uint8Array): string | null {
+  if (bytes.includes(0)) return null;
   try {
-    // In another encoding it would be saved with its letters spoiled.
-    return { version, content: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) };
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
-    return { version, not: 'text' };
+    return null;
   }
 }
 
@@ -147,29 +152,31 @@ export async function saveFile(dir: string, path: string, content: string, seen:
 
 /** The conversation's folder. `asked` is the one the view shows: an edit begun
  *  in one folder must not land in another, where the chat has moved meanwhile. */
-async function folderOf(agentId: string, sessionId: string, asked?: string): Promise<string> {
+async function folderOf(agentId: string, sessionId: string, asked?: string): Promise<{ dir: string; from?: string }> {
   const { meta } = await readSession(agentId, sessionId);
   const dir = await sessionDir(meta, (await loadAgents()).find((a) => a.id === agentId));
   if (!dir) throw new CodedError('error.chatNoFolder');
-  if (!asked || asked === dir) return dir;
+  const from = meta.worktree?.from;
+  if (!asked || asked === dir) return { dir, from };
   // A file left open there can still be saved.
-  if (asked === meta.worktree?.from || asked === meta.leftWorktree?.workingDir) return asked;
+  if (asked === from || asked === meta.leftWorktree?.workingDir) return { dir: asked };
   throw new CodedError('error.chatMoved', undefined, ` ${dir}`);
 }
 
 export function registerChatFiles(app: Hono): void {
-  const route = (method: 'get' | 'post' | 'put', name: string, run: (c: Context, dir: string, sessionId: string) => Promise<object>) =>
+  const route = (method: 'get' | 'post' | 'put', name: string, run: (c: Context, dir: string, sessionId: string, from?: string) => Promise<object>) =>
     app[method](`/api/files/:agentId/:sessionId/${name}`, async (c: Context) => {
       try {
         const sessionId = c.req.param('sessionId')!;
-        const dir = await folderOf(c.req.param('agentId')!, sessionId, c.req.query('dir'));
-        const answer = await run(c, dir, sessionId);
+        const { dir, from } = await folderOf(c.req.param('agentId')!, sessionId, c.req.query('dir'));
+        const answer = await run(c, dir, sessionId, from);
         return answer instanceof Response ? answer : c.json(answer);
       } catch (err) {
         if (err instanceof CodedError) return c.json({ error: err.message, ...err.by }, 409);
         return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
       }
     });
+  const touched = (sessionId: string, file: string) => edited.set(sessionId, (edited.get(sessionId) ?? new Set()).add(file));
   const path = (c: Context) => c.req.query('path') ?? '';
 
   route('get', 'list', async (c, dir) => ({ dir, entries: await listFolder(dir, path(c)) }));
@@ -202,7 +209,22 @@ export function registerChatFiles(app: Hono): void {
       return new Response('path, content and version are needed', { status: 400 });
     }
     const saved = await saveFile(dir, file, content, version);
-    edited.set(sessionId, (edited.get(sessionId) ?? new Set()).add(file));
+    touched(sessionId, file);
     return { version: saved };
+  });
+  // `of=branch`: since the conversation's branch was made, commits included.
+  route('get', 'changes', async (c, dir, _id, from) => ({
+    ...((await changesOf(dir, c.req.query('of') === 'branch' ? from : undefined)) ?? { files: null }),
+    ...(from ? { branch: true } : {}),
+  }));
+  route('get', 'before', async (c, dir) => before(dir, path(c), c.req.query('base') ?? ''));
+  route('post', 'discard', async (c, dir, sessionId) => {
+    const { path: file, base, version } = (await c.req.json()) as { path?: unknown; base?: unknown; version?: unknown };
+    if (typeof file !== 'string' || !file || typeof base !== 'string' || (typeof version !== 'string' && version !== null)) {
+      return new Response('path, base and version are needed', { status: 400 });
+    }
+    await discard(dir, file, base, version);
+    touched(sessionId, file);
+    return { ok: true };
   });
 }

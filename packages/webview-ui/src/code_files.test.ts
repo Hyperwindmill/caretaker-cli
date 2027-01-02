@@ -27,7 +27,7 @@ function opened(dirty: boolean) {
   let text = 'mine';
   const file = {
     path: 'a', dir: '/p', kind: 'text' as const, version: '1', dirty,
-    buffer: { dirty: () => dirty, reload: (t: string) => ((text = t), true), toSave: () => ({ content: text, done: () => (dirty = false) }), close() {} } as never,
+    buffer: { dirty: () => dirty, reload: (t: string) => ((text = t), true), toSave: () => ({ content: text, done: () => (dirty = false) }), compare() {}, close() {} } as never,
   };
   files.files.push(file);
   return { files, file, text: () => text };
@@ -73,4 +73,43 @@ test('a chat that moves keeps only what is unsaved of the folder it left', () =>
   files.moveTo('/w');
   assert.deepEqual(files.files.map((f) => f.path), ['a']);
   assert.equal(files.dir, '/w');
+});
+
+test('a file is put back only as the version on screen, and its tab follows', async () => {
+  const { files, file, text } = opened(true);
+  files.activeKey = CodeFiles.key(file);
+  const sent: unknown[] = [];
+  const changes = (...list: object[]) => ({ changes: { body: { base: 'b', files: list } } });
+  const change = { path: 'a', state: 'changed' as const, added: 1, removed: 1 };
+  const answer = (answers: Parameters<typeof serve>[0]) => {
+    serve(answers);
+    const { fetch } = globalThis;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (url.includes('/discard')) sent.push(JSON.parse(String(init!.body)));
+      return fetch(url, init);
+    }) as never;
+  };
+  answer(changes(change));
+  await files.loadChanges();
+  files.discard(change);
+  assert.equal(files.discarding, change);
+  assert.equal(sent.length, 0);
+
+  answer({ ...changes(change), discard: { status: 409, body: { error: 'moved on' } } });
+  await files.putBack(change);
+  assert.deepEqual(sent, [{ path: 'a', base: 'b', version: '1' }]);
+  assert.deepEqual([files.files[0].dirty, files.files[0].error, text()], [true, 'moved on', 'mine']);
+
+  // A new one is gone.
+  answer({ ...changes(), discard: { body: {} } });
+  await files.putBack({ ...change, state: 'new' });
+  assert.deepEqual([files.files.length, files.changes!.files], [0, []]);
+});
+
+test('outside a repository there is only the view of the files', async () => {
+  const { files } = opened(false);
+  files.view = 'changes';
+  serve({ changes: { body: { files: null } } });
+  await files.loadChanges();
+  assert.equal(files.view, 'files');
 });
