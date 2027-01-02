@@ -14,7 +14,12 @@ import { Mark } from './ChatSidebar.js';
 import { MarkdownText } from './MarkdownText.js';
 import { groupCompactItems } from './compactGroups.js';
 import { daySeparators, fullDateTime, shortTime } from './message_time.js';
-import { draftText, prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
+import { draftText, prettyArgs, popoverPosition, resultMetric, toolView, type ToolKind } from './toolFormat.js';
+import {
+  AgentIcon, ContextIcon, CommandIcon, ConversationIcon, DeleteIcon, EditFileIcon, EmailIcon, FindIcon, FolderIcon, GitIcon,
+  MemoryIcon, MoveIcon, OpenFolderIcon, PlanIcon, SearchIcon, ShellIcon, SkillIcon, TodoIcon, WakeIcon, WebIcon, WriteIcon,
+} from './icons.js';
+import type { ComponentType } from 'react';
 import { CanvasIcon, DocIcon, ThinkingIcon, ToolIcon, SpinnerIcon, ResultArrowIcon, SupervisorIcon, WarningIcon, SettingsIcon, TaskIcon } from './icons.js';
 import { rememberThinking, thinkingOpenByDefault } from './thinking_default.js';
 import logo from './caretaker_cli.png';
@@ -209,14 +214,27 @@ const ACTIVITY = { canvas: 'canvas.writing', tool: 'chat.writingCall', superviso
 
 /** A call the model is still writing: how it starts, its size, and its last
  *  lines, so that one gone astray can be seen and stopped. */
+const KIND_ICONS: Record<ToolKind, ComponentType<{ size?: number }>> = {
+  read: DocIcon, write: WriteIcon, edit: EditFileIcon, delete: DeleteIcon, move: MoveIcon, list: OpenFolderIcon,
+  search: SearchIcon, find: FindIcon, shell: ShellIcon, fetch: WebIcon, webSearch: WebIcon, memory: MemoryIcon,
+  conversation: ConversationIcon, skill: SkillIcon, command: CommandIcon, agent: AgentIcon, email: EmailIcon,
+  wake: WakeIcon, worktree: GitIcon, workspace: FolderIcon, context: ContextIcon, task: TaskIcon, plan: PlanIcon, todo: TodoIcon,
+};
+
+function ToolKindIcon({ kind, size }: { kind: ToolKind | null; size: number }) {
+  const Icon = kind ? KIND_ICONS[kind] : ToolIcon;
+  return <Icon size={size} />;
+}
+
 function DraftBlock({ draft }: { draft: ToolDraft }) {
   const { t } = useTranslation();
   const end = draftText(draft.end).split('\n').slice(-6).join('\n');
+  const view = toolView(draft.name, undefined);
   return (
     <div className="tool">
       <div className="tool__header tool__header--draft">
-        <span className="tool__icon"><ToolIcon size={14} /></span>
-        <span className="tool__name">{draft.name}</span>
+        <span className="tool__icon"><ToolKindIcon kind={view.kind} size={14} /></span>
+        <span className={`tool__name${view.kind ? ' tool__name--known' : ''}`} title={draft.name}>{view.label}</span>
         <span className="tool__args">{draftText(draft.start).slice(0, 80)}</span>
         <span className="tool__status">
           {t('chat.callSize', { size: draft.chars.toLocaleString(dateLocale()) })}
@@ -296,13 +314,14 @@ function TaskCard({ call, cards }: { call: TaskCall; cards: TaskCards }) {
 const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const summary = toolSummary(item.args);
+  const view = toolView(item.name, item.args);
+  const summary = view.summary;
   const fullArgs = prettyArgs(item.args);
   return (
     <details className="tool" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="tool__header">
-        <span className="tool__icon"><ToolIcon size={14} /></span>
-        <span className="tool__name">{item.name}</span>
+        <span className="tool__icon"><ToolKindIcon kind={view.kind} size={14} /></span>
+        <span className={`tool__name${view.kind ? ' tool__name--known' : ''}`} title={item.name}>{view.label}</span>
         {summary && <span className="tool__args">{summary}</span>}
         {item.supervised && (
           <span className="tool__supervised" title={item.supervised.map((s) => s.reason).filter(Boolean).join('\n')}>
@@ -320,6 +339,7 @@ const ToolBlock = memo(function ToolBlock({ item }: { item: Extract<ChatItem, { 
       </summary>
       {open && (
         <div className="tool__body">
+          {view.kind && <code className="tool__raw-name">{item.name}</code>}
           {fullArgs && <pre className="tool__args-full">{fullArgs}</pre>}
           {item.supervised?.map((s, i) => (
             <p key={i} className="tool__supervised-reason">
@@ -387,7 +407,9 @@ const ToolBubble = memo(function ToolBubble({ item }: { item: Extract<ChatItem, 
   const [pinned, setPinned] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
 
-  const summary = toolSummary(item.args);
+  useTranslation();
+  const view = toolView(item.name, item.args);
+  const summary = view.summary;
   const fullArgs = prettyArgs(item.args);
   const hasResult = item.result !== null && item.result !== '';
   const hasDetail = Boolean(fullArgs) || hasResult;
@@ -451,8 +473,8 @@ const ToolBubble = memo(function ToolBubble({ item }: { item: Extract<ChatItem, 
           }
         }}
       >
-        <span className="tool-bubble__icon"><ToolIcon size={12} /></span>
-        <span className="tool-bubble__name">{item.name}</span>
+        <span className="tool-bubble__icon"><ToolKindIcon kind={view.kind} size={12} /></span>
+        <span className={`tool-bubble__name${view.kind ? ' tool-bubble__name--known' : ''}`} title={item.name}>{view.label}</span>
         {summary && <span className="tool-bubble__summary">{summary}</span>}
         <span className="tool-bubble__status">
           {item.result === null ? (
@@ -476,6 +498,7 @@ const ToolBubble = memo(function ToolBubble({ item }: { item: Extract<ChatItem, 
             pointerEvents: pinned ? 'auto' : 'none',
           }}
         >
+          {view.kind && <code className="tool__raw-name">{item.name}</code>}
           {fullArgs && <pre className="tool-bubble__args">{fullArgs}</pre>}
           {hasResult && (
             <div className="tool-bubble__result">

@@ -1475,5 +1475,39 @@
       "worktreeCommit": "What is not committed in the worktree could not be committed, so nothing was removed:",
       "worktreeNone": "This conversation has no worktree."
     }
+  },
+  "toolPreview": {
+    "kind": {
+      "read": "Read",
+      "write": "Write",
+      "edit": "Edit",
+      "delete": "Delete",
+      "move": "Move",
+      "list": "Folder",
+      "search": "Search",
+      "find": "Find files",
+      "shell": "Command",
+      "fetch": "Web page",
+      "webSearch": "Web search",
+      "memory": "Memory",
+      "conversation": "Conversation",
+      "skill": "Skill",
+      "command": "Slash command",
+      "agent": "Agent",
+      "email": "Email",
+      "wake": "Reminder",
+      "worktree": "Worktree",
+      "workspace": "Workspace",
+      "context": "Context",
+      "task": "Task",
+      "plan": "Plan",
+      "todo": "To-do"
+    },
+    "metric": {
+      "lines_one": "{{count}} line",
+      "lines_other": "{{count}} lines",
+      "bytes": "{{n}} B",
+      "kb": "{{n}} KB"
+    }
   }
 }

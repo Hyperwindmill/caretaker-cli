@@ -1475,5 +1475,39 @@
       "worktreeCommit": "Non è stato possibile fare il commit di quello che resta nel worktree, quindi non è stato rimosso niente:",
       "worktreeNone": "Questa chat non ha un worktree."
     }
+  },
+  "toolPreview": {
+    "kind": {
+      "read": "Lettura",
+      "write": "Scrittura",
+      "edit": "Modifica",
+      "delete": "Eliminazione",
+      "move": "Spostamento",
+      "list": "Cartella",
+      "search": "Ricerca",
+      "find": "Trova file",
+      "shell": "Comando",
+      "fetch": "Pagina web",
+      "webSearch": "Ricerca web",
+      "memory": "Memoria",
+      "conversation": "Conversazione",
+      "skill": "Skill",
+      "command": "Comando slash",
+      "agent": "Agente",
+      "email": "Email",
+      "wake": "Promemoria",
+      "worktree": "Worktree",
+      "workspace": "Area di lavoro",
+      "context": "Contesto",
+      "task": "Task",
+      "plan": "Piano",
+      "todo": "Da fare"
+    },
+    "metric": {
+      "lines_one": "{{count}} riga",
+      "lines_other": "{{count}} righe",
+      "bytes": "{{n}} B",
+      "kb": "{{n}} KB"
+    }
   }
 }

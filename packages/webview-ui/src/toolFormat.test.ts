@@ -1,22 +1,47 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, afterEach } from 'node:test';
+import i18n from './i18n/index.js';
 
-import { draftText, prettyArgs, popoverPosition, resultMetric, toolSummary } from './toolFormat.js';
+import { draftText, prettyArgs, popoverPosition, resultMetric, toolView } from './toolFormat.js';
 
-test('toolSummary: path-like args → basename', () => {
-  assert.equal(toolSummary({ path: 'src/App.tsx' }), 'App.tsx');
-  assert.equal(toolSummary({ file_path: '/a/b/c.ts' }), 'c.ts');
-  assert.equal(toolSummary({ filePath: 'x\\y\\z.md' }), 'z.md');
-  assert.equal(toolSummary({ path: 'foo.txt' }), 'foo.txt');
+afterEach(() => void i18n.changeLanguage('en'));
+const sum = (name: string, args: unknown) => toolView(name, args).summary;
+
+test('toolView: native tools', () => {
+  assert.deepEqual(toolView('read_file', { path: 'src/App.tsx', offset: 10, limit: 20 }), { kind: 'read', label: 'Read', summary: 'App.tsx:10–29' });
+  assert.equal(sum('move', { from: 'x/a.ts', to: 'y/b.ts' }), 'a.ts → b.ts');
+  assert.equal(sum('grep', { pattern: 'foo', path: 'src' }), '"foo" · src');
+  assert.equal(sum('bash', { command: 'pnpm build' }), 'pnpm build');
+  assert.equal(sum('bash', { command: 'x'.repeat(100) }, ), `${'x'.repeat(80)}…`);
+  assert.equal(sum('fetch', { url: 'https://github.com/x/y' }), 'github.com/x/y');
+  assert.equal(toolView('mcp__memory__memory_read', { ids: ['a'] }).kind, 'memory');
+  assert.equal(sum('mcp__email__email_send', { to: 'a@b.c', subject: 'Hi' }), 'a@b.c · Hi');
+  assert.deepEqual(toolView('mcp__task__task_complete', { task_id: '1-2' }), { kind: 'task', label: 'Task', summary: '1-2' });
+  assert.equal(toolView('mcp__task__task_submit_plan', {}).kind, 'plan');
 });
 
-test('toolSummary: command arg → command, truncated', () => {
-  assert.equal(toolSummary({ command: 'pnpm build' }), 'pnpm build');
-  assert.equal(toolSummary({ command: 'x'.repeat(100) }, 10), `${'x'.repeat(10)}…`);
+test('toolView: Antigravity shapes', () => {
+  assert.equal(sum('read_file', { Path: '/x/CHANGELOG.md', StartLine: 1, EndLine: 80 }), 'CHANGELOG.md:1–80');
+  assert.equal(sum('run_command', { CommandLine: 'pnpm test', toolSummary: 'runs tests' }), 'pnpm test');
+  assert.equal(sum('mystery', { toolSummary: 'does a thing' }), 'does a thing');
 });
 
-test('toolSummary: other args → truncated JSON', () => {
-  assert.equal(toolSummary({ foo: 1 }), '{"foo":1}');
+test('toolView: Claude Code and Codex shapes', () => {
+  assert.equal(sum('Read', { file_path: '/a/b.ts', offset: 5, limit: 3 }), 'b.ts:5–7');
+  assert.equal(toolView('Bash', { command: 'ls', description: 'list' }).summary, 'ls');
+  assert.equal(sum('Grep', { pattern: 'x', path: 'src' }), '"x" · src');
+  assert.equal(toolView('WebFetch', { url: 'https://a.io/p' }).kind, 'fetch');
+  assert.equal(sum('shell', { command: ['bash', '-lc', 'ls -la'] }), 'ls -la');
+});
+
+test('toolView: unknown tool keeps its name and JSON', () => {
+  assert.deepEqual(toolView('my_tool', { foo: 1 }), { kind: null, label: 'my_tool', summary: '{"foo":1}' });
+});
+
+test('toolView: label follows the language', async () => {
+  await i18n.changeLanguage('it');
+  assert.equal(toolView('read_file', {}).label, 'Lettura');
+  assert.equal(resultMetric('a\nb'), '2 righe');
 });
 
 test('resultMetric: multiline → line count (ignores trailing newlines)', () => {

@@ -1016,6 +1016,20 @@ body {
   color: var(--vscode-foreground);
 }
 
+.tool__name--known,
+.tool-bubble__name--known {
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.tool__raw-name {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  opacity: 0.6;
+  margin-bottom: 4px;
+}
+
 .tool__args {
   font-family: var(--font-mono);
   font-size: var(--text-xs);

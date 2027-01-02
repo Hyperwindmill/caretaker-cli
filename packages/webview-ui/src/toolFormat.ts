@@ -1,18 +1,109 @@
 /** Formatting helpers for the collapsed tool block in MessageList. Pure, no React. */
+import i18n from './i18n/index.js';
 
-const PATH_KEYS = ['path', 'file_path', 'filePath'];
+export type ToolKind =
+  | 'read' | 'write' | 'edit' | 'delete' | 'move' | 'list' | 'search' | 'find'
+  | 'shell' | 'fetch' | 'webSearch' | 'memory' | 'conversation' | 'skill' | 'command'
+  | 'agent' | 'email' | 'wake' | 'worktree' | 'workspace' | 'context' | 'task' | 'plan' | 'todo';
 
-/** Compact one-line arg preview for the collapsed tool header.
- *  Path-like args (read/write) → basename; a `command` arg → the command; else truncated JSON. */
-export function toolSummary(args: unknown, max = 80): string {
-  if (args && typeof args === 'object' && !Array.isArray(args)) {
-    const obj = args as Record<string, unknown>;
-    for (const key of PATH_KEYS) {
-      if (typeof obj[key] === 'string') return basename(obj[key] as string);
-    }
-    if (typeof obj.command === 'string') return truncate(obj.command, max);
+export interface ToolView {
+  kind: ToolKind | null;
+  label: string;
+  summary: string;
+}
+
+// Keys are normalised names (see `norm`): one entry per tool, whichever runner calls it.
+const KINDS: Record<string, ToolKind> = {
+  readfile: 'read', readdocument: 'read', readimage: 'read', readattachment: 'read', read: 'read',
+  notebookread: 'read', viewfile: 'read',
+  write: 'write', writetofile: 'write',
+  edit: 'edit', multiedit: 'edit', notebookedit: 'edit', editfile: 'edit',
+  replacefilecontent: 'edit', multireplacefilecontent: 'edit', applypatch: 'edit',
+  delete: 'delete', move: 'move',
+  ls: 'list', listdir: 'list',
+  grep: 'search', grepsearch: 'search', codebasesearch: 'search',
+  glob: 'find', findbyname: 'find',
+  bash: 'shell', bashoutput: 'shell', runcommand: 'shell',
+  fetch: 'fetch', webfetch: 'fetch', readurlcontent: 'fetch',
+  websearch: 'webSearch', searchweb: 'webSearch',
+  memoryread: 'memory', readconversation: 'conversation',
+  listskills: 'skill', readskill: 'skill', skill: 'skill',
+  listcommands: 'command', invokecommand: 'command', slashcommand: 'command',
+  listagents: 'agent', invokeagent: 'agent', task: 'agent', agent: 'agent',
+  setworkspace: 'workspace', getagentcontext: 'context', todowrite: 'todo',
+  tasksubmitplan: 'plan',
+};
+const NAMESPACES: Record<string, ToolKind> = {
+  email: 'email', task: 'task', wake: 'wake', worktree: 'worktree', memory: 'memory',
+};
+
+/** Lowercase, no `_`/`-`, and the kind of an `mcp__<ns>__` tool from its namespace. */
+function kindOf(name: string): ToolKind | null {
+  const m = /^mcp__([^_]+)__(.*)$/.exec(name);
+  const bare = (m ? m[2] : name).toLowerCase().replace(/[_-]/g, '');
+  if (m) {
+    const byTable = KINDS[bare];
+    if (byTable && NAMESPACES[m[1]] !== 'task') return byTable;
+    if (NAMESPACES[m[1]]) return bare === 'tasksubmitplan' ? 'plan' : NAMESPACES[m[1]];
   }
-  return previewJson(args, max);
+  return KINDS[bare] ?? null;
+}
+
+const first = (o: Record<string, unknown>, keys: string[]): unknown =>
+  keys.map((k) => o[k]).find((v) => v !== undefined && v !== null && v !== '');
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
+
+function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: number): string | null {
+  const from = str(first(obj, ['from', 'source', 'old_path']));
+  const to = str(first(obj, ['to', 'destination', 'new_path']));
+  if (from && to && kind !== 'email') return `${basename(from)} → ${basename(to)}`;
+
+  const path = str(first(obj, ['path', 'file_path', 'filePath', 'Path', 'AbsolutePath', 'TargetFile', 'notebook_path', 'DirectoryPath']));
+  const pattern = str(first(obj, ['pattern', 'Pattern', 'query', 'Query', 'regex']));
+  if (pattern) {
+    const where = str(first(obj, ['SearchPath', 'SearchDirectory', 'include', 'glob'])) ?? path;
+    return truncate(`"${pattern}"${where ? ` · ${basename(where)}` : ''}`, max);
+  }
+  if (path) {
+    let start = num(first(obj, ['StartLine', 'start_line']));
+    let end = num(first(obj, ['EndLine', 'end_line']));
+    const offset = num(obj.offset);
+    const limit = num(obj.limit);
+    if (start === undefined && offset !== undefined) {
+      start = offset;
+      if (limit !== undefined) end = offset + limit - 1;
+    }
+    const range = end !== undefined ? `:${start ?? 1}–${end}` : start !== undefined ? `:${start}` : '';
+    return `${basename(path)}${range}`;
+  }
+
+  let cmd = first(obj, ['command', 'cmd', 'CommandLine']);
+  if (Array.isArray(cmd)) {
+    const parts = cmd.map(String);
+    cmd = (/^(ba|z)?sh$/.test(parts[0] ?? '') && /^-\w*c$/.test(parts[1] ?? '') ? parts.slice(2) : parts).join(' ');
+  }
+  if (typeof cmd === 'string' && cmd) return truncate(cmd, max);
+
+  const url = str(first(obj, ['url', 'Url', 'URL']));
+  if (url) return truncate(url.replace(/^[a-z]+:\/\//i, '').replace(/\/$/, ''), max);
+
+  const subject = str(obj.subject);
+  if (to && subject) return truncate(`${to} · ${subject}`, max);
+  const id = first(obj, ['name', 'agent', 'subagent_type', 'task_id', 'project_id', 'description']);
+  if (id !== undefined) return truncate(Array.isArray(id) ? id.join(', ') : String(id), max);
+  const ids = obj.ids;
+  if (Array.isArray(ids) && ids.length) return truncate(ids.join(', '), max);
+  return str(obj.toolSummary) ? truncate(obj.toolSummary as string, max) : null;
+}
+
+/** Friendly label, kind and one-line summary of a tool call for the collapsed header.
+ *  Unknown tools keep their raw name; summaries are key-based so they improve too. */
+export function toolView(name: string, args: unknown, max = 80): ToolView {
+  const kind = kindOf(name);
+  const obj = args && typeof args === 'object' && !Array.isArray(args) ? (args as Record<string, unknown>) : null;
+  const summary = (obj && summarize(obj, kind, max)) ?? previewJson(args, max);
+  return { kind, label: kind ? i18n.t(`toolPreview.kind.${kind}`) : name, summary };
 }
 
 /** Arguments cut anywhere while they are being written, as text to read: the
@@ -31,12 +122,11 @@ export function draftText(json: string): string {
 /** Neutral outcome hint for the collapsed header: line count if multiline, else size. */
 export function resultMetric(result: string): string {
   const trimmed = result.replace(/\n+$/, '');
-  if (trimmed.includes('\n')) {
-    const n = trimmed.split('\n').length;
-    return `${n} lines`;
-  }
+  if (trimmed.includes('\n')) return i18n.t('toolPreview.metric.lines', { count: trimmed.split('\n').length });
   const bytes = result.length;
-  return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
+  return bytes >= 1024
+    ? i18n.t('toolPreview.metric.kb', { n: (bytes / 1024).toFixed(1) })
+    : i18n.t('toolPreview.metric.bytes', { n: bytes });
 }
 
 /** Pretty-printed args for the expanded body; empty for null / {} so the block is skipped. */

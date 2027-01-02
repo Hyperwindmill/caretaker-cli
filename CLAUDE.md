@@ -287,6 +287,7 @@ purpose. What keeps that affordable on a 200k-token session:
   them. Without it a model that writes thousands of lines leaves the chat looking frozen,
   with nothing to tell the user to press Stop. A run stopped then executes nothing, and the
   chat controllers end the turn as `done`, not as an error.
+- **Collapsed tool calls are friendly, not technical.** `toolView(name, args)` (`toolFormat.ts`, pure) gives `ToolBlock`, `ToolBubble` and `DraftBlock` a localized label (`toolPreview.kind.*`), an icon (`KIND_ICONS` in `MessageList.tsx`) and a key-based one-line summary (path + line range, `from → to`, pattern · dir, command, URL host…), for native, Claude Code, Antigravity and Codex names and arg shapes; unknown tools keep their raw name, the wrench and the JSON preview. The raw name is the tooltip and the first line of the expanded body/popover; `ConfirmCard` keeps the exact args. A new known tool is one entry in `KINDS`/`NAMESPACES`.
 - **The task log renders tool calls as compact bubbles, not blocks.** `MessageList`
   takes a `compact` prop (only `TaskLogView` sets it). In compact mode a tool call is
   a left-aligned content-width chip (`ToolBubble`) instead of the full-width
