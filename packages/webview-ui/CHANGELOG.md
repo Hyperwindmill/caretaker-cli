@@ -1,5 +1,15 @@
 # webview-ui
 
+## 0.69.0
+
+### Minor Changes
+
+- 9ac73ce: Settings → Providers says when an ACP agent (Claude, Codex, Antigravity…) is older than the version in the official registry, with a button that updates it and keeps your own arguments. Until now a provider stayed on the version it was added with and nothing said so: one reason why new models could be missing from its list. Open chats use the new version from their next message.
+
+### Patch Changes
+
+- 56a1036: A chat that coordinates tasks keeps the agent's own tools and permissions. It is told to leave the changes to the project to tasks, but it can write in its own folder (memory, notes), run commands, and do something itself when you ask. To be asked first, set those tools to "Ask" on the agent.
+
 ## 0.68.0
 
 ### Minor Changes

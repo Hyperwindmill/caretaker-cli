@@ -1,5 +1,21 @@
 # caretaker-cli
 
+## 0.69.0
+
+### Minor Changes
+
+- 9ac73ce: Settings → Providers says when an ACP agent (Claude, Codex, Antigravity…) is older than the version in the official registry, with a button that updates it and keeps your own arguments. Until now a provider stayed on the version it was added with and nothing said so: one reason why new models could be missing from its list. Open chats use the new version from their next message.
+- 56a1036: A chat that coordinates tasks keeps the agent's own tools and permissions. It is told to leave the changes to the project to tasks, but it can write in its own folder (memory, notes), run commands, and do something itself when you ask. To be asked first, set those tools to "Ask" on the agent.
+
+### Patch Changes
+
+- 8d14aee: The planner of a task no longer stops halfway with an ACP agent such as Antigravity. Simple shell commands that only read (`ls`, `grep`, `cat`…) are let through, in a chat that coordinates too, because some agents have no other way to look into a folder; and when caretaker refuses a call and the agent ends its turn there, it is told who refused and goes on.
+- 28673a2: A chat that coordinates is told that, for a small and clear change, it can start the task with its steps and without the planning phase.
+- f2de471: Collapsed tool calls in the chat and the task log show a short localized label, a fitting icon and a readable summary (`Read  CHANGELOG.md:1–80`, `Delete task  shop-3`) for known tools, including those of Claude Code, Antigravity and Codex; the raw name and full arguments stay in the tooltip and the expanded block. Result sizes are localized too.
+- 9cf2de9: Dependencies: `js-yaml` 4.3.3 and `glob` 15.0.20, which fix three published security advisories. Caretaker itself never calls either library: they come in through the store and the build tools.
+- 0db1bbb: The supervisor no longer stops the git commits of autonomous tasks because it "cannot verify the branch". caretaker now tells it what kind of run it is judging (a chat, a chat that coordinates, a task and its role, a scheduled service) and how git is set up there: the worktree, its branch and the one checked out at that moment. It also judges a scratch script in `/tmp` by what it does, when its text is in the command, instead of stopping it for being outside the folder. An ACP agent that supervises no longer believes that the project is not a git repository.
+- @hyperwindmill/caretaker-protocol@0.69.0
+
 ## 0.68.0
 
 ### Minor Changes
