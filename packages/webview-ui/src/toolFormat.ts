@@ -27,27 +27,40 @@ const KINDS: Record<string, ToolKind> = {
   fetch: 'fetch', webfetch: 'fetch', readurlcontent: 'fetch',
   websearch: 'webSearch', searchweb: 'webSearch',
   memoryread: 'memory', readconversation: 'conversation',
-  listskills: 'skill', readskill: 'skill', skill: 'skill',
-  listcommands: 'command', invokecommand: 'command', slashcommand: 'command',
-  listagents: 'agent', invokeagent: 'agent', task: 'agent', agent: 'agent',
+  readskill: 'skill', skill: 'skill',
+  invokecommand: 'command', slashcommand: 'command',
+  invokeagent: 'agent', task: 'agent', agent: 'agent',
   setworkspace: 'workspace', getagentcontext: 'context', todowrite: 'todo', updateplan: 'todo',
-  tasksubmitplan: 'plan',
 };
-const NAMESPACES: Record<string, ToolKind> = {
-  email: 'email', task: 'task', wake: 'wake', worktree: 'worktree', memory: 'memory',
-  coordinator: 'task', caretaker: 'task',
-};
+// Tools of one family: the icon says which, the label what this one does
+// (`toolPreview.action.*`, same keys), or deleting a task would look like reading it.
+const ACTIONS = {
+  taskgetstate: 'task', taskcreate: 'task', taskupdatechecklist: 'task', taskupdatechecklistitem: 'task',
+  taskupdatedetails: 'task', taskaddmessage: 'task', taskcomplete: 'task', taskblock: 'task', taskunblock: 'task',
+  taskyield: 'task', taskactivate: 'task', taskunpause: 'task', tasksearch: 'task', taskdiscardworktree: 'task',
+  taskarchive: 'task', taskunarchive: 'task', taskdelete: 'task', tasksetagent: 'task', tasksubmitplan: 'plan',
+  projectlist: 'task',
+  taskstart: 'task', taskmessage: 'task', taskread: 'task', tasklist: 'task', taskstop: 'task',
+  tasksendfeedback: 'task', taskproposemerge: 'task',
+  emaillistaccounts: 'email', emailsend: 'email', emailfetch: 'email', emailread: 'email',
+  wakeschedule: 'wake', wakecancel: 'wake',
+  worktreeenter: 'worktree', worktreeleave: 'worktree',
+  listskills: 'skill', listcommands: 'command', listagents: 'agent',
+} satisfies Record<string, ToolKind>;
+type Action = keyof typeof ACTIONS;
+const isAction = (name: string): name is Action => Object.hasOwn(ACTIONS, name);
 
-/** Caretaker's kind of tool, whatever the casing or `_`/`-`. The table applies to bare names
+/** Caretaker's own MCP servers, as `mcp__<name>__` or `mcp__caretaker-<name>__`. */
+const OWN_SERVERS = new Set(['task', 'email', 'memory', 'wake', 'worktree', 'coordinator', 'caretaker']);
+
+/** What a call is, whatever the casing or `_`/`-` of its name. The tables apply to bare names
  *  and to caretaker's own MCP servers only: a third party's `delete` is not a file deletion. */
-function kindOf(name: string): ToolKind | null {
+function identify(name: string): { kind: ToolKind; action?: Action } | null {
   const m = /^mcp__(.+?)__(.*)$/.exec(name);
+  if (m && !OWN_SERVERS.has(m[1].replace(/^caretaker-/, ''))) return null;
   const bare = (m ? m[2] : name).toLowerCase().replace(/[_-]/g, '');
-  if (!m) return KINDS[bare] ?? null;
-  const ns = NAMESPACES[m[1].replace(/^caretaker-/, '')];
-  if (!ns) return null;
-  // Claude Code sees email and memory through the bridge, as `mcp__task__*`.
-  return KINDS[bare] ?? (bare.startsWith('email') ? 'email' : ns);
+  if (isAction(bare)) return { kind: ACTIONS[bare], action: bare };
+  return Object.hasOwn(KINDS, bare) ? { kind: KINDS[bare] } : null;
 }
 
 const first = (o: Record<string, unknown>, keys: string[]): unknown =>
@@ -56,9 +69,11 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v 
 const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
 
 function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: number): string | null {
-  const from = str(first(obj, ['from', 'source', 'old_path']));
-  const to = str(first(obj, ['to', 'destination', 'new_path']));
-  if (from && to && kind !== 'email') return `${basename(from)} → ${basename(to)}`;
+  if (kind === 'move') {
+    const from = str(first(obj, ['from', 'source', 'old_path']));
+    const to = str(first(obj, ['to', 'destination', 'new_path']));
+    if (from && to) return truncate(moved(from, to), max);
+  }
 
   const path = str(first(obj, ['path', 'file_path', 'filePath', 'Path', 'AbsolutePath', 'TargetFile', 'notebook_path', 'DirectoryPath']));
   const pattern = str(first(obj, ['pattern', 'Pattern', 'query', 'Query', 'regex']));
@@ -68,7 +83,7 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
     if (search) return truncate(`"${search}"`, max);
     if (at !== undefined) return `#${at}`;
   }
-  if (pattern) {
+  if (kind && pattern) {
     const where = str(first(obj, ['SearchPath', 'SearchDirectory'])) ?? path ?? str(first(obj, ['include', 'glob']));
     return truncate(`"${pattern}"${where ? ` · ${basename(where)}` : ''}`, max);
   }
@@ -92,13 +107,23 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
   }
   if (typeof cmd === 'string' && cmd) return truncate(cmd, max);
 
+  // The rest of an unknown tool's arguments is not ours to choose from: its JSON says more.
+  if (!kind) return str(obj.toolSummary) ? truncate(obj.toolSummary as string, max) : Object.keys(obj).length ? null : '';
+
   const url = str(first(obj, ['url', 'Url', 'URL']));
   if (url) return truncate(url.replace(/^[a-z]+:\/\//i, '').replace(/\/$/, ''), max);
 
-  const subject = str(obj.subject);
-  const recipients = Array.isArray(obj.to) ? obj.to.map(String).join(', ') : to;
-  if (recipients && subject) return truncate(`${recipients} · ${subject}`, max);
-  const id = ['name', 'skill', 'agent', 'subagent_type', 'bash_id', 'title', 'task_id', 'project_id', 'description', 'task', 'note', 'id', 'account']
+  if (kind === 'email') {
+    const recipients = Array.isArray(obj.to) ? obj.to.map(String).join(', ') : str(obj.to);
+    const account = num(obj.uid) !== undefined ? [obj.account, `#${obj.uid}`] : [];
+    const line = (recipients ? [recipients, obj.subject] : account).filter(Boolean).join(' · ');
+    if (line) return truncate(line, max);
+  }
+  if (kind === 'agent') {
+    const line = [first(obj, ['name', 'agent', 'subagent_type']), first(obj, ['description', 'task'])].filter(str).join(' · ');
+    if (line) return truncate(line, max);
+  }
+  const id = ['name', 'skill', 'bash_id', 'title', 'task_id', 'project_id', 'description', 'note', 'id', 'account']
     .map((k) => obj[k])
     .find((v) => (typeof v === 'string' && v) || typeof v === 'number');
   if (id !== undefined) return truncate(String(id), max);
@@ -112,12 +137,14 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
 }
 
 /** Friendly label, kind and one-line summary of a tool call for the collapsed header.
- *  Unknown tools keep their raw name; summaries are key-based so they improve too. */
+ *  An unknown tool keeps its raw name and, unless it has a path or a command, its JSON. */
 export function toolView(name: string, args: unknown, max = 80): ToolView {
-  const kind = kindOf(name);
+  const known = identify(name);
+  const kind = known?.kind ?? null;
   const obj = args && typeof args === 'object' && !Array.isArray(args) ? (args as Record<string, unknown>) : null;
   const summary = (obj && summarize(obj, kind, max)) ?? previewJson(args, max);
-  return { kind, label: kind ? i18n.t(`toolPreview.kind.${kind}`) : name, summary };
+  const label = !known ? name : known.action ? i18n.t(`toolPreview.action.${known.action}`) : i18n.t(`toolPreview.kind.${known.kind}`);
+  return { kind, label, summary };
 }
 
 /** Arguments cut anywhere while they are being written, as text to read: the
@@ -152,6 +179,14 @@ export function prettyArgs(value: unknown, max = 2000): string {
   } catch {
     return '';
   }
+}
+
+/** `from → to` without the folders they share: a move to another folder says which. */
+function moved(from: string, to: string): string {
+  const [a, b] = [from, to].map((p) => p.split(/[/\\]/).filter((part) => part && part !== '.'));
+  let shared = 0;
+  while (shared < Math.min(a.length, b.length) - 1 && a[shared] === b[shared]) shared++;
+  return `${a.slice(shared).join('/') || from} → ${b.slice(shared).join('/') || to}`;
 }
 
 function basename(p: string): string {

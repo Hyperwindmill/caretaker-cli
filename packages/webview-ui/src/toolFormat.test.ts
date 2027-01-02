@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test, afterEach } from 'node:test';
 import i18n from './i18n/index.js';
 
@@ -9,14 +10,14 @@ const sum = (name: string, args: unknown) => toolView(name, args).summary;
 
 test('toolView: native tools', () => {
   assert.deepEqual(toolView('read_file', { path: 'src/App.tsx', offset: 10, limit: 20 }), { kind: 'read', label: 'Read', summary: 'App.tsx:10–29' });
-  assert.equal(sum('move', { from: 'x/a.ts', to: 'y/b.ts' }), 'a.ts → b.ts');
+  assert.equal(sum('move', { from: 'x/a.ts', to: 'x/b.ts' }), 'a.ts → b.ts');
   assert.equal(sum('grep', { pattern: 'foo', path: 'src' }), '"foo" · src');
   assert.equal(sum('bash', { command: 'pnpm build' }), 'pnpm build');
   assert.equal(sum('bash', { command: 'x'.repeat(100) }, ), `${'x'.repeat(80)}…`);
   assert.equal(sum('fetch', { url: 'https://github.com/x/y' }), 'github.com/x/y');
   assert.equal(toolView('mcp__memory__memory_read', { ids: ['a'] }).kind, 'memory');
   assert.equal(sum('mcp__email__email_send', { to: ['a@b.c', 'd@e.f'], subject: 'Hi' }), 'a@b.c, d@e.f · Hi');
-  assert.deepEqual(toolView('mcp__task__task_complete', { task_id: '1-2' }), { kind: 'task', label: 'Task', summary: '1-2' });
+  assert.deepEqual(toolView('mcp__task__task_complete', { task_id: '1-2' }), { kind: 'task', label: 'Complete task', summary: '1-2' });
   assert.equal(toolView('mcp__task__task_submit_plan', {}).kind, 'plan');
 });
 
@@ -63,6 +64,44 @@ test('toolView: a third party tool keeps its own name', () => {
   for (const name of ['mcp__0a1b-2c3d__task', 'mcp__0a1b-2c3d__delete', 'mcp__my_server__read'])
     assert.deepEqual(toolView(name, {}), { kind: null, label: name, summary: '' });
   assert.equal(sum('my_tool', { name: { a: 1 } }), '{"name":{"a":1}}');
+});
+
+test('toolView: a move says which folder changes', () => {
+  assert.equal(sum('move', { from: 'src/a.ts', to: 'lib/a.ts' }), 'src/a.ts → lib/a.ts');
+  assert.equal(sum('move', { from: '/r/web/src/a.ts', to: '/r/cli/src/b.ts' }), 'web/src/a.ts → cli/src/b.ts');
+  assert.equal(sum('move', { from: 'a.ts', to: './lib/a.ts' }), 'a.ts → lib/a.ts');
+  assert.equal(sum('move', { from: 'src/a.ts', to: 'src' }), 'src/a.ts → src');
+});
+
+// Read from the sources: a new tool must come with a label of its own.
+test("toolView: every tool of caretaker's families says what it does", () => {
+  const cli = new URL('../../cli/src/', import.meta.url);
+  const files = ['harness/tools/builtin/task_tools.ts', 'harness/tools/builtin/email_tools.ts', 'cli/web/coordinator/tools.ts', 'cli/web/wakes.ts', 'cli/web/chat_worktree.ts'];
+  for (const file of files) {
+    const source = readFileSync(new URL(file, cli), 'utf8');
+    const prefix = /_PREFIX = '(mcp__\w+?__)'/.exec(source)?.[1] ?? '';
+    const names = [...source.matchAll(/name: ['`](?:\$\{\w+_PREFIX\})?(\w+)['`]/g)].map((m) => (m[1].startsWith('mcp__') ? m[1] : prefix + m[1]));
+    const labels = names.map((name) => toolView(name, {})).map((v, i) => (v.kind ? v.label : `no label: ${names[i]}`));
+    assert.ok(names.length > 1, file);
+    assert.deepEqual(labels.filter((l, i) => l.startsWith('no label') || labels.indexOf(l) !== i), [], file);
+  }
+});
+
+test('toolView: mail and sub-agents say which one', () => {
+  assert.equal(sum('mcp__email__email_read', { account: 'work', uid: 12 }), 'work · #12');
+  assert.equal(sum('mcp__email__email_fetch', { account: 'work', limit: 5 }), 'work');
+  assert.equal(sum('mcp__email__email_send', { account: 'work', to: 'a@b.c' }), 'a@b.c');
+  assert.equal(sum('Task', { description: 'find bug', prompt: 'long', subagent_type: 'general-purpose' }), 'general-purpose · find bug');
+  assert.equal(sum('invoke_agent', { name: 'rev', task: 'review x' }), 'rev · review x');
+});
+
+test('toolView: an unknown tool hides none of its arguments', () => {
+  assert.equal(sum('db', { name: 'prod', action: 'drop' }), '{"name":"prod","action":"drop"}');
+  assert.equal(sum('calendar', { from: '2026/01/02', to: '2026/01/09' }), '{"from":"2026/01/02","to":"2026/01/09"}');
+  assert.deepEqual(toolView('constructor', {}), { kind: null, label: 'constructor', summary: '' });
+  assert.equal(toolView('mcp__memory__delete_entities', {}).kind, null);
+  // An ACP agent may give a call a title and no name.
+  assert.equal(sum('Terminal', { command: 'ls', description: 'list' }), 'ls');
 });
 
 test('toolView: unknown tool keeps its name and JSON', () => {

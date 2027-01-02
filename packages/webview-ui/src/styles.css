@@ -1016,8 +1016,8 @@ body {
   color: var(--vscode-foreground);
 }
 
-.tool__name--known,
-.tool-bubble__name--known {
+.tool__name.tool__name--known,
+.tool-bubble__name.tool-bubble__name--known {
   font-family: inherit;
   font-weight: 600;
 }
