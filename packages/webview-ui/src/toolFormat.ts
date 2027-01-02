@@ -12,7 +12,7 @@ export interface ToolView {
   summary: string;
 }
 
-// Keys are normalised names (see `norm`): one entry per tool, whichever runner calls it.
+// Keys are lowercased names without `_`/`-`: one entry per tool, whichever runner calls it.
 const KINDS: Record<string, ToolKind> = {
   readfile: 'read', readdocument: 'read', readimage: 'read', readattachment: 'read', read: 'read',
   notebookread: 'read', viewfile: 'read',
@@ -35,6 +35,7 @@ const KINDS: Record<string, ToolKind> = {
 };
 const NAMESPACES: Record<string, ToolKind> = {
   email: 'email', task: 'task', wake: 'wake', worktree: 'worktree', memory: 'memory',
+  coordinator: 'task', caretaker: 'task',
 };
 
 /** Caretaker's kind of tool, whatever the casing or `_`/`-`. The table applies to bare names
@@ -61,6 +62,12 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
 
   const path = str(first(obj, ['path', 'file_path', 'filePath', 'Path', 'AbsolutePath', 'TargetFile', 'notebook_path', 'DirectoryPath']));
   const pattern = str(first(obj, ['pattern', 'Pattern', 'query', 'Query', 'regex']));
+  if (kind === 'conversation') {
+    const at = num(obj.from);
+    const search = str(obj.search);
+    if (search) return truncate(`"${search}"`, max);
+    if (at !== undefined) return `#${at}`;
+  }
   if (pattern) {
     const where = str(first(obj, ['SearchPath', 'SearchDirectory'])) ?? path ?? str(first(obj, ['include', 'glob']));
     return truncate(`"${pattern}"${where ? ` · ${basename(where)}` : ''}`, max);
@@ -91,7 +98,7 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
   const subject = str(obj.subject);
   const recipients = Array.isArray(obj.to) ? obj.to.map(String).join(', ') : to;
   if (recipients && subject) return truncate(`${recipients} · ${subject}`, max);
-  const id = ['name', 'agent', 'subagent_type', 'task_id', 'project_id', 'description', 'task', 'note', 'id', 'account']
+  const id = ['name', 'skill', 'agent', 'subagent_type', 'bash_id', 'title', 'task_id', 'project_id', 'description', 'task', 'note', 'id', 'account']
     .map((k) => obj[k])
     .find((v) => (typeof v === 'string' && v) || typeof v === 'number');
   if (id !== undefined) return truncate(String(id), max);

@@ -35,6 +35,16 @@ test('toolView: Claude Code and Codex shapes', () => {
 });
 
 test('toolView: real shapes leave no raw JSON', () => {
+  assert.equal(sum('read_conversation', { search: 'foo' }), '"foo"');
+  assert.equal(sum('read_conversation', { from: 0, offset: 10 }), '#0');
+  assert.equal(sum('Skill', { skill: 'pdf' }), 'pdf');
+  assert.equal(sum('BashOutput', { bash_id: 'b1' }), 'b1');
+  assert.equal(sum('mcp__task__task_create', { project_id: 'p', title: 'Fix it' }), 'Fix it');
+  assert.equal(toolView('mcp__caretaker__task_get_state', {}).kind, 'task');
+  assert.equal(toolView('mcp__caretaker__email_send', {}).kind, 'email');
+  assert.equal(toolView('mcp__caretaker__memory_read', {}).kind, 'memory');
+  assert.equal(toolView('mcp__coordinator__task_list', {}).kind, 'task');
+  assert.equal(toolView('mcp__caretaker-coordinator__task_start', {}).kind, 'task');
   assert.equal(sum('invoke_agent', { task: 'find the bug' }), 'find the bug');
   assert.equal(sum('mcp__wake__wake_schedule', { minutes: 5, note: 'check' }), 'check');
   assert.equal(sum('get_agent_context', {}), '');

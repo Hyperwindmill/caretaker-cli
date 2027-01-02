@@ -212,8 +212,6 @@ export const MessageList = memo(function MessageList({
 
 const ACTIVITY = { canvas: 'canvas.writing', tool: 'chat.writingCall', supervisor: 'supervisor.judging' } as const;
 
-/** A call the model is still writing: how it starts, its size, and its last
- *  lines, so that one gone astray can be seen and stopped. */
 const KIND_ICONS: Record<ToolKind, ComponentType<{ size?: number }>> = {
   read: DocIcon, write: WriteIcon, edit: EditFileIcon, delete: DeleteIcon, move: MoveIcon, list: OpenFolderIcon,
   search: SearchIcon, find: FindIcon, shell: ShellIcon, fetch: WebIcon, webSearch: WebIcon, memory: MemoryIcon,
@@ -226,6 +224,8 @@ function ToolKindIcon({ kind, size }: { kind: ToolKind | null; size: number }) {
   return <Icon size={size} />;
 }
 
+/** A call the model is still writing: how it starts, its size, and its last
+ *  lines, so that one gone astray can be seen and stopped. */
 function DraftBlock({ draft }: { draft: ToolDraft }) {
   const { t } = useTranslation();
   const end = draftText(draft.end).split('\n').slice(-6).join('\n');
