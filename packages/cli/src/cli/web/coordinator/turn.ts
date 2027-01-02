@@ -7,6 +7,7 @@
 import { externalExtras, isExternalRunner, type ExternalServers } from '../plugin_turn.js';
 import type { RunOptions, Tool } from '../../../harness/index.js';
 import { claudeCodeTaskExtras } from '../../../harness/claude_code_runner.js';
+import { LOOKING_HINT } from '../../../harness/looking_command.js';
 import { isGitRepo, projectWorkingDir } from '../../../lib/task_git.js';
 import { loadConfig } from '../../../store/json.js';
 import type { ProviderConfig } from '../../../types.js';
@@ -71,11 +72,11 @@ export async function coordinatorTurn(scope: CoordinatorScope, provider: Provide
         },
       };
     },
-    instructions: await instructions(scope, on),
+    instructions: await instructions(scope, on, provider === 'acp'),
   };
 }
 
-async function instructions({ projectId, sessionId }: CoordinatorScope, on: boolean): Promise<string> {
+async function instructions({ projectId, sessionId }: CoordinatorScope, on: boolean, acp: boolean): Promise<string> {
   const project = (await loadConfig()).projects?.find((p) => p.id === projectId);
   const git = !!project && (!!project.repositoryUrl?.trim() || (await isGitRepo(projectWorkingDir(project))));
   const mine = (await tasksOf(projectId)).filter((t) => t.origin?.sessionId === sessionId);
@@ -100,7 +101,7 @@ ${tasks}`;
   return `<coordinator>
 In this conversation you coordinate the work on the project "${project?.name ?? projectId}". You do not do the work: you can read and search its files, but not change them nor run commands. Autonomous tasks of caretaker do it, and you start them, follow them and report on them. This holds from now on, even if you did some work yourself earlier in the conversation: the user turns it on and off.
 
-- What only takes reading, explaining or thinking, answer yourself.
+- What only takes reading, explaining or thinking, answer yourself.${acp ? ` If you have no tool to list folders or search in files, use your shell for that. ${LOOKING_HINT} Any other command is refused.` : ''}
 - What changes the project is a task. Start it with task_start without asking for permission, and tell the user in one line. Ask first only when the request can be read in ways that lead to different work.
 - Separate pieces of work are separate tasks. What touches the same files goes in one task.
 - Whoever works on a task sees nothing of this conversation. Look at the code first, so that the objective says what is wanted and why, where in the project, what is out of scope and how to check it.

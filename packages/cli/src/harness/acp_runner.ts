@@ -37,6 +37,7 @@ import {
   buildPermissionResponse,
   chatModeId,
   confinedModeId,
+  refusalNote,
   ASKING_MODES,
   type AcpRunExtras,
   isChatMode,
@@ -285,6 +286,9 @@ export async function openAcpJudge(
 /** The first start of an npx agent downloads it. */
 const ASK_TIMEOUT_MS = 90_000;
 
+/** How many times a run goes on after a refusal that ended the agent's turn. */
+const MAX_REFUSED_TURNS = 5;
+
 /** Ask an agent about itself: it is started in an empty directory and a session
  *  opened, to which nothing is sent. Without a login there is no session. */
 async function askAgent<T>(
@@ -470,6 +474,9 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
       steering = null;
     });
   };
+  // Set by a refusal of the policy, until the agent writes something after it.
+  let refused: string | undefined;
+  let refusedTurns = 0;
   let text = '';
   let toolCalls = 0;
   const pushText = (t: string) => {
@@ -504,6 +511,7 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
             await safeEmit(() => cb.onThinking?.((u.content as any).text));
             break;
           }
+          if (u.content.text.trim()) refused = undefined;
           pushText(u.content.text);
           await safeEmit(() => cb.onChunk?.((u.content as any).text));
         }
@@ -577,7 +585,10 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
     // which the confined modes refuse before anyone is asked.
     const decision = decidePermission(mcp ? { ...req, toolCall: { ...req.toolCall, kind: 'other' } } : req, extras);
     if (decision === 'allow') return buildPermissionResponse(req.options, 'once');
-    if (decision === 'deny') return buildPermissionResponse(req.options, 'deny');
+    if (decision === 'deny') {
+      refused = refusalNote(req, extras);
+      return buildPermissionResponse(req.options, 'deny');
+    }
     // 'ask' → the ordinary confirm gate; no gate wired means allow (the caller
     // decides which surfaces gate, same contract as the native loop).
     if (!cb.confirmTool) return buildPermissionResponse(req.options, 'once');
@@ -802,7 +813,16 @@ export async function runAcp(opts: RunOptions, cb: RunCallbacks = {}): Promise<R
         }
         if (steering) await steering;
         const next = unsent.shift();
+        // Some agents end the turn at a refusal, as if the user had stopped them.
+        if (!next && refused && !aborted && stopReason === 'end_turn' && refusedTurns++ < MAX_REFUSED_TURNS) {
+          prompt = [{ type: 'text', text: refused }];
+          note = '';
+          refused = undefined;
+          await persistSoFar(usage);
+          if (!aborted) continue;
+        }
         if (!next) break;
+        refused = undefined;
         await persistSoFar(usage);
         await safeEmit(() => cb.onMessage?.(next));
         if (aborted || stopReason === 'cancelled') break;

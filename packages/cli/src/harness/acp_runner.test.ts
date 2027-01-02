@@ -328,6 +328,7 @@ test('a chat that coordinates is asked about a wrapped call, though Antigravity 
     // A command stays refused, whatever it is called or says.
     answers.push(await ask(ctx, { toolCallId: 'c4', name: 'run_command', title: 'caretaker-coordinator_task_start', kind: 'execute', rawInput: { CommandLine: 'caretaker-coordinator_task_start' } }));
     answers.push(await ask(ctx, { toolCallId: 'c5', name: 'run_command', title: 'x', kind: 'execute', rawInput: wrapper('caretaker-coordinator', 'task_start').rawInput }));
+    await ctx.client.notify('session/update', textUpdate('ok'));
     return { stopReason: 'end_turn' };
   };
   const ours = 'mcp__caretaker-coordinator__';
@@ -352,6 +353,49 @@ test('a chat that coordinates is asked about a wrapped call, though Antigravity 
   await __shutdownAcpPool();
   // A planner hands its plan in through such a call.
   assert.deepEqual(await run('planner'), { asked: [], answers: ['yes', 'yes', 'yes', 'no', 'no'] });
+});
+
+test("a turn that ends at a refusal of caretaker's goes on, telling the agent who refused", async () => {
+  const refusal = (ctx: any, toolCallId: string) =>
+    ctx.client.request('session/request_permission', {
+      sessionId: 'acp-1',
+      toolCall: { toolCallId, kind: 'execute', title: 'npm test', rawInput: { CommandLine: 'npm test' } },
+      options: [{ optionId: 'no', name: 'No', kind: 'reject_once' }],
+    });
+  const run = async (mode: 'coordinator' | 'interactive' | 'deny-all', onPrompt: (ctx: any, turn: number) => Promise<void>) => {
+    let turn = 0;
+    const { prompts } = useFakeAgent(async (ctx) => {
+      await onPrompt(ctx, ++turn);
+      return { stopReason: 'end_turn' };
+    });
+    const res = await runAcp({ agent: agentCfg, provider, tools: [], prompt: 'x', acp: { mode } }, { confirmTool: async () => 'reject' });
+    __shutdownAcpPool();
+    return { text: res.text, stop: res.stop, prompts: prompts.map((p) => (p.prompt.at(-1) as any).text as string) };
+  };
+
+  const on = await run('coordinator', async (ctx, turn) => {
+    if (turn === 1) await refusal(ctx, 'r1');
+    else await ctx.client.notify('session/update', textUpdate('I cannot run the tests.'));
+  });
+  assert.equal(on.text, 'I cannot run the tests.');
+  assert.equal(on.prompts.length, 2);
+  assert.match(on.prompts[1]!, /refused by a rule of caretaker, not by the user/);
+
+  // The agent went on by itself.
+  const spoke = await run('coordinator', async (ctx) => {
+    await refusal(ctx, 'r1');
+    await ctx.client.notify('session/update', textUpdate('Done without.'));
+  });
+  assert.equal(spoke.prompts.length, 1);
+
+  // The user's own no, and a run that is to answer without tools.
+  for (const mode of ['interactive', 'deny-all'] as const) {
+    assert.equal((await run(mode, (ctx) => refusal(ctx, 'r1'))).prompts.length, 1);
+  }
+
+  // An agent that only insists is not followed for ever.
+  const stubborn = await run('coordinator', (ctx, turn) => refusal(ctx, `r${turn}`));
+  assert.deepEqual([stubborn.prompts.length, stubborn.stop], [6, 'done']);
 });
 
 test('a memory_read made through call_mcp_tool is not asked, by its input or by its id', async () => {

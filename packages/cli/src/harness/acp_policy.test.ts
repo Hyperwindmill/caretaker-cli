@@ -39,6 +39,23 @@ test('a chat that coordinates refuses changes, reads freely and asks for the res
   for (const k of ['other', null]) assert.equal(decidePermission(req(k), p), 'ask');
 });
 
+test('the confined modes let a command through that only looks, and no other', () => {
+  const shell = (CommandLine: string, kind = 'execute') => {
+    const r = req(kind);
+    return { ...r, toolCall: { ...r.toolCall, rawInput: { CommandLine } } };
+  };
+  for (const mode of ['coordinator', 'planner'] as const) {
+    assert.equal(decidePermission(shell('ls -t /home/me/memory | head -n 5'), { mode }), 'allow');
+    assert.equal(decidePermission(shell('ls && npm test'), { mode }), 'deny');
+    // Only the shell is judged by its command line.
+    assert.equal(decidePermission(shell('ls', 'edit'), { mode }), 'deny');
+    assert.equal(decidePermission(shell('ls'), { mode, supervised: true }), 'ask');
+    assert.equal(decidePermission(shell('ls'), { mode, docker: { container: 'c', workdir: '/w' } }), 'deny');
+  }
+  assert.equal(decidePermission(shell('ls'), { mode: 'interactive' }), 'ask');
+  assert.equal(decidePermission(shell('ls'), { mode: 'deny-all' }), 'deny');
+});
+
 test('planner SDD allows edit only when every location is .md', () => {
   const sdd = { mode: 'planner' as const, sdd: true };
   assert.equal(decidePermission(req('edit', [{ path: '/w/spec.md' }]), sdd), 'allow');

@@ -9,6 +9,7 @@ import type {
   RequestPermissionResponse,
 } from '@agentclientprotocol/sdk/unstable';
 import type { AcpAgentHandle } from './acp_pool.js';
+import { commandLineOf, LOOKING_HINT, looksOnly } from './looking_command.js';
 import type { ConfirmDecision } from './tools/index.js';
 
 export type AcpPolicyMode = 'interactive' | 'coordinator' | 'unattended' | 'planner' | 'deny-all';
@@ -46,6 +47,13 @@ const PLANNER_DENIED_KINDS = new Set(['edit', 'delete', 'move', 'execute']);
 /** Kinds a chat that coordinates never asks about: they only look. */
 const LOOKING_KINDS = new Set(['read', 'search', 'think', 'fetch']);
 
+/** A shell call that only looks, for the agents that have no other way to list
+ *  a folder or search in files (Antigravity). */
+const isLooking = (call: RequestPermissionRequest['toolCall']): boolean => {
+  const line = call.kind === 'execute' ? commandLineOf(call.rawInput) : undefined;
+  return line !== undefined && looksOnly(line);
+};
+
 export function decidePermission(
   req: RequestPermissionRequest,
   extras: AcpRunExtras,
@@ -65,6 +73,7 @@ function policyDecision(req: RequestPermissionRequest, extras: AcpRunExtras): Pe
     case 'unattended':
       return 'allow';
     case 'planner': {
+      if (isLooking(req.toolCall)) return 'allow';
       if (!PLANNER_DENIED_KINDS.has(kind)) return 'allow';
       if (extras.sdd && kind === 'edit') {
         const locations = req.toolCall.locations ?? [];
@@ -74,10 +83,23 @@ function policyDecision(req: RequestPermissionRequest, extras: AcpRunExtras): Pe
     }
     // The planner's limits, with the user there to answer for the rest.
     case 'coordinator':
+      if (isLooking(req.toolCall)) return 'allow';
       return PLANNER_DENIED_KINDS.has(kind) ? 'deny' : LOOKING_KINDS.has(kind) ? 'allow' : 'ask';
     case 'interactive':
       return 'ask';
   }
+}
+
+/** What an agent is told that ended its turn because the policy refused a call
+ *  (Antigravity does): it was given the refusal as the user's. Undefined where
+ *  the run is not to go on. */
+export function refusalNote(req: RequestPermissionRequest, extras: AcpRunExtras): string | undefined {
+  if (extras.mode === 'deny-all') return undefined;
+  const why =
+    extras.docker && req.toolCall.kind === 'execute'
+      ? "Commands run in the project's container, through the run_command tool of caretaker's MCP server: use that one."
+      : `Here you can read, but not change files nor run commands that do more than read. ${LOOKING_HINT}`;
+  return `<caretaker-notice>\nYour last call was refused by a rule of caretaker, not by the user, who has not seen it. ${why} Do not repeat the refused call; go on with the user's request in a way that is allowed, or say what you could not do.\n</caretaker-notice>`;
 }
 
 /** Map a gate decision onto the agent-provided options. Fail-safe: when no
