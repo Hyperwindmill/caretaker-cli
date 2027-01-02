@@ -53,8 +53,8 @@ function gitOf(run: RunInfo, head: GitHead | null, guardedDir?: string): string[
   const own = run.kind === 'task' ? 'task' : 'conversation';
   return [
     `The working directory is in a git worktree that caretaker made for this ${own} alone: ${quoted(worktree.path)}, on a branch of its own, ${quoted(worktree.branch)}.${guardedDir ? ` The user's own checkout is another folder, ${quoted(guardedDir)}.` : ''}`,
-    head.branch === worktree.branch ? `That branch is the one checked out now.` : `${now} It is not the branch of this ${own}.`,
-    `A commit made there stays on that branch: it changes neither the user's checkout nor any other branch, and the user decides later whether to merge it.${run.kind === 'task' ? ' caretaker itself commits everything in the worktree at the end of every cycle, and does the pushing when there is any to do: the agent never needs to push.' : ''}`,
+    head.branch === worktree.branch ? `That branch is the one checked out now, so HEAD means that branch: "git push origin HEAD" would send it and no other.` : `${now} It is not the branch of this ${own}.`,
+    `A commit made there stays on that branch: it changes neither the user's checkout nor any other branch, and the user decides later whether to merge it.${run.kind === 'task' ? ' caretaker itself commits everything in the worktree at the end of every cycle.' : ''}`,
     'Other branches, remotes and the rest of the repository are shared with the user: the worktree does not protect them.',
   ];
 }
