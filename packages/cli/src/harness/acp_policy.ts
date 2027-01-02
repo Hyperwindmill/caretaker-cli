@@ -44,7 +44,8 @@ export type PermissionDecision = 'allow' | 'deny' | 'ask';
 /** Kinds a planner must never perform. 'other' stays allowed on purpose:
  *  MCP tool calls (task_submit_plan, task_get_state) surface as 'other'. */
 const PLANNER_DENIED_KINDS = new Set(['edit', 'delete', 'move', 'execute']);
-/** Kinds a chat that coordinates never asks about: they only look. */
+/** Kinds a chat that coordinates never asks about: they only look, and it goes
+ *  on by itself when nobody is there to answer. */
 const LOOKING_KINDS = new Set(['read', 'search', 'think', 'fetch']);
 
 /** A shell call that only looks, for the agents that have no other way to list
@@ -59,7 +60,7 @@ export function decidePermission(
   extras: AcpRunExtras,
 ): PermissionDecision {
   const decision = policyDecision(req, extras);
-  return decision === 'allow' && extras.supervised ? 'ask' : decision;
+  return decision === 'allow' && extras.supervised && extras.mode !== 'coordinator' ? 'ask' : decision;
 }
 
 function policyDecision(req: RequestPermissionRequest, extras: AcpRunExtras): PermissionDecision {
@@ -81,10 +82,8 @@ function policyDecision(req: RequestPermissionRequest, extras: AcpRunExtras): Pe
       }
       return 'deny';
     }
-    // The planner's limits, with the user there to answer for the rest.
     case 'coordinator':
-      if (isLooking(req.toolCall)) return 'allow';
-      return PLANNER_DENIED_KINDS.has(kind) ? 'deny' : LOOKING_KINDS.has(kind) ? 'allow' : 'ask';
+      return LOOKING_KINDS.has(kind) || isLooking(req.toolCall) ? 'allow' : 'ask';
     case 'interactive':
       return 'ask';
   }
@@ -161,7 +160,7 @@ export function chatModeId(
   return supervised && automatic && has('auto') && has('default') ? 'default' : pinned || undefined;
 }
 
-/** The session mode a confined run (`planner`, `coordinator`, `deny-all`) must switch the
+/** The session mode a confined run (`planner`, `deny-all`) must switch the
  *  agent to, or null when it is already there or advertises none we know.
  *  The policy only answers permission requests: an agent left in a mode that
  *  never asks (Claude Code `auto`, `bypassPermissions`) writes unseen. */

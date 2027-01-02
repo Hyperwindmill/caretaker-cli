@@ -1,6 +1,6 @@
 # Coordinate tasks from a chat
 
-A conversation in a project can work in two ways. In the usual one the agent does the work itself. In **Coordinate tasks** it stays a person to talk to: it reads the project, answers, and hands every change to [autonomous tasks](./projects-and-tasks), which go on while you keep writing. It is in the web and desktop app.
+A conversation in a project can work in two ways. In the usual one the agent does the work itself. In **Coordinate tasks** it stays a person to talk to: it reads the project, answers, and hands the changes to [autonomous tasks](./projects-and-tasks), which go on while you keep writing. It is in the web and desktop app.
 
 ## Starting one
 
@@ -8,12 +8,12 @@ Press **New**, choose a folder that is a project, and pick **Coordinate tasks** 
 
 ## Turning it on and off
 
-The same choice is in the [panel on the right](../introduction/conversations#the-panel-on-the-right), under **How the agent works**, so you can change your mind at any time. Pick **Work here** when you need something done on the spot, and **Coordinate tasks** when it is done. An ordinary conversation in a project can start to coordinate in the same way. The choice is saved with the conversation.
+The same choice is in the [panel on the right](../introduction/conversations#the-panel-on-the-right), under **How the agent works**, so you can change your mind at any time. For a single thing on the spot there is no need to: [ask for it](#what-it-can-do-itself). An ordinary conversation in a project can start to coordinate in the same way. The choice is saved with the conversation.
 
 - **It holds from the next turn.** If the agent is working when you change it, it ends that turn as it began; what you write meanwhile waits for the next one.
 - **With it off, the tasks already started go on.** Their cards stay live, and the chat still [goes on by itself](#when-a-task-ends-or-stops) when one ends or stops. The agent starts a new task only if you ask for one.
 - **What the agent changes here is in the project folder, not in a branch.** Commit it if a task needs it, or before you merge a task's work: uncommitted changes stop the merge.
-- **With an [ACP agent](../providers/acp)**, turning it on opens the agent's session again. An agent that cannot resume one gets the conversation as text, and no longer has what it kept for itself.
+- **With an [ACP agent](../providers/acp)**, turning it on for the first time opens the agent's session again. An agent that cannot resume one gets the conversation as text, and no longer has what it kept for itself.
 
 ## What it does
 
@@ -25,7 +25,7 @@ Write what you want done. The agent looks at the code, then starts a task for ea
 
 ## Merging the work
 
-In a git project a finished task leaves its work on [its own branch](./projects-and-tasks#git-worktrees), and a new task does not see it until it is merged. When the agent has read the result it proposes the merge: the card gets a **Merge into…** button, with the branch your project folder is on and how many commits and files it is about. Only that button merges; the agent cannot, not even if you tell it to. Afterwards the chat goes on by itself, so that it can start what was waiting for that work.
+In a git project a finished task leaves its work on [its own branch](./projects-and-tasks#git-worktrees), and a new task does not see it until it is merged. When the agent has read the result it proposes the merge: the card gets a **Merge into…** button, with the branch your project folder is on and how many commits and files it is about. The decision is yours, each time: the agent is told not to merge with commands of its own. Afterwards the chat goes on by itself, so that it can start what was waiting for that work.
 
 - The merge happens in the project folder, as a merge commit, with the repository's own hooks. If anything goes wrong everything stays as it was, and the card says why.
 - **Uncommitted changes** in the project folder stop it: commit them or set them aside, then press the button again.
@@ -48,15 +48,17 @@ The [notification](../introduction/conversations#notifications) is the conversat
 
 The agent can also set a time to come back to something: see [wake-ups](../introduction/conversations#wake-ups). In this mode it always can.
 
-## What it cannot do
+## What it can do itself
 
-In this mode the agent cannot change files nor run commands, and neither can the agents it calls. It works only on the tasks of the conversation's project, and it cannot delete them. MCP tools stay as you set them on the agent.
+Everything it can do in any other conversation. Its tools, its confirmations and the [supervisor](../introduction/supervisor) are those you set on the agent; what changes is that it is told to leave the changes to the project to tasks.
 
-With a [Claude Code or ACP agent](../providers/acp) the same limits are asked of the agent itself: it is put in a session mode where it asks before acting, and writing or running commands is refused. An ACP agent may still do what it does not ask about: Antigravity, for one, asks before commands but not before writing files.
+- **Its own folder is its own.** An agent that keeps a memory or other notes there goes on writing them, with no task.
+- **If you ask it to do something in the project itself, it does.** The change is in the project folder, not in a branch: commit it if a task needs it, or before you merge a task's work, because uncommitted changes stop the merge. In a project that is not a git repository it waits until no task is running.
+- **This is an instruction, not a lock.** To be asked before it writes or runs a command, set those tools to **Ask** on the agent, as you would for any conversation.
 
-An ACP agent may use its shell for simple commands that only read, such as `ls`, `grep` or `cat`, also joined by a pipe: some agents, Antigravity among them, have no other way to look into a folder. This does not hold on Windows. When caretaker refuses a call and the agent ends its turn there, caretaker tells it that the refusal was not yours and has it go on.
+It works on the tasks of this conversation's project only, so it does not have `set_workspace`, nor `task_create`, whose tasks would not be tied to the chat.
 
-Reading, and the tools this mode is made of (starting a task, writing to it, proposing a merge), never ask for a confirmation. With an ACP agent everything else that is not refused does, such as the tools of your own MCP servers: the question goes to you, or to the [supervisor](../introduction/supervisor) when it is on.
+With an ACP agent, reading never asks for a confirmation in this mode, and neither do simple shell commands that only read, such as `ls`, `grep` or `cat` (not on Windows). Everything else the agent asks about goes to you, or to the supervisor when it is on. The tools this mode is made of (starting a task, writing to it, proposing a merge) never ask.
 
 ## Limits
 

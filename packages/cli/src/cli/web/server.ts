@@ -477,7 +477,6 @@ export class WebSessionController {
     // One with a worktree stays in its project until that is closed.
     const offered = (await this.opts.tools).filter((tool) => !(meta.worktree || meta.leftWorktree) || tool.name !== 'set_workspace');
     const tools = [...offered, ...moves, ...fromPlugins.tools, ...canvas.tools, ...wakes.tools];
-    const confined = coordinator?.run(servers);
     const answers = servedAnswers(meta.id);
     const container = await chatContainer(this.opts.agent, meta.id, scope.workingDir, () => place.worktree);
     const exec = container && { container: container.name, workdir: scope.workingDir };
@@ -491,8 +490,7 @@ export class WebSessionController {
         subAgents: subExec?.limits,
         dockerContainer: container?.name,
         containerSetup: container?.setup,
-        ...confined,
-        acp: { ...(confined?.acp ?? { ...external.acp, supervised }), ownAnswer: answers.take },
+        acp: { ...external.acp, ...(meta.coordinator ? { mode: 'coordinator' as const } : {}), supervised, ownAnswer: answers.take },
         pluginInstructions: [worktreeNote(meta), coordinator?.instructions, await pluginInstructionsBlock(plugins.instructions ?? [])]
           .filter(Boolean)
           .join('\n\n'),
