@@ -15,7 +15,7 @@ test('toolView: native tools', () => {
   assert.equal(sum('bash', { command: 'x'.repeat(100) }, ), `${'x'.repeat(80)}…`);
   assert.equal(sum('fetch', { url: 'https://github.com/x/y' }), 'github.com/x/y');
   assert.equal(toolView('mcp__memory__memory_read', { ids: ['a'] }).kind, 'memory');
-  assert.equal(sum('mcp__email__email_send', { to: 'a@b.c', subject: 'Hi' }), 'a@b.c · Hi');
+  assert.equal(sum('mcp__email__email_send', { to: ['a@b.c', 'd@e.f'], subject: 'Hi' }), 'a@b.c, d@e.f · Hi');
   assert.deepEqual(toolView('mcp__task__task_complete', { task_id: '1-2' }), { kind: 'task', label: 'Task', summary: '1-2' });
   assert.equal(toolView('mcp__task__task_submit_plan', {}).kind, 'plan');
 });
@@ -32,6 +32,27 @@ test('toolView: Claude Code and Codex shapes', () => {
   assert.equal(sum('Grep', { pattern: 'x', path: 'src' }), '"x" · src');
   assert.equal(toolView('WebFetch', { url: 'https://a.io/p' }).kind, 'fetch');
   assert.equal(sum('shell', { command: ['bash', '-lc', 'ls -la'] }), 'ls -la');
+});
+
+test('toolView: real shapes leave no raw JSON', () => {
+  assert.equal(sum('invoke_agent', { task: 'find the bug' }), 'find the bug');
+  assert.equal(sum('mcp__wake__wake_schedule', { minutes: 5, note: 'check' }), 'check');
+  assert.equal(sum('get_agent_context', {}), '');
+  assert.equal(sum('TodoWrite', { todos: [{ content: 'a' }] }), '');
+  assert.equal(sum('apply_patch', { input: '*** Begin Patch\n*** Update File: src/a.ts\n' }), 'a.ts');
+  assert.equal(sum('Grep', { pattern: 'foo', path: 'src', glob: '*.ts' }), '"foo" · src');
+  assert.equal(toolView('mcp__task__email_send', {}).kind, 'email');
+  assert.equal(toolView('mcp__task__memory_read', {}).kind, 'memory');
+  assert.equal(toolView('mcp__caretaker-wake__wake_schedule', {}).kind, 'wake');
+  assert.equal(toolView('shell', {}).kind, 'shell');
+  assert.equal(toolView('exec_command', {}).kind, 'shell');
+  assert.equal(toolView('update_plan', {}).kind, 'todo');
+});
+
+test('toolView: a third party tool keeps its own name', () => {
+  for (const name of ['mcp__0a1b-2c3d__task', 'mcp__0a1b-2c3d__delete', 'mcp__my_server__read'])
+    assert.deepEqual(toolView(name, {}), { kind: null, label: name, summary: '' });
+  assert.equal(sum('my_tool', { name: { a: 1 } }), '{"name":{"a":1}}');
 });
 
 test('toolView: unknown tool keeps its name and JSON', () => {

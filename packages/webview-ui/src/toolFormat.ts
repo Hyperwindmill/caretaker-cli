@@ -23,30 +23,30 @@ const KINDS: Record<string, ToolKind> = {
   ls: 'list', listdir: 'list',
   grep: 'search', grepsearch: 'search', codebasesearch: 'search',
   glob: 'find', findbyname: 'find',
-  bash: 'shell', bashoutput: 'shell', runcommand: 'shell',
+  bash: 'shell', bashoutput: 'shell', runcommand: 'shell', shell: 'shell', execcommand: 'shell',
   fetch: 'fetch', webfetch: 'fetch', readurlcontent: 'fetch',
   websearch: 'webSearch', searchweb: 'webSearch',
   memoryread: 'memory', readconversation: 'conversation',
   listskills: 'skill', readskill: 'skill', skill: 'skill',
   listcommands: 'command', invokecommand: 'command', slashcommand: 'command',
   listagents: 'agent', invokeagent: 'agent', task: 'agent', agent: 'agent',
-  setworkspace: 'workspace', getagentcontext: 'context', todowrite: 'todo',
+  setworkspace: 'workspace', getagentcontext: 'context', todowrite: 'todo', updateplan: 'todo',
   tasksubmitplan: 'plan',
 };
 const NAMESPACES: Record<string, ToolKind> = {
   email: 'email', task: 'task', wake: 'wake', worktree: 'worktree', memory: 'memory',
 };
 
-/** Lowercase, no `_`/`-`, and the kind of an `mcp__<ns>__` tool from its namespace. */
+/** Caretaker's kind of tool, whatever the casing or `_`/`-`. The table applies to bare names
+ *  and to caretaker's own MCP servers only: a third party's `delete` is not a file deletion. */
 function kindOf(name: string): ToolKind | null {
-  const m = /^mcp__([^_]+)__(.*)$/.exec(name);
+  const m = /^mcp__(.+?)__(.*)$/.exec(name);
   const bare = (m ? m[2] : name).toLowerCase().replace(/[_-]/g, '');
-  if (m) {
-    const byTable = KINDS[bare];
-    if (byTable && NAMESPACES[m[1]] !== 'task') return byTable;
-    if (NAMESPACES[m[1]]) return bare === 'tasksubmitplan' ? 'plan' : NAMESPACES[m[1]];
-  }
-  return KINDS[bare] ?? null;
+  if (!m) return KINDS[bare] ?? null;
+  const ns = NAMESPACES[m[1].replace(/^caretaker-/, '')];
+  if (!ns) return null;
+  // Claude Code sees email and memory through the bridge, as `mcp__task__*`.
+  return KINDS[bare] ?? (bare.startsWith('email') ? 'email' : ns);
 }
 
 const first = (o: Record<string, unknown>, keys: string[]): unknown =>
@@ -62,7 +62,7 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
   const path = str(first(obj, ['path', 'file_path', 'filePath', 'Path', 'AbsolutePath', 'TargetFile', 'notebook_path', 'DirectoryPath']));
   const pattern = str(first(obj, ['pattern', 'Pattern', 'query', 'Query', 'regex']));
   if (pattern) {
-    const where = str(first(obj, ['SearchPath', 'SearchDirectory', 'include', 'glob'])) ?? path;
+    const where = str(first(obj, ['SearchPath', 'SearchDirectory'])) ?? path ?? str(first(obj, ['include', 'glob']));
     return truncate(`"${pattern}"${where ? ` · ${basename(where)}` : ''}`, max);
   }
   if (path) {
@@ -89,12 +89,19 @@ function summarize(obj: Record<string, unknown>, kind: ToolKind | null, max: num
   if (url) return truncate(url.replace(/^[a-z]+:\/\//i, '').replace(/\/$/, ''), max);
 
   const subject = str(obj.subject);
-  if (to && subject) return truncate(`${to} · ${subject}`, max);
-  const id = first(obj, ['name', 'agent', 'subagent_type', 'task_id', 'project_id', 'description']);
-  if (id !== undefined) return truncate(Array.isArray(id) ? id.join(', ') : String(id), max);
+  const recipients = Array.isArray(obj.to) ? obj.to.map(String).join(', ') : to;
+  if (recipients && subject) return truncate(`${recipients} · ${subject}`, max);
+  const id = ['name', 'agent', 'subagent_type', 'task_id', 'project_id', 'description', 'task', 'note', 'id', 'account']
+    .map((k) => obj[k])
+    .find((v) => (typeof v === 'string' && v) || typeof v === 'number');
+  if (id !== undefined) return truncate(String(id), max);
   const ids = obj.ids;
   if (Array.isArray(ids) && ids.length) return truncate(ids.join(', '), max);
-  return str(obj.toolSummary) ? truncate(obj.toolSummary as string, max) : null;
+  if (str(obj.toolSummary)) return truncate(obj.toolSummary as string, max);
+  // Arguments that say nothing worth a line: no JSON in its place.
+  if (kind === 'todo' || (kind === 'workspace' && obj.agent_default) || !Object.keys(obj).length) return '';
+  const patched = kind === 'edit' ? str(obj.input)?.matchAll(/^\*\*\* \w+ File: (.+)$/gm) : undefined;
+  return patched ? truncate([...patched].map((m) => basename(m[1].trim())).join(', '), max) : null;
 }
 
 /** Friendly label, kind and one-line summary of a tool call for the collapsed header.
